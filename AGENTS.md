@@ -41,6 +41,11 @@ plan and verified compatibility.
 
 ## Initial coding-agent goal
 
+D1 publication is external. Until verified pins exist, do not invent image
+references or digests; offline work is limited to static checks, the synthetic
+edge routing harness, lifecycle tooling, tests and the documented contract gaps in
+`design/STATUS.md`.
+
 Continue D1/D2 from `design/ROADMAP.md` and `design/STATUS.md`. Reconcile actual
 upstream committed source state, version contracts and OCI publication. Implement
 all independently executable missing distribution code/test work with safe

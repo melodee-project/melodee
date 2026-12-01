@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "distribution_version": "0.1.0-dev.0",
+  "distribution_version": "0.1.0-dev.1",
   "status": "starter",
   "platforms": ["linux/amd64", "linux/arm64"],
   "components": {

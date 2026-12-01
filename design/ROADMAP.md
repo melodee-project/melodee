@@ -30,7 +30,9 @@ secrets or artifacts. No production claims.
   playback ranges, reports, jobs, operations and supported compatibility clients.
 - Verify share rate limits, upload body bounds, SSE, missing NAS, restart, volume
   persistence, concurrent jobs and network isolation. Use actual upstream contract.
-  Acceptance: repeatable automated system tests with explicit failures/gaps.
+  Acceptance: repeatable automated system tests with explicit failures/gaps. The
+  candidate edge now has a synthetic-upstream routing test plus reproducible
+  nginx/Markdown/Compose checks; real component-image integration remains open.
 
 ## D3 — lifecycle, security, performance
 

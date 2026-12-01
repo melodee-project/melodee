@@ -1,5 +1,6 @@
 #!/bin/sh
 # CLI launcher; no permanent CLI daemon and no privileged container.
 set -eu
-ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+unset CDPATH
+ROOT=$(cd -- "$(dirname -- "$0")" && pwd)
 exec python3 "$ROOT/scripts/system.py" cli "$@"

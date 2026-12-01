@@ -1,5 +1,9 @@
 # Upgrades and rollback
 
+`install --resume` exists for an interrupted **first install** of the same
+project. It is not an upgrade command and must not be used to adopt or migrate a
+newer schema.
+
 Distribution versions identify a **tested combination**, not synchronized component
 versions. Never upgrade by choosing each component's newest tag independently.
 The starter provides preflight, pulls and database-only backup, but deliberately

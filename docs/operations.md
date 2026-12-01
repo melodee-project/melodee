@@ -1,18 +1,25 @@
 # Operations and troubleshooting
 
-This runbook applies to a qualified installation after release; candidate commands
-require explicit `--candidate`. The starter is not production support evidence.
+This runbook applies to a qualified installation after release; deploy commands
+(`install`, `pull`, `start`, `bootstrap`) require a qualified lock or an explicit
+`--candidate` on a fully pinned lock. The starter is not production support
+evidence.
 
 ```sh
 python3 scripts/system.py status
 python3 scripts/system.py smoke
 python3 scripts/system.py stop
 python3 scripts/system.py start
+python3 scripts/system.py install --resume   # partial first install; add --candidate for a pinned candidate
 # Inspect logs privately, never paste unreviewed output in a public issue:
 docker compose logs --tail 100 api
 ```
 
-`stop` retains containers, networks and data; `start` requests the normal stack.
+`status`, `stop`, `smoke` and `db-backup` skip the qualification gate: they work
+without a qualified lock, readable TLS material or storage checks. `status` lists
+containers by project label; `stop` renders Compose when pins are complete and
+otherwise stops running project containers by label in dependency order. `stop`
+retains containers, networks and data; `start` requests the normal stack.
 `/healthz` is process liveness; `/readyz` requires DB and writable registered
 storage. An exited, successful `schema-check` is expected; the CLI is not a daemon.
 A readiness failure before Storage Volume registration is distinct from a dead API.
@@ -21,7 +28,9 @@ is not a browser, API contract, authorization or playback test.
 
 | Symptom | Check first |
 | --- | --- |
-| Preflight says no qualified lock | Wait for an actual release or use a maintainer-approved fully pinned disposable candidate. |
+| Preflight says no qualified lock | Wait for an actual release or use a maintainer-approved fully pinned disposable candidate. `status` and `stop` still work for diagnosis. |
+| `install` refuses existing resources | Inspect the listed containers/volumes/networks. Use `install --resume` only for a partial install of the same project; do not rename the project to bypass the guard. |
+| Upload returns 413 | The edge allows 1 MiB by default and 16 MiB provisionally on `/api/`. Confirm the exact route limit under D-06 before changing it. |
 | Image pull fails | Correct immutable pins, GHCR visibility, registry authentication and host architecture. Never fall back to legacy tags. |
 | Schema check exits nonzero | Verify DB identity and migration compatibility; do not force downgrade or delete the database. |
 | HTTPS/TLS fails | DNS, correct bind address, firewall, fullchain, hostname SAN, time and client trust. |

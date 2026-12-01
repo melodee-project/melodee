@@ -1,3 +1,5 @@
+# Shared proxy headers for every same-origin route. Buffering stays enabled here;
+# streaming/SSE routes include melodee-streaming.inc as well.
 proxy_http_version 1.1;
 proxy_set_header Host $http_host;
 proxy_set_header X-Real-IP $remote_addr;
@@ -12,6 +14,5 @@ proxy_set_header Sec-Fetch-Site $http_sec_fetch_site;
 proxy_set_header Sec-Fetch-Dest $http_sec_fetch_dest;
 proxy_set_header Connection "";
 proxy_redirect off;
-proxy_buffering off;
 proxy_connect_timeout 5s;
-proxy_read_timeout 3600s;
+# Read timeout stays at the nginx default here; streaming.inc overrides it.

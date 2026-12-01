@@ -1,3 +1,5 @@
+<p align="center"><img src="graphics/logo/png/melodee-circular-badge-256.png" width="120" alt="Melodee logo"></p>
+
 # Melodee
 
 **A self-hosted music management and streaming system.**
@@ -8,7 +10,7 @@ independent component releases and supplies a single-host Docker Compose deploym
 configuration, administration tools, documentation and system qualification.
 
 > **Development starter — not yet installable or production-qualified.**
-> Version `0.1.0-dev.0` is a repository scaffold, not the first public Melodee
+> Version `0.1.0-dev.1` is a repository scaffold, not the first public Melodee
 > release. Published component images, compatible runtime contracts and system
 > tests are release blockers. See [status](design/STATUS.md) before attempting deployment.
 > The established C# implementation remains at [melodee-net](https://github.com/melodee-project/melodee-net).
@@ -62,6 +64,11 @@ python3 scripts/system.py install
 python3 scripts/system.py bootstrap --name 'Administrator'
 ```
 
+`status` and `stop` are deliberately outside the qualification gate: they work
+without a qualified lock, image pins or readable TLS material so a broken
+installation can be inspected and shut down. `install --resume` continues a
+partially created project instead of adopting or deleting existing resources.
+
 The first-install helper applies the initial schema explicitly. Subsequent
 starts use `docker compose up -d` with the local configuration and current
 schema. Visit `https://<your-host>/auth/bootstrap` to complete the one-time
@@ -95,12 +102,15 @@ no plaintext fallback, host keyring mount, or privileged container is included.
 
 ## Contributing
 
-`python3 scripts/do-prechecks.py` checks the starter offline; on a host with
-Docker Compose, it also validates interpolation using non-deployable fixture
-pins. CI requires Compose. Neither gate is end-to-end qualification. All
-application code stays in its owning component repository. Use `docs/` for
-user-facing documentation and `design/` for engineering decisions and evidence.
+`make check` runs unit tests, the real-nginx edge routing test when nginx is
+available, Markdown link checks, nginx template syntax validation, and Compose
+interpolation using non-deployable fixture pins. `make check-ci` requires
+Compose and nginx; CI runs both on Python 3.11 and 3.13. Neither gate is
+end-to-end qualification. All application code stays in its owning component
+repository. Use `docs/` for user-facing documentation and `design/` for
+engineering decisions and evidence.
 
-This repository is licensed under the [MIT License](LICENSE). Component and
-third-party image licensing remain the responsibility of their publishers and
-must be reviewed for the combined distribution.
+This repository's distribution artifacts are licensed under the
+[MIT License](LICENSE); bundled components and base images keep their own
+licenses. See [NOTICE.md](NOTICE.md). Combined-distribution licensing review
+remains release blocker D-01.

@@ -8,7 +8,6 @@ import hashlib
 import ipaddress
 import json
 import os
-from pathlib import Path
 import re
 import secrets
 import stat
@@ -16,6 +15,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / '.env'
@@ -33,6 +33,12 @@ SETTINGS = {'COMPOSE_PROJECT_NAME', 'MELODEE_HOSTNAME', 'MELODEE_BIND_IP', 'MELO
 ENV_KEYS = SETTINGS | {v[1] for v in KEYS.values()}
 HOST_RE = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
 PATH_RE = re.compile(r'[A-Za-z0-9_./-]+\Z')
+# Diagnostics and shutdown must keep working when the release lock, pins, TLS or
+# storage checks are broken; only actions that create or change a deployment
+# require the full qualification gate.
+CONFIG_ONLY_ACTIONS = {'status', 'stop', 'smoke', 'db-backup'}
+STOP_ORDER = {'proxy': 0, 'admin-ui': 1, 'auth-ui': 2, 'api': 3,
+              'schema-check': 4, 'cli': 5, 'postgres': 9}
 
 
 class Failure(Exception):
@@ -84,6 +90,11 @@ def read_env(path: Path = ENV) -> dict[str, str]:
     return values
 
 
+def complete_pins(values: dict[str, str]) -> bool:
+    """True when every component image reference is populated."""
+    return all(values[env_key] for _, env_key in KEYS.values())
+
+
 def validate_settings(values: dict[str, str]) -> None:
     if not HOST_RE.fullmatch(values['MELODEE_HOSTNAME']):
         raise Failure('Hostname must be a lowercase DNS name, without scheme, port or path.')
@@ -102,6 +113,15 @@ def validate_settings(values: dict[str, str]) -> None:
             raise Failure(f'{key}: parent traversal is not supported.')
 
 
+def warn_non_loopback_bind(values: dict[str, str]) -> None:
+    """Warn when the HTTPS edge is not loopback-only (no public exposure by default)."""
+    address = ipaddress.IPv4Address(values['MELODEE_BIND_IP'])
+    if not address.is_loopback:
+        print(f'WARNING: MELODEE_BIND_IP={address} is not loopback; the HTTPS edge is '
+              'reachable from other hosts. Restrict it with a host firewall and complete '
+              'the external-exposure review before use.', file=sys.stderr)
+
+
 def resolved(value: str) -> Path:
     return (ROOT / value).resolve()
 
@@ -109,7 +129,7 @@ def resolved(value: str) -> Path:
 def validate_paths(values: dict[str, str]) -> None:
     keys = ('MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH', 'MELODEE_CLI_PATH')
     paths = [resolved(values[key]) for key in keys]
-    for key, path in zip(keys, paths):
+    for key, path in zip(keys, paths, strict=True):
         if not path.is_dir() or path == Path('/') or path == ROOT or path == Path.home():
             raise Failure(f'{key}: missing or unsafe directory; mount and prepare it first.')
     for i, a in enumerate(paths):
@@ -122,8 +142,15 @@ def validate_paths(values: dict[str, str]) -> None:
             raise Failure(f'TLS file missing: {name}.')
     if stat.S_IMODE((tls / 'privkey.pem').stat().st_mode) & 0o077:
         raise Failure('TLS private key must not be group/world accessible.')
+    if not os.access(tls, os.R_OK | os.X_OK):
+        raise Failure('MELODEE_TLS_PATH: directory is not readable by the current operator.')
     if stat.S_IMODE(paths[3].stat().st_mode) & 0o077:
         raise Failure('CLI workspace must be private (chmod 700).')
+    for key, path in (('MELODEE_LIBRARY_PATH', paths[0]), ('MELODEE_INBOUND_PATH', paths[1]),
+                      ('MELODEE_CLI_PATH', paths[3])):
+        if not os.access(path, os.W_OK | os.X_OK):
+            raise Failure(f'{key}: directory is not writable by the current operator; '
+                          'verify ownership, mount identity and permissions.')
     optional = ROOT / 'config/api.env'
     if optional.exists() and (optional.is_symlink() or not optional.is_file() or stat.S_IMODE(optional.stat().st_mode) & 0o077):
         raise Failure('Optional config/api.env must be a private regular file.')
@@ -165,6 +192,11 @@ def configure(hostname: str, bind: str, project: str) -> None:
         path.mkdir(parents=True, mode=0o700, exist_ok=True)
     private_write(ENV, '# Local private settings. Do not commit.\n' + ''.join(f'{k}={v}\n' for k, v in values.items()))
     print('Created private .env and local directory scaffolding. No containers started.')
+    print('Local default paths were created under ./data, ./secrets and ./cli-work.')
+    print('If you will use a NAS or another host path, edit .env and mount it on the host '
+          'before preflight. Preflight refuses a missing path; it cannot detect a mount '
+          'that disappeared behind an existing directory.')
+    warn_non_loopback_bind(values)
     if lock['status'] == 'starter':
         print('BLOCKED: release lock has no qualified image pins. See design/STATUS.md.')
     print('Install a trusted TLS certificate, prepare storage ownership, review .env.')
@@ -192,6 +224,11 @@ def compose(values: dict[str, str], *args: str, **kwargs):
     return subprocess.run(compose_cmd(values, *args), env=clean_environment(), cwd=ROOT, check=True, **kwargs)
 
 
+def docker_output(args: list[str]) -> str:
+    return subprocess.run(['docker', *args], env=clean_environment(), cwd=ROOT,
+                          check=True, capture_output=True, text=True).stdout
+
+
 def preflight(candidate: bool = False, docker: bool = True) -> dict[str, str]:
     lock, values = read_lock(), read_env()
     check_pins(values, lock, candidate)
@@ -199,7 +236,93 @@ def preflight(candidate: bool = False, docker: bool = True) -> dict[str, str]:
     if docker:
         # Do not print rendered config; it contains DB credentials.
         compose(values, '--profile', 'tools', 'config', '--quiet', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    warn_non_loopback_bind(values)
     return values
+
+
+def project_resources(project: str) -> dict[str, list[str]]:
+    """Existing Compose resources for this project, detected by label (not by name)."""
+    label = f'label=com.docker.compose.project={project}'
+    def names(args: list[str]) -> list[str]:
+        return [line for line in docker_output(args).splitlines() if line]
+    containers = names(['ps', '-a', '--filter', label, '--format', '{{.Names}}'])
+    volumes = names(['volume', 'ls', '--filter', label, '--format', '{{.Name}}'])
+    networks = names(['network', 'ls', '--filter', label, '--format', '{{.Name}}'])
+    # Older or manually created volumes may not carry the Compose label.
+    legacy = f'{project}_postgres-data'
+    if legacy in set(names(['volume', 'ls', '--format', '{{.Name}}'])) and legacy not in volumes:
+        volumes.append(legacy)
+    return {'containers': containers, 'volumes': volumes, 'networks': networks}
+
+
+def other_installations(project: str) -> list[str]:
+    """Other Compose project names that already own a Melodee database volume."""
+    suffix = '_postgres-data'
+    names = docker_output(['volume', 'ls', '--format', '{{.Name}}']).splitlines()
+    return sorted(name[:-len(suffix)] for name in names
+                  if name.endswith(suffix) and name != project + suffix)
+
+
+def install(values: dict[str, str], resume: bool = False) -> None:
+    """First install or explicit resume. Never silently adopts another project's data."""
+    resources = project_resources(values['COMPOSE_PROJECT_NAME'])
+    present = any(resources.values())
+    if present and not resume:
+        found = ', '.join(sorted({*resources['containers'], *resources['volumes'], *resources['networks']}))
+        raise Failure('Existing Compose resources for this project were found '
+                      f'({found}). Inspect them, then use install --resume to continue '
+                      'or design/STATUS.md for recovery. install never deletes or adopts data.')
+    if not present:
+        others = other_installations(values['COMPOSE_PROJECT_NAME'])
+        if others:
+            print('WARNING: Melodee database volume(s) exist for other Compose project(s): '
+                  + ', '.join(others) + '. Changing COMPOSE_PROJECT_NAME does not migrate data.',
+                  file=sys.stderr)
+    compose(values, '--profile', 'tools', 'pull')
+    compose(values, 'up', '-d', '--wait', 'postgres')
+    # migrate applies pending migrations and is expected to be idempotent for a
+    # partial install; --check --require-current proves the result before serve.
+    compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate')
+    compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate', '--check', '--require-current')
+    compose(values, 'up', '-d')
+    print('Services requested. Register/verify Storage Volumes; then bootstrap and qualify readiness.')
+    if resume:
+        print('Resumed an existing project. Interrupted install behavior still requires real-stack qualification.')
+
+
+def status(values: dict[str, str]) -> None:
+    try:
+        lock = read_lock()
+        print(f'Release lock: {lock["status"]} ({lock["distribution_version"]}).')
+    except (Failure, OSError, ValueError) as exc:
+        print(f'Release lock: INVALID ({exc}).')
+    project = values['COMPOSE_PROJECT_NAME']
+    print(f'Compose project: {project}.')
+    table = docker_output(['ps', '-a', '--filter', f'label=com.docker.compose.project={project}',
+                           '--format', 'table {{.Names}}\t{{.Image}}\t{{.Status}}'])
+    print(table.rstrip() or 'No containers for this project.')
+    if not complete_pins(values):
+        print('Image pins are incomplete; deploy actions are blocked until a qualified lock is installed.')
+
+
+def stop(values: dict[str, str]) -> None:
+    """Stop the project; works without a qualified lock, TLS or storage checks."""
+    project = values['COMPOSE_PROJECT_NAME']
+    if complete_pins(values):
+        compose(values, 'stop')
+        return
+    rows = docker_output(['ps', '--filter', f'label=com.docker.compose.project={project}',
+                          '--format', '{{.ID}}\t{{.Label "com.docker.compose.service"}}']).splitlines()
+    pairs = []
+    for row in filter(None, rows):
+        ident, _, service = row.partition('\t')
+        pairs.append((STOP_ORDER.get(service, 6), ident))
+    if not pairs:
+        print('No running containers for this project.')
+        return
+    ids = [ident for _, ident in sorted(pairs)]
+    subprocess.run(['docker', 'stop', '-t', '45', *ids], env=clean_environment(), cwd=ROOT, check=True)
+    print('Stopped project containers using labels (no qualified lock).')
 
 
 def terminal_args() -> list[str]:
@@ -266,37 +389,34 @@ def main() -> int:
     conf.add_argument('--project', default='melodee')
     for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup', 'smoke'):
         sub = subs.add_parser(action)
-        sub.add_argument('--candidate', action='store_true', help='Explicitly allow a fully pinned disposable candidate')
+        sub.add_argument('--candidate', action='store_true',
+                         help='Allow a fully pinned candidate lock (deploy actions only)')
         if action == 'bootstrap':
             sub.add_argument('--name', required=True)
+        if action == 'install':
+            sub.add_argument('--resume', action='store_true',
+                             help='Continue a partially created project instead of refusing existing resources')
     args = parser.parse_args()
     if args.action == 'configure':
         configure(args.hostname, args.bind_ip, args.project)
         return 0
-    values = preflight(args.candidate)
+    if args.action in CONFIG_ONLY_ACTIONS:
+        values = read_env()
+        warn_non_loopback_bind(values)
+    else:
+        values = preflight(args.candidate)
     if args.action == 'preflight':
         print('Configuration, pins and Compose interpolation checked. Not system qualification.')
     elif args.action == 'pull':
         compose(values, '--profile', 'tools', 'pull')
     elif args.action == 'install':
-        # First install only; never migrate an existing database implicitly.
-        # Inspect ALL volume names on the selected daemon so Docker failures do
-        # not masquerade as absence. This assumes the stock named-volume layout.
-        names = subprocess.run(['docker', 'volume', 'ls', '--format', '{{.Name}}'], env=clean_environment(),
-                               check=True, capture_output=True, text=True).stdout.splitlines()
-        if values['COMPOSE_PROJECT_NAME'] + '_postgres-data' in names:
-            raise Failure('Existing DB volume detected. Use reviewed recovery/upgrade procedure, not install.')
-        compose(values, '--profile', 'tools', 'pull')
-        compose(values, 'up', '-d', '--wait', 'postgres')
-        compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate')
-        compose(values, 'up', '-d')
-        print('Services requested. Register/verify Storage Volumes; then bootstrap and qualify readiness.')
+        install(values, resume=args.resume)
     elif args.action == 'start':
         compose(values, 'up', '-d')
     elif args.action == 'status':
-        compose(values, 'ps', '-a')
+        status(values)
     elif args.action == 'stop':
-        compose(values, 'stop')
+        stop(values)
     elif args.action == 'bootstrap':
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             raise Failure('Bootstrap prints a one-time secret; run from a private interactive terminal.')

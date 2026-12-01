@@ -1,5 +1,10 @@
 # Starter verification — 2026-12-01
 
+> Historical record. The statement that Docker/Compose was unavailable reflects
+> the authoring host at the time. See
+> [`2026-12-01-hardening.md`](2026-12-01-hardening.md) for the current gate; this
+> file is retained as the original starter evidence.
+
 Scope: local authoring environment, no Docker engine/Compose available. No
 component images pulled, built, started, published or tagged. No real music,
 NAS, credentials or production data accessed. GitHub repository metadata and

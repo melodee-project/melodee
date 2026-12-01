@@ -12,6 +12,11 @@ server {
     access_log off;
     error_log /var/log/nginx/error.log crit;
     add_header Strict-Transport-Security "max-age=31536000" always;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    # Browser/UI default. API routes override this with a provisional bound below.
     client_max_body_size 1m;
     # Docker DNS resolves replacement containers dynamically. Preserve URI and args.
     resolver 127.0.0.11 valid=10s ipv6=off;
@@ -44,16 +49,22 @@ server {
         limit_req zone=melodee_shares burst=20 nodelay;
         limit_req_status 429;
         include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
         proxy_pass $api;
     }
     location = /api/v1/public/shares {
         limit_req zone=melodee_shares burst=20 nodelay;
         limit_req_status 429;
         include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
         proxy_pass $api;
     }
     location ^~ /api/ {
+        # Provisional API request bound; qualify exact per-route upload/artwork
+        # limits against the selected API contract (D-06). Share routes keep 1m.
+        client_max_body_size 16m;
         include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
         proxy_pass $api;
     }
     location = /healthz {
@@ -65,9 +76,11 @@ server {
         proxy_pass $api;
     }
     # Initial compatibility route inventory from upstream Auth UI config;
-    # qualify complete OpenSubsonic/Jellyfin paths against selected API.
+    # qualify complete OpenSubsonic/Jellyfin paths (including any /emby/ prefix
+    # and other top-level client routes) against the selected API.
     location ~ ^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) {
         include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
         proxy_pass $api;
     }
     # Unknown routes never become an Auth/Admin SPA.

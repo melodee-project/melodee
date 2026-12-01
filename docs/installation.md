@@ -40,7 +40,12 @@ Place the matching full certificate chain and private key at
 An internal CA is acceptable only if its trust chain is installed on all clients,
 including the CLI image by a qualified mechanism. Never disable TLS validation.
 Configure the actual mounted library/inbound paths in `.env`; do not silently
-create replacement directories for a missing NAS. See [configuration](configuration.md).
+create replacement directories for a missing NAS. `configure` creates the default
+local paths `./data/library`, `./data/inbound`, `./secrets/tls` and `./cli-work`.
+If the defaults are not the intended storage, edit `.env` and mount the real paths
+before running preflight; preflight checks existence and writability but cannot
+detect a mount that disappeared behind an existing directory. See
+[configuration](configuration.md).
 
 ## Install
 
@@ -50,13 +55,21 @@ python3 scripts/system.py install
 python3 scripts/system.py status
 ```
 
-The helper refuses a pre-existing named database volume, pulls the pinned images
-(including the CLI), starts PostgreSQL, applies initial migrations with the API
-operator command, then starts the remaining services. The schema-check service
-verifies that the selected API sees the current schema; it must not mutate it.
-This is a candidate implementation requiring real-stack qualification. Do not
-retry a failed first install by deleting its database or media. Diagnose using
-[operations](operations.md). Never use `docker compose down -v` as troubleshooting.
+The helper detects existing Compose containers, volumes and networks by project
+label and refuses to adopt them. After a partial failure, run
+`python3 scripts/system.py install --resume` to continue the same project; it
+re-applies the API migration command (expected to be idempotent), verifies
+`migrate --check --require-current`, then starts the stack. If a database volume
+belongs to a different project name, the helper warns instead of silently
+creating an empty database: changing `COMPOSE_PROJECT_NAME` does not migrate
+data. This is a candidate implementation requiring real-stack qualification. Do
+not retry a failed first install by deleting its database or media. Never use
+`docker compose down -v` as troubleshooting.
+
+`status` and `stop` deliberately bypass the qualification gate, so a broken
+installation with missing TLS files or unreadable storage can still be inspected
+and shut down. `start`, `pull` and `bootstrap` require the full gate. See
+[operations](operations.md).
 
 ## Storage, bootstrap and authentication
 

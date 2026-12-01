@@ -1,6 +1,6 @@
 # Release policy
 
-The product distribution uses independent semantic versioning. `0.1.0-dev.0` is
+The product distribution uses independent semantic versioning. `0.1.0-dev.1` is
 the development scaffold; `1.0.0` is a future qualified first product release,
 not the API release number. UI/CLI may keep CalVer. A product release freezes
 one exact compatible combination, not a demand that every component share a tag.
@@ -35,9 +35,10 @@ Supply-chain controls for CI actions and images must be hardened before release.
    images; the distribution itself does not need a combined application image.
 7. Keep prior supported release bundles and state compatibility policy.
 
-CI in this starter runs static tests and real Compose config rendering without
-pulls. It intentionally does not publish releases, images, tags or execute
-unqualified code. A later workflow should run isolated end-to-end qualification
+CI in this starter runs unit tests, lint, real nginx template checks, the
+synthetic-upstream edge routing test and real Compose config rendering without
+pulls, on Python 3.11 and 3.13. It intentionally does not publish releases,
+images, tags or execute unqualified code. A later workflow should run isolated end-to-end qualification
 with ephemeral projects, test credentials and synthetic media, preserve only
 sanitized evidence, and always clean up only its own resources. External approval
 remains a separate step.
