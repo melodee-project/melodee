@@ -1,0 +1,16 @@
+name: Distribution prechecks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  starter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static and Compose validation (no pull or deployment)
+        run: python3 scripts/do-prechecks.py --require-compose

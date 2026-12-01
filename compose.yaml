@@ -1,0 +1,167 @@
+# Distribution candidate topology. No build contexts, no legacy image, no latest.
+# First install: configure, pin verified images, install (migration), bootstrap.
+name: ${COMPOSE_PROJECT_NAME:-melodee}
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+x-api: &api-common
+  image: ${MELODEE_API_IMAGE:?populate a verified API image pin}
+  env_file:
+    - path: ./config/api.env
+      required: false
+  environment:
+    MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD:?configure a DB password}@postgres:5432/melodee
+    MELODEE_HTTP_BIND: 0.0.0.0:8080
+    MELODEE_PUBLIC_BASE_URL: https://${MELODEE_HOSTNAME:?configure hostname}
+    MELODEE_WEBAUTHN_RP_ID: ${MELODEE_HOSTNAME:?configure hostname}
+    MELODEE_WEBAUTHN_ORIGIN: https://${MELODEE_HOSTNAME:?configure hostname}
+    MELODEE_DEVICE_CLIENT_ID: melodee-cli
+    MELODEE_LOG_FORMAT: json
+    MELODEE_LOG_FILTER: info
+  volumes:
+    - api-data:/var/lib/melodee
+    - type: bind
+      source: ${MELODEE_LIBRARY_PATH:?configure library path}
+      target: /media/library
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${MELODEE_INBOUND_PATH:?configure inbound path}
+      target: /media/inbound
+      bind:
+        create_host_path: false
+  networks: [front, database]
+  security_opt: [no-new-privileges:true]
+  logging: *logging
+  stop_grace_period: 45s
+
+services:
+  postgres:
+    image: ${MELODEE_POSTGRES_IMAGE:?populate verified PostgreSQL image pin}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: melodee
+      POSTGRES_DB: melodee
+      POSTGRES_PASSWORD: ${MELODEE_DB_PASSWORD:?configure a DB password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U melodee -d melodee']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+    stop_grace_period: 60s
+
+  schema-check:
+    <<: *api-common
+    command: [migrate, --check, --require-current]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+
+  api:
+    <<: *api-common
+    command: [serve]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      schema-check:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, curl, -fsS, 'http://127.0.0.1:8080/readyz']
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 10
+
+  auth-ui:
+    image: ${MELODEE_AUTH_UI_IMAGE:?populate verified Auth UI image pin}
+    restart: unless-stopped
+    # Adapts the CURRENT documented upstream nginx template to internal HTTP.
+    # Release qualification must verify these image paths and static assets.
+    environment:
+      MELODEE_UI_PORT: "8080"
+      NGINX_ENVSUBST_FILTER: '^MELODEE_UI_PORT$'
+    volumes:
+      - ./config/auth-ui/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+    networks: [front]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  admin-ui:
+    image: ${MELODEE_ADMIN_UI_IMAGE:?populate verified Admin UI image pin}
+    restart: unless-stopped
+    # Proposed image contract: HTTP 8080; serve /admin/ and its own hashed assets.
+    networks: [front]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  proxy:
+    image: ${MELODEE_PROXY_IMAGE:?populate verified nginx image pin}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+      auth-ui:
+        condition: service_started
+      admin-ui:
+        condition: service_started
+    environment:
+      MELODEE_HOSTNAME: ${MELODEE_HOSTNAME:?configure hostname}
+      NGINX_ENVSUBST_FILTER: '^MELODEE_HOSTNAME$'
+    ports:
+      - '${MELODEE_BIND_IP:-127.0.0.1}:443:443'
+    volumes:
+      - ./config/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./config/nginx/proxy.inc:/etc/nginx/conf.d/melodee-proxy.inc:ro
+      - type: bind
+        source: ${MELODEE_TLS_PATH:?configure TLS path}
+        target: /etc/nginx/tls
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      front:
+        aliases: ['${MELODEE_HOSTNAME:?configure hostname}']
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+
+  cli:
+    image: ${MELODEE_CLI_IMAGE:?populate verified CLI image pin}
+    profiles: [tools]
+    restart: "no"
+    # CLI image contract: ENTRYPOINT ["melodee"], command arguments passed through.
+    # Use ./melodee; do not start the tools profile with `up`.
+    command: [--help]
+    working_dir: /workspace
+    environment:
+      HOME: /workspace
+      XDG_CONFIG_HOME: /workspace/.config
+      XDG_STATE_HOME: /workspace/.state
+    volumes:
+      - type: bind
+        source: ${MELODEE_CLI_PATH:?configure CLI workspace}
+        target: /workspace
+        bind:
+          create_host_path: false
+    networks: [front]
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    logging: *logging
+
+networks:
+  front: {}
+  database:
+    internal: true
+volumes:
+  postgres-data:
+  api-data:

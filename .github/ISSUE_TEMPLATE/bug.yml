@@ -1,0 +1,23 @@
+name: Distribution bug
+description: Report a deployment, integration or upgrade issue
+title: '[distribution] '
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Distribution version and architecture
+      description: Include VERSION, OS, amd64/arm64, Docker Compose version.
+    validations:
+      required: true
+  - type: textarea
+    id: symptoms
+    attributes:
+      label: Steps, expected behavior and observed behavior
+      description: Redact credentials, paths, personal media details and tokens. Do not attach .env, database dumps or certificates.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Sanitized evidence
+      description: Component versions, redacted status and relevant log excerpts only.
