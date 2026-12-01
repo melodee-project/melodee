@@ -18,3 +18,4 @@ artifacts/
 *.key
 *.crt
 *.dump
+.review-tmp/
