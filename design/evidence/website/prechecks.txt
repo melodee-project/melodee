@@ -1,0 +1,21 @@
+
+> melodee-website@0.1.0 prechecks
+> node scripts/prechecks.mjs
+
+PASS dependency and lockfile integrity (0.0s) — 1433 packages, 1 dev, 2 reviewed install scripts
+PASS clean npm ci dry-run (0.9s) — committed lockfile installs
+PASS npm security audit (0.5s) — 0 critical, 0 high, 0 moderate, 0 low
+PASS dependency licensing (0.0s) — 1433 packages; 5 notices; 4 metadata corrections
+PASS secret scanning (0.0s) — 73 tracked text files
+PASS legacy archive and canonical gate (0.0s) — legacy archive pending; canonical cutover correctly refused
+PASS documentation preparation and unit tests (0.1s) — 2 test files
+PASS production build (local) (40.2s) — Docusaurus production build + output verifier
+PASS internal links and anchors (local) (0.0s) — 817 targets across 24 HTML files
+PASS browser smoke, search, Mermaid and visual checks (local) (2.6s) — Chromium light/dark, mobile, search, Mermaid
+PASS production build (GitHub Pages preview) (40.5s) — Docusaurus production build + output verifier
+PASS internal links and anchors (preview) (0.0s) — 817 targets across 24 HTML files
+PASS browser smoke, search, Mermaid and visual checks (preview) (2.6s) — base-path assets, navigation, search, Mermaid, themes
+PASS custom-domain canonical fixture build (40.1s) — synthetic reviewed redirect (1) and archive under root base
+
+PRECHECKS PASSED: 14 mandatory checks in 127.8s.
+No vulnerabilities, no unreviewed licenses/install scripts/secrets, both build modes verified, canonical cutover still gated.

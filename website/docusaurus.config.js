@@ -11,6 +11,7 @@ module.exports = {
   organizationName: 'melodee-project', projectName: 'melodee',
   noIndex: mode !== 'canonical',
   onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
   markdown: {format: 'detect', mermaid: true, hooks: {onBrokenMarkdownLinks: 'throw'}},
   i18n: {defaultLocale: 'en', locales: ['en']},
   themes: ['@docusaurus/theme-mermaid', [require.resolve('@easyops-cn/docusaurus-search-local'), {

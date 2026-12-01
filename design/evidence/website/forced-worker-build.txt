@@ -1,0 +1,13 @@
+
+> melodee-website@0.1.0 build
+> node scripts/prepare.mjs && docusaurus build && node scripts/verify-build.mjs
+
+Website input check passed (14 docs; 0.1.0-dev.1; local; legacy archive pending; API not-imported).
+[INFO] [en] Creating an optimized production build...
+[webpackbar] ℹ Compiling Client
+[webpackbar] ℹ Compiling Server
+[webpackbar] ✔ Server: Compiled successfully in 7.28s
+[webpackbar] ✔ Client: Compiled successfully in 37.63s
+[SUCCESS] Generated static files in "build".
+[INFO] Use `npm run serve` command to test your build locally.
+Website output check passed: 19 required routes, brand assets and reviewed redirects (local).

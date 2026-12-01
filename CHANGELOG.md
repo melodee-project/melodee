@@ -16,6 +16,10 @@
   shellcheck configuration and a Python 3.11/3.13 CI matrix with nginx.
 - Add licensing scope notice, logo in the README, graphics provenance notes and
   refreshed status/evidence records. No image was published or qualified.
+- Website: remediate all npm advisories to zero with three documented transitive
+  overrides, commit the Playwright browser gate, add `npm run prechecks`
+  (audit, licensing, secrets, lock integrity, builds, links, browser/visual),
+  harden the Pages workflow and add Dependabot grouping.
 
 ## 0.1.0-dev.0 — initial development starter
 

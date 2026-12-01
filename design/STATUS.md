@@ -33,6 +33,11 @@ or a supported installation.
   the published image).
 - New tests cover lock rejection, storage-path safety, provider-file allowlist,
   `.env`/Compose drift, install resume, label-based stop and the route table.
+- The documentation website under `website/` was independently gated: npm audit
+  0/0/0/0 with documented transitive overrides, clean `npm ci`, local/Pages-preview
+  builds, link/anchor and Chromium browser checks. Canonical cutover remains
+  blocked by the unreviewed legacy archive. See
+  `design/evidence/website/remediation.md`.
 
 ## What the gates actually prove
 

@@ -43,6 +43,10 @@ def check_links() -> list[tuple[str, str]]:
                 target = match.group(1).strip()
                 if not target or target.startswith(('http://', 'https://', '#', 'mailto:')):
                     continue
+                # Absolute paths are website routes published by Docusaurus, not
+                # local repository files; the website output checker validates them.
+                if target.startswith('/'):
+                    continue
                 target = target.split('#', 1)[0]
                 if target and not (path.parent / target).exists():
                     broken.append((str(path.relative_to(ROOT)), target))

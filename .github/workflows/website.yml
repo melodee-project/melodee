@@ -11,32 +11,43 @@ concurrency:
   group: website-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
-      MELODEE_WEBSITE_MODE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && vars.MELODEE_WEBSITE_MODE || 'preview' }}
+      MELODEE_WEBSITE_MODE: ${{ vars.MELODEE_WEBSITE_MODE || 'preview' }}
     defaults:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      # Actions are pinned by commit SHA; update deliberately with a reviewed lock change.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: website/.nvmrc
-      - name: Require committed dependency lock
-        run: |
-          test -f package-lock.json || { echo 'Run npm install --package-lock-only, review and commit package-lock.json before CI.'; exit 1; }
-      - run: npm ci
-      - run: npm run check
-      - run: npm run build
-      - name: Upload Pages artifact
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Install from committed lockfile
+        run: npm ci
+      - name: Install Chromium for browser checks
+        run: npx playwright install --with-deps chromium
+      - name: Mandatory dependency, build, link and browser prechecks
+        run: npm run prechecks
+      - name: Build deployment artifact in the selected mode
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
-        uses: actions/upload-pages-artifact@v3
+        env:
+          DOCUSAURUS_NO_PERSISTENT_CACHE: "1"
+        run: npm run build
+      - name: Upload Pages artifact after mandatory checks
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
         with:
           path: website/build
   deploy:
+    needs: verify
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
-    needs: build
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -47,4 +58,4 @@ jobs:
     steps:
       - name: Deploy verified artifact
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

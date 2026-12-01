@@ -4,7 +4,7 @@
 
 ## A. Qualify new site without disturbing the old one
 
-1. Apply and commit the reviewed website overlay, including an actual `package-lock.json`. Run full quality and browser checks. Fix all failures before enabling any deployment.
+1. Apply and commit the reviewed website overlay, including an actual `package-lock.json`. Run `npm ci` and the full `npm run prechecks` gate (audit, licenses, secrets, builds, links and browser checks). Fix all failures before enabling any deployment.
 2. In **new** `melodee` repository Settings → Pages, select **GitHub Actions** as the source. Leave custom domain unset. Keep the old site and settings unchanged. Verify organization domain ownership first (Settings → Pages, DNS TXT verification) if not already verified.
 3. Configure the `github-pages` environment to allow only `main` and appropriate reviewers/protection. In Settings → Secrets and variables → Actions → Variables set `MELODEE_WEBSITE_MODE=preview` and `MELODEE_WEBSITE_DEPLOY=true` only after owner approval. This enables deployments on main pushes and manual runs. Workflow never deploys PRs or arbitrary branches. Keep `MELODEE_WEBSITE_DEPLOY` unset or false otherwise.
 4. Run Website quality and Pages from main. Visit `https://melodee-project.github.io/melodee/` if Pages assigns that project URL; use the actual deployment URL from the Actions environment. Verify route reloads, assets, browser theme toggle, search, diagrams, mobile, noindex and all key URLs. If organization-level Pages routing changes the URL, update and test `site-settings.cjs` rather than guessing.

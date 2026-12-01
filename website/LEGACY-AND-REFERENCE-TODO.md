@@ -2,8 +2,8 @@
 
 | ID | Deliverable | Status |
 | --- | --- | --- |
-| W-01 | npm lock, license/advisory review, full build under Node 24 | Open; registry unavailable in preparation environment |
-| W-02 | Browser/keyboard/visual regression, light/dark, mobile, local search, Mermaid, project base URL | Open; no rendered Docusaurus build |
+| W-01 | npm lock, license/advisory review, full build under Node 24 | Closed: lock committed, audit 0 across the full tree, clean `npm ci`, local/preview builds and browser gate pass. See `../design/evidence/website/`. |
+| W-02 | Browser/keyboard/visual regression, light/dark, mobile, local search, Mermaid, project base URL | Automated checks pass for both base paths, including keyboard focus, light/dark screenshots and search/Mermaid; owner visual acceptance remains recommended. |
 | W-03 | Real exact API artifact import and rendered operation reference | Import tooling present; artifact and interactive reference pending |
 | W-04 | Pinned curated component guide import/provenance | Links present; automated sync of sibling guides pending |
 | W-05 | Complete legacy static archive, old URLs, redirect/crawl evidence | Open; production build blocked until reviewed |

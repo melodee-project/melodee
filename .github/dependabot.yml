@@ -1,0 +1,46 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps(website)
+    groups:
+      docusaurus:
+        patterns:
+          - "@docusaurus/*"
+          - "@easyops-cn/docusaurus-search-local"
+          - "@mdx-js/react"
+          - "prism-react-renderer"
+          - "react"
+          - "react-dom"
+        update-types:
+          - minor
+          - patch
+      website-tooling:
+        patterns:
+          - "playwright"
+          - "@playwright/*"
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # Docusaurus majors need an owner-reviewed migration, not an automatic bump.
+      - dependency-name: "@docusaurus/*"
+        update-types:
+          - version-update:semver-major
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps(actions)
+    groups:
+      actions:
+        patterns:
+          - "*"

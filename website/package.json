@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22 <27"
+    "node": ">=22 <27",
+    "npm": ">=10 <12"
   },
   "scripts": {
     "start": "node scripts/prepare.mjs && docusaurus start --host 127.0.0.1",
@@ -12,7 +13,9 @@
     "check": "node scripts/prepare.mjs && node --test scripts/*.test.mjs",
     "clear": "docusaurus clear",
     "docs:version": "docusaurus docs:version",
-    "import:api": "node scripts/import-api.mjs"
+    "import:api": "node scripts/import-api.mjs",
+    "prechecks": "node scripts/prechecks.mjs",
+    "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
@@ -25,6 +28,11 @@
     "react": "19.2.0",
     "react-dom": "19.2.0"
   },
+  "overrides": {
+    "tinypool": "2.1.2",
+    "serialize-javascript": "7.1.4",
+    "uuid": "11.1.1"
+  },
   "browserslist": {
     "production": [
       ">0.5%",
@@ -36,5 +44,12 @@
       "last 3 firefox version",
       "last 5 safari version"
     ]
+  },
+  "devDependencies": {
+    "playwright": "1.64.1"
+  },
+  "allowScripts": {
+    "core-js@3.51.0": true,
+    "fsevents@2.3.3": true
   }
 }

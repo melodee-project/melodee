@@ -2,6 +2,21 @@
 
 These instructions supplement (never supersede) root repository rules. Scope: website, `docs/site/`, and all documentation changes that affect published pages.
 
+## Dependency security (mandatory)
+
+- Every website change runs `npm ci` from the committed lock and then
+  `npm run prechecks`; zero critical, high, moderate or low advisories are
+  accepted across the full tree. Do not suppress audits, exclude development
+  dependencies, run `npm audit fix --force` or regenerate the lock in CI.
+- Docusaurus core packages and official plugins stay version-aligned. New
+  dependencies require advisory and license review, an entry in
+  `licensing.json`/`THIRD-PARTY-NOTICES.md` when relevant, and a committed lock.
+- Overrides are permitted only as documented in `DEPENDENCY-SECURITY.md`, with
+  a regression test and a removal condition. No Git, file, HTTP or unreviewed
+  lifecycle-script dependencies.
+- Node 24 / npm 11 are the primary toolchain (`.nvmrc`, `engines`) and CI uses
+  the committed lockfile without silently regenerating it.
+
 ## Non-negotiable
 
 - Respect existing `docs/` user-facing vs `design/` engineering/evidence convention. Do not publish `design/` automatically, secrets, real media metadata, credentials, local diagnostics, or unreleased private configuration.
@@ -17,7 +32,7 @@ These instructions supplement (never supersede) root repository rules. Scope: we
 1. Read affected root docs, API/component contracts, manifest and relevant design evidence. Determine whether the public documentation changes.
 2. Update authoritative documentation and affected `docs/site/`, sidebar/content manifest, release status inputs or blog only as needed. Avoid unnecessary content duplication.
 3. Review commands, paths, version pins, prerequisites, security constraints, links, accessibility and availability statements. Use actual current code and fixtures, not assumptions.
-4. Run `npm run check`, `npm run build` in website. For changes to routing or deployment also run `MELODEE_WEBSITE_MODE=preview npm run build`. Canonical requires legacy gate. Test visual/interactive changes on actual browser at narrow and wide viewports, both color modes, with keyboard-only navigation and search.
+4. Run `npm run check` and the mandatory `npm run prechecks` in website. For changes to routing or deployment also run `MELODEE_WEBSITE_MODE=preview npm run build`. Canonical requires legacy gate. Test visual/interactive changes on actual browser at narrow and wide viewports, both color modes, with keyboard-only navigation and search.
 5. Report exact source revision, files changed, tests and outcomes, browser evidence, gaps, release impact and any owner decisions needed. Never label skipped checks as passes.
 
 For release snapshots and downstream documentation sync see `MAINTENANCE.md`. For domain/legacy changes see `CUTOVER.md`. No dependencies without a reviewed pinned version, license/advisory review and committed lockfile. Do not hide vulnerabilities via forced npm upgrades or change build checks merely to obtain a pass.
