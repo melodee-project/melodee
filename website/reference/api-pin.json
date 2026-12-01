@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "status": "not-imported",
+  "repository": "melodee-project/melodee-api",
+  "sourceCommit": null,
+  "artifactPath": "openapi/v1/openapi.json",
+  "sha256": null,
+  "contractVersion": null
+}

@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "target": "melodee-project/melodee",
+  "type": "additive-source-overlay",
+  "files": [
+    {
+      "path": ".github/workflows/website.yml",
+      "sha256": "87841e0920a0207e2ab387d408da9c8eea2de54e9f3c93a0cbfec4aa4d8b6da0"
+    },
+    {
+      "path": "WEBSITE-STARTER.md",
+      "sha256": "2ce8d41ba4c60a0eea2ab0d4be560109ac980fb847b41238c64b9869852c8f43"
+    },
+    {
+      "path": "docs/site/api.md",
+      "sha256": "793cc32574e112769b1f2cbc8c4281ad02d0a37614b874d6a79b47b402c6083f"
+    },
+    {
+      "path": "docs/site/architecture.md",
+      "sha256": "254fb40b5ab4c3c5283b975bb0f0ee84616eb6dc482702be006915fe9c47363a"
+    },
+    {
+      "path": "docs/site/clients.md",
+      "sha256": "4ede6c2469355a5c6cec6b90c0bca0a7fe5ef6f68f1ead0858abbfe111410782"
+    },
+    {
+      "path": "docs/site/community.md",
+      "sha256": "5b55b7d6cc45814071bf4acfb3a9eaba238ca7b2fdaa0580ff59fb409e5fcd18"
+    },
+    {
+      "path": "docs/site/concepts.md",
+      "sha256": "9f0ddf89e79704e11a5aed8384a8d65be89fbc8dbcca3e75e18f148d66837408"
+    },
+    {
+      "path": "docs/site/intro.md",
+      "sha256": "2066d52e441f25855b32a7b4953909d4934bd2d29822ecbe1a4d9e0fa5c55e5e"
+    },
+    {
+      "path": "docs/site/release-policy.md",
+      "sha256": "8399ea1a2011fbdf3667c0e1e468d456a7bb727a7e3ebc048a19aaf78ac3e010"
+    },
+    {
+      "path": "graphics/social/README.md",
+      "sha256": "ede27012e530cfd2579c96d488d4159eab34af46788c90e1c27efa6bfb9cf5a1"
+    },
+    {
+      "path": "graphics/social/melodee-1280x640.png",
+      "sha256": "fefc7197866d2ffe2fdaaed4358161122d596786ce91922ee1661bc76b6618cd"
+    },
+    {
+      "path": "website/.gitignore",
+      "sha256": "f217a2d904c226d5f82e805685fc9001ae3f51b1f955f47d5d5b688a1c18d8fd"
+    },
+    {
+      "path": "website/.nvmrc",
+      "sha256": "68ca3fba3b7e864770cb61aeb306d4bd4354b68ab4dd38450860c5d823e42a53"
+    },
+    {
+      "path": "website/AGENT-HANDOFF.md",
+      "sha256": "598c6339ab3efaacec32a791ef705037be4f37e6380afd8ff1e461ee2e5d7a62"
+    },
+    {
+      "path": "website/AGENTS.md",
+      "sha256": "495ad27d7d349d838024d1c5e52742c2921bbbd7ae6fd371696cd1368ce9bfe1"
+    },
+    {
+      "path": "website/CUTOVER.md",
+      "sha256": "21ca361b0da5884374859612d266d9193d8a194fb0765a935fe328021eef7cf2"
+    },
+    {
+      "path": "website/LEGACY-AND-REFERENCE-TODO.md",
+      "sha256": "ba9b5e42d21964f011cf38db266c45a98c91db9ae257491b15d13e495274a439"
+    },
+    {
+      "path": "website/MAINTENANCE.md",
+      "sha256": "8dbeede233e49ffbf88032a99a7d1db4479e6445903eca7f38a23cbd4b573e43"
+    },
+    {
+      "path": "website/README.md",
+      "sha256": "c770541ff39009a519182cbb689914a2f344855363f2c0c9b7186300d80d4fc0"
+    },
+    {
+      "path": "website/VERIFICATION.md",
+      "sha256": "73e7acfe4d1d75c5ac62c25a93863152fa8f4840268c6f7db188fdd8240829da"
+    },
+    {
+      "path": "website/blog/2026-12-01-a-new-melodee.md",
+      "sha256": "efb00416b3da5714a83b81da673aa29eba59ad0cf2175f519d445dba0dd1f3c8"
+    },
+    {
+      "path": "website/blog/authors.yml",
+      "sha256": "0232f5cc9e636bd23767620da7de359312a09e0604b469997459e34ab907195d"
+    },
+    {
+      "path": "website/branding.json",
+      "sha256": "82bf214d452f8aff66251dd8f31eb22a3cb237f60414c1d9b702cfd1fad32237"
+    },
+    {
+      "path": "website/content-manifest.json",
+      "sha256": "c0e74aa1a9e6713118e9d48980af9fab09710859a4ca8336a1775e99c0b38f6f"
+    },
+    {
+      "path": "website/docusaurus.config.js",
+      "sha256": "69fafcf0b396f0ea17f4bde4a3ff7bce070d8b78014fb829d446279001a0bc88"
+    },
+    {
+      "path": "website/legacy/redirects.json",
+      "sha256": "189601b96ba0c6d04775e27d876079446f09382339a09e0c7effa4e229a22f4b"
+    },
+    {
+      "path": "website/package.json",
+      "sha256": "803d0126adb51d5741b45c213b11b3200cfa4cc2b0fb1d874fc6d6d0df17a785"
+    },
+    {
+      "path": "website/reference/api-pin.json",
+      "sha256": "1e14475722940f5ae83805ea36ee232f3ef5843af72bcdce33fec97cd2bb27d5"
+    },
+    {
+      "path": "website/scripts/import-api.mjs",
+      "sha256": "10fe4f32b5fbd5f8a2f589e5f62a8610833e7d205cf23132bed906a016d0f717"
+    },
+    {
+      "path": "website/scripts/lib.mjs",
+      "sha256": "71aac2478ca73f648867131b6f245a7d626219b93637805ec5ad00e6af2cacc3"
+    },
+    {
+      "path": "website/scripts/lib.test.mjs",
+      "sha256": "4de7ca84fa27f3b24cc70a94a549b535af05c4d2d63bad43c02b7848f596a007"
+    },
+    {
+      "path": "website/scripts/prepare.mjs",
+      "sha256": "710fbfdbb979cd60c328f84332623f330c20a8cc11cb574e356f969755379281"
+    },
+    {
+      "path": "website/scripts/verify-build.mjs",
+      "sha256": "4639a10cbff101332d48b85c61edeff784c484af3a02dbcfc14cec5e0a93937e"
+    },
+    {
+      "path": "website/sidebars.js",
+      "sha256": "f1208dffa39b4ad674fcc1fa489a9f641497ad476bd7eafccc76e9f07d5f9ef8"
+    },
+    {
+      "path": "website/site-settings.cjs",
+      "sha256": "3eefbfc2d4cd427970b2b7e40f96ba19dbb48ca6790f70dec6e52a2434174c89"
+    },
+    {
+      "path": "website/src/css/custom.css",
+      "sha256": "4fa086f88f8008a24050d3afb79caed4acc1cb092812670b17c3c66232c4f3d1"
+    },
+    {
+      "path": "website/src/pages/api-reference.jsx",
+      "sha256": "ebaf75d570129e222bb69465dde34d47bef28be46fc29da4b55c89b908112d79"
+    },
+    {
+      "path": "website/src/pages/index.jsx",
+      "sha256": "81a3ef3ccfdcda7329f5be88f5ed5eb0d217c721c582680e44752f513420b100"
+    },
+    {
+      "path": "website/src/pages/legacy.jsx",
+      "sha256": "a8e077cc27840d6fb698422f84d5dfcfbd7367b5cf344b5bf5c3eee6337de65d"
+    },
+    {
+      "path": "website/src/pages/releases.jsx",
+      "sha256": "24b66265f12facfbecb9219cd09ef7d0d25e0fe568bdff252dfdb54c4dcb4af6"
+    },
+    {
+      "path": "website/static/img/favicon.ico",
+      "sha256": "6a5bca899afee7fd5fe2e09264d92d168994f61e360bfd934113ec00057830bb"
+    },
+    {
+      "path": "website/static/img/melodee-badge-original.webp",
+      "sha256": "bb6121584f77aed23af7288b707f326626d3384a265931a426b4f63c3adf0d9d"
+    },
+    {
+      "path": "website/static/img/melodee-badge.webp",
+      "sha256": "48be90a9a5d12ee76ed0b8e5af32f0ca928475f05aac39b2f3d687e5cfa22f36"
+    },
+    {
+      "path": "website/static/img/social-preview.png",
+      "sha256": "fefc7197866d2ffe2fdaaed4358161122d596786ce91922ee1661bc76b6618cd"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "distributionDocs": [
+    "installation.md",
+    "configuration.md",
+    "operations.md",
+    "backup-restore.md",
+    "upgrades.md",
+    "cli.md",
+    "legacy-migration.md"
+  ],
+  "siteDocs": [
+    "site/intro.md",
+    "site/concepts.md",
+    "site/architecture.md",
+    "site/clients.md",
+    "site/api.md",
+    "site/community.md",
+    "site/release-policy.md"
+  ]
+}

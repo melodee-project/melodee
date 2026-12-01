@@ -1,0 +1,7 @@
+node_modules/
+.docusaurus/
+.cache-loader/
+build/
+src/generated/
+*.log
+.DS_Store

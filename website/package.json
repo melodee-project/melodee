@@ -1,0 +1,40 @@
+{
+  "name": "melodee-website",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22 <27"
+  },
+  "scripts": {
+    "start": "node scripts/prepare.mjs && docusaurus start --host 127.0.0.1",
+    "build": "node scripts/prepare.mjs && docusaurus build && node scripts/verify-build.mjs",
+    "serve": "docusaurus serve --host 127.0.0.1",
+    "check": "node scripts/prepare.mjs && node --test scripts/*.test.mjs",
+    "clear": "docusaurus clear",
+    "docs:version": "docusaurus docs:version",
+    "import:api": "node scripts/import-api.mjs"
+  },
+  "dependencies": {
+    "@docusaurus/core": "3.10.2",
+    "@docusaurus/preset-classic": "3.10.2",
+    "@docusaurus/theme-mermaid": "3.10.2",
+    "@easyops-cn/docusaurus-search-local": "0.55.3",
+    "@mdx-js/react": "3.1.1",
+    "clsx": "2.1.1",
+    "prism-react-renderer": "2.4.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "browserslist": {
+    "production": [
+      ">0.5%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 3 chrome version",
+      "last 3 firefox version",
+      "last 5 safari version"
+    ]
+  }
+}

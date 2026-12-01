@@ -1,0 +1,21 @@
+// Offline import from an owner-supplied clean source checkout and reviewed commit + digest.
+import fs from 'node:fs';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {site,sha256,writeJson,apiState} from './lib.mjs';
+const [checkout,commit,digest]=process.argv.slice(2);
+if(!checkout||! /^[0-9a-f]{40}$/.test(commit??'')||! /^[0-9a-f]{64}$/.test(digest??'')) throw Error('Usage: npm run import:api -- /path/to/melodee-api <full-commit-sha> <reviewed-sha256>');
+const git=(args,opts={})=>execFileSync('git',['-C',checkout,...args],{maxBuffer:16*1024*1024,...opts});
+const remote=git(['remote','get-url','origin'],{encoding:'utf8'}).trim();
+if(!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)melodee-project\/melodee-api(?:\.git)?$/.test(remote)) throw Error('Checkout origin is not the authoritative API repository.');
+const resolved=git(['rev-parse','--verify',`${commit}^{commit}`],{encoding:'utf8'}).trim();
+if(resolved!==commit) throw Error('Exact commit verification failed.');
+const bytes=git(['show',`${commit}:openapi/v1/openapi.json`]);
+if(sha256(bytes)!==digest) throw Error('Source digest mismatch. Reconcile upstream handoff; do not bypass.');
+const spec=JSON.parse(bytes.toString('utf8'));
+const pin={schema:1,status:'imported',repository:'melodee-project/melodee-api',sourceCommit:commit,artifactPath:'openapi/v1/openapi.json',sha256:digest,contractVersion:spec.info?.version};
+apiState(pin,bytes);
+const dest=path.join(site,'static/reference/openapi.json');
+fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,bytes);
+writeJson(path.join(site,'reference/api-pin.json'),pin);
+console.log('Imported pinned OpenAPI artifact. Review the diff and run check/build; commit artifact and pin together.');

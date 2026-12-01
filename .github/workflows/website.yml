@@ -1,0 +1,50 @@
+name: Website quality and Pages
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: website-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      MELODEE_WEBSITE_MODE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && vars.MELODEE_WEBSITE_MODE || 'preview' }}
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: website/.nvmrc
+      - name: Require committed dependency lock
+        run: |
+          test -f package-lock.json || { echo 'Run npm install --package-lock-only, review and commit package-lock.json before CI.'; exit 1; }
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/build
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified artifact
+        id: deployment
+        uses: actions/deploy-pages@v4
