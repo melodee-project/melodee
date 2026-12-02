@@ -153,3 +153,4 @@ export type {
   Contact,
   Identity,
 };
+export { AUTOMATION_SCOPES } from "./schemas";

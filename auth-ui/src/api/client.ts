@@ -1,9 +1,18 @@
 import type { z } from "zod";
 import { browserSessionSchema } from "./schemas";
 import type { BrowserSession } from "./schemas";
+import { sessionProtocol } from "../shared/session-protocol";
 
 const API_PREFIX = "/api/v1/";
 const REFRESH_URL = "/api/v1/auth/refresh";
+
+/**
+ * Explicitly allowlisted public metadata paths outside `/api/v1/`. The liveness
+ * document carries only `status`, `service` and `version`; the sign-in page reads
+ * it to negotiate contract compatibility without downloading the OpenAPI
+ * document. Never add an authenticated path here.
+ */
+const PUBLIC_METADATA_URLS: ReadonlySet<string> = new Set(["/healthz"]);
 
 export type ApiErrorKind = "http" | "network" | "contract";
 
@@ -73,8 +82,12 @@ async function readError(response: Response): Promise<{ code: string }> {
   return { code: `http_${response.status}` };
 }
 
-async function execute(url: string, init: RequestInit): Promise<Response> {
-  if (!url.startsWith(API_PREFIX)) {
+async function execute(
+  url: string,
+  init: RequestInit,
+  options: { anonymous?: boolean } = {},
+): Promise<Response> {
+  if (!url.startsWith(API_PREFIX) && !PUBLIC_METADATA_URLS.has(url)) {
     throw new ApiError({
       kind: "contract",
       status: 0,
@@ -95,7 +108,9 @@ async function execute(url: string, init: RequestInit): Promise<Response> {
       ...init,
       method,
       headers,
-      credentials: "include",
+      // Public reads never attach the browser session. Only documented
+      // authenticated operations use the API-owned cookie.
+      credentials: options.anonymous ? "omit" : "include",
       redirect: "error",
       cache: "no-store",
       referrerPolicy: "no-referrer",
@@ -163,6 +178,24 @@ export async function getJson<T>(
     method: "GET",
     signal: signal ?? null,
   });
+  return parseJson(response, schema);
+}
+
+/**
+ * Read a documented public resource without sending any credential. Used by the
+ * anonymous share recipient route; the API remains the authority for expiry and
+ * revocation.
+ */
+export async function getAnonymousJson<T>(
+  url: string,
+  schema: z.ZodType<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await execute(
+    url,
+    { method: "GET", signal: signal ?? null },
+    { anonymous: true },
+  );
   return parseJson(response, schema);
 }
 
@@ -274,7 +307,7 @@ export function setSessionRefreshListener(listener: SessionListener | null): voi
   sessionListener = listener;
 }
 
-let inFlightRefresh: Promise<BrowserSession> | null = null;
+let inFlightRefresh: Promise<BrowserSession | null> | null = null;
 
 async function performRefresh(): Promise<BrowserSession> {
   const refreshed = await postNoBody(REFRESH_URL, browserSessionSchema);
@@ -283,24 +316,27 @@ async function performRefresh(): Promise<BrowserSession> {
 }
 
 /**
- * Refresh the browser session exactly once for this tab at a time. When the
- * Web Locks API is available the lock is cross-tab, so two open documents cannot
- * race the one-time refresh credential (the API treats replay as theft and
- * revokes the whole family).
+ * Refresh the browser session at most once across every same-origin tab and
+ * both applications (the Admin UI shares the cookie jar).
+ *
+ * The shared protocol uses one Web Lock name and falls back to a bounded
+ * same-origin storage lease when Web Locks are unavailable. A caller that finds
+ * another tab already rotated the shared cookie skips its own rotation and
+ * returns `null`; the cookie is fresh, so the caller's original request can be
+ * retried. The server's replay defence is unchanged: an actually replayed
+ * credential is still rejected and its family revoked.
  */
-export function refreshBrowserSession(): Promise<BrowserSession> {
+export function refreshBrowserSession(): Promise<BrowserSession | null> {
   if (!inFlightRefresh) {
-    inFlightRefresh = (async () => {
-      try {
-        const locks = navigator.locks;
-        if (locks && typeof locks.request === "function") {
-          return await locks.request("melodee-auth-session-refresh", performRefresh);
-        }
-        return await performRefresh();
-      } finally {
+    inFlightRefresh = sessionProtocol
+      .coordinateRefresh(performRefresh, (session) => ({
+        rotateAtMillis: session.rotateAtMillis,
+        sessionExpiresMillis: session.sessionExpiresAtMillis,
+      }))
+      .then((outcome) => (outcome.performed ? outcome.value : null))
+      .finally(() => {
         inFlightRefresh = null;
-      }
-    })();
+      });
   }
   return inFlightRefresh;
 }

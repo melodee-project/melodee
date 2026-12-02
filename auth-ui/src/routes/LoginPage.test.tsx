@@ -116,6 +116,9 @@ describe("sign-in request", () => {
     window.sessionStorage.setItem("melodee.auth.continuation", "/admin/library/tracks");
     mockApi(async () => jsonResponse({ status: "accepted" }, 202));
     renderAt("/auth/login?continue=https%3A%2F%2Fevil.example");
+    // Wait for capability discovery to settle so the provider update happens
+    // inside the test rather than after it.
+    expect(await screen.findByLabelText(/Email address/i)).toBeInTheDocument();
     expect(window.sessionStorage.getItem("melodee.auth.continuation")).toBeNull();
   });
 
@@ -246,6 +249,130 @@ describe("sign-in request", () => {
     expect(window.location.pathname).toBe("/auth/login");
   });
 
+  it("offers only enabled alternatives after a passkey failure", async () => {
+    installWebAuthn(async () => {
+      throw new DOMException("cancelled", "NotAllowedError");
+    });
+    mockApi(
+      async (url) => {
+        if (url === "/api/v1/auth/passkeys/sign-in/start") {
+          return jsonResponse(CHALLENGE);
+        }
+        throw new Error(`unexpected ${url}`);
+      },
+      {
+        auth: {
+          magicLink: { enabled: false },
+          recovery: { enabled: false },
+          google: { enabled: false },
+          passkey: { enabled: true },
+        },
+      },
+    );
+    renderAt("/auth/login");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sign in with a passkey" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/cancelled/i);
+    expect(alert).toHaveTextContent(/No other browser sign-in method is enabled/i);
+    expect(alert).not.toHaveTextContent(/emailed link/i);
+    expect(alert).not.toHaveTextContent(/Google/i);
+    expect(alert).not.toHaveTextContent(/recover your account/i);
+    expect(screen.queryByLabelText(/Email address/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Continue with Google/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps the validated continuation after cancellation and shows enabled methods", async () => {
+    installWebAuthn(async () => {
+      throw new DOMException("cancelled", "NotAllowedError");
+    });
+    mockApi(async (url) => {
+      if (url === "/api/v1/auth/passkeys/sign-in/start") {
+        return jsonResponse(CHALLENGE);
+      }
+      if (url === "/api/v1/auth/magic-links") {
+        return jsonResponse({ status: "accepted" }, 202);
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/login?continue=%2Fauth%2Fdevice");
+    await waitFor(() =>
+      expect(window.sessionStorage.getItem("melodee.auth.continuation")).toBe(
+        "/auth/device",
+      ),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sign in with a passkey" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /sign in with an emailed link/i,
+    );
+    expect(window.sessionStorage.getItem("melodee.auth.continuation")).toBe(
+      "/auth/device",
+    );
+    await userEvent.type(
+      screen.getByLabelText(/Email address/i),
+      "listener@example.test",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Send sign-in link" }));
+    await waitFor(() =>
+      expect(screen.getByText(/If that address can sign in/i)).toBeInTheDocument(),
+    );
+    expect(window.sessionStorage.getItem("melodee.auth.continuation")).toBe(
+      "/auth/device",
+    );
+  });
+
+  it("distinguishes API unavailability from a cancelled passkey prompt", async () => {
+    installWebAuthn(async () => assertionCredential());
+    const { calls } = mockApi(async (url) => {
+      if (url === "/api/v1/auth/passkeys/sign-in/start") {
+        return errorResponse(503, "passkeys_unavailable", "raw detail");
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/login");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sign in with a passkey" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/service is unavailable/i);
+    expect(alert).not.toHaveTextContent(/cancelled/i);
+    expect(alert).toHaveTextContent(/You can retry/i);
+    expect(
+      calls.some((call) => call.url === "/api/v1/auth/passkeys/sign-in/finish"),
+    ).toBe(false);
+    expect(window.location.pathname).toBe("/auth/login");
+  });
+
+  it("never signs in when the server rejects a genuine passkey verification", async () => {
+    installWebAuthn(async () => assertionCredential());
+    const { calls } = mockApi(async (url) => {
+      if (url === "/api/v1/auth/passkeys/sign-in/start") {
+        return jsonResponse(CHALLENGE);
+      }
+      if (url === "/api/v1/auth/passkeys/sign-in/finish") {
+        return errorResponse(422, "invalid_assertion", "raw detail");
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/login");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Sign in with a passkey" }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/did not accept this passkey/i);
+    expect(alert).toHaveTextContent(/You can retry/i);
+    expect(alert).not.toHaveTextContent(/raw detail/i);
+    expect(window.location.pathname).toBe("/auth/login");
+    expect(sessionStorage.getItem("melodee.auth.token")).toBeNull();
+    expect(calls.map((call) => call.url)).toEqual([
+      "/api/v1/auth/passkeys/sign-in/start",
+      "/api/v1/auth/passkeys/sign-in/finish",
+    ]);
+  });
+
   it("links to Google sign-in only when a browser return URL is configured", async () => {
     mockApi(async () => undefined);
     renderAt("/auth/login");
@@ -272,10 +399,33 @@ describe("sign-in request", () => {
     expect(await screen.findByText("You have signed out.")).toBeInTheDocument();
   });
 
-  it("fails closed when the server contract major is unsupported", async () => {
-    mockApi(async () => undefined, { api: { version: "2.0.0", major: "2" } });
+  it("fails closed when the served release version is unsupported", async () => {
+    mockApi(async () => undefined, { api: { version: "2.0.0" } });
     renderAt("/auth/login");
     expect(await screen.findByText(/incompatible version/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Email address/i)).not.toBeInTheDocument();
+  });
+
+  it("negotiates compatibility without downloading the OpenAPI document", async () => {
+    const { fetchMock, calls } = mockApi(async () => undefined);
+    renderAt("/auth/login");
+    expect(await screen.findByLabelText(/Email address/i)).toBeInTheDocument();
+    const requested = fetchMock.mock.calls.map((call) => String(call[0]));
+    expect(requested).toContain("/healthz");
+    expect(requested).toContain("/api/v1/auth/capabilities");
+    expect(requested).not.toContain("/api/v1/openapi.json");
+    expect(calls.map((call) => call.url)).toEqual([]);
+  });
+
+  it("shows the unavailable state when the public version probe cannot be reached", async () => {
+    mockApi(async () => undefined, {
+      api: { version: "1.0.1" },
+      failLiveness: true,
+    });
+    renderAt("/auth/login");
+    expect(
+      await screen.findByText(/Sign-in is temporarily unavailable/i),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText(/Email address/i)).not.toBeInTheDocument();
   });
 });

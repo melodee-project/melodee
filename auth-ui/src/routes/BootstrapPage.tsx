@@ -4,7 +4,9 @@ import {
   Alert,
   Anchor,
   Button,
+  Group,
   List,
+  Paper,
   Stack,
   Text,
   TextInput,
@@ -21,6 +23,7 @@ import {
   safeContinuation,
 } from "../api/continuation";
 import { bootstrapMessage } from "../features/auth/messages";
+import { describeSignInReadiness } from "../features/account/readiness";
 import { useCapabilities } from "../features/capabilities/useCapabilities";
 import { useSession } from "../features/session/useSession";
 import { ErrorState, LoadingState } from "../components/feedback";
@@ -37,6 +40,7 @@ export function BootstrapPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
+  const [alreadyComplete, setAlreadyComplete] = useState(false);
 
   useEffect(() => {
     if (safeContinuation(continuation)) rememberContinuation(continuation);
@@ -69,6 +73,13 @@ export function BootstrapPage() {
         replace: true,
       });
     } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 409) {
+        // The challenge was consumed before this page could use it. Reopening or
+        // replaying must show the reviewed completion state, never a success.
+        setCode("");
+        setAlreadyComplete(true);
+        return;
+      }
       setError(
         failure instanceof ApiError
           ? bootstrapMessage(failure)
@@ -92,24 +103,30 @@ export function BootstrapPage() {
   }
   if (!capabilities) return null;
 
-  const state = capabilities.auth.bootstrap;
+  const bootstrapState = capabilities.auth.bootstrap;
 
-  if (state === "complete") {
-    return (
-      <Stack gap="md">
-        <Title order={2}>Installation setup</Title>
-        <Alert color="teal" role="status">
-          This Melodee installation is already set up. The one-time setup challenge can
-          no longer be used.
-        </Alert>
-        <Anchor component={Link} to="/auth/login">
-          Go to sign in
-        </Anchor>
-      </Stack>
-    );
+  if (alreadyComplete || bootstrapState === "complete") {
+    return <BootstrapComplete />;
   }
 
-  if (state === "uninitialized" || state === "unknown") {
+  const readiness = describeSignInReadiness({
+    verifiedContacts: 0,
+    passkeys: 0,
+    identities: 0,
+    emailEnabled: capabilities.auth.magicLink.enabled,
+    recoveryEnabled: capabilities.auth.recovery.enabled,
+    passkeyEnabled: capabilities.auth.passkey.enabled,
+    passkeyStorageWritable: capabilities.auth.passkey.protectedStorageWritable,
+    googleBrowserEnabled:
+      capabilities.auth.google.enabled === true &&
+      Boolean(capabilities.auth.google.browserReturnUrl),
+  });
+  const prerequisites = [
+    readiness.mailPrerequisite,
+    readiness.passkeyPrerequisite,
+  ].filter((step): step is string => step !== null);
+
+  if (bootstrapState === "uninitialized" || bootstrapState === "unknown") {
     return (
       <Stack gap="md">
         <Title order={2}>Installation setup</Title>
@@ -149,6 +166,38 @@ export function BootstrapPage() {
         is never added to the URL or browser storage, and stops working after one
         successful use.
       </Alert>
+
+      <Paper withBorder p="md" component="section" aria-labelledby="bootstrap-durable">
+        <Stack gap="sm">
+          <Title order={3} size="h4" id="bootstrap-durable">
+            Before you sign out
+          </Title>
+          <Text size="sm">
+            Bootstrap creates one ordinary administrator session in this browser. That
+            session is not a durable sign-in method: before it ends, add and prove a
+            method you can use to return.
+          </Text>
+          {prerequisites.length > 0 && (
+            <List size="sm" spacing={6}>
+              {prerequisites.map((step) => (
+                <List.Item key={step}>{step}</List.Item>
+              ))}
+            </List>
+          )}
+          <Text size="sm">
+            <Text span fw={600}>
+              Account recovery:
+            </Text>{" "}
+            {readiness.recoveryStatus}{" "}
+            {!capabilities.auth.recovery.enabled &&
+              "Ask the operator to configure email delivery; there is no universal bypass when every method is lost."}
+          </Text>
+          <Text size="xs" c="dimmed">
+            After the challenge is consumed, this page can only show the completion
+            state. It never replays the challenge or issues another session.
+          </Text>
+        </Stack>
+      </Paper>
 
       {error && (
         <Alert color="red" role="alert">
@@ -200,6 +249,33 @@ export function BootstrapPage() {
       <Anchor component={Link} to="/auth/login">
         Return to sign in
       </Anchor>
+    </Stack>
+  );
+}
+
+function BootstrapComplete() {
+  return (
+    <Stack gap="md">
+      <Title order={2}>Installation setup</Title>
+      <Alert color="teal" role="status">
+        <Text fw={600}>This Melodee installation is already set up.</Text>
+        <Text size="sm">
+          The one-time setup challenge has been consumed and cannot be replayed.
+          Reopening this page never creates another administrator session.
+        </Text>
+      </Alert>
+      <Text size="sm">
+        Sign in with the durable method you established, then review whether account
+        recovery is ready. If you are already signed in, open your account to check.
+      </Text>
+      <Group>
+        <Button component={Link} to="/auth/login">
+          Go to sign in
+        </Button>
+        <Anchor component={Link} to="/auth/account">
+          Review sign-in readiness
+        </Anchor>
+      </Group>
     </Stack>
   );
 }

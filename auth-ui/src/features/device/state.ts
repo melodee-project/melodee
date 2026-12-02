@@ -19,12 +19,20 @@ export type LookupFailure =
   | "rate_limited"
   | "forbidden"
   | "server"
-  | "contract";
+  | "contract"
+  /** The reviewed client or scope set no longer matches the pending grant. */
+  | "changed";
 
 export type SignInReason = "session_required" | "recent_auth_required";
 
 export type DecisionFailure =
-  "ambiguous" | "unknown_code" | "expired_code" | "rate_limited" | "rejected";
+  | "ambiguous"
+  | "unknown_code"
+  | "expired_code"
+  | "rate_limited"
+  | "rejected"
+  /** The reviewed client or scope set no longer matches the pending grant. */
+  | "changed";
 
 export type DeviceState =
   | { phase: "entry"; code: string; failure: LookupFailure | null }
@@ -235,14 +243,18 @@ export function deviceReducer(
           generation,
         };
       }
-      if (action.failure === "expired_code" || action.failure === "unknown_code") {
+      if (
+        action.failure === "expired_code" ||
+        action.failure === "unknown_code" ||
+        action.failure === "changed"
+      ) {
         return {
           state: {
             phase: "entry",
             code: state.code,
             failure: action.failure,
           },
-          generation,
+          generation: generation + 1,
         };
       }
       return {
@@ -292,6 +304,11 @@ export function decisionFailureFor(error: ApiError): DecisionFailure {
   }
   if (error.status === 409 || error.code === "device_unavailable") {
     return "expired_code";
+  }
+  if (error.status === 422 || error.code === "invalid_device_request") {
+    // The grant's client or scope set changed after the consent screen was
+    // rendered. Force a fresh lookup instead of approving unseen values.
+    return "changed";
   }
   return "rejected";
 }

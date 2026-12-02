@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { deviceReducer, formatUserCode, normalizeUserCode } from "./state";
+import { ApiError } from "../../api/client";
+import {
+  decisionFailureFor,
+  deviceReducer,
+  formatUserCode,
+  normalizeUserCode,
+} from "./state";
 import type { DeviceApproval } from "../../api/endpoints";
 import type { DeviceEnvelope, DeviceState } from "./state";
 
@@ -56,7 +62,7 @@ describe("device consent state machine", () => {
     expect(current.consent).toBe(false);
   });
 
-  it("resets review and consent when the code changes", () => {
+  it("resets consent and the snapshot when the code changes", () => {
     const consented = deviceReducer(reviewed(), {
       type: "consent",
       value: true,
@@ -70,6 +76,34 @@ describe("device consent state machine", () => {
     if (state(edited).phase === "review") {
       throw new Error("review must be cleared");
     }
+  });
+
+  it("clears consent when a new lookup changes client, scopes or expiry", () => {
+    const consented = deviceReducer(reviewed(), {
+      type: "consent",
+      value: true,
+    });
+    const started = deviceReducer(consented, {
+      type: "lookupStart",
+      code: "ABCDEFGH",
+      generation: 2,
+    });
+    const changed = deviceReducer(started, {
+      type: "lookupSuccess",
+      generation: 2,
+      approval: approval({
+        clientId: "melodee-automation",
+        scopes: ["providers.read"],
+        expiresAtMs: NOW + 900_000,
+      }),
+    });
+    const current = state(changed);
+    expect(current.phase).toBe("review");
+    if (current.phase !== "review") return;
+    expect(current.consent).toBe(false);
+    expect(current.snapshot.clientId).toBe("melodee-automation");
+    expect(current.snapshot.scopes).toEqual(["providers.read"]);
+    expect(current.snapshot.expiresAtMs).toBe(NOW + 900_000);
   });
 
   it("ignores out-of-order lookup responses", () => {
@@ -206,5 +240,34 @@ describe("device consent state machine", () => {
     if (currentState.phase === "signInRequired") {
       expect(currentState.reason).toBe("recent_auth_required");
     }
+  });
+});
+
+describe("device grant review binding", () => {
+  it("returns to lookup when the reviewed client or scopes changed", () => {
+    const consented = deviceReducer(reviewed(), {
+      type: "consent",
+      value: true,
+    });
+    const deciding = deviceReducer(consented, {
+      type: "decideStart",
+      decision: "approve",
+      now: NOW,
+    });
+    const failed = deviceReducer(deciding, {
+      type: "decideFailure",
+      failure: "changed",
+      now: NOW,
+    });
+    expect(state(failed)).toMatchObject({ phase: "entry", failure: "changed" });
+  });
+
+  it("maps the API's unprocessable review mismatch to a changed grant", () => {
+    const error = new ApiError({
+      kind: "http",
+      status: 422,
+      code: "invalid_device_request",
+    });
+    expect(decisionFailureFor(error)).toBe("changed");
   });
 });

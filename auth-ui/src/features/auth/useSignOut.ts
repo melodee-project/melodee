@@ -22,6 +22,15 @@ export function useSignOut(): SignOutState {
     setError(null);
     try {
       const outcome = await revokeSession();
+      if (outcome === "unconfirmed") {
+        // Local private state is already cleared by the session provider. Do not
+        // navigate with a success notice: the server revocation is unconfirmed.
+        setError(
+          "Sign out could not be confirmed, so Melodee cannot say the server ended this session. " +
+            "Private content has been cleared from this browser. Retry to complete server sign-out.",
+        );
+        return;
+      }
       navigate(
         outcome === "already_signed_out"
           ? "/auth/login?alreadySignedOut=1"

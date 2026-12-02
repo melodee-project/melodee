@@ -68,35 +68,92 @@ export function passkeyErrorMessage(error: unknown): string {
   return "The passkey request failed. Try again.";
 }
 
-/** Sign-in failure text. A 401 here is a rejected ceremony, not a lost session. */
-export function passkeySignInErrorMessage(error: unknown): string {
+/** How a passkey sign-in attempt failed, for actionable, non-enumerating copy. */
+export type PasskeySignInFailureKind =
+  | "cancelled"
+  | "not_allowed"
+  | "unsupported"
+  | "network"
+  | "server_unavailable"
+  | "rejected";
+
+export function passkeySignInFailureKind(error: unknown): PasskeySignInFailureKind {
   if (error instanceof ApiError) {
-    if (error.kind === "network") {
-      return "Could not reach Melodee. Check your connection and try again.";
-    }
-    if (error.status === 401 || error.status === 409) {
-      return "Passkey sign-in could not be completed. The request may have expired or already been used. Try again, or sign in with email.";
-    }
-    if (error.status === 404 || error.status === 422) {
-      return "This passkey was not accepted by Melodee. Try again, or sign in with email.";
-    }
-    if (error.status === 503) {
-      return "Passkeys are not enabled on this Melodee instance.";
-    }
-    return "Passkey sign-in failed. Try again, or sign in with email.";
+    if (error.kind === "network") return "network";
+    if (error.status >= 500) return "server_unavailable";
+    return "rejected";
   }
   if (typeof DOMException !== "undefined" && error instanceof DOMException) {
     switch (error.name) {
-      case "NotAllowedError":
-        return "The passkey prompt was cancelled, timed out, or no passkey was available.";
-      case "SecurityError":
-        return "This browser cannot use a passkey for this Melodee origin.";
       case "AbortError":
       case "TimeoutError":
-        return "The passkey prompt was cancelled or timed out.";
+        return "cancelled";
+      case "NotAllowedError":
+        // Browsers deliberately merge dismissal, timeout and "no usable
+        // authenticator" into one error, so the UI must not claim to know which
+        // happened.
+        return "not_allowed";
+      case "NotSupportedError":
+      case "SecurityError":
+        return "unsupported";
       default:
-        return "The authenticator did not complete the passkey sign-in.";
+        return "rejected";
     }
   }
-  return "Passkey sign-in failed. Try again, or sign in with email.";
+  return "rejected";
+}
+
+/** Sign-in failure text. A 401 here is a rejected ceremony, not a lost session. */
+export function passkeySignInErrorMessage(error: unknown): string {
+  switch (passkeySignInFailureKind(error)) {
+    case "cancelled":
+      return "The passkey prompt was cancelled. Nothing was signed in.";
+    case "not_allowed":
+      return "The passkey prompt was cancelled, timed out, or no authenticator was available. Nothing was signed in.";
+    case "unsupported":
+      return "This browser or authenticator cannot use a passkey for this Melodee origin. Nothing was signed in.";
+    case "network":
+      return "Could not reach Melodee. Check your connection and try again. Nothing was signed in.";
+    case "server_unavailable":
+      return "Melodee could not complete passkey sign-in because the service is unavailable. Nothing was signed in. Wait a moment and try again.";
+    case "rejected":
+    default:
+      return "Melodee did not accept this passkey. Nothing was signed in.";
+  }
+}
+
+/**
+ * Name only the methods the server currently reports enabled. A passkey failure
+ * must never send a user toward a method this installation does not offer.
+ */
+export function passkeySignInAlternatives(
+  error: unknown,
+  auth:
+    | {
+        magicLink: { enabled: boolean };
+        google: { enabled: boolean; browserReturnUrl?: string | null | undefined };
+        recovery: { enabled: boolean };
+      }
+    | undefined,
+): string {
+  const methods: string[] = [];
+  if (auth?.magicLink.enabled === true) methods.push("sign in with an emailed link");
+  if (auth?.google.enabled === true && Boolean(auth.google.browserReturnUrl)) {
+    methods.push("continue with Google");
+  }
+  if (auth?.recovery.enabled === true) {
+    methods.push("recover your account with a verified email");
+  }
+  const alternative =
+    methods.length === 0
+      ? "No other browser sign-in method is enabled on this server."
+      : methods.length === 1
+        ? `You can also ${methods[0]}.`
+        : `You can also ${methods.slice(0, -1).join(", ")} or ${methods.at(-1)}.`;
+  if (passkeySignInFailureKind(error) === "unsupported") {
+    return methods.length === 0
+      ? alternative
+      : `This device cannot use passkeys for Melodee. ${alternative}`;
+  }
+  return `You can retry the passkey prompt. ${alternative}`;
 }
