@@ -63,6 +63,7 @@ export function CorrectionTransferPage() {
   const [document, setDocument] = useState<CorrectionDocument | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [report, setReport] = useState<CorrectionImportReport | null>(null);
+  const [reviewedDigest, setReviewedDigest] = useState<string | null>(null);
   const dryRun = useMutation((value: CorrectionDocument) =>
     importCorrections(value, true),
   );
@@ -71,10 +72,16 @@ export function CorrectionTransferPage() {
   );
   const [confirmApply, setConfirmApply] = useState(false);
   const { notify } = useToast();
+  const documentDigest = document ? JSON.stringify(document) : null;
+  const reviewed =
+    Boolean(report?.dryRun) &&
+    reviewedDigest !== null &&
+    documentDigest === reviewedDigest;
 
   const onFile = async (file: File | undefined) => {
     setFileError(null);
     setReport(null);
+    setReviewedDigest(null);
     setDocument(null);
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) {
@@ -226,9 +233,11 @@ export function CorrectionTransferPage() {
                     disabled={Boolean(catalogDenied)}
                     onClick={async () => {
                       if (!document) return;
+                      const reviewedValue = JSON.stringify(document);
                       const value = await dryRun.run(document);
                       if (value) {
                         setReport(value);
+                        setReviewedDigest(reviewedValue);
                         notify({
                           tone: "success",
                           title: "Dry run complete",
@@ -242,17 +251,18 @@ export function CorrectionTransferPage() {
                   <Button
                     variant="primary"
                     icon={<IconUpload size={15} />}
-                    disabled={Boolean(catalogDenied) || !report?.dryRun}
-                    title={
-                      report?.dryRun
-                        ? "Apply the validated correction document"
-                        : "Run the validation dry run first"
-                    }
+                    disabled={Boolean(catalogDenied) || !reviewed}
+                    aria-describedby="apply-import-help"
                     onClick={() => setConfirmApply(true)}
                   >
                     Apply import
                   </Button>
                 </div>
+                <small id="apply-import-help" className="form-note">
+                  {reviewed
+                    ? "Document reviewed: apply is bound to this exact dry-run result."
+                    : "Run the validation dry run first; apply stays unavailable until this exact document has been reviewed."}
+                </small>
               </>
             ) : null}
           </Panel>

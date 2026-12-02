@@ -98,7 +98,7 @@ function ClassificationForm({
       <div className="form-grid">
         <div className="field">
           <label htmlFor="classification">
-            Classification <span className="field-required">*</span>
+            New classification <span className="field-required">*</span>
           </label>
           <Select
             id="classification"
@@ -241,7 +241,7 @@ function ReleaseEditForm({
           <small>Current: {release.mainArtist.name}</small>
         </div>
         <div className="field">
-          <label htmlFor="release-edit-classification">Classification</label>
+          <label htmlFor="release-edit-classification">Current classification</label>
           <Select
             id="release-edit-classification"
             data={RELEASE_CLASSIFICATIONS}
