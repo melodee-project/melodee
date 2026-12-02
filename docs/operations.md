@@ -91,6 +91,38 @@ container. Validate with a synthetic event:
 `scripts/system.py` validates the provider file; core runtime overrides and
 `MELODEE_ALLOW_TEST_CREDENTIALS`/`MELODEE_TEST_*` are refused.
 
+### Authentication mail diagnostics
+
+Public sign-in and recovery responses stay generic; they never reveal whether an
+address exists or whether delivery succeeded. An operator holding the
+`admin_accounts` capability can read bounded, redacted delivery health:
+
+```sh
+curl --cookie "$SESSION_COOKIE" --header "X-CSRF-Token: $CSRF" \
+  https://melodee.example/api/v1/admin/auth/mail-diagnostics
+```
+
+The response reports `configured`, `state` (`unconfigured`, `unknown`, `healthy`
+or `degraded`), `degraded`, `stale`, the last success/failure timestamps and a
+stable reason code such as `mail.timeout`, `mail.refused` or `mail.tls`. One state
+row is kept; recipient addresses, one-time links, tokens and relay credentials are
+never stored or returned. A successful delivery clears `degraded` and records a
+fresh success timestamp, while the earlier failure remains for context; a failure
+older than the advertised `staleAfterMs` is reported as stale. Use the reason
+code with `docker compose logs api` and the SMTP settings to correct the relay,
+then request a new sign-in link to re-test.
+
+### Retiring an authentication contact
+
+A signed-in user can retire one of their own email contacts with
+`DELETE /api/v1/auth/contacts/{contact_id}`. The API requires a recent
+interactive authentication, returns 404 for another account's contact and 409
+`last_usable_path` when the contact is the only remaining verified email,
+linked identity or passkey. Pending sign-in, recovery and verification links for
+the retired address stop working in the same transaction, and the retired row is
+hidden from the contact list. The address stays reserved to the same account and
+can be re-enrolled with a fresh verification.
+
 ## TLS, private CA and renewal
 
 The edge serves one hostname with an operator-provided chain/key. Automated ACME
