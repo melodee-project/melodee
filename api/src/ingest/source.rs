@@ -28,6 +28,7 @@
 //! applied to separate files; segment extraction is not validated yet.
 
 use std::collections::BTreeMap;
+use std::fs::File;
 use std::path::{Component, Path, PathBuf};
 
 use melodee_domain::artist::ArtistKind;
@@ -225,11 +226,117 @@ pub struct FilenameGuess {
     pub title: Option<String>,
 }
 
+/// Stable filesystem identity captured during discovery.
+///
+/// The ingest pipeline re-opens every source with `O_NOFOLLOW` and requires this
+/// identity, so replacing a validated file before parsing is rejected instead of
+/// silently ingesting different bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileIdentity {
+    /// Device number.
+    pub device: u64,
+    /// Inode number.
+    pub inode: u64,
+}
+
+impl FileIdentity {
+    /// Capture identity from metadata.
+    #[must_use]
+    pub fn of_metadata(metadata: &std::fs::Metadata) -> Self {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            Self {
+                device: metadata.dev(),
+                inode: metadata.ino(),
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = metadata;
+            Self {
+                device: 0,
+                inode: 0,
+            }
+        }
+    }
+}
+
+/// A source file opened without following a replacement symlink, kept alive so
+/// every later consumer reads the exact discovered inode.
+#[derive(Debug)]
+pub struct VerifiedSource {
+    file: File,
+    path: std::path::PathBuf,
+}
+
+impl VerifiedSource {
+    /// Open a source and verify it is still the discovered regular file.
+    ///
+    /// # Errors
+    /// Returns an I/O error when the file is missing, is no longer a regular
+    /// file, or its device/inode differs from discovery.
+    pub fn open(path: &std::path::Path, expected: Option<FileIdentity>) -> std::io::Result<Self> {
+        #[cfg(unix)]
+        let file = {
+            use std::os::unix::fs::OpenOptionsExt;
+            // O_NOFOLLOW: never traverse a final-component symlink planted after
+            // discovery.
+            const O_NOFOLLOW: i32 = 0o400_000;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(O_NOFOLLOW)
+                .open(path)?
+        };
+        #[cfg(not(unix))]
+        let file = File::open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "source is no longer a regular file",
+            ));
+        }
+        if let Some(expected) = expected {
+            let actual = FileIdentity::of_metadata(&metadata);
+            if actual != expected {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "source changed after discovery",
+                ));
+            }
+        }
+        let fd_path = std::path::PathBuf::from(format!("/proc/{}/fd/{}", std::process::id(), {
+            use std::os::fd::AsRawFd;
+            file.as_raw_fd()
+        }));
+        Ok(Self {
+            file,
+            path: fd_path,
+        })
+    }
+
+    /// Stable path for external probe/decode tools and metadata calls.
+    #[must_use]
+    pub fn path(&self) -> &std::path::Path {
+        &self.path
+    }
+
+    #[allow(dead_code)] // retained for the lifetime of the published effect
+    /// The open handle, kept alive through publication.
+    #[must_use]
+    pub fn file(&self) -> &File {
+        &self.file
+    }
+}
+
 /// One discovered Track with merged evidence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceTrack {
     /// Absolute source path (not exposed over an API).
     pub path: PathBuf,
+    /// Identity observed during discovery.
+    pub identity: Option<FileIdentity>,
     /// Safe path relative to the release root.
     pub relative_path: String,
     /// Merged title candidate.
@@ -307,7 +414,7 @@ fn describe_with_probe(
         });
     }
 
-    let mut audio: Vec<(PathBuf, String)> = Vec::new();
+    let mut audio: Vec<(PathBuf, String, FileIdentity)> = Vec::new();
     let mut sidecars: BTreeMap<String, PathBuf> = BTreeMap::new();
     collect(root, root, 0, &mut audio, &mut sidecars)?;
     if audio.len() > MAX_SOURCE_FILES {
@@ -339,7 +446,7 @@ fn describe_with_probe(
     let mut tracks = Vec::with_capacity(audio.len());
     let mut embedded_tags: Vec<tags::EmbeddedTags> = Vec::with_capacity(audio.len());
 
-    for (index, (path, relative)) in audio.iter().enumerate() {
+    for (index, (path, relative, identity)) in audio.iter().enumerate() {
         let file_name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -437,6 +544,7 @@ fn describe_with_probe(
         }
         tracks.push(SourceTrack {
             path: path.clone(),
+            identity: Some(*identity),
             relative_path: relative.clone(),
             title,
             position,
@@ -616,6 +724,7 @@ impl SourceRelease {
             }
             tracks.push(TrackInput {
                 source: track.path.clone(),
+                source_identity: track.identity,
                 title,
                 disc: track.disc.unwrap_or_else(DiscNumber::single),
                 position,
@@ -654,7 +763,7 @@ fn collect(
     root: &Path,
     directory: &Path,
     depth: usize,
-    audio: &mut Vec<(PathBuf, String)>,
+    audio: &mut Vec<(PathBuf, String, FileIdentity)>,
     sidecars: &mut BTreeMap<String, PathBuf>,
 ) -> Result<(), SourceError> {
     if depth > MAX_SOURCE_DEPTH {
@@ -697,7 +806,8 @@ fn collect(
             .unwrap_or_default()
             .to_ascii_lowercase();
         if AUDIO_EXTENSIONS.contains(&extension.as_str()) {
-            audio.push((path, relative));
+            let metadata = entry.metadata()?;
+            audio.push((path, relative, FileIdentity::of_metadata(&metadata)));
         } else if matches!(extension.as_str(), "cue" | "nfo" | "m3u" | "m3u8" | "sfv") {
             let key = if extension == "m3u8" {
                 "m3u".to_owned()
@@ -1351,6 +1461,55 @@ FILE "album.flac" WAVE
         assert_eq!(source.tracks.len(), 2);
         assert_eq!(source.title.as_deref(), Some("Tagged Album"));
         assert_eq!(source.main_artist.as_deref(), Some("Tagged Artist"));
+        let _ = std::fs::remove_dir_all(root);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn verified_source_rejects_a_replaced_file_and_a_final_symlink() {
+        use std::io::Write;
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!(
+            "melodee-verified-source-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).expect("temp root");
+        let original = root.join("track.mp3");
+        {
+            let mut file = File::create(&original).expect("create");
+            file.write_all(b"original bytes").expect("write");
+        }
+        let identity =
+            FileIdentity::of_metadata(&std::fs::symlink_metadata(&original).expect("metadata"));
+        let opened = VerifiedSource::open(&original, Some(identity)).expect("open original");
+        assert_eq!(
+            std::fs::read(opened.path()).expect("read through handle"),
+            b"original bytes"
+        );
+
+        // Replace the path with different bytes but the same name.
+        std::fs::remove_file(&original).expect("remove");
+        {
+            let mut file = File::create(&original).expect("recreate");
+            file.write_all(b"replacement bytes").expect("write");
+        }
+        let error = VerifiedSource::open(&original, Some(identity))
+            .expect_err("a replaced file must be refused");
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+
+        // A symlink planted at the final component is never followed.
+        let target = root.join("target.mp3");
+        std::fs::write(&target, b"target").expect("target");
+        std::fs::remove_file(&original).expect("remove again");
+        symlink(&target, &original).expect("symlink");
+        let error = VerifiedSource::open(&original, None)
+            .expect_err("a final symlink must not be followed");
+        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+
         let _ = std::fs::remove_dir_all(root);
     }
 }

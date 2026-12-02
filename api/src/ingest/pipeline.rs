@@ -39,6 +39,7 @@ use melodee_domain::text::DisplayText;
 use sqlx::PgPool;
 
 use crate::cancel::CancellationToken;
+use crate::ingest::source;
 use crate::jobs_runtime::EffectFence;
 use crate::media::{self, MediaFacts, MediaStep, WorkDir, fingerprint};
 use crate::metrics::{INGESTION, Stage, StageOutcome, StageTimer};
@@ -83,6 +84,8 @@ pub enum MainArtistInput {
 pub struct TrackInput {
     /// Source file.
     pub source: PathBuf,
+    /// Identity observed during discovery; the pipeline refuses a replaced file.
+    pub source_identity: Option<crate::ingest::source::FileIdentity>,
     /// Track title as observed.
     pub title: String,
     /// Disc context.
@@ -235,7 +238,10 @@ impl core::error::Error for IngestError {}
 
 impl From<StoreError> for IngestError {
     fn from(error: StoreError) -> Self {
-        Self::Store(error)
+        match error {
+            StoreError::StaleAttempt => Self::Fenced,
+            other => Self::Store(other),
+        }
     }
 }
 
@@ -392,9 +398,44 @@ pub async fn ingest_release_fenced(
             }
         );
 
+        // Open the discovered source with O_NOFOLLOW and require the recorded
+        // device/inode. A replacement between discovery and parsing is rejected
+        // instead of ingesting bytes that were never validated.
+        let verified_source =
+            match source::VerifiedSource::open(&track.source, track.source_identity) {
+                Ok(source) => source,
+                Err(error) => {
+                    let replaced = error.kind() != std::io::ErrorKind::NotFound;
+                    if replaced {
+                        let review = record_review(
+                            pool,
+                            input,
+                            &track_public_id,
+                            Some(&track.source),
+                            "ingest.source_changed",
+                            &[FieldName::TrackTitle.as_str()],
+                        )
+                        .await?;
+                        reviews.push(review);
+                    }
+                    inspect_timer.finish(StageOutcome::Rejected);
+                    any_rejected = true;
+                    reports.push(TrackReport {
+                        position: track.position,
+                        title: track.title.clone(),
+                        action: TrackAction::Rejected,
+                        track: None,
+                        asset_id: None,
+                        digest: None,
+                        reason: Some(ReasonCode::RequiredFieldMissing),
+                    });
+                    continue;
+                }
+            };
+        let source_path = verified_source.path().to_path_buf();
         // Readiness: a zero-byte/missing file is a rejected source observation,
         // not a metadata review case.
-        match tokio::fs::metadata(&track.source).await {
+        match tokio::fs::metadata(&source_path).await {
             Ok(metadata) if metadata.is_file() && metadata.len() > 0 => {}
             _ => {
                 inspect_timer.finish(StageOutcome::Rejected);
@@ -467,38 +508,38 @@ pub async fn ingest_release_fenced(
 
         // Exact-byte identity is one bounded read of the source. It is computed
         // here and reused by publication instead of hashing the same file again.
-        let source_digest = media::digest_of_task(track.source.clone()).await?;
+        let source_digest = media::digest_of_task(source_path.clone()).await?;
         // Verified media facts. This runs before any Artist/Release creation, so
         // an unreadable/non-audio source cannot leave canonical rows behind.
-        let facts: MediaFacts =
-            match media::inspect_task(track.source.clone(), cancel.clone()).await {
-                Ok(facts) => facts,
-                Err(_) if cancel.is_cancelled() => return Err(IngestError::Cancelled),
-                Err(error) => {
-                    inspect_timer.finish(StageOutcome::Rejected);
-                    any_rejected = true;
-                    let review = record_review(
-                        pool,
-                        input,
-                        &track_public_id,
-                        Some(&track.source),
-                        error.reason_code(),
-                        &[FieldName::Audio.as_str()],
-                    )
-                    .await?;
-                    reviews.push(review);
-                    reports.push(TrackReport {
-                        position: track.position,
-                        title: track.title.clone(),
-                        action: TrackAction::Review,
-                        track: None,
-                        asset_id: None,
-                        digest: None,
-                        reason: Some(ReasonCode::AudioInvalid),
-                    });
-                    continue;
-                }
-            };
+        let facts: MediaFacts = match media::inspect_task(source_path.clone(), cancel.clone()).await
+        {
+            Ok(facts) => facts,
+            Err(_) if cancel.is_cancelled() => return Err(IngestError::Cancelled),
+            Err(error) => {
+                inspect_timer.finish(StageOutcome::Rejected);
+                any_rejected = true;
+                let review = record_review(
+                    pool,
+                    input,
+                    &track_public_id,
+                    Some(&track.source),
+                    error.reason_code(),
+                    &[FieldName::Audio.as_str()],
+                )
+                .await?;
+                reviews.push(review);
+                reports.push(TrackReport {
+                    position: track.position,
+                    title: track.title.clone(),
+                    action: TrackAction::Review,
+                    track: None,
+                    asset_id: None,
+                    digest: None,
+                    reason: Some(ReasonCode::AudioInvalid),
+                });
+                continue;
+            }
+        };
         any_inspected = true;
         mark(pool, input, Milestone::Inspected, now).await?;
         inspect_timer.finish(StageOutcome::Succeeded);
@@ -668,7 +709,7 @@ pub async fn ingest_release_fenced(
         let step: MediaStep = media::prepare_and_publish_task_verified(
             volume.clone(),
             owner_epoch,
-            track.source.clone(),
+            source_path.clone(),
             facts.clone(),
             source_digest.clone(),
             workspace.path().to_path_buf(),
@@ -709,6 +750,10 @@ pub async fn ingest_release_fenced(
                 location,
                 membership,
                 adopt_if_unset: true,
+                attempt: fence.map(|fence| {
+                    let (job, owner_epoch) = fence.attempt();
+                    crate::store::ingest::AttemptFence { job, owner_epoch }
+                }),
             },
         )
         .await?;

@@ -288,6 +288,7 @@ fn release_input(source: PathBuf, title: String, cycle: usize) -> ReleaseInput {
         year: ReleaseYear::year_only(2024, 2026).expect("year"),
         tracks: vec![TrackInput {
             source,
+            source_identity: None,
             title,
             disc: DiscNumber::single(),
             position: TrackNumber::new(1).expect("position"),

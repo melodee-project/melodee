@@ -206,6 +206,7 @@ async fn main() {
         generate_mp3(&path, 300 + u32::try_from(index).unwrap_or(0));
         track_inputs.push(TrackInput {
             source: path,
+            source_identity: None,
             title: format!("Benchmark Song {}", index + 1),
             disc: DiscNumber::single(),
             position: TrackNumber::new(u16::try_from(index + 1).unwrap_or(1)).expect("position"),

@@ -112,6 +112,16 @@ pub struct MembershipInput<'a> {
     pub source_edition: Option<&'a str>,
 }
 
+/// Durable job attempt that must still own its lease inside the commit
+/// transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttemptFence {
+    /// Job row identifier.
+    pub job: i64,
+    /// Claim epoch observed by the executing worker.
+    pub owner_epoch: i64,
+}
+
 /// The complete commit request for one accepted Track.
 #[derive(Debug, Clone)]
 pub struct CommitTrackInput<'a> {
@@ -126,6 +136,9 @@ pub struct CommitTrackInput<'a> {
     /// Whether a Track without a preferred asset may adopt this one. An incumbent
     /// preferred asset is never replaced here (automatic upgrades are disabled).
     pub adopt_if_unset: bool,
+    /// When present, the commit is refused unless the job still holds this exact
+    /// claim epoch. The row lock serializes with claim, retry and heartbeat.
+    pub attempt: Option<AttemptFence>,
 }
 
 /// Result of one committed Track asset.
@@ -160,6 +173,22 @@ pub async fn commit_track(
     input: &CommitTrackInput<'_>,
 ) -> Result<CommittedTrack, StoreError> {
     let mut transaction = pool.begin().await?;
+    if let Some(fence) = input.attempt {
+        // Take the job row lock and verify the claim in the same transaction as
+        // every catalog effect. A retry that increments owner_epoch must wait for
+        // this commit, and a retry that won first makes this check fail.
+        let current: Option<(i32,)> = sqlx::query_as(
+            "SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 AND state = 'running' \
+             FOR UPDATE",
+        )
+        .bind(fence.job)
+        .bind(fence.owner_epoch)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if current.is_none() {
+            return Err(StoreError::StaleAttempt);
+        }
+    }
 
     let (track_id, track_public_id, track_title, created_track) = match &input.target {
         TrackTarget::Existing(id) => {

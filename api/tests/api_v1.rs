@@ -250,6 +250,7 @@ impl Harness {
                 );
                 TrackInput {
                     source,
+                    source_identity: None,
                     title: format!("Api Song {position}"),
                     disc: DiscNumber::single(),
                     position: TrackNumber::new(position).expect("position"),
@@ -7373,6 +7374,7 @@ async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_r
                 900 + u32::from(*position),
                 40,
             ),
+            source_identity: None,
             title: format!("Api Song {position}"),
             disc: DiscNumber::single(),
             position: TrackNumber::new(*position).expect("position"),

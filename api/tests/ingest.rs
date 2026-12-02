@@ -12,16 +12,21 @@ use melodee_api::media::WorkDir;
 use melodee_api::storage::Volume;
 use melodee_api::store::Database;
 use melodee_api::store::fingerprint as fingerprint_store;
+use melodee_api::store::ingest::{
+    AssetFacts, AttemptFence, CommitTrackInput, LocationInput, MembershipInput, TrackTarget,
+};
 use melodee_api::store::reporting::RecordOutcome;
 use melodee_api::store::review as review_store;
 use melodee_api::store::storage as storage_store;
 use melodee_api::store::storage::NewVolume;
 use melodee_domain::artist::ArtistKind;
 use melodee_domain::credit::CreditRole;
+use melodee_domain::ids::ReleaseId;
 use melodee_domain::membership::{DiscNumber, TrackNumber};
 use melodee_domain::public_id::PublicId;
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration, Timestamp};
+use melodee_domain::text::DisplayText;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
 use std::path::{Path, PathBuf};
@@ -229,6 +234,7 @@ fn track(
 ) -> TrackInput {
     TrackInput {
         source: source.to_path_buf(),
+        source_identity: None,
         title: title.to_owned(),
         disc: DiscNumber::single(),
         position: position(number),
@@ -2269,5 +2275,84 @@ async fn cancellation_after_a_safe_completion_is_recorded_as_deferred_not_false_
     assert_eq!(state, "succeeded");
     assert_eq!(reason.as_deref(), Some("cancel_requested_deferred"));
 
+    db.cleanup().await;
+}
+#[tokio::test]
+async fn catalog_commit_rejects_a_retried_attempt_inside_its_transaction() {
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "fence-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    // Simulate a retry that reclaimed the same job while this execution was
+    // between its last pre-commit fence check and the catalog transaction.
+    sqlx::query("UPDATE job SET owner_epoch = owner_epoch + 1 WHERE id = $1")
+        .bind(claimed.id)
+        .execute(&db.pool)
+        .await
+        .expect("retry claim");
+
+    let title = DisplayText::parse("Fenced Track").expect("title");
+    let input = CommitTrackInput {
+        target: TrackTarget::New {
+            title: &title,
+            credits: Vec::new(),
+        },
+        asset: AssetFacts {
+            digest_algorithm: "sha256",
+            content_digest: &"0".repeat(64),
+            byte_size: 1,
+            media_format: "mp3",
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            duration_ms: Some(1_000),
+            bitrate_kbps: Some(320),
+            source_lineage: None,
+        },
+        location: LocationInput {
+            volume_id: 1,
+            relative_path: "objects/fenced.mp3",
+            byte_size: 1,
+            generation: 1,
+            owner_epoch: 1,
+        },
+        membership: MembershipInput {
+            release_id: ReleaseId::new(1).expect("release id"),
+            disc: DiscNumber::single(),
+            position: TrackNumber::new(1).expect("position"),
+            is_addition: false,
+            display_title: None,
+            source_edition: None,
+        },
+        adopt_if_unset: true,
+        attempt: Some(AttemptFence {
+            job: claimed.id,
+            owner_epoch: claimed.owner_epoch,
+        }),
+    };
+    let error = melodee_api::store::ingest::commit_track(&db.pool, &input)
+        .await
+        .expect_err("a retried attempt must not commit catalog state");
+    assert!(
+        matches!(error, melodee_api::store::StoreError::StaleAttempt),
+        "{error:?}"
+    );
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(tracks, 0);
     db.cleanup().await;
 }

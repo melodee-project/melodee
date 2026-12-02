@@ -92,6 +92,8 @@ pub enum StoreError {
     ReservedArtistProtected,
     /// A redirect would create a loop.
     RedirectCycle,
+    /// The catalog commit no longer belongs to the current job attempt.
+    StaleAttempt,
     /// A different effect already owns this operation generation.
     EffectConflict {
         /// Public identifier of the already-committed effect.
@@ -171,6 +173,7 @@ impl StoreError {
             Self::DuplicateAsset { .. } => "store.asset.duplicate",
             Self::ReservedArtistProtected => "store.artist.reserved",
             Self::RedirectCycle => "store.redirect.cycle",
+            Self::StaleAttempt => "store.attempt.stale",
             Self::EffectConflict { .. } => "store.effect.conflict",
             Self::TrackAmbiguous { .. } => "store.track.ambiguous",
             Self::LockConflict { .. } => "store.lock.conflict",
@@ -188,6 +191,7 @@ impl StoreError {
 }
 
 impl core::fmt::Display for StoreError {
+    #[allow(clippy::too_many_lines)] // one stable reason per variant, kept together
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Database(error) => write!(formatter, "database error: {error}"),
@@ -233,6 +237,9 @@ impl core::fmt::Display for StoreError {
                 formatter.write_str("the reserved system Artist cannot participate in a merge")
             }
             Self::RedirectCycle => formatter.write_str("the identity redirect would create a loop"),
+            Self::StaleAttempt => {
+                formatter.write_str("the job attempt no longer owns the catalog commit")
+            }
             Self::EffectConflict { existing_effect } => write!(
                 formatter,
                 "this operation generation already committed effect {existing_effect}"

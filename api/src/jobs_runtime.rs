@@ -479,6 +479,12 @@ impl EffectFence {
     pub async fn is_current(&self) -> Result<bool, StoreError> {
         jobs::owns_attempt(&self.pool, self.job, self.owner_epoch).await
     }
+
+    /// The durable `(job, owner_epoch)` pair for a transactional commit fence.
+    #[must_use]
+    pub fn attempt(&self) -> (i64, i64) {
+        (self.job, self.owner_epoch)
+    }
 }
 
 /// Runnable policy for the bounded worker supervisor.
