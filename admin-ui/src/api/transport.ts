@@ -1,6 +1,10 @@
 import { ApiError } from "./errors";
 import { describeValidationFailure, validateResponse } from "./validate";
 import { emitSessionExpired } from "../shared/session-events";
+import {
+  sessionProtocol,
+  type SessionRefreshMetadata,
+} from "../shared/session-protocol";
 
 const API_PREFIX = "/api/";
 const REFRESH_URL = "/api/v1/auth/refresh";
@@ -106,14 +110,29 @@ async function execute(
   if (response.status === 401 && options.onUnauthorizedRefresh) {
     try {
       await refreshSession();
-    } catch {
+    } catch (refreshError) {
+      // Local private state is cleared either way (fail closed), but the caller
+      // is told the truth: only a rejected refresh proves the session invalid.
+      // A network failure or a coordination timeout means the server
+      // revocation is unconfirmed and must not be reported as signed out.
       emitSessionExpired();
-      throw new ApiError({
-        kind: "http",
-        status: 401,
-        code: "unauthenticated",
-        requestId: requestId(response),
-      });
+      if (refreshError instanceof ApiError && refreshError.status === 401) {
+        throw new ApiError({
+          kind: "http",
+          status: 401,
+          code: "unauthenticated",
+          requestId: requestId(response),
+        });
+      }
+      throw refreshError instanceof ApiError
+        ? refreshError
+        : new ApiError({
+            kind: "network",
+            status: 0,
+            code: "refresh_unavailable",
+            requestId: requestId(response),
+            cause: refreshError,
+          });
     }
     return execute(method, url, { ...options, onUnauthorizedRefresh: false });
   }
@@ -167,26 +186,6 @@ async function readJson(response: Response, operationId: string): Promise<unknow
   return body;
 }
 
-/** Probe one administrative read and return only its HTTP status.
- *
- * This is the authorization boundary's status-only read: the API response body
- * is cancelled without parsing, so a protected payload never enters application
- * state. It still uses the normal transport path, including the single bounded
- * 401 refresh and session-expiry signal. */
-export async function probeStatus(
-  url: string,
-  signal?: AbortSignal,
-): Promise<{ status: number; requestId: string | null }> {
-  assertAllowedUrl(url);
-  const response = await execute("GET", url, {
-    signal,
-    onUnauthorizedRefresh: true,
-  });
-  const header = requestId(response);
-  await response.body?.cancel().catch(() => undefined);
-  return { status: response.status, requestId: header };
-}
-
 /** Read a documented JSON response. The registered contract schema is enforced. */
 export async function getJson<T>(
   operationId: string,
@@ -230,6 +229,14 @@ export async function postJson<T>(
       body: JSON.stringify(body),
       onUnauthorizedRefresh: true,
     }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** POST whose published contract has no request body. */
+export async function postJsonNoBody<T>(operationId: string, url: string): Promise<T> {
+  const response = await ensureOk(
+    await execute("POST", url, { onUnauthorizedRefresh: true }),
   );
   return (await readJson(response, operationId)) as T;
 }
@@ -357,7 +364,23 @@ export type SessionMetadata = {
 
 let inFlightRefresh: Promise<void> | null = null;
 
-async function performRefresh(): Promise<void> {
+function readSessionMetadata(body: unknown): SessionRefreshMetadata | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as Record<string, unknown>;
+  const rotateAtMillis = record.rotateAtMillis;
+  const sessionExpiresMillis = record.sessionExpiresMillis;
+  if (
+    typeof rotateAtMillis !== "number" ||
+    !Number.isFinite(rotateAtMillis) ||
+    typeof sessionExpiresMillis !== "number" ||
+    !Number.isFinite(sessionExpiresMillis)
+  ) {
+    return null;
+  }
+  return { rotateAtMillis, sessionExpiresMillis };
+}
+
+async function performRefresh(): Promise<SessionRefreshMetadata | null> {
   const response = await fetch(REFRESH_URL, {
     method: "POST",
     credentials: "include",
@@ -374,29 +397,38 @@ async function performRefresh(): Promise<void> {
       requestId: requestId(response),
     });
   }
-  // The browser refresh rotates HttpOnly cookies. The body is deliberately not
-  // read: no browser bearer is ever exposed to this application.
-  await response.body?.cancel().catch(() => undefined);
+  // The browser refresh rotates HttpOnly cookies. The body carries only
+  // non-secret rotation metadata; no browser bearer is exposed. The metadata is
+  // shared with the other application through the session protocol so it never
+  // rotates the same cookie twice.
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  try {
+    return readSessionMetadata(await response.json());
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Refresh the browser session once per tab. Web Locks make the one-time refresh
- * cross-tab so two documents cannot race it. A refresh never stores a token.
+ * Refresh the browser session once across every same-origin tab and both
+ * applications. The shared protocol uses the one shared Web Lock name, falls
+ * back to a bounded same-origin storage lease when Web Locks are unavailable,
+ * and skips a second rotation when another tab already refreshed after this
+ * tab asked for one. The server's replay defence is unchanged. A refresh never
+ * stores a token.
  */
 export function refreshSession(): Promise<void> {
   if (!inFlightRefresh) {
-    inFlightRefresh = (async () => {
-      try {
-        const locks = navigator.locks;
-        if (locks && typeof locks.request === "function") {
-          await locks.request("melodee-admin-session-refresh", performRefresh);
-        } else {
-          await performRefresh();
-        }
-      } finally {
+    inFlightRefresh = sessionProtocol
+      .coordinateRefresh(performRefresh, (metadata) => metadata)
+      .then(() => undefined)
+      .finally(() => {
         inFlightRefresh = null;
-      }
-    })();
+      });
   }
   return inFlightRefresh;
 }

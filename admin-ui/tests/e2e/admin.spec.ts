@@ -141,6 +141,39 @@ test.describe("data states and permissions", () => {
     await resetScenario(context);
   });
 
+  test("error states render without invalid DOM or React synchronization diagnostics", async ({
+    context,
+    page,
+  }) => {
+    const diagnostics: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error" || message.type() === "warning") {
+        diagnostics.push(message.text());
+      }
+    });
+    page.on("pageerror", (error) => diagnostics.push(error.message));
+
+    await setScenario(context, "page-error");
+    await go(page, "/operations/jobs");
+    await expect(
+      page.getByRole("heading", { name: "The API failed to complete the request" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Retry read/ }).first(),
+    ).toBeVisible();
+
+    await resetScenario(context);
+    await go(page, "/library/tracks");
+    await expectShell(page);
+
+    const noise = diagnostics.filter((text) =>
+      /cannot be a (descendant|child)|cannot contain a nested|not wrapped in act|hydration/i.test(
+        text,
+      ),
+    );
+    expect(noise).toEqual([]);
+  });
+
   test("partial administration access preserves permitted catalog widgets", async ({
     context,
     page,
@@ -330,6 +363,152 @@ test.describe("authentication boundary", () => {
     await expect(page.getByRole("button", { name: "Retry connection" })).toBeVisible();
     await expect(page.locator("header.shell-header")).toHaveCount(0);
     await resetScenario(context);
+  });
+
+  test("authority is established by one principal response, not administrative probes", async ({
+    page,
+  }) => {
+    const adminRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/v1/admin/")) adminRequests.push(path);
+    });
+    await go(page, "/settings/appearance");
+    await expect(
+      page.getByRole("heading", { name: "Appearance & Preferences" }),
+    ).toBeVisible();
+    // The settings page reads no administrative resource; the only
+    // authorization call was GET /api/v1/auth/principal.
+    expect(adminRequests).toEqual([]);
+  });
+
+  test("reports-only account sees only reports navigation and a direct storage URL is a standalone denial", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "reports-only");
+    await go(page, "/reports/catalog");
+    const nav = page.getByRole("navigation", { name: "Administration" });
+    await expect(nav.getByRole("link", { name: "Reports" })).toBeVisible();
+    await expect(nav.locator('a[href="/admin/storage/volumes"]')).toHaveCount(0);
+    await expect(nav.locator('a[href="/admin/access/accounts"]')).toHaveCount(0);
+    await expect(nav.locator('a[href="/admin/library/tracks"]')).toHaveCount(0);
+
+    const adminRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/v1/admin/")) adminRequests.push(path);
+    });
+    await go(page, "/storage/volumes");
+    await expect(
+      page.getByRole("heading", { name: "Access restricted" }),
+    ).toBeVisible();
+    await expect(page.getByText("admin_storage")).toBeVisible();
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(
+      0,
+    );
+    expect(adminRequests).toEqual([]);
+    await resetScenario(context);
+  });
+
+  test("jobs-only and provider-only accounts see their own navigation only", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "jobs-only");
+    await go(page, "/operations/jobs");
+    const nav = page.getByRole("navigation", { name: "Administration" });
+    await expect(nav.getByRole("link", { name: "Ingest / Jobs" })).toBeVisible();
+    await expect(nav.locator('a[href="/admin/storage/volumes"]')).toHaveCount(0);
+    await expect(nav.locator('a[href="/admin/reports/catalog"]')).toHaveCount(0);
+
+    await setScenario(context, "providers-only");
+    await go(page, "/integrations/providers");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Provider Circuits" }),
+    ).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Provider Circuits" })).toBeVisible();
+    await expect(nav.locator('a[href="/admin/reports/catalog"]')).toHaveCount(0);
+    await expect(nav.locator('a[href="/admin/storage/volumes"]')).toHaveCount(0);
+    await resetScenario(context);
+  });
+
+  test("logout in one tab clears protected content in another tab", async ({
+    context,
+    page,
+  }) => {
+    const second = await context.newPage();
+    await go(page, "/");
+    await expectShell(page);
+    await go(second, "/library/tracks");
+    await expectShell(second);
+
+    await page.getByRole("button", { name: "Account and session menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/auth\/login/);
+
+    await expect(second.locator("header.shell-header")).toHaveCount(0, {
+      timeout: 1_500,
+    });
+    await expect(
+      second.getByRole("navigation", { name: "Administration" }),
+    ).toHaveCount(0);
+    await second.close();
+  });
+
+  test("failed logout clears private UI without claiming confirmed revocation, then retries", async ({
+    page,
+  }) => {
+    await go(page, "/");
+    await expectShell(page);
+    await page.route("**/api/v1/auth/logout", (route) => route.abort("failed"));
+
+    await page.getByRole("button", { name: "Account and session menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+
+    await expect(
+      page.getByRole("heading", { name: "Sign-out could not be confirmed" }),
+    ).toBeVisible();
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await expect(page.getByText(/does not claim/i)).toBeVisible();
+
+    await page.unroute("**/api/v1/auth/logout");
+    await page.getByRole("button", { name: "Retry server sign-out" }).click();
+    await expect(page).toHaveURL(/\/auth\/login/, { timeout: 5_000 });
+    const status = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/admin/jobs");
+      return response.status;
+    });
+    expect(status).toBe(401);
+  });
+
+  test("response lost after the server committed revocation is not reported as a failure", async ({
+    page,
+  }) => {
+    await go(page, "/");
+    await expectShell(page);
+    await page.route("**/api/v1/auth/logout", async (route) => {
+      // The server commits the revocation, but the response never reaches the
+      // browser: the client must report an unconfirmed, not a confirmed, state.
+      await route.fetch();
+      await route.abort("failed");
+    });
+
+    await page.getByRole("button", { name: "Account and session menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Sign-out could not be confirmed" }),
+    ).toBeVisible();
+
+    await page.unroute("**/api/v1/auth/logout");
+    await page.getByRole("button", { name: "Retry server sign-out" }).click();
+    await expect(page).toHaveURL(/\/auth\/login/, { timeout: 5_000 });
+    const status = await page.evaluate(async () => {
+      const response = await fetch("/api/v1/admin/jobs");
+      return response.status;
+    });
+    expect(status).toBe(401);
   });
 
   test("logout replaces the admin document and back does not restore the shell", async ({

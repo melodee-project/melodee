@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router";
 import { TextInput } from "@mantine/core";
-import { IconAlertTriangle, IconPhoto, IconUpload } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconPhoto,
+  IconRefresh,
+  IconUpload,
+} from "@tabler/icons-react";
 import {
   fetchProviderArtwork,
   getArtworkVariant,
+  getOwnerArtwork,
+  listOwnerArtworks,
   uploadArtwork,
 } from "../../api/endpoints";
 import type { ArtworkResponse } from "../../api/types";
+import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
@@ -118,6 +126,97 @@ function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
           },
         ]}
       />
+    </div>
+  );
+}
+
+function OwnerArtworkInventory({
+  ownerKind,
+  ownerId,
+}: {
+  ownerKind: OwnerKind;
+  ownerId: string;
+}) {
+  const supported =
+    ownerKind === "artist" || ownerKind === "release" || ownerKind === "track";
+  const [selected, setSelected] = useState<string | null>(null);
+  const inventory = useApiResource(
+    (signal) =>
+      supported
+        ? listOwnerArtworks({ ownerKind, ownerId }, 25, null, signal)
+        : Promise.resolve({ items: [], nextCursor: null }),
+    `owner-artwork:${ownerKind}:${ownerId}`,
+  );
+  const detail = useApiResource(
+    (signal) => getOwnerArtwork(selected ?? "", signal),
+    `owner-artwork-detail:${selected ?? "none"}`,
+    { enabled: Boolean(selected) },
+  );
+
+  if (!supported) {
+    return (
+      <Notice tone="info" title="Owner inventory not published for this owner kind">
+        The native owner-artwork read supports artist, release and Track owners. This
+        owner kind only has upload/fetch operations in the pinned contract.
+      </Notice>
+    );
+  }
+  return (
+    <div className="stack-sm">
+      {inventory.status === "error" ? (
+        <MutationError error={inventory.error} onReRead={inventory.reload} />
+      ) : null}
+      {inventory.data && inventory.data.items.length === 0 ? (
+        <p className="muted-block">No artwork revision was returned for this owner.</p>
+      ) : null}
+      {(inventory.data?.items ?? []).map((item) => (
+        <div className="row-between" key={item.id}>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setSelected(item.id)}
+          >
+            Revision {item.revision} · {item.sourceKind} · {item.width}×{item.height}
+          </button>
+          <span className="button-row" style={{ gap: 6 }}>
+            {item.current ? <span className="status primary">Current</span> : null}
+            <span className="status neutral">{item.derivativeCount} derivatives</span>
+          </span>
+        </div>
+      ))}
+      {detail.data ? (
+        <KeyValueList
+          items={[
+            {
+              term: "Original",
+              value: `${detail.data.sourceKind} · ${detail.data.mediaType} · ${detail.data.byteSize} bytes`,
+            },
+            {
+              term: "Relative path",
+              value: <span className="mono-block">{detail.data.relativePath}</span>,
+            },
+            {
+              term: "Derivatives",
+              value:
+                detail.data.derivatives.length > 0
+                  ? detail.data.derivatives
+                      .map(
+                        (derivative) =>
+                          `${derivative.width}px ${derivative.format} (${derivative.recipe})`,
+                      )
+                      .join(", ")
+                  : "None",
+            },
+          ]}
+        />
+      ) : null}
+      <Button
+        icon={<IconRefresh size={14} />}
+        onClick={inventory.reload}
+        pending={inventory.refreshing}
+      >
+        Re-read inventory
+      </Button>
     </div>
   );
 }
@@ -348,6 +447,13 @@ export function ArtworkPage() {
                 { term: "Upload endpoint", value: `adminUploadArtwork` },
                 { term: "Fetch endpoint", value: `adminFetchProviderArtwork` },
               ]}
+            />
+          </Panel>
+          <Panel title="Owner artwork inventory" icon={<IconPhoto size={17} />}>
+            <OwnerArtworkInventory
+              key={`${ownerKind}:${ownerId}`}
+              ownerKind={ownerKind}
+              ownerId={ownerId}
             />
           </Panel>
         </div>

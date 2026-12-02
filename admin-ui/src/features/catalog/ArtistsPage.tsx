@@ -121,7 +121,7 @@ export function ArtistsPage() {
               rows={filtered}
               columns={COLUMNS}
               rowKey={(artist) => artist.id}
-              caption="Canonical Artists returned by the cursor page"
+              caption="Artists on this page"
               selectedKey={selectedId}
               onSelect={(artist) => setSelectedId(artist.id)}
               onOpen={(artist) =>
@@ -151,7 +151,7 @@ export function ArtistsPage() {
                   }}
                   busy={artists.refreshing}
                   shown={rows.length}
-                  coverage="Cursor page; no total is returned"
+                  coverage="Showing this page only"
                 />
               }
             />

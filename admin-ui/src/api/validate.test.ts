@@ -8,6 +8,11 @@ describe("response contract validation", () => {
       title: "Tidal Forms",
       favorite: false,
       genres: ["Ambient"],
+      revision: 1,
+      credits: [],
+      memberships: [],
+      membershipTotal: 0,
+      membershipsTruncated: false,
     });
     expect(failures).toEqual([]);
   });
@@ -34,6 +39,11 @@ describe("response contract validation", () => {
       title: "Title",
       favorite: true,
       genres: [],
+      revision: 1,
+      credits: [],
+      memberships: [],
+      membershipTotal: 0,
+      membershipsTruncated: false,
       futureField: { anything: true },
     });
     expect(failures).toEqual([]);

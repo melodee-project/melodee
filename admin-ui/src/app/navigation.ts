@@ -22,6 +22,8 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import type { ComponentType } from "react";
+import type { AccountCapability } from "../api/types";
+import type { CapabilityState } from "../features/access/access-context";
 
 export type NavLeaf = {
   label: string;
@@ -29,6 +31,8 @@ export type NavLeaf = {
   /** External links point at the separately served Melodee Auth UI. */
   external?: boolean;
   match?: readonly string[];
+  /** Additional effective capabilities required to show this leaf. */
+  requires?: readonly AccountCapability[];
 };
 
 export type NavGroup = {
@@ -43,6 +47,10 @@ export type NavGroup = {
   top: TopKey;
   match: readonly string[];
   leaves: readonly NavLeaf[];
+  /** Effective capabilities that must all be granted to show this group. */
+  requires?: readonly AccountCapability[];
+  /** Top-navigation label when the group owns its top slot. */
+  topLabel?: string;
 };
 
 export type TopKey =
@@ -83,10 +91,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/library/tracks",
     top: "library",
     match: ["/library", "/corrections"],
+    requires: ["admin_catalog"],
     leaves: [
       { label: "Tracks", to: "/library/tracks", match: ["/library/tracks"] },
       { label: "Artists", to: "/library/artists", match: ["/library/artists"] },
       { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
+      { label: "Shares", to: "/library/shares", match: ["/library/shares"] },
       {
         label: "Virtual Releases",
         to: "/library/releases/virtual",
@@ -112,10 +122,26 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/operations/jobs",
     top: "ingest",
     match: ["/ingest", "/operations"],
+    requires: ["admin_jobs"],
     leaves: [
-      { label: "Inbound", to: "/ingest/inbound", match: ["/ingest/inbound"] },
-      { label: "Queue Ingest", to: "/ingest/new", match: ["/ingest/new"] },
-      { label: "Normalize", to: "/ingest/normalize", match: ["/ingest/normalize"] },
+      {
+        label: "Inbound",
+        to: "/ingest/inbound",
+        match: ["/ingest/inbound"],
+        requires: ["admin_storage"],
+      },
+      {
+        label: "Queue Ingest",
+        to: "/ingest/new",
+        match: ["/ingest/new"],
+        requires: ["admin_storage"],
+      },
+      {
+        label: "Normalize",
+        to: "/ingest/normalize",
+        match: ["/ingest/normalize"],
+        requires: ["admin_storage"],
+      },
       { label: "Jobs", to: "/operations/jobs", match: ["/operations/jobs"] },
       {
         label: "Job Controls",
@@ -137,8 +163,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     top: "devices",
     match: ["/access/devices"],
     leaves: [
-      { label: "My Sessions", to: "/access/devices", match: ["/access/devices"] },
-      { label: "Device Consent", to: "/auth/device", external: true },
+      {
+        label: "Devices & Sessions",
+        to: "/access/devices",
+        match: ["/access/devices"],
+      },
+      { label: "Approve a device", to: "/auth/device", external: true },
     ],
   },
   {
@@ -148,6 +178,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/access/accounts",
     top: "access-api",
     match: ["/access/accounts", "/access/compatibility"],
+    requires: ["admin_accounts"],
+    topLabel: "Access",
     leaves: [
       { label: "Accounts", to: "/access/accounts", match: ["/access/accounts"] },
       {
@@ -164,6 +196,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/integrations/automation",
     top: "access-api",
     match: ["/integrations"],
+    topLabel: "Integrations",
     leaves: [
       {
         label: "Automation Credentials",
@@ -174,6 +207,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: "Provider Circuits",
         to: "/integrations/providers",
         match: ["/integrations/providers"],
+        requires: ["admin_providers"],
       },
     ],
   },
@@ -184,6 +218,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/storage/volumes",
     top: "storage",
     match: ["/storage"],
+    requires: ["admin_storage"],
     leaves: [
       { label: "Volumes", to: "/storage/volumes", match: ["/storage/volumes"] },
       { label: "Assets", to: "/storage/assets", match: ["/storage/assets"] },
@@ -196,6 +231,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/reports/catalog",
     top: "reports",
     match: ["/reports"],
+    requires: ["admin_reports"],
     leaves: [
       { label: "Catalog", to: "/reports/catalog", match: ["/reports/catalog"] },
       { label: "Ingestion", to: "/reports/ingestion", match: ["/reports/ingestion"] },
@@ -219,8 +255,14 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: "Notifications",
         to: "/system/notifications",
         match: ["/system/notifications"],
+        requires: ["admin_jobs"],
       },
-      { label: "Legacy Migration", to: "/system/legacy", match: ["/system/legacy"] },
+      {
+        label: "Legacy Migration",
+        to: "/system/legacy",
+        match: ["/system/legacy"],
+        requires: ["admin_catalog"],
+      },
       {
         label: "Appearance",
         to: "/settings/appearance",
@@ -295,3 +337,95 @@ export const NAV_ICONS = {
   plug: IconPlugConnected,
   media: IconMusic,
 };
+
+export interface VisibleNavigation {
+  tops: ReadonlyArray<{ key: TopKey; label: string; to: string }>;
+  groups: ReadonlyArray<NavGroup>;
+}
+
+function capabilityGranted(
+  capabilities: Record<AccountCapability, CapabilityState>,
+  capability: AccountCapability,
+): boolean {
+  return capabilities[capability] === "granted";
+}
+
+function hasAll(
+  capabilities: Record<AccountCapability, CapabilityState>,
+  required: readonly AccountCapability[] | undefined,
+): boolean {
+  return (required ?? []).every((capability) =>
+    capabilityGranted(capabilities, capability),
+  );
+}
+
+/**
+ * Reduce the navigation to what the server-reported effective capabilities
+ * allow. Hiding a control is presentation only: every request the server
+ * receives is still authorized independently.
+ */
+export function buildNavigation(
+  capabilities: Record<AccountCapability, CapabilityState>,
+): VisibleNavigation {
+  const groups: NavGroup[] = [];
+  for (const group of NAV_GROUPS) {
+    if (!hasAll(capabilities, group.requires)) continue;
+    const leaves = group.leaves.filter((leaf) => hasAll(capabilities, leaf.requires));
+    groups.push({ ...group, leaves });
+  }
+  const tops: Array<{ key: TopKey; label: string; to: string }> = [];
+  for (const tab of TOP_TABS) {
+    const candidates = groups.filter((group) => group.top === tab.key);
+    if (candidates.length === 0) continue;
+    const primary = candidates.find((group) => group.to === tab.to) ?? candidates[0]!;
+    tops.push({ key: tab.key, label: primary.topLabel ?? tab.label, to: primary.to });
+  }
+  return { tops, groups };
+}
+
+export interface PathRequirement {
+  /** Every listed capability must be granted for this page. */
+  allOf: readonly AccountCapability[];
+  groupLabel: string | null;
+  leafLabel: string | null;
+}
+
+/**
+ * The effective capabilities a direct route needs. Unknown routes have no
+ * requirement so the normal not-found page can render.
+ */
+export function pathRequirement(pathname: string): PathRequirement {
+  let bestGroup: { group: NavGroup; length: number } | null = null;
+  for (const group of NAV_GROUPS) {
+    for (const prefix of group.match) {
+      if (!matchPrefix(pathname, [prefix])) continue;
+      if (!bestGroup || prefix.length > bestGroup.length) {
+        bestGroup = { group, length: prefix.length };
+      }
+    }
+  }
+  if (!bestGroup) return { allOf: [], groupLabel: null, leafLabel: null };
+
+  let bestLeaf: { leaf: NavLeaf; length: number } | null = null;
+  for (const leaf of bestGroup.group.leaves) {
+    for (const prefix of leaf.match ?? [leaf.to]) {
+      if (!matchPrefix(pathname, [prefix])) continue;
+      if (!bestLeaf || prefix.length > bestLeaf.length) {
+        bestLeaf = { leaf, length: prefix.length };
+      }
+    }
+  }
+  const leafRequires = bestLeaf?.leaf.requires ?? [];
+  return {
+    allOf: [...(bestGroup.group.requires ?? []), ...leafRequires],
+    groupLabel: bestGroup.group.label,
+    leafLabel: bestLeaf?.leaf.label ?? null,
+  };
+}
+
+export function satisfiesRequirement(
+  capabilities: Record<AccountCapability, CapabilityState>,
+  requirement: PathRequirement,
+): boolean {
+  return hasAll(capabilities, requirement.allOf);
+}

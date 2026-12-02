@@ -21,6 +21,10 @@ const TracksPage = lazyPage(
   () => import("../features/catalog/TracksPage"),
   "TracksPage",
 );
+const SharesPage = lazyPage(
+  () => import("../features/sharing/SharesPage"),
+  "SharesPage",
+);
 const TrackDetailPage = lazyPage(
   () => import("../features/catalog/TrackDetailPage"),
   "TrackDetailPage",
@@ -166,6 +170,14 @@ const AccountDetailPage = lazyPage(
   () => import("../features/access/AccountDetailPage"),
   "AccountDetailPage",
 );
+const AccountInvitePage = lazyPage(
+  () => import("../features/access/AccountInvitePage"),
+  "AccountInvitePage",
+);
+const MergeHistoryPage = lazyPage(
+  () => import("../features/corrections/MergeHistoryPage"),
+  "MergeHistoryPage",
+);
 const CompatibilityCredentialsPage = lazyPage(
   () => import("../features/access/CompatibilityCredentialsPage"),
   "CompatibilityCredentialsPage",
@@ -221,6 +233,7 @@ export const router = createBrowserRouter(
         { index: true, element: <OverviewPage /> },
         { path: "search", element: <SearchPage /> },
         { path: "library/tracks", element: <TracksPage /> },
+        { path: "library/shares", element: <SharesPage /> },
         { path: "library/tracks/:trackId", element: <TrackDetailPage /> },
         { path: "library/tracks/:trackId/quality", element: <TrackQualityPage /> },
         { path: "library/artists", element: <ArtistsPage /> },
@@ -236,6 +249,7 @@ export const router = createBrowserRouter(
         { path: "corrections/reviews/:reviewId", element: <ReviewDetailPage /> },
         { path: "corrections/merge", element: <MergeTrackPage /> },
         { path: "corrections/split", element: <SplitMergePage /> },
+        { path: "corrections/merges", element: <MergeHistoryPage /> },
         { path: "corrections/transfer", element: <CorrectionTransferPage /> },
         { path: "ingest/inbound", element: <InboundPage /> },
         { path: "ingest/new", element: <EnqueueIngestPage /> },
@@ -264,6 +278,7 @@ export const router = createBrowserRouter(
           element: <ReportSnapshotDetailPage />,
         },
         { path: "access/accounts", element: <AccountsPage /> },
+        { path: "access/accounts/invite", element: <AccountInvitePage /> },
         { path: "access/accounts/:accountId", element: <AccountDetailPage /> },
         { path: "access/devices", element: <DevicesPage /> },
         { path: "access/compatibility", element: <CompatibilityCredentialsPage /> },

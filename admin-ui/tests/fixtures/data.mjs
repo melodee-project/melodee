@@ -105,6 +105,11 @@ export const trackDetails = Object.fromEntries(
       durationMs: track.durationMs,
       favorite: track.favorite,
       genres: track.genres,
+      revision: 1,
+      credits: [],
+      memberships: [],
+      membershipTotal: 0,
+      membershipsTruncated: false,
       preferredAsset:
         i < 8
           ? {

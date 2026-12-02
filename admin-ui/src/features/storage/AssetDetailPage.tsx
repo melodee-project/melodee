@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Select } from "@mantine/core";
 import {
   IconAlertTriangle,
@@ -9,7 +9,7 @@ import {
 } from "@tabler/icons-react";
 import {
   enqueueStorageMove,
-  listStorageAssets,
+  getStorageAsset,
   listStorageVolumes,
   quarantineAsset,
   releaseAssetQuarantine,
@@ -94,7 +94,6 @@ function AssetView({ asset }: { asset: StorageAsset }) {
 
 export function AssetDetailPage() {
   const { assetId = "" } = useParams();
-  const location = useLocation();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const action = params.get("action");
@@ -103,21 +102,16 @@ export function AssetDetailPage() {
   const storageDenied = capabilities.check("admin_storage") === "denied";
   const { notify } = useToast();
 
-  const initial = (location.state as { asset?: StorageAsset } | null)?.asset;
-  const [seed] = useState<StorageAsset | null>(
-    initial && initial.id === assetId ? initial : null,
-  );
-  const inventory = useApiResource(
-    (signal) => listStorageAssets(100, null, {}, signal),
-    "asset-detail-inventory",
-    { enabled: seed === null && !storageDenied },
+  const assetResource = useApiResource(
+    (signal) => getStorageAsset(assetId, signal),
+    `asset:${assetId}`,
+    { enabled: !storageDenied },
   );
   const volumes = useApiResource(
     (signal) => listStorageVolumes(signal),
     "asset-detail-volumes",
   );
-  const asset =
-    seed ?? inventory.data?.items.find((item) => item.id === assetId) ?? null;
+  const asset = assetResource.data;
 
   const [targetVolume, setTargetVolume] = useState<string | null>(null);
   const move = useMutation((target: string) => enqueueStorageMove(assetId, target));
@@ -134,7 +128,7 @@ export function AssetDetailPage() {
     release.reset();
   };
   const reloadAll = () => {
-    inventory.reload();
+    assetResource.reload();
     volumes.reload();
   };
 
@@ -177,15 +171,23 @@ export function AssetDetailPage() {
       />
 
       {storageDenied ? (
-        <ForbiddenState capability="admin_storage" retry={inventory.reload} />
+        <ForbiddenState capability="admin_storage" retry={assetResource.reload} />
       ) : (
         <>
-          {!asset ? (
-            <Notice tone="warning" title="Asset detail could not be rehydrated">
-              The pinned API publishes no asset GET and no asset-id inventory filter.
-              This page can rehydrate from a selected inventory row or from the first
-              bounded inventory page. This identifier was not present, so no asset is
-              displayed rather than guessed.
+          {assetResource.status === "error" ? (
+            <Notice tone="danger" title="Asset detail unavailable">
+              {assetResource.error?.message ??
+                "The API did not return this asset. No attributes are guessed."}
+            </Notice>
+          ) : null}
+          {assetResource.status === "loading" ? (
+            <Notice tone="info" title="Loading asset detail">
+              Reading the single asset record from the API.
+            </Notice>
+          ) : null}
+          {assetResource.status === "ready" && !asset ? (
+            <Notice tone="warning" title="Asset not found">
+              The API returned no record for this asset id.
             </Notice>
           ) : null}
           <div className="split">
@@ -335,8 +337,8 @@ export function AssetDetailPage() {
         onResolveConflict={reloadAll}
       />
 
-      {inventory.error ? (
-        <MutationError error={inventory.error} onReRead={inventory.reload} />
+      {assetResource.error ? (
+        <MutationError error={assetResource.error} onReRead={assetResource.reload} />
       ) : null}
       {action && !asset ? (
         <Notice
@@ -344,8 +346,8 @@ export function AssetDetailPage() {
           icon={<IconAlertTriangle size={16} />}
           title="Action disabled"
         >
-          The asset is not available for a move or quarantine because its inventory row
-          could not be rehydrated.
+          The asset is not available for a move or quarantine because the single-asset
+          read did not return it.
         </Notice>
       ) : null}
     </>

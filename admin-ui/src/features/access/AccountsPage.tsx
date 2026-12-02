@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
-import { IconRefresh, IconSearch, IconUsers } from "@tabler/icons-react";
+import { IconPlus, IconRefresh, IconSearch, IconUsers } from "@tabler/icons-react";
 import { getAdminAccount, listAdminAccounts } from "../../api/endpoints";
 import type { AdminAccount } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
@@ -98,7 +98,7 @@ export function AccountsPage() {
     <>
       <PageHeader
         title="Users & Access"
-        description="Manage account lifecycle and administrative capabilities. The pinned API publishes no invite or account-create operation."
+        description="Manage account lifecycle, administrative capabilities and one-time account provisioning. Provisioning is server-authoritative and capability-gated."
         actions={
           <>
             <Button
@@ -108,6 +108,9 @@ export function AccountsPage() {
             >
               Refresh
             </Button>
+            <LinkButton to="/access/accounts/invite" icon={<IconPlus size={15} />}>
+              Provision account
+            </LinkButton>
             <LinkButton to="/access/compatibility">
               Compatibility credentials
             </LinkButton>
@@ -193,7 +196,7 @@ export function AccountsPage() {
                   }}
                   busy={accounts.refreshing}
                   shown={accounts.data?.items.length ?? 0}
-                  coverage="Cursor page; no total is returned"
+                  coverage="Showing this page only"
                 />
               }
             />

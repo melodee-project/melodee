@@ -122,7 +122,7 @@ export function DevicesPage() {
     <>
       <PageHeader
         title="Devices & Sessions"
-        description="Manage your own interactive sessions. Device consent and approval belong to the separately served Melodee Auth UI."
+        description="Review and end the sessions signed in to your own Melodee account. To approve a terminal, use Approve a device."
         actions={
           <>
             <Button
@@ -133,7 +133,7 @@ export function DevicesPage() {
               Refresh
             </Button>
             <a className="btn" href={authUi.device}>
-              Device consent (Auth UI)
+              Approve a device
               <IconExternalLink size={14} aria-hidden="true" />
             </a>
           </>
@@ -142,12 +142,11 @@ export function DevicesPage() {
       <Notice
         tone="info"
         icon={<IconDeviceDesktop size={16} />}
-        title="Caller-owned sessions only"
+        title="Your sessions only"
       >
-        This page lists only the signed-in caller's sessions. There is no admin-wide
-        device or pending-approval list. Session tokens are never displayed. Revoking
-        another session identifies its exact public id; signing out this session uses
-        the documented logout.
+        This page lists only the sessions for the account you are signed in with. It
+        never displays a password or reusable token. Revoking a session ends it
+        immediately; signing out ends the session in this browser.
       </Notice>
       <div className="toolbar">
         <Button variant="danger" onClick={() => setRevokeAllOpen(true)}>
@@ -164,7 +163,7 @@ export function DevicesPage() {
           onRetry={sessions.reload}
           isEmpty={(sessions.data?.length ?? 0) === 0 && sessions.status === "ready"}
           emptyTitle="No sessions"
-          emptyBody="The API returned no caller-owned sessions."
+          emptyBody="No active sessions were reported for your account."
           loadingLabel="Loading sessions"
           stale={sessions.stale}
           updatedAt={sessions.updatedAt}
@@ -177,7 +176,7 @@ export function DevicesPage() {
               await sessionContext.signOut();
             })}
             rowKey={(session) => session.id}
-            caption="Caller-owned interactive sessions"
+            caption="Sessions for your account"
             minWidth={900}
             empty={<EmptyState title="No sessions" />}
           />
@@ -192,7 +191,7 @@ export function DevicesPage() {
                 <KeyValueList
                   items={[
                     {
-                      term: "Session id",
+                      term: "Support reference",
                       value: <span className="mono-block">{current.id}</span>,
                     },
                     { term: "Method", value: current.method },
@@ -213,12 +212,12 @@ export function DevicesPage() {
             <p className="muted-block">No current session flag was returned.</p>
           )}
         </Panel>
-        <Panel title="Cookies and CSRF">
+        <Panel title="How this session is protected">
           <p className="muted-block">
-            The browser session is an HttpOnly API-owned cookie. This application never
-            receives or stores a bearer token. Unsafe requests include the same-origin
-            CSRF header. Signing out revokes the session through the API and clears the
-            local session state.
+            Melodee keeps this browser signed in with a protected session that page
+            scripts cannot read. This screen never handles your password or a reusable
+            token, and every change is checked by the server. Signing out ends the
+            session here and at the server.
           </p>
         </Panel>
       </div>

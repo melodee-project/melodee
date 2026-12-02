@@ -146,7 +146,7 @@ export function ReleasesPage() {
               rows={filtered}
               columns={COLUMNS}
               rowKey={(release) => release.id}
-              caption="Canonical Releases returned by the cursor page"
+              caption="Releases on this page"
               selectedKey={selectedId}
               onSelect={(release) => setSelectedId(release.id)}
               onOpen={(release) => navigate(`/library/releases/${release.id}`)}
@@ -174,7 +174,7 @@ export function ReleasesPage() {
                   }}
                   busy={releases.refreshing}
                   shown={rows.length}
-                  coverage="Cursor page; no total is returned"
+                  coverage="Showing this page only"
                 />
               }
             />

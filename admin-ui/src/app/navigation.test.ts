@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeGroup, activeLeaf, TOP_TABS } from "./navigation";
+import { activeGroup, activeLeaf, NAV_GROUPS, TOP_TABS } from "./navigation";
 
 describe("navigation", () => {
   it("marks the longest matching group, including corrections under Library", () => {
@@ -39,5 +39,18 @@ describe("navigation", () => {
       "reports",
       "system",
     ]);
+  });
+});
+
+describe("product language", () => {
+  it("labels the device and session tasks by outcome", () => {
+    const labels = NAV_GROUPS.flatMap((group) => [
+      group.label,
+      ...group.leaves.map((leaf) => leaf.label),
+    ]);
+    expect(labels).toContain("Devices & Sessions");
+    expect(labels).toContain("Approve a device");
+    expect(labels).not.toContain("My Sessions");
+    expect(labels).not.toContain("Device Consent");
   });
 });

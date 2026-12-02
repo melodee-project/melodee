@@ -1,12 +1,22 @@
+import { useState } from "react";
 import { useParams } from "react-router";
+import { NumberInput } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconDisc,
   IconRefresh,
   IconShieldCheck,
 } from "@tabler/icons-react";
-import { getQualityCalibration, getTrack, getTrackQuality } from "../../api/endpoints";
+import {
+  getQualityCalibration,
+  getTrack,
+  getTrackQuality,
+  reassessQuality,
+} from "../../api/endpoints";
+import type { ReassessResult } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
+import { useMutation } from "../../shared/useMutation";
+import { useToast } from "../../design-system/Toast";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
 import {
@@ -16,9 +26,79 @@ import {
   KeyValueList,
   StatusPill,
 } from "../../design-system/layout";
-import { AsyncBoundary, ForbiddenState } from "../../design-system/AsyncBoundary";
+import {
+  AsyncBoundary,
+  ForbiddenState,
+  MutationError,
+} from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
-import { formatDateTime, humanizeToken } from "../../shared/format";
+import { formatCount, formatDateTime, humanizeToken } from "../../shared/format";
+
+function ReassessPanel({ onReassessed }: { onReassessed: () => void }) {
+  const capabilities = useCapabilities();
+  const catalogDenied = capabilities.check("admin_catalog") === "denied";
+  const [limit, setLimit] = useState(100);
+  const [result, setResult] = useState<ReassessResult | null>(null);
+  const mutation = useMutation((value: number) => reassessQuality(value));
+  const { notify } = useToast();
+  return (
+    <div className="stack-sm">
+      <Notice tone="info" title="Bounded batch reassessment">
+        The published contract accepts <span className="mono">?limit=</span> (1–1000)
+        and rewrites stale assessments across Tracks. It is not a per-Track score editor
+        and never fabricates a missing score.
+      </Notice>
+      <div className="field">
+        <label htmlFor="reassess-limit">Maximum assessments</label>
+        <NumberInput
+          id="reassess-limit"
+          value={limit}
+          min={1}
+          max={1000}
+          onChange={(value) => setLimit(typeof value === "number" ? value : 100)}
+        />
+      </div>
+      {mutation.error ? (
+        <MutationError error={mutation.error} onReRead={onReassessed} />
+      ) : null}
+      {result ? (
+        <KeyValueList
+          items={[
+            { term: "Scanned", value: formatCount(result.scanned) },
+            { term: "Reassessed", value: formatCount(result.reassessed) },
+            { term: "Failed", value: formatCount(result.failed) },
+          ]}
+        />
+      ) : null}
+      <div className="button-row">
+        <Button
+          variant="primary"
+          icon={<IconShieldCheck size={15} />}
+          pending={mutation.pending}
+          disabled={catalogDenied}
+          onClick={async () => {
+            const value = await mutation.run(limit);
+            if (value) {
+              setResult(value);
+              notify({
+                tone: "success",
+                title: "Reassessment reported",
+                message: `${value.reassessed} assessments rewritten.`,
+              });
+              onReassessed();
+            }
+          }}
+        >
+          Reassess stale assessments
+        </Button>
+        <span className="form-note">
+          The server reports scanned/reassessed/failed counts; no client-side score is
+          computed.
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export function TrackQualityPage() {
   const { trackId = "" } = useParams();
@@ -160,21 +240,7 @@ export function TrackQualityPage() {
           </Panel>
 
           <Panel title="Reassessment" icon={<IconShieldCheck size={17} />}>
-            <Notice tone="warning" title="Per-Track reassessment is not available">
-              <p>
-                The pinned OpenAPI publishes{" "}
-                <span className="mono">adminReassessQuality</span> with an opaque{" "}
-                <span className="mono">{"{type: object}"}</span> request body and no
-                query parameters. The committed implementation instead accepts{" "}
-                <span className="mono">?limit=</span> and rewrites a bounded batch of
-                stale assessments across Tracks.
-              </p>
-              <p>
-                No per-Track reassessment or global batch action is exposed here.
-                Enabling it requires a contract correction that documents the scope and
-                bounds. No score is fabricated in the meantime.
-              </p>
-            </Notice>
+            <ReassessPanel onReassessed={assessment.reload} />
           </Panel>
         </div>
 

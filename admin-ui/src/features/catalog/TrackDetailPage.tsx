@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams } from "react-router";
-import { MultiSelect, Select } from "@mantine/core";
+import { MultiSelect, Select, TextInput } from "@mantine/core";
 import {
   IconAlertTriangle,
   IconCheck,
@@ -9,6 +9,7 @@ import {
   IconLock,
   IconMusic,
   IconRefresh,
+  IconUser,
 } from "@tabler/icons-react";
 import {
   getTrack,
@@ -16,10 +17,12 @@ import {
   getTrackQuality,
   listGenres,
   listStorageAssets,
+  replaceTrackCredits,
   setPreferredAsset,
   setTrackGenres,
+  updateTrack,
 } from "../../api/endpoints";
-import type { StorageAsset } from "../../api/types";
+import type { StorageAsset, TrackCredit, TrackDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
@@ -174,6 +177,252 @@ function GenresEditor({
   );
 }
 
+function TrackTitleEditor({
+  track,
+  disabledReason,
+  onSaved,
+}: {
+  track: TrackDetail;
+  disabledReason?: string;
+  onSaved: () => void;
+}) {
+  const [title, setTitle] = useState(track.title);
+  const mutation = useMutation((value: string) =>
+    updateTrack(track.id, { revision: track.revision, title: value }),
+  );
+  const { notify } = useToast();
+  return (
+    <div className="stack-sm">
+      {disabledReason ? (
+        <Notice tone="warning" title="Editing is not available">
+          {disabledReason}
+        </Notice>
+      ) : null}
+      <div className="field">
+        <label htmlFor="track-edit-title">
+          Canonical title <span className="field-required">*</span>
+        </label>
+        <TextInput
+          id="track-edit-title"
+          value={title}
+          maxLength={1000}
+          onChange={(event) => setTitle(event.currentTarget.value)}
+          disabled={Boolean(disabledReason) || mutation.pending}
+        />
+      </div>
+      {mutation.error ? (
+        <MutationError error={mutation.error} onReRead={onSaved} />
+      ) : null}
+      <div className="button-row">
+        <Button
+          variant="primary"
+          icon={<IconCheck size={15} />}
+          pending={mutation.pending}
+          disabled={Boolean(disabledReason) || title.trim().length === 0}
+          onClick={async () => {
+            const result = await mutation.run(title.trim());
+            if (result) {
+              notify({
+                tone: "success",
+                title: "Track corrected",
+                message: `Server revision ${result.revision}.`,
+              });
+              onSaved();
+            }
+          }}
+        >
+          Save title
+        </Button>
+        <Button onClick={() => setTitle(track.title)} disabled={mutation.pending}>
+          Reset draft
+        </Button>
+        <span className="form-note">
+          Conditional on revision {track.revision}. A conflict is shown with a re-read
+          action instead of overwriting the newer edit.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+type CreditDraft = {
+  artistId: string;
+  role: string;
+  position: string;
+  billingText: string;
+};
+
+function CreditsEditor({
+  track,
+  credits,
+  disabledReason,
+  onSaved,
+}: {
+  track: TrackDetail;
+  credits: TrackCredit[];
+  disabledReason?: string;
+  onSaved: () => void;
+}) {
+  const [rows, setRows] = useState<CreditDraft[]>(
+    credits.map((credit) => ({
+      artistId: credit.artistId,
+      role: credit.role,
+      position: String(credit.position),
+      billingText: credit.billingText ?? "",
+    })),
+  );
+  const mutation = useMutation((input: CreditDraft[]) =>
+    replaceTrackCredits(track.id, {
+      revision: track.revision,
+      credits: input.map((row) => ({
+        artistId: row.artistId.trim(),
+        role: row.role,
+        position: Number(row.position),
+        billingText: row.billingText.trim() ? row.billingText.trim() : null,
+      })),
+    }),
+  );
+  const { notify } = useToast();
+  return (
+    <div className="stack-sm">
+      {disabledReason ? (
+        <Notice tone="warning" title="Credit editing is not available">
+          {disabledReason}
+        </Notice>
+      ) : null}
+      {rows.length === 0 ? (
+        <p className="muted-block">No structured credits are currently recorded.</p>
+      ) : null}
+      {rows.map((row, index) => (
+        <div className="form-grid" key={`${index}:${row.artistId}`}>
+          <div className="field">
+            <label htmlFor={`credit-artist-${index}`}>Artist id</label>
+            <TextInput
+              id={`credit-artist-${index}`}
+              value={row.artistId}
+              onChange={(event) => {
+                const next = [...rows];
+                next[index] = { ...row, artistId: event.currentTarget.value };
+                setRows(next);
+              }}
+              disabled={Boolean(disabledReason) || mutation.pending}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`credit-role-${index}`}>Role</label>
+            <Select
+              id={`credit-role-${index}`}
+              data={[
+                "primary_artist",
+                "featured_artist",
+                "composer",
+                "lyricist",
+                "arranger",
+                "conductor",
+                "orchestra",
+                "ensemble",
+                "soloist",
+                "narrator",
+                "producer",
+                "remixer",
+                "other",
+              ]}
+              value={row.role}
+              onChange={(value) => {
+                const next = [...rows];
+                next[index] = { ...row, role: value ?? row.role };
+                setRows(next);
+              }}
+              allowDeselect={false}
+              disabled={Boolean(disabledReason) || mutation.pending}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`credit-position-${index}`}>Position</label>
+            <TextInput
+              id={`credit-position-${index}`}
+              value={row.position}
+              inputMode="numeric"
+              onChange={(event) => {
+                const next = [...rows];
+                next[index] = { ...row, position: event.currentTarget.value };
+                setRows(next);
+              }}
+              disabled={Boolean(disabledReason) || mutation.pending}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor={`credit-billing-${index}`}>Billing text</label>
+            <TextInput
+              id={`credit-billing-${index}`}
+              value={row.billingText}
+              onChange={(event) => {
+                const next = [...rows];
+                next[index] = { ...row, billingText: event.currentTarget.value };
+                setRows(next);
+              }}
+              disabled={Boolean(disabledReason) || mutation.pending}
+            />
+          </div>
+          <div className="button-row" style={{ alignSelf: "end" }}>
+            <Button
+              variant="danger"
+              disabled={Boolean(disabledReason) || mutation.pending}
+              onClick={() => setRows(rows.filter((_, cursor) => cursor !== index))}
+            >
+              Remove
+            </Button>
+          </div>
+        </div>
+      ))}
+      {mutation.error ? (
+        <MutationError error={mutation.error} onReRead={onSaved} />
+      ) : null}
+      <div className="button-row">
+        <Button
+          onClick={() =>
+            setRows([
+              ...rows,
+              {
+                artistId: "",
+                role: "featured_artist",
+                position: String(rows.length + 1),
+                billingText: "",
+              },
+            ])
+          }
+          disabled={Boolean(disabledReason) || mutation.pending}
+        >
+          Add credit
+        </Button>
+        <Button
+          variant="primary"
+          icon={<IconCheck size={15} />}
+          pending={mutation.pending}
+          disabled={Boolean(disabledReason) || rows.some((row) => !row.artistId.trim())}
+          onClick={async () => {
+            const result = await mutation.run(rows);
+            if (result) {
+              notify({
+                tone: "success",
+                title: "Credits saved",
+                message: `Server revision ${result.revision}.`,
+              });
+              onSaved();
+            }
+          }}
+        >
+          Save credits
+        </Button>
+        <span className="form-note">
+          Replaces the complete structured credit set under revision {track.revision}.
+          An active credits lock rejects a changed set.
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function TrackDetailView({ trackId }: { trackId: string }) {
   const { notify } = useToast();
   const capabilities = useCapabilities();
@@ -289,6 +538,75 @@ function TrackDetailView({ trackId }: { trackId: string }) {
                   identity. This application offers no generic metadata PATCH, Track
                   delete or playback.
                 </p>
+              </Panel>
+
+              <Panel title="Correct canonical title" icon={<IconCheck size={17} />}>
+                <TrackTitleEditor
+                  key={`${track.data.revision}:${track.data.title}`}
+                  track={track.data}
+                  disabledReason={
+                    catalogDenied
+                      ? "The server reports that this account lacks admin_catalog."
+                      : undefined
+                  }
+                  onSaved={track.reload}
+                />
+              </Panel>
+
+              <Panel title="Structured credits" icon={<IconUser size={17} />}>
+                <CreditsEditor
+                  key={`${track.data.revision}:credits`}
+                  track={track.data}
+                  credits={track.data.credits}
+                  disabledReason={
+                    catalogDenied
+                      ? "The server reports that this account lacks admin_catalog."
+                      : undefined
+                  }
+                  onSaved={track.reload}
+                />
+              </Panel>
+
+              <Panel title="Release memberships" icon={<IconDisc size={17} />} flush>
+                <DataTable
+                  rows={track.data.memberships}
+                  columns={[
+                    {
+                      key: "release",
+                      header: "Release",
+                      render: (membership) => (
+                        <LinkButton
+                          to={`/library/releases/${membership.releaseId}`}
+                          variant="ghost"
+                        >
+                          {membership.releaseTitle}
+                        </LinkButton>
+                      ),
+                    },
+                    {
+                      key: "position",
+                      header: "Disc · position",
+                      render: (membership) =>
+                        `${membership.discNumber} · ${membership.position}`,
+                    },
+                    {
+                      key: "addition",
+                      header: "Addition",
+                      render: (membership) => (membership.isAddition ? "Yes" : "No"),
+                    },
+                  ]}
+                  rowKey={(membership) => membership.id}
+                  caption="Release memberships for this canonical Track"
+                  minWidth={560}
+                  empty={<EmptyState title="No Release membership" />}
+                />
+                {track.data.membershipsTruncated ? (
+                  <p className="form-note" style={{ padding: 12 }}>
+                    Showing {track.data.memberships.length} of{" "}
+                    {track.data.membershipTotal} memberships. The list is bounded by the
+                    API.
+                  </p>
+                ) : null}
               </Panel>
 
               <Panel title="Genres" icon={<IconMusic size={17} />}>

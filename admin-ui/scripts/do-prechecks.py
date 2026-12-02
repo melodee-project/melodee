@@ -108,6 +108,8 @@ REQUIRED_DESIGN_INPUTS = (
 
 REQUIRED_TESTS = (
     "src/api/validate.test.ts",
+    "src/shared/continuation-contract.test.ts",
+    "src/shared/session-protocol.test.ts",
     "src/app/navigation.test.ts",
     "src/design-system/components.test.tsx",
     "src/shared/format.test.ts",
@@ -132,7 +134,15 @@ REQUIRED_TESTS = (
 # Source-level invariants. Generated OpenAPI types are excluded because they are
 # inspected as generated data, not application source.
 SOURCE_SCAN_SUFFIXES = (".ts", ".tsx", ".css")
-ALLOWED_STORAGE_FILES = {"src/app/AppearanceProvider.tsx"}
+ALLOWED_STORAGE_FILES = {
+    "src/app/AppearanceProvider.tsx",
+    # The shared session protocol writes only non-secret coordination markers
+    # (timestamps, a rotation deadline and an invalidation reason). It never
+    # writes a cookie, bearer token or refresh secret.
+    "src/shared/session-protocol.ts",
+    "src/features/session/SessionProvider.test.tsx",
+    "src/test/setup.ts",
+}
 ALLOWED_FETCH_FILES = {"src/api/transport.ts"}
 ALLOWED_COLOR_FILES = {
     "src/app/theme.ts",
@@ -557,6 +567,19 @@ def check_contract(ctx: Context) -> Result:
                        pass_detail=first_line(output))
 
 
+def check_cross_app(ctx: Context) -> Result:
+    args = ["node", "scripts/check-cross-app.mjs"]
+    code, output = ctx.run(args)
+    return result_from(
+        "cross-app",
+        "Admin/Auth shared continuation and session contracts are identical",
+        code,
+        output,
+        cmd_text(args),
+        pass_detail=first_line(output),
+    )
+
+
 def check_validators(ctx: Context) -> Result:
     args = ["node", "scripts/generate-response-validators.mjs", "--check"]
     code, output = ctx.run(args)
@@ -665,7 +688,9 @@ def check_hygiene(_ctx: Context) -> Result:
                     large.append(f"{relative} ({size // (1024 * 1024)} MiB)")
             if relative.startswith("src/"):
                 source_files += 1
-                if path.suffix not in {".ts", ".tsx", ".css"}:
+                # JSON is accepted only for the shared, byte-compared security
+                # rule vectors; it is text data with no executable content.
+                if path.suffix not in {".ts", ".tsx", ".css", ".json"}:
                     problems.append(f"unexpected source file type: {relative}")
                 try:
                     if b"\0" in path.read_bytes()[:8192]:
@@ -913,6 +938,7 @@ CHECK_SEQUENCE: tuple[Step, ...] = (
     ("deps", check_deps),
     ("version", check_version),
     ("contract", check_contract),
+    ("cross-app", check_cross_app),
     ("validators", check_validators),
     ("matrix", check_matrix),
     ("secrets", check_secrets),
@@ -971,6 +997,7 @@ CHECK_DESCRIPTIONS = {
     "deps": "dependency declarations and lockfile are consistent",
     "version": "VERSION/release metadata/OpenAPI/provenance agree",
     "contract": "pinned OpenAPI artifact, refs, operations and generated types",
+    "cross-app": "Admin/Auth shared continuation and session contracts are identical",
     "validators": "generated runtime response validators are current",
     "matrix": "generated route/operation/capability evidence is current",
     "secrets": "credential/private-key scan",

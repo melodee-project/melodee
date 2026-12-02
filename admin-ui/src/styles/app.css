@@ -660,10 +660,14 @@ table caption {
   margin-bottom: 4px;
   font-size: 16px;
 }
-.state-block p {
+.state-block p,
+.state-block .state-body {
   max-width: 620px;
   margin: 0 auto;
   font-size: 13px;
+}
+.state-block .state-body > *:first-child {
+  margin-top: 0;
 }
 .state-block .state-actions {
   display: flex;
@@ -1226,4 +1230,10 @@ p a,
   margin: 3px 0 0;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+/* Non-`label` field captions for button-group pickers. */
+.field-label {
+  font-weight: 650;
+  font-size: 13px;
 }
