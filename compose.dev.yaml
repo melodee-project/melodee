@@ -91,7 +91,7 @@ services:
     networks: [front, database]
     volumes:
       - type: bind
-        source: ./dev/data/library
+        source: ${MELODEE_DEV_DATA:-./dev/data}/library
         target: /media/library
       - api-data:/var/lib/melodee
     depends_on:
@@ -220,7 +220,7 @@ services:
       - ./config/nginx/proxy.inc:/etc/nginx/conf.d/melodee-proxy.inc:ro
       - ./config/nginx/streaming.inc:/etc/nginx/conf.d/melodee-streaming.inc:ro
       - ./config/auth-ui/security-headers.conf:/etc/nginx/melodee-auth-security-headers.conf:ro
-      - ./dev/secrets/tls:/etc/nginx/tls:ro
+      - ${MELODEE_DEV_TLS:-./dev/secrets/tls}:/etc/nginx/tls:ro
     networks: [front]
     logging: *logging
 
@@ -256,10 +256,10 @@ services:
       MELODEE_CA_FILE: /etc/melodee/ca.crt
     volumes:
       - type: bind
-        source: ./dev/cli-work
+        source: ${MELODEE_DEV_CLI_WORK:-./dev/cli-work}
         target: /workspace
       - type: bind
-        source: ./dev/secrets/ca/dev-ca.crt
+        source: ${MELODEE_DEV_CA:-./dev/secrets/ca/dev-ca.crt}
         target: /etc/melodee/ca.crt
         read_only: true
     logging: *logging

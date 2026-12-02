@@ -9,11 +9,11 @@ x-logging: &logging
     max-file: "3"
 x-api-common: &api-common
   image: ${MELODEE_API_IMAGE:?populate a verified API image pin}
-  env_file:
-    - path: ./config/api.env
-      required: false
+  # The image runs as its own unprivileged user; it reaches operator storage only
+  # through this shared group. Directories are mode 2770, never world-writable.
+  group_add: ['${MELODEE_STORAGE_GID:?configure a storage group id}']
   environment:
-    MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD:?configure a DB password}@postgres:5432/melodee
+    MELODEE_DATABASE_URL: postgres://melodee_app:${MELODEE_DB_PASSWORD:?configure a DB password}@postgres:5432/melodee
     MELODEE_HTTP_BIND: 0.0.0.0:8080
     MELODEE_PUBLIC_BASE_URL: https://${MELODEE_HOSTNAME:?configure hostname}
     MELODEE_WEBAUTHN_RP_ID: ${MELODEE_HOSTNAME:?configure hostname}
@@ -37,8 +37,12 @@ services:
       POSTGRES_USER: melodee
       POSTGRES_DB: melodee
       POSTGRES_PASSWORD: ${MELODEE_DB_PASSWORD:?configure a DB password}
+      # One-time init creates the non-superuser application role. The bootstrap
+      # superuser stays inside the database container and is never used by the API.
+      MELODEE_APP_DB_PASSWORD: ${MELODEE_DB_PASSWORD:?configure a DB password}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./config/postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [database]
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U melodee -d melodee']
@@ -66,6 +70,11 @@ services:
   api:
     <<: *api-common
     command: [serve]
+    # Optional provider configuration is mounted only on the long-running API,
+    # not on the one-shot schema-check container.
+    env_file:
+      - path: ./config/api.env
+        required: false
     init: true
     restart: unless-stopped
     networks: [front, database]

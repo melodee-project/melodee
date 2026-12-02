@@ -8,7 +8,8 @@
     "backup-restore.md",
     "upgrades.md",
     "cli.md",
-    "legacy-migration.md"
+    "legacy-migration.md",
+    "supply-chain.md"
   ],
   "siteDocs": [
     "site/intro.md",

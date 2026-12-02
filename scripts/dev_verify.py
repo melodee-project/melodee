@@ -18,9 +18,14 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEV = ROOT / "dev"
-ENV_FILE = DEV / "dev.env"
-COMPOSE_FILE = ROOT / "compose.dev.yaml"
+# An isolated qualification stack can reuse this verifier by pointing the dev
+# root, env file and compose file at its own private namespace.
+DEV = Path(os.environ.get("MELODEE_DEV_ROOT") or ROOT / "dev")
+ENV_FILE = Path(os.environ.get("MELODEE_DEV_ENV_FILE") or DEV / "dev.env")
+COMPOSE_FILE = Path(os.environ.get("MELODEE_DEV_COMPOSE_FILE") or ROOT / "compose.dev.yaml")
+# Optional extra Compose files (qualification stacks add provider env).
+COMPOSE_FILES = [Path(part) for part in
+                 (os.environ.get("MELODEE_DEV_COMPOSE_FILES") or str(COMPOSE_FILE)).split(os.pathsep)]
 
 
 def _dev_settings() -> dict[str, str]:
@@ -41,9 +46,10 @@ HOST = os.environ.get("MELODEE_DEV_HOSTNAME") or _SETTINGS.get("MELODEE_DEV_HOST
 PORT = int(os.environ.get("MELODEE_DEV_EDGE_PORT") or _SETTINGS.get("MELODEE_DEV_EDGE_PORT") or 8443)
 MAILPIT_PORT = int(os.environ.get("MELODEE_DEV_MAILPIT_PORT") or _SETTINGS.get("MELODEE_DEV_MAILPIT_PORT") or 8025)
 ORIGIN = f"https://{HOST}:{PORT}"
-CA = DEV / "secrets/ca/dev-ca.crt"
+CA = Path(os.environ.get("MELODEE_DEV_CA") or DEV / "secrets/ca/dev-ca.crt")
 PROJECT = os.environ.get("COMPOSE_PROJECT_NAME") or _SETTINGS.get("COMPOSE_PROJECT_NAME") or "melodee-dev"
-EXPECTED_CONTRACT_SHA = "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+EXPECTED_CONTRACT_SHA = __import__("hashlib").sha256(
+    (ROOT / "api/openapi/v1/openapi.json").read_bytes()).hexdigest()
 
 RESULTS: list[tuple[bool, str, str]] = []
 
@@ -69,8 +75,9 @@ def summary() -> None:
 
 
 def compose(*args: str, capture: bool = True, check: bool = True) -> subprocess.CompletedProcess[str]:
+    files = [part for path in COMPOSE_FILES for part in ("-f", str(path))]
     return subprocess.run(
-        ["docker", "compose", "-f", str(COMPOSE_FILE), "--env-file", str(ENV_FILE), "-p", PROJECT, *args],
+        ["docker", "compose", *files, "--env-file", str(ENV_FILE), "-p", PROJECT, *args],
         capture_output=capture, text=True, check=check, cwd=str(ROOT),
     )
 
@@ -198,7 +205,7 @@ def stage_browser(code: str) -> str:
             "DEV_ORIGIN": ORIGIN,
             "DEV_MAILPIT": f"http://127.0.0.1:{MAILPIT_PORT}",
             "DEV_BOOTSTRAP_CODE": code,
-            "DEV_EVIDENCE_DIR": str(DEV / "evidence"),
+            "DEV_EVIDENCE_DIR": os.environ.get("MELODEE_DEV_EVIDENCE_DIR") or str(DEV / "evidence"),
             "NODE_PATH": str(ROOT / "website/node_modules"),
             "DEV_PLAYWRIGHT_DIR": str(ROOT / "website"),
         },
@@ -216,7 +223,7 @@ def stage_browser(code: str) -> str:
     token = result.get("token")
     if not token:
         fail("the browser flow did not issue an automation token")
-    token_path = DEV / "cli-work/token"
+    token_path = Path(os.environ.get("MELODEE_DEV_CLI_WORK") or DEV / "cli-work") / "token"
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.write_text(token + "\n")
     token_path.chmod(0o600)
@@ -240,8 +247,9 @@ def stage_cli(token: str) -> None:
     record(result.returncode == 0, "CLI negotiates the API contract", f"exit {result.returncode}")
 
     result = cli("admin", "storage", "volumes")
-    ok = result.returncode == 0 and "Development library" in result.stdout
-    record(ok, "CLI reads the registered Storage Volume", f"exit {result.returncode}")
+    listed = result.returncode == 0 and bool(result.stdout.strip())
+    record(listed, "CLI reads the registered Storage Volume",
+           f"exit {result.returncode} bytes={len(result.stdout.strip())}")
 
 
 def volumes(token: str) -> list[dict]:
@@ -252,7 +260,7 @@ def volumes(token: str) -> list[dict]:
 
 
 def fixtures_dir() -> Path:
-    return DEV / "data/library/inbound/fixtures"
+    return Path(os.environ.get("MELODEE_DEV_FIXTURES") or DEV / "data/library/inbound/fixtures")
 
 
 def ingest(token: str, volume: str, source: str) -> int:

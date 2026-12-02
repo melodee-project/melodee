@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DISTRO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEV_ENV_FILE = path.join(DISTRO, 'dev/dev.env');
+const DEV_ENV_FILE = process.env.MELODEE_DEV_ENV_FILE ?? path.join(DISTRO, 'dev/dev.env');
 const devSettings = fs.existsSync(DEV_ENV_FILE)
   ? Object.fromEntries(
       fs
@@ -94,7 +94,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function compose(args) {
   return execSync(
-    `docker compose -f ${DISTRO}/compose.dev.yaml --env-file ${DISTRO}/dev/dev.env -p ${PROJECT} ${args}`,
+    `docker compose -f ${process.env.MELODEE_DEV_COMPOSE_FILE ?? `${DISTRO}/compose.dev.yaml`} --env-file ${DEV_ENV_FILE} -p ${PROJECT} ${args}`,
     { cwd: DISTRO, stdio: 'ignore' },
   );
 }
@@ -164,7 +164,12 @@ async function setTheme(page, theme) {
   await page.waitForTimeout(250);
 }
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.DEV_CERT_SPKI
+    ? { args: [`--ignore-certificate-errors-spki-list=${process.env.DEV_CERT_SPKI}`] }
+    : {}),
+});
 
 // ---------------------------------------------------------------------------
 // 1. Anonymous direct navigation to every protected administration route.
@@ -266,9 +271,10 @@ const protectedRoutes = [
   const context = await browser.newContext({ viewport: { width: 1440, height: 1080 } });
   const page = await context.newPage();
   const externalRequests = [];
+  const ownHost = new URL(ADMIN_ORIGIN).hostname;
   page.on('request', (request) => {
     const host = new URL(request.url()).hostname;
-    if (host !== 'melodee.localhost' && host !== '127.0.0.1' && host !== 'localhost') {
+    if (host !== ownHost && host !== '127.0.0.1' && host !== 'localhost') {
       externalRequests.push(request.url());
     }
   });

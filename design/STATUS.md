@@ -1,12 +1,52 @@
-# Status — 1.0.0 consolidated baseline
+# Status — remediation branch and 1.0.0 baseline
 
-**Outcome: consolidated source baseline. No component publication or deployment qualification.**
+**Outcome: local, disposable qualification of the remediation branch. Nothing is
+published or production-qualified.** The distribution lock remains `starter` and
+every image pin in `versions.lock.json` is still `null`.
 
-No Melodee component image has been pulled, published, tagged or run for this revision. No
-real media, NAS, credentials or production data was accessed. This revision makes
-the previously hand-recorded checks repeatable and fixes lifecycle, edge and test
-gaps. It does **not** establish image availability, runtime contract compatibility
-or a supported installation.
+No image was pushed to a registry, tagged as a release or qualified for a clean
+end-user host. No owner media, NAS, credentials or production data was accessed:
+the evidence below uses synthetic media in unique disposable Compose projects,
+networks, volumes and ports. The consolidated 1.0.0 baseline sections further
+down remain historical and describe source-only checks; they are not release
+qualification.
+
+## Remediation branch qualification (2026-12-02)
+
+Branch `work/audit-remediation-102` at source revision `b07b9d7` plus a dirty
+working tree (multiple owners editing concurrently). The four first-party images
+were built from immutable copied source snapshots, recorded by image ID, source
+revision/dirty flag and snapshot SHA-256, and deployed by image ID. Full literal
+results, commands, sizes and limits: [`evidence/qualification/`](evidence/qualification/README.md).
+
+| Capability | State | Evidence / limit |
+| --- | --- | --- |
+| Immutable local candidate build and identity verification | **Verified locally** (4/4 image IDs and labels match; `candidate.py verify` PASS) | Dirty-source local candidate (`releaseCandidate=false`); not published, not a release candidate. Reproduce clean with `--require-clean`. |
+| First-run storage registration, permissions and first-admin setup | **Verified locally on the disposable dev topology; production-topology install blocked by unpublished images** | Empty PostgreSQL 17 + empty storage → migrate → idempotent `storage init` → readiness → bootstrap → browser. `install` runs a non-root container-identity write probe, registers `/media/library`, restarts and waits for `/readyz`; mismatched marker is refused. Production `compose.yaml` renders and its `melodee_app` role applied the full schema, but a full production-topology install from published digests was not run (D-01). |
+| Supported provider configuration reaches the API | **Verified locally** | Artwork allowlist and browser return URL observed in the running API container; malformed/forbidden values fail closed in tests. Telegram/SMTP delivery is configured but not qualified against real providers. |
+| Whole-system backup + restore into a fresh environment | **Verified locally** | 21-artifact complete recovery point (DB, API identity volume, library/artwork/protected objects, marker, config/TLS, checksums); restore into a new project/containers/volumes/PG instance; account token, favorites, 5-star rating, playlist, history, media/artwork hashes and ranged playback matched; corrupt/incomplete points refused before target creation. Small synthetic library; independent copy was same-host. |
+| Qualified upgrade and schema-aware recovery | **Verified locally with a stated limitation** | `migrate --check` rejects a newer applied version and an edited migration; an interrupted index migration (SIGKILL at a forced lock wait, 1.16 s) rolled back with no ledger row/partial index and resumed cleanly. No published prior candidate exists, so the pending-migration path re-applied embedded `0057`; not a previous-to-next release upgrade. |
+| Large-table migration locking/interruption | **Verified locally at a stated synthetic size** | 200,002 `listening_event` rows; index migration 2.58 s; DB 120 MB → 140 MB; forced lock wait and interruption recovery observed on disposable PostgreSQL 17.6. Not a production-scale estimate. |
+| PostgreSQL extension privileges | **Verified locally** | Only `pg_trgm` is required; PostgreSQL 17 trusts it, and a non-superuser database owner applied the full schema. A role without schema CREATE fails closed before tables are created. External/managed PostgreSQL is unsupported. |
+| Browser product journeys | **Mostly verified locally; not a full boundary pass** | `dev_verify.py` 39/39 (bootstrap, magic link, passkey, Admin UI, CLI, ingest, catalog, artwork, ranged streaming, restart persistence). The separate `dev_auth_boundary.mjs` run passed 54/54 anonymous protected-route redirects and most boundary checks but did not complete; failures/limits are recorded in the evidence. |
+| Accessibility of protected workflows | **Partial; findings reported, not fixed here** | axe/keyboard/zoom pass on the candidate: 15/24 checks. Two serious axe results (`document-title`, `html-has-lang`) were a harness ordering bug on `about:blank`, not product evidence (the Auth UI index has both). The 9 px 320 CSS px overflow metric included the scrollbar gutter and needs a re-run with the corrected script. Unverified/reported UI findings: possible 320 px overflow on four Admin pages, some tab stops without a visible indicator, and no safe dialog trigger on Accounts. UI source is owned elsewhere; 200%/400% zoom and screen-reader verification were not measured; axe alone is not WCAG conformance. |
+| Private security-reporting route | **Blocked on owner action** | GitHub Private Vulnerability Reporting is disabled (`{"enabled":false}`); enabling it is a GitHub settings change this branch must not make. `SECURITY.md` states the disabled state and the exact enable/verify command. |
+| Documentation/runbooks reconciled with the corrected deployment | **Done for root docs** | Inbound mount, non-root/read-only containers, storage commands, backup/restore, upgrade/recovery, TLS/SMTP/ingest diagnostics, dev-vs-release separation, candidate/qualification commands; README fence fixed. Website/component imports may still need a rebuild. |
+
+### Still not qualified
+
+- Published, digest-pinned multi-architecture images and a clean-host install
+  from release artifacts only (D-01/D-02/D-04/D-11).
+- Contract compatibility of published images; only source/snapshot integration
+  was exercised (D-03/D-07).
+- Owner NAS/real library, root-squash/ownership variants, scale and recovery
+  time (D-05/D-09).
+- A completed authenticated boundary sweep, assistive-technology/screen-reader
+  verification and WCAG claims (PROD-10/PROD-36 remain open, with findings).
+- A verified private vulnerability reporting channel until the owner enables and
+  re-runs `scripts/security-route.py check`.
+- Any claim that restarting an older container undoes a migration. Migration
+  recovery is a full recovery-point restore (see `docs/upgrades.md`).
 
 ## Consolidation (2026-12-01)
 
@@ -129,12 +169,13 @@ references are repository-relative today.
 
 ## What the gates actually prove
 
-The local gate proves source-level behavior: validation, Compose interpolation,
-nginx configuration syntax, and routing between synthetic upstreams. It does
-**not** prove that any published image has the expected entrypoint, ports,
-assets, health tooling, UID/GID, migration behavior or security headers. It does
-not prove browser authentication, CSRF, WebAuthn, queue/ingest behavior, backup
-or restore, or multi-architecture support.
+The root gate proves source-level behavior: validation, Compose interpolation,
+nginx configuration syntax, unit tests and routing between synthetic upstreams.
+It does **not** prove that any published image has the expected entrypoint,
+ports, assets, health tooling, UID/GID, migration behavior or security headers.
+The disposable qualification above does prove local first-run, restore,
+migration and browser behaviour on source-snapshot images, but neither proves a
+published release or multi-architecture support.
 
 ## What can be done without published images
 

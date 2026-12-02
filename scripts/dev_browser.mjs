@@ -40,7 +40,11 @@ function parseSetCookie(value) {
   return {name: pair.slice(0, index), value: pair.slice(index + 1)};
 }
 
-const browser = await chromium.launch({headless: true});
+const spki = process.env.DEV_CERT_SPKI ?? '';
+const browser = await chromium.launch({
+  headless: true,
+  ...(spki ? {args: [`--ignore-certificate-errors-spki-list=${spki}`]} : {}),
+});
 const context = await browser.newContext({viewport: {width: 1360, height: 900}});
 const page = await context.newPage();
 const cdp = await context.newCDPSession(page);

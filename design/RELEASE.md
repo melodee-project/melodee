@@ -43,10 +43,14 @@ Supply-chain controls for CI actions and images must be hardened before release.
    images; the distribution itself does not need a combined application image.
 7. Keep prior supported release bundles and state compatibility policy.
 
-CI in this starter runs unit tests, lint, real nginx template checks, the
-synthetic-upstream edge routing test and real Compose config rendering without
-pulls, on Python 3.11 and 3.13. It intentionally does not publish releases,
-images, tags or execute unqualified code. A later workflow should run isolated end-to-end qualification
-with ephemeral projects, test credentials and synthetic media, preserve only
-sanitized evidence, and always clean up only its own resources. External approval
-remains a separate step.
+CI runs unit tests, lint, real nginx template checks, the synthetic-upstream edge
+routing test and real Compose config rendering without pulls, on Python 3.11 and
+3.13. It intentionally does not publish releases, images, tags or execute
+unqualified code. Local disposable qualification is implemented separately by
+`scripts/candidate.py` (immutable snapshot builds, image-ID/label verification,
+no publish) and `scripts/qualification.py` (unique project/ports/volumes,
+synthetic media, first-run, coherent backup/restore, upgrade/interruption,
+extension privileges and authenticated browser journeys). The retained evidence
+is sanitized under `design/evidence/qualification/`. External approval remains a
+separate owner step, and a dirty development tree is never presented as a
+release candidate.

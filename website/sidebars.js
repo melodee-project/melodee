@@ -4,6 +4,6 @@ module.exports = {productSidebar: [
   {type:'category',label:'Concepts',items:['site/concepts','site/architecture']},
   {type:'category',label:'Administration',items:['operations','backup-restore','upgrades']},
   {type:'category',label:'Listening & automation',items:['site/clients','cli']},
-  {type:'category',label:'Developers',items:['site/api','site/components','site/community','site/release-policy']},
+  {type:'category',label:'Developers',items:['site/api','site/components','site/community','site/release-policy','supply-chain']},
   {type:'category',label:'Legacy transition',items:['legacy-migration']},
 ]};

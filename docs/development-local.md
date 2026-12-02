@@ -160,9 +160,47 @@ do not have to re-trust the CA.
 - **CLI cannot trust the endpoint** — pass `MELODEE_CA_FILE` (the launcher already
   mounts it at `/etc/melodee/ca.crt`).
 
+## Isolated qualification stacks
+
+The same topology supports a disposable qualification stack with unique project,
+volume namespace, ports and host paths. The path variables default to `./dev`,
+so an ordinary development stack is unchanged:
+
+```sh
+MELODEE_DEV_PROJECT=qa-1 \
+MELODEE_DEV_HOSTNAME=qa-1.localhost \
+MELODEE_DEV_EDGE_PORT=18443 \
+MELODEE_DEV_MAILPIT_PORT=18025 \
+MELODEE_DEV_DATA=/srv/qa-1/data \
+MELODEE_DEV_TLS=/srv/qa-1/tls \
+MELODEE_DEV_CA=/srv/qa-1/ca/dev-ca.crt \
+MELODEE_DEV_CLI_WORK=/srv/qa-1/cli-work \
+./scripts/dev up --no-build
+```
+
+`scripts/qualification.py` automates the whole disposable lifecycle (candidate
+build and identity verification, empty-stack first run, listener-state seeding,
+coherent backup, restore into a second project, interrupted migration, extension
+privileges and browser journeys). It never touches an owner installation and
+never publishes:
+
+```sh
+python3 scripts/qualification.py prepare --run qa-1
+python3 scripts/qualification.py firstrun --run qa-1
+python3 scripts/qualification.py backup --run qa-1
+python3 scripts/qualification.py restore --run qa-1 --backup <offhost-copy>
+python3 scripts/qualification.py upgrade --run qa-1
+python3 scripts/qualification.py migrations --run qa-1
+python3 scripts/qualification.py teardown --run qa-1
+```
+
+Evidence is retained under `dev/qualification/<run>` (git-ignored) and summarized
+in `design/evidence/qualification/`.
+
 ## Limits
 
 This is a development topology: single host, synthetic media, Mailpit, no
-multi-architecture image, no production hardening, no upgrade or backup
-qualification, and no release publication. `dev/build-manifest.json` is not a
-release lock and must not be published as one.
+multi-architecture image, no production hardening and no release publication.
+`dev/build-manifest.json` is not a release lock and must not be published as one.
+Backup/restore and migration qualification run on disposable clones of this
+topology, not on the development stack you use for feature work.
