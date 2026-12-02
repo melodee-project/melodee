@@ -351,7 +351,6 @@ function main() {
   const manifest = {
     schema: 1,
     generatedBy: 'website/scripts/import-components.mjs',
-    generatedAt: new Date().toISOString(),
     policy: 'User-facing documentation only. design/, evidence/, fixtures, generated clients and internal review packages are not imported. Presentation copies are deterministic outputs; edit the authoritative component source, not components/content/.',
     components: [...components, ...external],
   };
