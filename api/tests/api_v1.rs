@@ -12989,7 +12989,10 @@ async fn account_invitations_provision_one_time_enrollment_and_are_capability_ga
     assert_eq!(created["capabilities"], json!([]));
     assert_eq!(
         created["enrollmentPath"],
-        format!("/account/enroll?invitation={invitation_id}")
+        format!(
+            "/auth/invite?token={}",
+            created["enrollmentToken"].as_str().expect("token")
+        )
     );
     assert!(
         !created.to_string().contains("password"),
@@ -13469,6 +13472,74 @@ async fn canonical_edits_handle_revisions_locks_and_preserve_listener_state() {
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(stale["error"]["code"], "revision_conflict");
+
+    // A locked original year outranks later re-ingestion evidence until the lock
+    // is released.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/releases/{release_id}/locks/original_year"),
+            Some(token),
+            Some(json!({ "value": "1999", "reason": "original year confirmed" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let artist = PublicId::<kind::Artist>::parse(&artist_id).expect("artist id");
+    let artist_key = melodee_api::store::catalog::artist_key(&harness.db.pool, artist)
+        .await
+        .expect("artist key")
+        .expect("artist exists");
+    let reingest = |year: u16| {
+        let input = melodee_api::store::catalog::NewRelease {
+            title: "Corrected Album",
+            kind: ReleaseKind::Real,
+            classification: ReleaseClassification::Studio,
+            main_artist_id: artist_key,
+            year: ReleaseYear::year_only(year, 2026).expect("year"),
+        };
+        let pool = harness.db.pool.clone();
+        async move {
+            melodee_api::store::catalog::resolve_or_create_release(&pool, &input)
+                .await
+                .expect("re-ingest resolution");
+        }
+    };
+    reingest(1980).await;
+    let (_, release) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(
+        release["originalYear"], 1999,
+        "an editorial lock suppresses the ingest year update"
+    );
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/releases/{release_id}/locks/original_year"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    reingest(1980).await;
+    let (_, release) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(
+        release["originalYear"], 1980,
+        "after release the earlier evidence is applied"
+    );
 
     harness.cleanup().await;
 }

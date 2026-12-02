@@ -884,10 +884,17 @@ pub async fn resolve_or_create_release(
                 StoreError::InvalidInput("release year out of storage range".to_owned())
             })?;
             if incoming_year < original_year {
-                sqlx::query(
+                // An editorial `original_year` lock outranks later ingestion
+                // evidence: the canonical year stays what the editor protected
+                // until the lock is released. This is the re-ingest half of the
+                // PROD-02 lock contract.
+                let updated = sqlx::query(
                     "UPDATE release SET original_year = $2, year_precision = $3, \
                             original_month = $4, original_day = $5, updated_at = now() \
-                     WHERE id = $1",
+                     WHERE id = $1 AND NOT EXISTS ( \
+                       SELECT 1 FROM release_field_lock l \
+                        WHERE l.release_id = release.id AND l.field = 'original_year' \
+                          AND l.released_at IS NULL)",
                 )
                 .bind(id)
                 .bind(incoming_year)
@@ -896,7 +903,9 @@ pub async fn resolve_or_create_release(
                 .bind(input.year.day().map(i16::from))
                 .execute(&mut *transaction)
                 .await?;
-                original_year = incoming_year;
+                if updated.rows_affected() > 0 {
+                    original_year = incoming_year;
+                }
             }
             transaction.commit().await?;
             Ok(ReleaseResolution::Resolved(ReleaseRef {

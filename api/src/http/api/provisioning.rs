@@ -149,7 +149,7 @@ pub async fn create_invitation(
     Ok((
         StatusCode::CREATED,
         Json(CreatedInvitationDto {
-            enrollment_path: format!("/account/enroll?invitation={}", invitation.id),
+            enrollment_path: format!("/auth/invite?token={}", created.token),
             invitation,
             enrollment_token: created.token,
         }),
