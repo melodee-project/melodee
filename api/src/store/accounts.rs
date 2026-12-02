@@ -84,7 +84,7 @@ pub async fn list(
                 (SELECT count(*) FROM auth_session_family f WHERE f.account_id = a.id \
                    AND f.revoked_at IS NULL AND f.absolute_expiry > now())::bigint, \
                 (SELECT count(*) FROM auth_contact c WHERE c.account_id = a.id \
-                   AND c.verified_at IS NOT NULL)::bigint, \
+                   AND c.verified_at IS NOT NULL AND c.retired_at IS NULL)::bigint, \
                 (SELECT count(*) FROM auth_passkey_credential p WHERE p.account_id = a.id \
                    AND p.revoked_at IS NULL)::bigint, \
                 (SELECT array_agg(cap.capability ORDER BY cap.capability) \
@@ -117,7 +117,7 @@ pub async fn detail(
                 (SELECT count(*) FROM auth_session_family f WHERE f.account_id = a.id \
                    AND f.revoked_at IS NULL AND f.absolute_expiry > now())::bigint, \
                 (SELECT count(*) FROM auth_contact c WHERE c.account_id = a.id \
-                   AND c.verified_at IS NOT NULL)::bigint, \
+                   AND c.verified_at IS NOT NULL AND c.retired_at IS NULL)::bigint, \
                 (SELECT count(*) FROM auth_passkey_credential p WHERE p.account_id = a.id \
                    AND p.revoked_at IS NULL)::bigint, \
                 (SELECT array_agg(cap.capability ORDER BY cap.capability) \
@@ -151,27 +151,10 @@ pub async fn set_status(
     // Serialize account-administration changes so concurrent revocations or
     // disablements cannot each observe another administrator and together commit
     // a state with none usable.
-    if std::env::var("MELODEE_DEBUG_ADMIN").is_ok() {
-        let pid: (i32,) = sqlx::query_as("SELECT pg_backend_pid()")
-            .fetch_one(&mut *tx)
-            .await?;
-        eprintln!(
-            "set_status LOCK require target={} pid={}",
-            account.to_hyphenated(),
-            pid.0
-        );
-    }
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(ADMINISTRATION_LOCK)
         .execute(&mut *tx)
         .await?;
-    if std::env::var("MELODEE_DEBUG_ADMIN").is_ok() {
-        eprintln!(
-            "set_status LOCK acquired target={} status={}",
-            account.to_hyphenated(),
-            status
-        );
-    }
     if status == "disabled" {
         // Disabling an administrator is only safe when another usable
         // administrator remains. Non-administrator accounts are unaffected.

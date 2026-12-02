@@ -178,8 +178,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        67,
-        "sixty-seven embedded forward migrations expected (through 0074 ingestion rollup freshness)"
+        68,
+        "sixty-eight embedded forward migrations expected (through 0075 shared media identity)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -1302,7 +1302,7 @@ async fn record_first_location(
 }
 
 #[tokio::test]
-async fn storage_locations_are_relative_unique_and_advance_forward_only() {
+async fn storage_locations_are_relative_shareable_and_advance_forward_only() {
     let db = TestDb::create().await;
     let (asset, volume_id) = setup_asset_and_volume(&db).await;
     let path = "objects/sha256/aa/aa/aaaa.flac";
@@ -1368,19 +1368,20 @@ async fn storage_locations_are_relative_unique_and_advance_forward_only() {
         "store.location.conflict"
     );
 
-    // A second asset cannot claim an occupied volume path.
+    // A second reviewed distinct Track may reference the same physical object,
+    // so one volume path is not globally unique; each asset still has one row
+    // per generation.
     let other_asset = a_media_asset(&db, 'b').await;
-    expect_rejected(
-        &db.pool,
-        format!(
-            "INSERT INTO asset_location (asset_id, volume_id, relative_path, byte_size, \
-             state, generation, owner_epoch) VALUES ({}, {}, '{path}', 10, 'staged', 1, 1)",
-            other_asset.raw(),
-            volume_id
-        ),
-        "23505",
+    sqlx::query(
+        "INSERT INTO asset_location (asset_id, volume_id, relative_path, byte_size, \
+         state, generation, owner_epoch) VALUES ($1, $2, $3, 10, 'staged', 1, 1)",
     )
-    .await;
+    .bind(other_asset.raw())
+    .bind(volume_id)
+    .bind(path)
+    .execute(&db.pool)
+    .await
+    .expect("shared object reference");
 
     // A location path must stay relative to the object root.
     expect_rejected(
@@ -4518,7 +4519,9 @@ async fn job_runtime_observes_cancellation_and_times_out_safely() {
         .expect("state");
     assert_eq!(state, "cancelled");
 
-    // Timeout: a slow handler is recorded as a transient failure, not a success.
+    // Timeout with a grace-window success: the handler completed successfully
+    // inside the bounded unwind window, so the real result is recorded rather
+    // than being overwritten with a synthetic timeout.
     let controls = operations::job_controls(&db.pool).await.expect("controls");
     let cleanup = controls
         .iter()
@@ -4550,7 +4553,7 @@ async fn job_runtime_observes_cancellation_and_times_out_safely() {
         .await
         .expect("timeout run")
         .expect("claimed");
-    assert_eq!(report.state, "retry_scheduled");
+    assert_eq!(report.state, "succeeded_deferred_cancellation");
     assert!(!report.terminal_failure);
     let (state, reason): (String, Option<String>) =
         sqlx::query_as("SELECT state, reason_code FROM job WHERE public_id = $1")
@@ -4558,8 +4561,8 @@ async fn job_runtime_observes_cancellation_and_times_out_safely() {
             .fetch_one(&db.pool)
             .await
             .expect("state");
-    assert_eq!(state, "queued");
-    assert_eq!(reason.as_deref(), Some("job.timeout"));
+    assert_eq!(state, "succeeded");
+    assert_eq!(reason.as_deref(), Some("cancel_requested_deferred"));
 
     db.cleanup().await;
 }
@@ -4894,8 +4897,8 @@ async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
         device::approve(
             &db.pool,
             &started.user_code,
-            "another-client",
-            &catalog,
+            Some("another-client"),
+            Some(&catalog),
             account_id,
             now
         )
@@ -4906,8 +4909,8 @@ async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
         device::approve(
             &db.pool,
             &started.user_code,
-            "melodee-cli",
-            &["catalog.read".to_owned(), "operations.read".to_owned()],
+            Some("melodee-cli"),
+            Some(&["catalog.read".to_owned(), "operations.read".to_owned()]),
             account_id,
             now
         )
@@ -4924,8 +4927,8 @@ async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
         device::approve(
             &db.pool,
             &admin.user_code,
-            "melodee-cli",
-            &admin_scopes,
+            Some("melodee-cli"),
+            Some(&admin_scopes),
             account_id,
             now
         )
@@ -4946,8 +4949,8 @@ async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
         device::approve(
             &db.pool,
             &admin.user_code,
-            "melodee-cli",
-            &admin_scopes,
+            Some("melodee-cli"),
+            Some(&admin_scopes),
             account_id,
             now
         )
@@ -4961,8 +4964,8 @@ async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
         device::approve(
             &db.pool,
             &started.user_code,
-            "melodee-cli",
-            &catalog,
+            Some("melodee-cli"),
+            Some(&catalog),
             account_id,
             now
         )
@@ -5645,6 +5648,21 @@ async fn passkey_public_keys_are_protected_files_with_revocable_credentials() {
     assert_eq!(stored.0.len(), 64);
     assert!(stored.1.starts_with("objects/aux/auth/"));
 
+    // A sole passkey is the last usable path and cannot be revoked. A second
+    // verified method makes revocation legal while preserving one path.
+    assert!(matches!(
+        passkey::revoke(&db.pool, account, credential.public_id, now).await,
+        Err(passkey::PasskeyError::LastUsablePath)
+    ));
+    melodee_api::auth::magic_link::add_contact(
+        &db.pool,
+        account,
+        "passkey-path@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
     passkey::revoke(&db.pool, account, credential.public_id, now)
         .await
         .expect("revoke");
@@ -5656,7 +5674,7 @@ async fn passkey_public_keys_are_protected_files_with_revocable_credentials() {
         melodee_api::auth::linking::usable_paths(&db.pool, account)
             .await
             .expect("paths"),
-        0
+        1
     );
 
     let _ = std::fs::remove_dir_all(&root);
@@ -7013,56 +7031,70 @@ async fn track_identity_requires_the_exact_primary_artist_set() {
 }
 
 #[tokio::test]
-async fn exact_byte_identity_never_attaches_one_object_to_two_tracks() {
+async fn exact_bytes_can_back_distinct_reviewed_tracks_with_independent_state() {
     let db = TestDb::create().await;
     let digest = "c3".repeat(32);
     let track_a = catalog::create_track(&db.pool, "Byte Source")
         .await
         .expect("a");
-    let track_b = catalog::create_track(&db.pool, "Byte Other")
+    let track_b = catalog::create_track(&db.pool, "Byte Source (Live)")
         .await
         .expect("b");
-    let asset = catalog::create_media_asset(
-        &db.pool,
-        &NewMediaAsset {
-            track_id: track_a.id(),
-            digest_algorithm: "sha256",
-            content_digest: &digest,
-            byte_size: 1_000,
-            media_format: "mp3",
-            sample_rate_hz: Some(48_000),
-            channel_count: Some(2),
-            duration_ms: Some(100_000),
-        },
-    )
-    .await
-    .expect("asset");
+    let asset_for = |track_id| NewMediaAsset {
+        track_id,
+        digest_algorithm: "sha256",
+        content_digest: digest.as_str(),
+        byte_size: 1_000,
+        media_format: "mp3",
+        sample_rate_hz: Some(48_000),
+        channel_count: Some(2),
+        duration_ms: Some(100_000),
+    };
 
-    let found = catalog::asset_by_digest(&db.pool, "sha256", &digest)
+    let asset_a = catalog::create_media_asset(&db.pool, &asset_for(track_a.id()))
         .await
-        .expect("digest lookup")
-        .expect("asset exists");
-    assert_eq!(found.0, asset);
-    assert_eq!(found.1, track_a.id());
+        .expect("asset a");
+    // Same verified bytes, distinct semantic Track: the physical object may be
+    // shared, but the asset association and listener state stay per Track.
+    let asset_b = catalog::create_media_asset(&db.pool, &asset_for(track_b.id()))
+        .await
+        .expect("asset b");
+    assert_ne!(asset_a, asset_b);
 
-    let duplicate = catalog::create_media_asset(
-        &db.pool,
-        &NewMediaAsset {
-            track_id: track_b.id(),
-            digest_algorithm: "sha256",
-            content_digest: &digest,
-            byte_size: 1_000,
-            media_format: "mp3",
-            sample_rate_hz: Some(48_000),
-            channel_count: Some(2),
-            duration_ms: Some(100_000),
-        },
-    )
-    .await;
-    assert!(
-        duplicate.is_err(),
-        "identical bytes are one immutable asset owned by one canonical Track"
+    let owners = catalog::digest_owners(&db.pool, "sha256", &digest)
+        .await
+        .expect("digest lookup");
+    assert_eq!(
+        owners.len(),
+        2,
+        "both Track associations reference the bytes"
     );
+    assert!(owners.iter().any(|owner| owner.track == track_a.id()));
+    assert!(owners.iter().any(|owner| owner.track == track_b.id()));
+
+    catalog::set_preferred_asset(&db.pool, track_a.id(), asset_a)
+        .await
+        .expect("preferred a");
+    catalog::set_preferred_asset(&db.pool, track_b.id(), asset_b)
+        .await
+        .expect("preferred b");
+    let preferred_a: (i64,) = sqlx::query_as("SELECT preferred_asset_id FROM track WHERE id = $1")
+        .bind(track_a.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("preferred a read");
+    let preferred_b: (i64,) = sqlx::query_as("SELECT preferred_asset_id FROM track WHERE id = $1")
+        .bind(track_b.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("preferred b read");
+    assert_eq!(preferred_a.0, asset_a.raw());
+    assert_eq!(preferred_b.0, asset_b.raw());
+
+    // A Track still cannot own the same digest twice; only distinct Tracks may
+    // share the physical bytes.
+    let duplicate = catalog::create_media_asset(&db.pool, &asset_for(track_a.id())).await;
+    assert!(duplicate.is_err(), "a Track owns a digest at most once");
 
     db.cleanup().await;
 }
@@ -7576,6 +7608,212 @@ async fn contact_retirement_is_last_path_safe_and_invalidates_pending_links() {
         .await,
         Err(RetireError::NotFound)
     ));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn retired_contacts_are_excluded_from_paths_admin_counts_and_bootstrap() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::linking::{self, LinkError};
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::{accounts as accounts_store, bootstrap as bootstrap_store};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Retired Path Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    let contact =
+        magic_link::add_contact(&db.pool, account, "retired-path@example.test", true, now)
+            .await
+            .expect("contact");
+    let identity = linking::link_verified(
+        &db.pool,
+        account,
+        "google",
+        "https://accounts.google.com",
+        "retired-path-subject",
+        now,
+    )
+    .await
+    .expect("identity");
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        2
+    );
+
+    magic_link::retire_contact(&db.pool, account, contact, now)
+        .await
+        .expect("retire contact");
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        1,
+        "a retired verified contact is not a usable path"
+    );
+    let summary = accounts_store::detail(&db.pool, account_public)
+        .await
+        .expect("summary")
+        .expect("account");
+    assert_eq!(
+        summary.verified_contacts, 0,
+        "admin account views must not count retired contacts"
+    );
+
+    // The sole remaining identity cannot be unlinked: counting the retired
+    // contact would have allowed this and stranded the account.
+    assert!(matches!(
+        linking::unlink(&db.pool, account, identity.public_id, now).await,
+        Err(LinkError::LastUsablePath)
+    ));
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        1
+    );
+    assert!(
+        bootstrap_store::has_verified_sign_in_path(&db.pool)
+            .await
+            .expect("bootstrap path"),
+        "the surviving identity is a durable sign-in path"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn device_attempt_budget_is_atomic_under_concurrency() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::device::{self, DeviceError};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Device Budget Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(25));
+    let mut handles = Vec::new();
+    for _ in 0..25 {
+        let pool = db.pool.clone();
+        let barrier = std::sync::Arc::clone(&barrier);
+        handles.push(tokio::spawn(async move {
+            barrier.wait().await;
+            device::reserve_attempt(&pool, account, now).await
+        }));
+    }
+    let mut admitted = 0_u32;
+    let mut limited = 0_u32;
+    for handle in handles {
+        match handle.await.expect("task") {
+            Ok(()) => admitted += 1,
+            Err(DeviceError::RateLimited) => limited += 1,
+            Err(other) => panic!("unexpected device budget error: {other:?}"),
+        }
+    }
+    assert_eq!(admitted, 10, "the configured budget is exactly ten");
+    assert_eq!(limited, 15, "concurrent callers cannot exceed the budget");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_method_removal_cannot_remove_every_usable_path() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::linking::{self, LinkError};
+    use melodee_api::auth::magic_link::{self, RetireError};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Concurrent Removal Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let contact = magic_link::add_contact(&db.pool, account, "race-remove@example.test", true, now)
+        .await
+        .expect("contact");
+    let identity = linking::link_verified(
+        &db.pool,
+        account,
+        "google",
+        "https://accounts.google.com",
+        "race-remove-subject",
+        now,
+    )
+    .await
+    .expect("identity");
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        2
+    );
+
+    let (retired, unlinked) = tokio::join!(
+        magic_link::retire_contact(&db.pool, account, contact, now),
+        linking::unlink(&db.pool, account, identity.public_id, now),
+    );
+    let successes = usize::from(retired.is_ok()) + usize::from(unlinked.is_ok());
+    assert_eq!(
+        successes, 1,
+        "exactly one of two concurrent removals may consume the last usable path"
+    );
+    assert!(matches!(retired, Ok(()) | Err(RetireError::LastUsablePath)));
+    assert!(matches!(unlinked, Ok(()) | Err(LinkError::LastUsablePath)));
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        1,
+        "one usable authentication path remains"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn bootstrap_ignores_retired_contacts_as_durable_authentication() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::bootstrap as bootstrap_store;
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Bootstrap Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let contact = magic_link::add_contact(&db.pool, account, "bootstrap@example.test", true, now)
+        .await
+        .expect("contact");
+    // Simulate a contact retired by an earlier failed flow: it must not be read
+    // as proof of durable authentication readiness.
+    sqlx::query("UPDATE auth_contact SET retired_at = now() WHERE public_id = $1")
+        .bind(contact.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("retire");
+    assert!(
+        !bootstrap_store::has_verified_sign_in_path(&db.pool)
+            .await
+            .expect("bootstrap path"),
+        "a retired contact is not a durable sign-in path"
+    );
 
     db.cleanup().await;
 }

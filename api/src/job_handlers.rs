@@ -456,14 +456,14 @@ impl JobHandler for ProbeHandler {
         else {
             return HandlerOutcome::TransientFailure("job.volume.unavailable".to_owned());
         };
-        let Ok(path) = volume.object_path(&facts.relative_path) else {
+        let Ok(file) = volume.open_object(&facts.relative_path) else {
             return HandlerOutcome::PermanentFailure("job.asset.path".to_owned());
         };
         let cancel = context.cancel_token();
         let (actual, size) = match tokio::task::spawn_blocking(move || {
             use sha2::Digest;
             use std::io::Read;
-            let mut file = std::fs::File::open(path)?;
+            let mut file = file;
             let mut hasher = sha2::Sha256::new();
             let mut buffer = vec![0_u8; 64 * 1024];
             let mut size = 0_u64;

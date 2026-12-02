@@ -482,25 +482,48 @@ pub async fn list_tracks(
     let mut after_key = None;
     let mut after_id = None;
     if let Some(cursor) = query.cursor.as_deref() {
-        let payload = decode_track_cursor(cursor)?;
-        if payload.sort != sort.as_str()
-            || payload.direction != direction
-            || payload.fingerprint != fingerprint
-        {
-            return Err(ApiError::bad_request(
-                "invalid_cursor",
-                "cursor does not match the current filters or sort; start a new page",
-            ));
+        // Accept both the current opaque payload and the 1.0.x bare Track UUID.
+        // A legacy cursor is upgraded to the keyset tuple under the request's
+        // current sort, so baseline clients can continue paginating.
+        let legacy = decode_track_cursor(cursor).is_err();
+        if legacy {
+            let public_id = kind_uuid(cursor)
+                .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+            let track = query::track_key(api.pool(), public_id)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Track is not available")
+                })?;
+            let key = query::track_sort_key(api.pool(), track.raw(), sort)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Track is not available")
+                })?;
+            after_key = Some(key);
+            after_id = Some(track.raw());
+        } else {
+            let payload = decode_track_cursor(cursor)?;
+            if payload.sort != sort.as_str()
+                || payload.direction != direction
+                || payload.fingerprint != fingerprint
+            {
+                return Err(ApiError::bad_request(
+                    "invalid_cursor",
+                    "cursor does not match the current filters or sort; start a new page",
+                ));
+            }
+            let public_id = kind_uuid(&payload.id)?;
+            let track = query::track_key(api.pool(), public_id)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Track is not available")
+                })?;
+            after_key = Some(payload.key);
+            after_id = Some(track.raw());
         }
-        let public_id = kind_uuid(&payload.id)?;
-        let track = query::track_key(api.pool(), public_id)
-            .await
-            .map_err(ApiError::from_store)?
-            .ok_or_else(|| {
-                ApiError::bad_request("invalid_cursor", "cursor Track is not available")
-            })?;
-        after_key = Some(payload.key);
-        after_id = Some(track.raw());
     }
     let rows = query::list_tracks_filtered(
         api.pool(),

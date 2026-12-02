@@ -330,9 +330,41 @@ export function createSessionProtocol(
           leaseSettleMs + Math.floor(environment.random() * leaseSettleMs),
         );
         if (parseLease(readValue(LEASE_KEY))?.owner === owner) {
+          // A rotation can outlive a fixed lease when the network is slow. Renew
+          // ownership for as long as the operation runs so a second document
+          // cannot acquire the lease and rotate the same credential again. If
+          // renewal loses ownership (for example a suspended tab), fail with a
+          // bounded coordination error rather than reporting an outcome that may
+          // race another rotation.
+          let finished = false;
+          let lost = false;
+          void (async () => {
+            while (!finished) {
+              await environment.sleep(Math.max(10, Math.floor(leaseTtlMs / 3)));
+              if (finished) return;
+              const held = parseLease(readValue(LEASE_KEY));
+              if (!held || held.owner !== owner) {
+                lost = true;
+                return;
+              }
+              writeValue(
+                LEASE_KEY,
+                JSON.stringify({
+                  owner,
+                  expiresAt: environment.now() + leaseTtlMs,
+                }),
+              );
+            }
+          })();
           try {
-            return await task();
+            const result = await task();
+            if (lost) throw new SessionCoordinationError();
+            return result;
           } finally {
+            // Do not await the renewal loop: a fast operation would otherwise be
+            // delayed by up to one renewal interval. The flag makes the loop exit
+            // before it can write again.
+            finished = true;
             if (parseLease(readValue(LEASE_KEY))?.owner === owner) {
               removeValue(LEASE_KEY);
             }
@@ -429,4 +461,14 @@ function parseLease(raw: string | null): Lease | null {
 }
 
 /** The single protocol instance for this document (and application). */
-export const sessionProtocol: SessionProtocol = createSessionProtocol();
+const SESSION_PROTOCOL_GLOBAL = "__melodeeSessionProtocol";
+const globalProtocol = globalThis as unknown as Record<
+  string,
+  SessionProtocol | undefined
+>;
+// One protocol instance per document even when a bundler emits the shared module
+// in more than one chunk. A duplicated module otherwise owns a separate
+// in-flight refresh and Web Lock caller, which was observed to rotate twice.
+export const sessionProtocol: SessionProtocol =
+  globalProtocol[SESSION_PROTOCOL_GLOBAL] ??
+  (globalProtocol[SESSION_PROTOCOL_GLOBAL] = createSessionProtocol());

@@ -288,6 +288,7 @@ fn inspect_with_cancel_mode<F>(
 where
     F: Fn() -> bool,
 {
+    crate::metrics::WORK.record_media_probe(run_decode);
     let mut command = Command::new("ffprobe");
     command
         .args([
@@ -489,13 +490,16 @@ pub fn digest_of(path: &Path) -> Result<String, MediaError> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0_u8; 64 * 1024];
+    let mut bytes_read = 0_u64;
     loop {
         let read = file.read(&mut buffer)?;
         if read == 0 {
             break;
         }
+        bytes_read = bytes_read.saturating_add(u64::try_from(read).unwrap_or(u64::MAX));
         hasher.update(&buffer[..read]);
     }
+    crate::metrics::WORK.record_hash(bytes_read);
     let digest = hasher.finalize();
     let mut out = String::with_capacity(64);
     for byte in digest {

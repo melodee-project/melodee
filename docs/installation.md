@@ -134,7 +134,7 @@ image ID, source revision/dirty flag and source-content SHA-256, and deploys the
 by image ID into a unique disposable project, network, volume namespace and port
 range with synthetic media. `candidate.py verify` proves that a tag still
 resolves to the recorded artifact. See
-[`design/evidence/qualification/`](../design/evidence/qualification/) for the
+`design/evidence/qualification/` for the
 retained results. This is local qualification, not publication or production
 support.
 

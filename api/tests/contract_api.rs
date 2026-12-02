@@ -360,8 +360,9 @@ fn administrative_inventory_is_complete_and_scope_classified() {
         "administrative operations must not shrink without an explicit contract change: {admin_count}"
     );
     assert_eq!(inventory["totalAdminOperations"], admin_count);
-    assert_eq!(inventory["byScope"]["operations.write"], 23);
-    assert_eq!(inventory["byScope"]["operations.read"], 15);
+    assert_eq!(inventory["byScope"]["operations.write"], 11);
+    assert_eq!(inventory["byScope"]["operations.read"], 7);
+    assert_eq!(inventory["byScope"]["interactive-only"], 20);
     assert_eq!(inventory["byScope"]["reporting.read"], 8);
     assert_eq!(inventory["byScope"]["providers.read"], 1);
     assert_eq!(inventory["byScope"]["providers.write"], 1);
@@ -388,11 +389,23 @@ fn administrative_inventory_is_complete_and_scope_classified() {
         let method = row["method"].as_str().expect("method");
         let path = row["path"].as_str().expect("path");
         let scope = row["scope"].as_str().expect("scope");
-        assert_eq!(
-            melodee_api::http::api::automation_scope_for(method, path),
-            Some(scope),
-            "runtime scope differs from the inventory for {method} {path}"
-        );
+        if scope == "interactive-only" {
+            assert_eq!(
+                melodee_api::http::api::automation_scope_for(method, path),
+                None,
+                "interactive-only operation is delegated to automation: {method} {path}"
+            );
+            assert!(
+                melodee_api::http::api::interactive_only_admin(method, path),
+                "inventory says interactive-only but the runtime does not: {method} {path}"
+            );
+        } else {
+            assert_eq!(
+                melodee_api::http::api::automation_scope_for(method, path),
+                Some(scope),
+                "runtime scope differs from the inventory for {method} {path}"
+            );
+        }
     }
     assert_eq!(
         melodee_api::http::api::automation_scope_for("GET", "/api/v1/admin/unclassified"),

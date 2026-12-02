@@ -3218,12 +3218,12 @@ export interface components {
             preferredAsset?: components["schemas"]["PreferredAsset"];
             genres: string[];
             /** Format: int64 */
-            revision: number;
-            credits: components["schemas"]["TrackCredit"][];
-            memberships: components["schemas"]["TrackMembershipRef"][];
+            revision?: number;
+            credits?: components["schemas"]["TrackCredit"][];
+            memberships?: components["schemas"]["TrackMembershipRef"][];
             /** Format: int64 */
-            membershipTotal: number;
-            membershipsTruncated: boolean;
+            membershipTotal?: number;
+            membershipsTruncated?: boolean;
         };
         Membership: {
             /** Format: uuid */
@@ -3246,7 +3246,7 @@ export interface components {
             artists: components["schemas"]["Artist"][];
             releases: components["schemas"]["Release"][];
             tracks: components["schemas"]["Track"][];
-            nextCursors: components["schemas"]["SearchCursors"];
+            nextCursors?: components["schemas"]["SearchCursors"];
         };
         PlayRequest: {
             eventId: string;
@@ -5119,6 +5119,19 @@ export interface components {
             /** @description Delivery purpose of the last failure. */
             lastFailureOperation?: string | null;
         };
+        SessionDto: {
+            id: string;
+            method: string;
+            /** Format: int64 */
+            issuedAtMillis: number;
+            /** Format: int64 */
+            rotateAtMillis: number;
+            /** Format: int64 */
+            absoluteExpiryMillis: number;
+            /** @enum {string} */
+            state: "active" | "awaiting_refresh";
+            current: boolean;
+        };
     };
     responses: never;
     parameters: never;
@@ -5712,7 +5725,11 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
-                limit?: string;
+                /** @description Restrict results to one type. */
+                type?: "all" | "artists" | "releases" | "tracks";
+                /** @description Opaque continuation cursor returned in nextCursors for the same type and query. */
+                cursor?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -6081,14 +6098,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": {
                     userCode: string;
-                    /** @description Registered client id shown on the consent screen */
-                    clientId: string;
-                    /** @description Exact scopes shown on the consent screen */
-                    scopes: components["schemas"]["AutomationScope"][];
+                    /** @description Optional compatibility confirmation. When supplied it must match the stored grant; omission never broadens the approved scopes. */
+                    clientId?: string;
+                    /** @description Optional compatibility confirmation. When supplied the exact set must match the stored grant. */
+                    scopes?: components["schemas"]["AutomationScope"][];
                 };
             };
         };
@@ -8821,7 +8838,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ArtworkPruneRequest"];
             };
@@ -8875,7 +8892,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["ArtworkCachePruneRequest"];
             };
@@ -9599,12 +9616,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Success */
+            /** @description Live session families for the caller's account */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SessionDto"][];
+                };
             };
             /** @description Invalid request */
             400: {

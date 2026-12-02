@@ -556,6 +556,14 @@ pub async fn claim_reclaim(
                            AND (p.expires_at IS NULL \
                                 OR p.expires_at > to_timestamp($3::bigint / 1000.0))) \
            AND NOT EXISTS (SELECT 1 FROM track t WHERE t.preferred_asset_id = a.id) \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM asset_location mine \
+             JOIN asset_location other \
+               ON other.volume_id = mine.volume_id \
+              AND other.relative_path = mine.relative_path \
+              AND other.asset_id <> mine.asset_id \
+             JOIN media_asset oa ON oa.id = other.asset_id \
+             WHERE mine.asset_id = a.id AND oa.lifecycle_state <> 'reclaimed') \
          RETURNING a.id",
     )
     .bind(asset.raw())
@@ -667,6 +675,34 @@ pub struct AssetStorage {
     pub generation: i32,
     /// Current location state.
     pub state: String,
+}
+
+/// Whether another non-reclaimed asset references the same physical object.
+///
+/// Distinct reviewed Tracks may share one published object (DATA-02). A move or
+/// reclamation must not delete bytes another Track still owns; callers use this
+/// check to leave the old object in place.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn location_shared_with(
+    pool: &PgPool,
+    volume_id: i64,
+    relative_path: &str,
+    asset: MediaAssetId,
+) -> Result<bool, StoreError> {
+    let shared: (bool,) = sqlx::query_as(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM asset_location l JOIN media_asset a ON a.id = l.asset_id \
+           WHERE l.volume_id = $1 AND l.relative_path = $2 AND l.asset_id <> $3 \
+             AND a.lifecycle_state <> 'reclaimed')",
+    )
+    .bind(volume_id)
+    .bind(relative_path)
+    .bind(asset.raw())
+    .fetch_one(pool)
+    .await?;
+    Ok(shared.0)
 }
 
 /// Read the current verified/published location of an asset for a move.

@@ -35,11 +35,11 @@ Exit codes: 0 verified, 1 verification/build-policy failure, 2 tooling error.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -90,6 +90,152 @@ def git_available() -> bool:
     return result.returncode == 0
 
 
+# Build-context directories that are never part of a component image, whether or
+# not a component .dockerignore happens to name them.
+IGNORED_COMPONENT_PARTS = {
+    ".git", "node_modules", "target", "dist", "build", "coverage", ".venv",
+    "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    "playwright-report", "test-results", ".prechecks",
+}
+
+
+def dockerignore_patterns(component_dir: Path) -> list[str]:
+    """Read the component's Docker build-context exclusion rules."""
+    path = component_dir / ".dockerignore"
+    if not path.is_file():
+        return []
+    patterns = []
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        patterns.append(line)
+    return patterns
+
+
+def _dockerignore_matches(relative: str, pattern: str) -> bool:
+    pattern = pattern.removeprefix("./").rstrip("/")
+    if not pattern:
+        return False
+    if fnmatch.fnmatchcase(relative, pattern):
+        return True
+    # A bare name (no slash) excludes any matching path component. This covers
+    # Dockerfile/context conventions such as `target` or `design`.
+    if "/" not in pattern and any(
+        fnmatch.fnmatchcase(part, pattern) for part in relative.split("/")
+    ):
+        return True
+    # A literal path excludes itself and its descendants.
+    if not any(character in pattern for character in "*?["):
+        return relative == pattern or relative.startswith(pattern + "/")
+    return False
+
+
+def _dockerignored(relative: str, patterns: list[str]) -> bool:
+    excluded = False
+    for raw in patterns:
+        negated = raw.startswith("!")
+        pattern = raw[1:].strip() if negated else raw
+        if not pattern:
+            continue
+        if _dockerignore_matches(relative, pattern):
+            excluded = not negated
+    return excluded
+
+
+def component_files(component: str) -> list[str]:
+    """Component-relative files that form the Docker build context.
+
+    Mirrors the component `.dockerignore` plus build-output directories, so the
+    candidate snapshot, provenance verification and the image build all describe
+    the same set of paths.
+    """
+    base = ROOT / COMPONENTS[component]["path"]
+    patterns = dockerignore_patterns(base)
+    files: list[str] = []
+    for directory, subdirectories, names in os.walk(base):
+        relative_dir = os.path.relpath(directory, base)
+        kept = []
+        for name in sorted(subdirectories):
+            relative = name if relative_dir == "." else f"{relative_dir}/{name}"
+            if name in IGNORED_COMPONENT_PARTS:
+                continue
+            if _dockerignored(relative, patterns) or _dockerignored(relative + "/", patterns):
+                continue
+            kept.append(name)
+        subdirectories[:] = kept
+        for name in sorted(names):
+            relative = name if relative_dir == "." else f"{relative_dir}/{name}"
+            if any(part in IGNORED_COMPONENT_PARTS for part in relative.split("/")):
+                continue
+            if _dockerignored(relative, patterns):
+                continue
+            files.append(relative)
+    return sorted(files)
+
+
+def _content_digest(base: Path, files: list[str]) -> str:
+    digest = hashlib.sha256()
+    digest.update(b"melodee-source-identity/1\0")
+    for relative in sorted(files):
+        path = base / relative
+        digest.update(relative.encode("utf-8", "surrogateescape"))
+        digest.update(b"\0")
+        try:
+            data = path.read_bytes()
+        except FileNotFoundError:
+            digest.update(b"missing")
+        else:
+            digest.update(hashlib.sha256(data).digest())
+        digest.update(b"\0")
+    return "sha256:" + digest.hexdigest()
+
+
+def directory_content_identity(directory: Path) -> dict:
+    """Digest a copied build snapshot using component-relative paths."""
+    files = []
+    for path in directory.rglob("*"):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(directory).as_posix()
+        if any(part in IGNORED_COMPONENT_PARTS for part in relative.split("/")):
+            continue
+        if _dockerignored(relative, dockerignore_patterns(directory)):
+            continue
+        files.append(relative)
+    return {"sha256": _content_digest(directory, files), "fileCount": len(files)}
+
+
+def component_source_identity(component: str) -> dict:
+    """Content identity of a component's actual Docker build context."""
+    base = ROOT / COMPONENTS[component]["path"]
+    files = component_files(component)
+    available = git_available()
+    if available:
+        revision = git("rev-parse", "HEAD").stdout.strip()
+        status = git("status", "--porcelain=v1", "--untracked-files=all", "--",
+                     COMPONENTS[component]["path"]).stdout
+        dirty_files = sorted({line[3:].strip() for line in status.splitlines() if line[3:].strip()})
+        state = "clean" if not dirty_files else "dirty"
+    else:
+        revision = "unknown"
+        dirty_files = []
+        state = "unidentified"
+    return {
+        "revision": revision,
+        "dirty": state != "clean",
+        "state": state,
+        "dirtyFiles": dirty_files,
+        "dirtyFileCount": len(dirty_files),
+        "sha256": _content_digest(base, files),
+        "fileCount": len(files),
+        "identityScope": (
+            f"component Docker build context under {COMPONENTS[component]['path']}/: "
+            ".dockerignore-filtered component-relative paths and bytes"
+        ),
+    }
+
+
 def repo_files(scope: str | None = None) -> list[str]:
     """Tracked plus untracked non-ignored files, matching the build content.
 
@@ -111,7 +257,9 @@ def repo_files(scope: str | None = None) -> list[str]:
 
 def source_identity(component: str | None = None) -> dict:
     """Content identity of a component tree (or the whole repository)."""
-    scope = COMPONENTS[component]["path"] if component else None
+    if component:
+        return component_source_identity(component)
+    scope = None
     available = git_available()
     if available:
         revision = git("rev-parse", "HEAD").stdout.strip()

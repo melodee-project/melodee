@@ -399,13 +399,17 @@ function readSessionMetadata(body: unknown): SessionRefreshMetadata | null {
 }
 
 async function performRefresh(): Promise<SessionRefreshMetadata | null> {
+  const refreshHeaders: Record<string, string> = { Accept: "application/json" };
+  // The API requires double-submit CSRF proof for cookie-authenticated refresh.
+  const csrf = readCookie(CSRF_COOKIE);
+  if (csrf) refreshHeaders[CSRF_HEADER] = csrf;
   const response = await fetch(REFRESH_URL, {
     method: "POST",
     credentials: "include",
     redirect: "error",
     cache: "no-store",
     referrerPolicy: "no-referrer",
-    headers: { Accept: "application/json" },
+    headers: refreshHeaders,
   });
   if (!response.ok) {
     throw new ApiError({
@@ -464,43 +468,82 @@ export function subscribeJobEvents(
     onSnapshot: (data: unknown) => void;
     onOpen: () => void;
     onError: () => void;
+    onTerminal?: (data: unknown) => void;
   },
 ): SseHandle {
   const encoded = encodeURIComponent(jobId);
-  const source = new EventSource(`/api/v1/admin/jobs/${encoded}/events`);
+  const url = `/api/v1/admin/jobs/${encoded}/events`;
   let closed = false;
+  let terminated = false;
   let attempts = 0;
   let retryTimer: number | null = null;
+  let source: EventSource | null = null;
 
-  const attach = () => {
-    source.addEventListener("open", () => {
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const detach = () => {
+    const current = source;
+    source = null;
+    current?.close();
+  };
+
+  const connect = () => {
+    if (closed || terminated) return;
+    // A fresh EventSource per attempt: a closed instance never reconnects and
+    // retains its listeners, so reusing it silently stops delivering events.
+    const current = new EventSource(url);
+    source = current;
+    current.addEventListener("open", () => {
+      if (source !== current) return;
       attempts = 0;
       handlers.onOpen();
     });
-    source.addEventListener("progress", (event) => {
-      if (!(event instanceof MessageEvent)) return;
+    current.addEventListener("progress", (event: Event) => {
+      if (source !== current || !(event instanceof MessageEvent)) return;
       try {
         handlers.onSnapshot(JSON.parse(String(event.data)));
       } catch {
         handlers.onError();
       }
     });
-    source.addEventListener("error", () => {
+    current.addEventListener("terminal", (event: Event) => {
+      if (source !== current) return;
+      let parsed: unknown = null;
+      try {
+        parsed = event instanceof MessageEvent ? JSON.parse(String(event.data)) : null;
+      } catch {
+        parsed = null;
+      }
+      terminated = true;
+      detach();
+      handlers.onSnapshot(parsed);
+      handlers.onTerminal?.(parsed);
+    });
+    current.addEventListener("error", () => {
+      if (source !== current || closed || terminated) return;
       handlers.onError();
-      if (closed) return;
-      source.close();
+      detach();
       attempts += 1;
-      const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
-      retryTimer = window.setTimeout(attach, delay);
+      const base = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+      const jitter = Math.floor(base * 0.2 * Math.random());
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        connect();
+      }, base + jitter);
     });
   };
-  attach();
+  connect();
 
   return {
     close: () => {
       closed = true;
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
-      source.close();
+      clearRetry();
+      detach();
     },
   };
 }

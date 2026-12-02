@@ -6,10 +6,10 @@
   "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a",
   "upstreamCommitDate": "2026-12-01T05:58:37-06:00",
   "upstreamBlobSha": "f43ae7e1f7f70e394ac4c048d02384aa39ca89a6",
-  "artifactSha256": "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac",
-  "artifactBytes": 510452,
+  "artifactSha256": "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d",
+  "artifactBytes": 512724,
   "openapi": "3.1.0",
-  "contractVersion": "1.0.1",
+  "contractVersion": "1.1.0",
   "contractTitle": "Melodee Native API",
   "apiMajor": "1",
   "releaseStatus": "remediation-candidate",
@@ -18,7 +18,7 @@
   "surface": {
     "paths": 176,
     "operations": 201,
-    "schemas": 246,
+    "schemas": 247,
     "administrativeOperations": 90
   },
   "recordedDiscrepancy": {

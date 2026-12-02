@@ -139,7 +139,7 @@ pub async fn state(pool: &PgPool) -> Result<BootstrapState, StoreError> {
 pub async fn has_verified_sign_in_path(pool: &PgPool) -> Result<bool, StoreError> {
     let row: Option<(i64,)> = sqlx::query_as(
         "SELECT ( \
-            (SELECT count(*) FROM auth_contact WHERE verified_at IS NOT NULL) \
+            (SELECT count(*) FROM auth_contact WHERE verified_at IS NOT NULL AND retired_at IS NULL) \
           + (SELECT count(*) FROM auth_passkey_credential WHERE revoked_at IS NULL) \
           + (SELECT count(*) FROM auth_external_identity WHERE unlinked_at IS NULL) \
          )::bigint",
@@ -196,7 +196,7 @@ pub async fn provision(
                     return Err(BootstrapError::AlreadyComplete);
                 }
                 let verified: (bool,) = sqlx::query_as(
-                    "SELECT EXISTS (SELECT 1 FROM auth_contact WHERE verified_at IS NOT NULL) \
+                    "SELECT EXISTS (SELECT 1 FROM auth_contact WHERE verified_at IS NOT NULL AND retired_at IS NULL) \
                      OR EXISTS (SELECT 1 FROM auth_passkey_credential WHERE revoked_at IS NULL) \
                      OR EXISTS (SELECT 1 FROM auth_external_identity WHERE unlinked_at IS NULL)",
                 )

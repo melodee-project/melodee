@@ -4,6 +4,7 @@ import {
   INVALIDATION_KEY,
   REFRESH_LOCK_NAME,
   REFRESHED_AT_KEY,
+  sessionProtocol,
   SessionCoordinationError,
   type BroadcastChannelLike,
   type SessionProtocolEnvironment,
@@ -70,7 +71,13 @@ interface Harness {
  * One harness models the browser: a single same-origin storage area and one
  * BroadcastChannel bus shared by every "document" that creates a protocol.
  */
-function createHarness(options: { locks?: boolean } = {}): Harness {
+function createHarness(
+  options: {
+    locks?: boolean;
+    leaseTtlMs?: number;
+    leaseWaitMs?: number;
+  } = {},
+): Harness {
   const storage = new FakeStorage();
   const channels = new Set<FakeChannel>();
   const storageListeners = new Set<(event: StorageEventLike) => void>();
@@ -96,8 +103,8 @@ function createHarness(options: { locks?: boolean } = {}): Harness {
         setTimeout(resolve, milliseconds);
       }),
     random: () => 0.5,
-    leaseWaitMs: 2_000,
-    leaseTtlMs: 1_000,
+    leaseWaitMs: options.leaseWaitMs ?? 2_000,
+    leaseTtlMs: options.leaseTtlMs ?? 1_000,
     leaseSettleMs: 1,
     leasePollMs: 2,
   };
@@ -174,6 +181,41 @@ describe("shared cross-application refresh protocol", () => {
     expect(harness.storage.getItem("melodee.session.refresh-lease")).toBeNull();
     appAdmin.close();
     appAuth.close();
+  });
+
+  it("renews the fallback lease across a response slower than the lease", async () => {
+    // The reviewed defect: a 100 ms lease expired while a 250 ms first response
+    // was still in flight, so the second document acquired the lease and both
+    // rotated the same credential. Renewal keeps ownership for the whole
+    // operation.
+    const harness = createHarness({
+      locks: false,
+      leaseTtlMs: 100,
+      leaseWaitMs: 2_000,
+    });
+    const first = createSessionProtocol(harness.environment);
+    const second = createSessionProtocol(harness.environment);
+    let rotations = 0;
+    const slow = async (): Promise<{ rotateAtMillis: number }> => {
+      rotations += 1;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return { rotateAtMillis: 900_000 };
+    };
+    const slowAgain = async (): Promise<{ rotateAtMillis: number }> => {
+      rotations += 1;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return { rotateAtMillis: 900_000 };
+    };
+
+    const outcomes = await Promise.all([
+      first.coordinateRefresh(slow),
+      second.coordinateRefresh(slowAgain),
+    ]);
+    expect(rotations).toBe(1);
+    expect(outcomes.filter((outcome) => outcome.performed)).toHaveLength(1);
+    expect(harness.storage.getItem("melodee.session.refresh-lease")).toBeNull();
+    first.close();
+    second.close();
   });
 
   it("skips a duplicate rotation when the first response is slow", async () => {
@@ -293,6 +335,10 @@ describe("shared cross-application invalidation signal", () => {
     unsubscribe();
     admin.close();
     auth.close();
+  });
+  it("shares one protocol instance per document", () => {
+    const scope = globalThis as unknown as Record<string, unknown>;
+    expect(scope.__melodeeSessionProtocol).toBe(sessionProtocol);
   });
 });
 

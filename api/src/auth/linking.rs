@@ -216,7 +216,7 @@ pub async fn usable_paths(pool: &PgPool, account: AccountId) -> Result<i64, Link
     let row: (i64,) = sqlx::query_as(
         "SELECT \
            (SELECT count(*) FROM auth_contact c JOIN account a ON a.id = c.account_id \
-            WHERE a.public_id = $1 AND c.verified_at IS NOT NULL) \
+            WHERE a.public_id = $1 AND c.verified_at IS NOT NULL AND c.retired_at IS NULL) \
          + (SELECT count(*) FROM auth_external_identity i JOIN account a ON a.id = i.account_id \
             WHERE a.public_id = $1 AND i.unlinked_at IS NULL) \
          + (SELECT count(*) FROM auth_passkey_credential c JOIN account a ON a.id = c.account_id \
@@ -258,7 +258,7 @@ pub async fn unlink(
     let remaining: (i64,) = sqlx::query_as(
         "SELECT \
            (SELECT count(*) FROM auth_contact c JOIN account a ON a.id = c.account_id \
-            WHERE a.public_id = $1 AND c.verified_at IS NOT NULL) \
+            WHERE a.public_id = $1 AND c.verified_at IS NOT NULL AND c.retired_at IS NULL) \
          + (SELECT count(*) FROM auth_external_identity i JOIN account a ON a.id = i.account_id \
             WHERE a.public_id = $1 AND i.unlinked_at IS NULL AND i.id <> $2) \
          + (SELECT count(*) FROM auth_passkey_credential c JOIN account a ON a.id = c.account_id \

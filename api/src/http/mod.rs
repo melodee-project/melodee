@@ -175,10 +175,18 @@ pub async fn request_log(
     let response = next.run(request).await;
     let status = response.status().as_u16();
     let elapsed_ms = started.elapsed().as_millis();
+    // The correlation id is attached by the API request-id layer (and echoed to
+    // the edge); log the same value so an edge entry and its API entry can be
+    // joined without logging headers, cookies or bodies.
+    let request_id = response
+        .headers()
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("-");
     if status >= 500 {
-        tracing::warn!(%method, path = %path, status, elapsed_ms, "request failed");
+        tracing::warn!(%method, path = %path, status, elapsed_ms, request_id, "request failed");
     } else {
-        tracing::info!(%method, path = %path, status, elapsed_ms, "request");
+        tracing::info!(%method, path = %path, status, elapsed_ms, request_id, "request");
     }
     response
 }

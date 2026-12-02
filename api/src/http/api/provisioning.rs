@@ -20,7 +20,8 @@ use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    ApiError, Authenticated, ListResponse, require_capability, require_recent, system_now_ms,
+    ApiError, Authenticated, ClientSource, ListResponse, require_admission, require_capability,
+    require_recent, system_now_ms,
 };
 use crate::auth::{AccountId, durable};
 use crate::http::AppState;
@@ -217,14 +218,23 @@ pub async fn cancel_invitation(
 /// `POST /api/v1/auth/invitations/accept`
 pub async fn accept_invitation(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     headers: HeaderMap,
     Json(body): Json<AcceptInvitationBody>,
 ) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::INVITATION_ACCEPT, &source).await?;
     let now = Timestamp::from_millis(system_now_ms());
-    let account = invitations::consume(api.pool(), &body.token, now)
+    // Enrollment-token consumption and the initial session commit together; a
+    // failed grant rolls consumption back and a committed grant is unique.
+    let mut tx = api
+        .pool()
+        .begin()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let account = invitations::consume_in_tx(&mut tx, &body.token, now)
         .await
         .map_err(|error| match error {
             InvitationError::Invalid => {
@@ -235,8 +245,8 @@ pub async fn accept_invitation(
             }
             InvitationError::Store => ApiError::unavailable("account provisioning is unavailable"),
         })?;
-    let issued = durable::issue(
-        api.pool(),
+    let issued = durable::issue_in_tx(
+        &mut tx,
         AccountId::from_public(account),
         "invitation",
         now,
@@ -250,6 +260,9 @@ pub async fn accept_invitation(
             ApiError::unauthenticated("the provisioned account is unavailable")
         }
     })?;
+    tx.commit()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
     let _ = crate::auth::management::record_event(
         api.pool(),
         Some(AccountId::from_public(account)),

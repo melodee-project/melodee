@@ -97,7 +97,7 @@ point. The operator `backup`/`restore` commands implement the same sequence and
 manifest, but you must rehearse them on your own data size and host before
 relying on them; a qualification result here is not a production-scale recovery
 time claim. Results, exact image IDs and sizes are recorded under
-[`design/evidence/qualification/`](../design/evidence/qualification/).
+`design/evidence/qualification/`.
 
 ## Failure behaviour
 

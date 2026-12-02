@@ -73,7 +73,7 @@ These require owner/infrastructure work; do not deploy this candidate to
 production without the S3-05 and real-library gates.
 
 
-## Deployment, metrics and preflight (1.0.1 remediation candidate)
+## Deployment, metrics and preflight (1.1.0 remediation candidate)
 
 * Container build and compose steps: [deployment](deployment.md).
 * Schema preflight before replacing a binary:

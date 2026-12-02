@@ -20,7 +20,7 @@ def classify(path: str, method: str) -> tuple[str, str]:
         return (
             ("reporting.read", "admin_reports")
             if method == "GET"
-            else ("operations.write", "admin_reports")
+            else ("interactive-only", "admin_reports")
         )
     if path.startswith("/api/v1/admin/providers/circuits"):
         return (
@@ -29,7 +29,7 @@ def classify(path: str, method: str) -> tuple[str, str]:
             else ("providers.write", "admin_providers")
         )
     if path == "/api/v1/admin/auth/mail-diagnostics":
-        return ("operations.read", "admin_accounts")
+        return ("interactive-only", "admin_accounts")
     if path == "/api/v1/admin/notifications" or path.startswith(
         "/api/v1/admin/notifications/"
     ):
@@ -49,17 +49,9 @@ def classify(path: str, method: str) -> tuple[str, str]:
             else ("operations.write", "admin_jobs")
         )
     if path.startswith("/api/v1/admin/accounts"):
-        return (
-            ("operations.read", "admin_accounts")
-            if method == "GET"
-            else ("operations.write", "admin_accounts")
-        )
+        return ("interactive-only", "admin_accounts")
     if path.startswith("/api/v1/admin/storage/"):
-        return (
-            ("operations.read", "admin_storage")
-            if method == "GET"
-            else ("operations.write", "admin_storage")
-        )
+        return ("interactive-only", "admin_storage")
     return (
         ("catalog.admin.read", "admin_catalog")
         if method == "GET"

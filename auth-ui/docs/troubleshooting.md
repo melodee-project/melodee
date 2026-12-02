@@ -111,7 +111,7 @@ revocation.
 
 The device client polls at the server-advertised interval. Wait one cycle, and
 ensure the CLI uses the same API origin and registered client id as the browser
-approval. The observed CLI pin predates API 1.0.1 and rejects it; use a
+approval. The observed CLI pin predates API 1.1.0 and rejects it; use a
 1.0.x-compatible CLI build or the deterministic test client until the CLI adopts
 the remediation baseline.
 

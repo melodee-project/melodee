@@ -2,13 +2,13 @@
 
 The product distribution uses independent semantic versioning. `1.0.0` is the
 consolidated engineering baseline of the product repository, not a qualified
-release and not the API release number (the API component remains `1.0.1`).
+release and not the API release number (the API component remains `1.1.0`).
 UI/CLI keep CalVer. A product release freezes one exact compatible combination,
 not a demand that every component share a tag.
 
 Tags are namespaced so a source baseline cannot publish an application release:
 root product tags are `v<SemVer>` (for example `v1.0.0`) and component release
-tags are `<component>-v<version>` (for example `api-v1.0.1`,
+tags are `<component>-v<version>` (for example `api-v1.1.0`,
 `admin-ui-v2026.11.0`, `cli-v2026.11.0`). A root tag runs source verification
 only; it never pushes images, creates a GitHub release or marks the product
 production-qualified.

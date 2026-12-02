@@ -1,0 +1,177 @@
+{
+  "schema": "melodee-working-tree-candidate-manifest/1",
+  "capturedAtUtc": "2026-12-02T17:23:28Z",
+  "branch": "work/audit-remediation-102",
+  "headCommit": "b076066369f0b1e8b96271b34c5fd0ea03663d49",
+  "workingTree": "dirty",
+  "trackedChanges": 153,
+  "untrackedFiles": [
+    "admin-ui/src/api/transport.sse.test.ts",
+    "api/migrations/0075_shared_media_identity.sql",
+    "cli/design/evidence/C3-LIVE-REPORT-1.1.0.json",
+    "cli/design/evidence/PACKAGED-CLI-E2E.md",
+    "config/dev/nginx/proxy.inc",
+    "design/evidence/independent-audit-remediation/",
+    "tests/test_provenance_identity.py"
+  ],
+  "stagedChanges": 0,
+  "note": "This manifest identifies the exact uncommitted working-tree source tested. It is not a committed or clean release candidate.",
+  "productVersion": "1.0.0",
+  "apiVersion": "1.1.0",
+  "openapi": {
+    "path": "api/openapi/v1/openapi.json",
+    "version": "1.1.0",
+    "sha256": "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d",
+    "bytes": 512724
+  },
+  "migrations": {
+    "count": 69,
+    "latest": "0075_shared_media_identity.sql",
+    "sha256": "f5e9ce14e269c978bc3909050d7d2fe7ead3b06ac8ade7be7c0e45aca103c2c9"
+  },
+  "dependencyLocks": {
+    "api/Cargo.lock": "ebc0c4992e8287c2b7be5bac6da33066f70031773392c47cf19367854d371225",
+    "cli/Cargo.lock": "33695b068b6129c1092e6a927a0b1984862abfb5fc6e3502beaffedda9f2fec3",
+    "admin-ui/package-lock.json": "3957e975094229ac35ff0acf9e246bbfd808b702b9d0265f3bd24a13bdc80861",
+    "auth-ui/package-lock.json": "1895fb2b9aac89549435c109f30c3589b81016a2208b59c080cf82db429cbd31"
+  },
+  "components": {
+    "api": {
+      "sha256": "sha256:9453b4b9640948ce348dc07916b365f85a9b0e673933625e173ef87c317aec82",
+      "fileCount": 246,
+      "state": "dirty",
+      "revision": "b076066369f0b1e8b96271b34c5fd0ea03663d49"
+    },
+    "admin-ui": {
+      "sha256": "sha256:8809d7b8c4e57cb951a6f96a6ca872c2e1e6e6e611d62e6a7c24024359cac353",
+      "fileCount": 177,
+      "state": "dirty",
+      "revision": "b076066369f0b1e8b96271b34c5fd0ea03663d49"
+    },
+    "auth-ui": {
+      "sha256": "sha256:4a292d3b8d82eba797985f414e5f95a75fe162d049ad8b2766ac4149f7830641",
+      "fileCount": 190,
+      "state": "dirty",
+      "revision": "b076066369f0b1e8b96271b34c5fd0ea03663d49"
+    },
+    "cli": {
+      "sha256": "sha256:41de91e73c27ab1c971d0e52c67d68ceff440481f2c3e2ab6748fb8f402c5adb",
+      "fileCount": 128,
+      "state": "dirty",
+      "revision": "b076066369f0b1e8b96271b34c5fd0ea03663d49"
+    }
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "node": "v22.23.1",
+    "python": "Python 3.15.2",
+    "docker": "Docker version 29.9.3, build 1.fc45"
+  },
+  "gateResults": {
+    "api": {
+      "command": "bash api/scripts/dev-db.sh exec python3 scripts/do-prechecks.py",
+      "result": "PASS",
+      "checks": "35/35"
+    },
+    "admin-ui": {
+      "command": "npm --prefix admin-ui run gate",
+      "result": "PASS"
+    },
+    "auth-ui": {
+      "command": "npm --prefix auth-ui run gate",
+      "result": "PASS"
+    },
+    "cli": {
+      "command": "python3 cli/scripts/do-prechecks.py",
+      "result": "PASS",
+      "checks": "17/17"
+    },
+    "root": {
+      "command": "PATH=<container-nginx-wrapper> python3 scripts/do-prechecks.py",
+      "result": "PASS",
+      "tests": "47"
+    },
+    "website": {
+      "command": "npm --prefix website run build",
+      "result": "PASS",
+      "routes": 23
+    },
+    "edge": {
+      "command": "PATH=<container-nginx-wrapper> python3 -m unittest tests.test_edge_routing",
+      "result": "PASS",
+      "tests": 9
+    },
+    "systemd-creds": {
+      "command": "cargo test --bins credentials::tests::systemd -- --ignored",
+      "result": "PASS",
+      "tests": 2
+    },
+    "backup-restore": {
+      "command": "bash api/scripts/dev-db.sh exec python3 scripts/backup_restore_test.py",
+      "result": "PASS"
+    },
+    "security-route": {
+      "command": "python3 scripts/security-route.py check",
+      "result": "PASS"
+    },
+    "live-cli": {
+      "command": "python3 cli/scripts/c3/live.py --api-ref HEAD --skip-upstream (clean export)",
+      "result": "PASS",
+      "checks": "45/45"
+    },
+    "packaged-cli": {
+      "command": "docker run melodee-corrective/cli:local vs disposable API",
+      "result": "PASS"
+    },
+    "composed-firstrun": {
+      "command": "python3 scripts/qualification.py prepare/firstrun --run corrective-r3d-102740",
+      "result": "PASS",
+      "checks": "40/40"
+    },
+    "composed-a11y": {
+      "command": "node scripts/a11y_audit.mjs (running composed stack)",
+      "result": "PASS",
+      "checks": "27/27"
+    },
+    "composed-boundaries": {
+      "command": "node scripts/dev_browser_boundaries.mjs",
+      "result": "PASS",
+      "checks": "27/27"
+    },
+    "backup-restore-composed": {
+      "command": "python3 scripts/qualification.py backup/restore",
+      "result": "PASS"
+    },
+    "composed-firstrun-r7": {
+      "command": "qualification.py prepare/firstrun corrective-r7-104941",
+      "result": "PASS",
+      "checks": "40/40"
+    },
+    "browser-session-sse": {
+      "command": "real Chromium harness vs composed r8 stack",
+      "result": "PASS",
+      "checks": "11/11"
+    },
+    "two-app-refresh": {
+      "command": "real Chromium Admin+Auth matrix, Web Locks on/off",
+      "result": "PASS",
+      "checks": "6/6 each"
+    },
+    "resource-probe-40k": {
+      "command": "MELODEE_PROBE_TRACKS=40000 api/scripts/resource_probe.py",
+      "result": "PASS",
+      "failures": "0/7500"
+    },
+    "resource-probe-150k": {
+      "command": "MELODEE_PROBE_TRACKS=150000 api/scripts/resource_probe.py",
+      "result": "PASS",
+      "failures": "0/7500"
+    },
+    "resource-probe-550k": {
+      "command": "MELODEE_PROBE_TRACKS=550000 api/scripts/resource_probe.py",
+      "result": "FAIL",
+      "failures": "30/7500 (one per export slot)"
+    }
+  }
+}

@@ -37,7 +37,7 @@ The CLI implements the native API **1.0.1** candidate surface authorized for a c
   concert playlists (occurrence-preserving, revision-bound, import/export),
   independent favorites/ratings/dislikes, preferences and genre exclusions,
   autoplay, listening history/statistics, and two-phase user-state portability.
-- **C6** all **76** administrative operations: reports/CSV, jobs/schedules/SSE and
+- **C6** all **89** administrative operations: reports/CSV, jobs/schedules/SSE and
   inventory, storage volumes/assets/inbound/moves/quarantine, catalog admin and
   review evidence, corrections/legacy/quality, artwork, providers, account
   lifecycle/capabilities/sessions, notifications, metrics and generic typed
@@ -74,8 +74,9 @@ melodee profile add home --url https://melodee.example.test
 melodee --profile home auth login --scope catalog.read --scope catalog.favorite.write
 melodee --profile home auth status --verify
 
-# Native interactive session: rotating, account-rights, for MQL/playlists/
-# listener state/history/sharing/notifications/account security.
+# Native interactive session: rotating, account-rights, for account security
+# and the routes the transport keeps session-only. Listener state can instead be
+# reached by a device credential with listener.read/listener.write.
 melodee --profile home auth login --method magic-link --email you@example.test
 melodee --profile home auth refresh
 
@@ -115,7 +116,7 @@ melodee track show <track-id> -o json
 melodee favorite add <track-id>
 melodee artwork show <artwork-id> --revision 1 --size 250 --out cover.jpg
 
-# C5 listener state (interactive session)
+# C5 listener state (listener.read|write automation or an interactive session)
 melodee mql fields
 melodee mql validate "artist.name = 'Björk' and preference.rating >= 4"
 melodee mql execute "genre.name in ['Rock', 'Pop']" --limit 25
@@ -193,7 +194,7 @@ melodee completion bash
 | [Installation](/components/melodee-cli/installation/) | Binary/source install, completions, credential-store prerequisite, upgrade/rollback |
 | [Configuration](/components/melodee-cli/configuration/) | Profiles, credential families, session rotation, transport security |
 | [Commands](/components/melodee-cli/commands/) | Complete command surface, output and exit codes |
-| [Administration](/components/melodee-cli/administration/) | All 76 admin operations, scopes/capabilities, safeguards |
+| [Administration](/components/melodee-cli/administration/) | All 89 admin operations, scopes/capabilities, safeguards |
 | [Migration](/components/melodee-cli/migration/) | Portable user-state workflow and historical archive verification |
 | [Development](https://github.com/melodee-project/melodee/blob/main/cli/docs/development.md) | Gate, contract pinning, live harness, packaging |
 | [Release preparation](https://github.com/melodee-project/melodee/blob/main/cli/release/README.md) | CalVer, artifacts, reproducibility, signing preparation |

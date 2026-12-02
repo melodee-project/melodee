@@ -286,6 +286,7 @@ fn release_input(source: PathBuf, title: String, cycle: usize) -> ReleaseInput {
             kind: ArtistKind::Group,
         },
         year: ReleaseYear::year_only(2024, 2026).expect("year"),
+        source_root: source.parent().expect("source parent").to_path_buf(),
         tracks: vec![TrackInput {
             source,
             source_identity: None,

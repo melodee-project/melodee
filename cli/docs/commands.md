@@ -1,8 +1,8 @@
 # Commands
 
-Implemented against the pinned native API contract **1.0.1** candidate. The
+Implemented against the pinned native API contract **1.1.0** candidate. The
 recorded live verification used the never-published `1.0.0` baseline, whose
-operation surface is unchanged; `1.0.1` re-qualification is pending. Run
+operation surface is unchanged; `1.1.0` re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.
 
@@ -16,7 +16,7 @@ route. Administrative and listener-state commands use only published operations.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.0.1 contract, and the CLI does not call unpublished routes) |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.1.0 contract, and the CLI does not call unpublished routes) |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
@@ -162,7 +162,7 @@ applies the owner's real archive.
 
 Administrative commands require the credential scope **and** the matching account
 capability. A 403 is surfaced as `SCOPE_REQUIRED`, `CAPABILITY_REQUIRED`,
-`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.0.1 transport
+`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.1.0 transport
 permits automation credentials on catalog/favorite/playback, administrative,
 provider and listener routes. The listener scopes (`listener.read|write`) cover
 the owning account's MQL, playlists, preferences/ratings/dislikes, user state,

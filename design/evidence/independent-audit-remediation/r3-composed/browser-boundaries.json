@@ -1,0 +1,144 @@
+{
+ "checks": [
+  {
+   "name": "constrained-network login becomes interactive within budget",
+   "ok": true,
+   "detail": "1775ms"
+  },
+  {
+   "name": "constrained-network login does not fetch the OpenAPI artifact",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "constrained-network login transfers a bounded entry payload",
+   "ok": true,
+   "detail": "170181 bytes"
+  },
+  {
+   "name": "anonymous account route offers sign-in",
+   "ok": true,
+   "detail": "https://corrective-r3d-102740.localhost:18443/auth/account"
+  },
+  {
+   "name": "anonymous account route hides account navigation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "anonymous account route renders no private content",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "anonymous account route makes no private reads",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "anonymous device page explains sign-in",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "anonymous device page exposes no approval control",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "first-run readiness reports sign-in and recovery ready",
+   "ok": true,
+   "detail": "Melodee\n\nAccount access\n\nOverview\nContacts\nLinked identities\nPasskeys\nSessions\nAutomation credentials\nCompatibility\nYour account\n\nMelodee keeps this account independent of any single sign-in method. R"
+  },
+  {
+   "name": "system status shows database and storage readiness",
+   "ok": true,
+   "detail": "Skip to main content\nMelodee\nMusic Server Administration\nDashboard\nLibrary\nIngest\nDevices\nAccess\nStorage\nReports\nSystem\nSearch catalog…\nCtrl K\nOverview\nLibrary\nIngest / Jobs\nDevices\nUsers & Access\nAPI"
+  },
+  {
+   "name": "storage failure keeps diagnostics available",
+   "ok": true,
+   "detail": "Skip to main content\nMelodee\nMusic Server Administration\nDashboard\nLibrary\nIngest\nDevices\nAccess\nStorage\nReports\nSystem\nSearch catalog…\nCtrl K\nOverview\nLibrary\nIngest / Jobs\nDevices\nUsers & Access\nAPI & Integrations\nStorage\nReports\nSystem\nS"
+  },
+  {
+   "name": "readiness recovers after storage permissions return",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "cold Artist detail renders from a cold link",
+   "ok": true,
+   "detail": "Various Artists "
+  },
+  {
+   "name": "cold Track detail renders from a cold link",
+   "ok": true,
+   "detail": "Glass Horizon "
+  },
+  {
+   "name": "cold Release detail renders from a cold link",
+   "ok": true,
+   "detail": "Northern Signals "
+  },
+  {
+   "name": "cold asset detail renders from a cold link",
+   "ok": true,
+   "detail": "Mp3 asset "
+  },
+  {
+   "name": "merge history list renders from a cold link",
+   "ok": true,
+   "detail": "Merge history "
+  },
+  {
+   "name": "artwork maintenance renders from a cold link",
+   "ok": true,
+   "detail": "Artwork Maintenance "
+  },
+  {
+   "name": "inbound browsing renders from a cold link",
+   "ok": true,
+   "detail": "Inbound Storage Browser "
+  },
+  {
+   "name": "inbound browser shows the synthetic fixture directory",
+   "ok": true,
+   "detail": "Skip to main content\nMelodee\nMusic Server Administration\nDashboard\nLibrary\nIngest\nDevices\nAccess\nStorage\nReports\nSystem\nSearch catalog…\nCtrl K\nOverview\nLibrary\nIngest / Jobs\nInbound\nQueue Ingest\nNorma"
+  },
+  {
+   "name": "browser can select inbound media and queue ingestion",
+   "ok": true,
+   "detail": "https://corrective-r3d-102740.localhost:18443/admin/operations/jobs/01a23799-9ef0-7576-a255-558f8b086dc8"
+  },
+  {
+   "name": "anonymous recipient sees the shared Playlist title",
+   "ok": true,
+   "detail": "Melodee\n\nShared with you\n\nShared playlist\n\nQualification playlist\n\nOnly the Tracks in this share are available here. The link works until 12/3/2026, 10:32:24 AM.\n\nGlass Horizon\n\nTrack 1 · 0:45\n\nPlay\n\n"
+  },
+  {
+   "name": "anonymous recipient only calls public share APIs",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "recipient page exposes playable shared Tracks",
+   "ok": true,
+   "detail": "playback=206"
+  },
+  {
+   "name": "logout in another tab clears protected content within the budget",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "Back cannot restore the signed-out administration shell",
+   "ok": true,
+   "detail": "https://corrective-r3d-102740.localhost:18443/auth/login?continue=%2Fadmin%2Foperations%2Fjobs%2F01a23799-9ef0-7576-a255-558f8b086dc8"
+  }
+ ],
+ "summary": {
+  "total": 27,
+  "passed": 27,
+  "failed": 0
+ }
+}

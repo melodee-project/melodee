@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.0.1",
+  "contractVersion": "1.1.0",
   "contractStatus": "remediation-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac",
-  "artifactBytes": 510452,
+  "artifactSha256": "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d",
+  "artifactBytes": 512724,
   "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
   "sourceDevelopmentRevisionShort": "f77dba9",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -24,9 +24,9 @@
     "paths": 176,
     "operations": 201,
     "administrativeOperations": 90,
-    "schemas": 246
+    "schemas": 247
   },
-  "note": "1.0.1 is the independent-review remediation candidate for the unpublished 1.0.0 baseline. It changes public-share pagination cursors, adds a bounded playback-authorization window, and binds device-grant approval to the reviewed client and exact scope set; see design/evidence/implementation/remediation-1.0.1.md. Publication and production qualification remain separate.",
+  "note": "1.1.0 is the independent-audit remediation contract for the unpublished 1.0.0/1.0.1 baseline. It restores legacy request compatibility (device approval, optional prune bodies, legacy Track UUID cursor), documents search continuation and the session list response, and marks additive response fields optional. The 12-value AutomationScope vocabulary and the additive paths/schemas remain; exhaustive clients must treat unknown scope values as unsupported. Not published and not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"

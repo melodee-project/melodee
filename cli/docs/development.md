@@ -29,8 +29,8 @@ tests require no PostgreSQL, production API, real export or credential material.
 ## Contract pinning
 
 The authoritative OpenAPI 3.1 artifact is vendored at
-`contracts/openapi/v1/openapi.json`, pinned to the `1.0.1` remediation candidate
-from the consolidated candidate (no release tag), contract `1.0.1`, SHA-256
+`contracts/openapi/v1/openapi.json`, pinned to the `1.1.0` remediation candidate
+from the consolidated candidate (no release tag), contract `1.1.0`, SHA-256
 `ac886a26…a8b`. The previous `v1.0.0` baseline (`f77dba9e…`, SHA-256
 `98abbf13…2f34`) is history and was never published. Do not hand-edit it.
 The generated operation catalog is checked by
@@ -39,7 +39,7 @@ The generated operation catalog is checked by
 drift and on scope/report/artwork contract regressions; `src/contract.rs` embeds
 the same version/digest expectations. `scripts/openapi-diff.py --api-dir
 ../melodee-api --from REV --to REV ...` produces the deterministic structural
-delta used in evidence. The `1.0.1` candidate is a deliberate re-pin from the
+delta used in evidence. The `1.1.0` candidate is a deliberate re-pin from the
 never-published `1.0.0` baseline, itself a re-pin from development-era `1.6.2`;
 the client never selects the numerically highest contract version. Public-share
 pagination uses opaque composite string cursors, and a metadata open starts a
@@ -61,7 +61,7 @@ python3 scripts/c3/live.py --skip-upstream
 python3 scripts/c6-perf.py
 ```
 
-It archives the exact **`1.0.1` candidate commit** (`--api-ref` can name another
+It archives the exact **`1.1.0` candidate commit** (`--api-ref` can name another
 committed ref for development), verifies the artifact digest against the CLI pin,
 builds the real API and helper, creates an isolated PostgreSQL
 cluster, two temporary Storage Volumes and synthetic media, starts the API with the

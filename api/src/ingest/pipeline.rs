@@ -35,7 +35,7 @@ use melodee_domain::reporting::{
     AudioDisposition, CommittedEffects, IngestionOutcome, MembershipAction, MetadataEffect,
     Milestone, OperationId, SourceGeneration, TerminalOutcome, Timestamp,
 };
-use melodee_domain::text::DisplayText;
+use melodee_domain::text::{DisplayText, search_key};
 use sqlx::PgPool;
 
 use crate::cancel::CancellationToken;
@@ -121,6 +121,9 @@ pub struct ReleaseInput {
     pub main_artist: MainArtistInput,
     /// Original canonical year. A reissue input never replaces an existing one.
     pub year: ReleaseYear,
+    /// Discovered release root. Every Track path must remain beneath it and is
+    /// reopened component-by-component without following symlinks.
+    pub source_root: PathBuf,
     /// Ordered Track inputs.
     pub tracks: Vec<TrackInput>,
 }
@@ -401,37 +404,40 @@ pub async fn ingest_release_fenced(
         // Open the discovered source with O_NOFOLLOW and require the recorded
         // device/inode. A replacement between discovery and parsing is rejected
         // instead of ingesting bytes that were never validated.
-        let verified_source =
-            match source::VerifiedSource::open(&track.source, track.source_identity) {
-                Ok(source) => source,
-                Err(error) => {
-                    let replaced = error.kind() != std::io::ErrorKind::NotFound;
-                    if replaced {
-                        let review = record_review(
-                            pool,
-                            input,
-                            &track_public_id,
-                            Some(&track.source),
-                            "ingest.source_changed",
-                            &[FieldName::TrackTitle.as_str()],
-                        )
-                        .await?;
-                        reviews.push(review);
-                    }
-                    inspect_timer.finish(StageOutcome::Rejected);
-                    any_rejected = true;
-                    reports.push(TrackReport {
-                        position: track.position,
-                        title: track.title.clone(),
-                        action: TrackAction::Rejected,
-                        track: None,
-                        asset_id: None,
-                        digest: None,
-                        reason: Some(ReasonCode::RequiredFieldMissing),
-                    });
-                    continue;
+        let verified_source = match source::VerifiedSource::open(
+            &input.source_root,
+            &track.source,
+            track.source_identity,
+        ) {
+            Ok(source) => source,
+            Err(error) => {
+                let replaced = error.kind() != std::io::ErrorKind::NotFound;
+                if replaced {
+                    let review = record_review(
+                        pool,
+                        input,
+                        &track_public_id,
+                        Some(&track.source),
+                        "ingest.source_changed",
+                        &[FieldName::TrackTitle.as_str()],
+                    )
+                    .await?;
+                    reviews.push(review);
                 }
-            };
+                inspect_timer.finish(StageOutcome::Rejected);
+                any_rejected = true;
+                reports.push(TrackReport {
+                    position: track.position,
+                    title: track.title.clone(),
+                    action: TrackAction::Rejected,
+                    track: None,
+                    asset_id: None,
+                    digest: None,
+                    reason: Some(ReasonCode::RequiredFieldMissing),
+                });
+                continue;
+            }
+        };
         let source_path = verified_source.path().to_path_buf();
         // Readiness: a zero-byte/missing file is a rejected source observation,
         // not a metadata review case.
@@ -512,11 +518,11 @@ pub async fn ingest_release_fenced(
         // Exact byte identity is decided before decode work. If these bytes were
         // already verified by an earlier ingestion, a probe-only pass may skip
         // the redundant full decode; scalar facts are still compared below.
-        let exact = catalog::asset_by_digest(pool, "sha256", &source_digest).await?;
-        let stored = if exact.is_some() {
-            catalog::asset_facts_by_digest(pool, "sha256", &source_digest).await?
-        } else {
+        let digest_owners = catalog::digest_owners(pool, "sha256", &source_digest).await?;
+        let stored = if digest_owners.is_empty() {
             None
+        } else {
+            catalog::asset_facts_by_digest(pool, "sha256", &source_digest).await?
         };
         let inspected = match stored.as_ref().filter(|facts| facts.is_trustworthy()) {
             Some(stored_facts) => {
@@ -655,42 +661,146 @@ pub async fn ingest_release_fenced(
             source_edition: track.source_edition.as_deref(),
         };
 
-        if let Some((asset_id, track_id)) = exact {
-            // Exact bytes: reuse the immutable asset and canonical Track. The only
-            // possible new effect is a membership (or nothing).
-            let track_ref = ingest_store::track_ref(pool, track_id).await?;
-            let (_, added) = ingest_store::ensure_membership(pool, &membership, track_id).await?;
-            effects.tracks_reused = effects.tracks_reused.saturating_add(1);
-            effects.assets_reused = effects.assets_reused.saturating_add(1);
-            if added {
-                effects.memberships_added = effects.memberships_added.saturating_add(1);
+        // A digest proves byte identity, not semantic identity. Reuse a Track only
+        // when its canonical identity (normalized title + exact primary-Artist
+        // set) matches this observation; otherwise the conflicting evidence enters
+        // review instead of silently attaching the source to the first owner.
+        let mut reviewed_distinct = false;
+        let primary_ids = resolved.primary_artist_ids();
+        if !digest_owners.is_empty() {
+            let identity_key = search_key(&identity_title).ok_or_else(|| {
+                IngestError::Store(StoreError::InvalidInput(
+                    "track title has no usable search key".to_owned(),
+                ))
+            })?;
+            let mut sorted_primary: Vec<i64> =
+                primary_ids.iter().map(|artist| artist.raw()).collect();
+            sorted_primary.sort_unstable();
+            sorted_primary.dedup();
+            let compatible: Vec<&catalog::DigestOwner> = digest_owners
+                .iter()
+                .filter(|owner| {
+                    owner.title_key == identity_key.as_str()
+                        && owner.primary_artist_ids == sorted_primary
+                })
+                .collect();
+            match compatible.as_slice() {
+                [owner] if digest_owners.len() == 1 => {
+                    // Exact bytes with the same canonical identity: reuse the
+                    // immutable asset and Track. The only possible new effect is
+                    // a membership (or nothing).
+                    let track_ref = ingest_store::track_ref(pool, owner.track).await?;
+                    let (_, added) = ingest_store::ensure_membership(
+                        pool,
+                        &membership,
+                        owner.track,
+                        fence.map(|fence| {
+                            let (job, owner_epoch) = fence.attempt();
+                            crate::store::ingest::AttemptFence { job, owner_epoch }
+                        }),
+                    )
+                    .await?;
+                    crate::metrics::WORK.record_exact_reuse();
+                    effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                    effects.assets_reused = effects.assets_reused.saturating_add(1);
+                    if added {
+                        effects.memberships_added = effects.memberships_added.saturating_add(1);
+                    }
+                    any_membership = true;
+                    any_reuse = true;
+                    resolve_timer.finish(StageOutcome::Succeeded);
+                    reports.push(TrackReport {
+                        position: track.position,
+                        title: track.title.clone(),
+                        action: TrackAction::Reused,
+                        track: Some(track_ref),
+                        asset_id: Some(owner.asset),
+                        digest: Some(source_digest),
+                        reason: None,
+                    });
+                    continue;
+                }
+                [] if digest_owners.len() == 1 => {
+                    // An operator may explicitly resolve the conflict, which
+                    // accepts a distinct canonical Track that references the same
+                    // verified bytes. Until then the source stays in review.
+                    reviewed_distinct = crate::store::review::resolved_distinct_decision(
+                        pool,
+                        input.operation,
+                        &track_public_id,
+                        "ingest.identity_conflict",
+                    )
+                    .await?;
+                    if !reviewed_distinct {
+                        crate::metrics::WORK.record_conflict_review();
+                        resolve_timer.finish(StageOutcome::Review);
+                        let review = record_review(
+                            pool,
+                            input,
+                            &track_public_id,
+                            Some(&track.source),
+                            "ingest.identity_conflict",
+                            &[FieldName::TrackTitle.as_str()],
+                        )
+                        .await?;
+                        reviews.push(review);
+                        reports.push(TrackReport {
+                            position: track.position,
+                            title: track.title.clone(),
+                            action: TrackAction::Review,
+                            track: None,
+                            asset_id: None,
+                            digest: Some(source_digest),
+                            reason: Some(ReasonCode::RequiredFieldMissing),
+                        });
+                        continue;
+                    }
+                }
+                _ => {
+                    // More than one owner or more than one compatible identity:
+                    // neither can be chosen without an explicit review decision.
+                    resolve_timer.finish(StageOutcome::Review);
+                    let review = record_review(
+                        pool,
+                        input,
+                        &track_public_id,
+                        Some(&track.source),
+                        "ingest.identity_ambiguous",
+                        &[],
+                    )
+                    .await?;
+                    reviews.push(review);
+                    reports.push(TrackReport {
+                        position: track.position,
+                        title: track.title.clone(),
+                        action: TrackAction::Review,
+                        track: None,
+                        asset_id: None,
+                        digest: Some(source_digest),
+                        reason: Some(ReasonCode::RequiredFieldMissing),
+                    });
+                    continue;
+                }
             }
-            any_membership = true;
-            any_reuse = true;
-            resolve_timer.finish(StageOutcome::Succeeded);
-            reports.push(TrackReport {
-                position: track.position,
-                title: track.title.clone(),
-                action: TrackAction::Reused,
-                track: Some(track_ref),
-                asset_id: Some(asset_id),
-                digest: Some(source_digest),
-                reason: None,
-            });
-            continue;
         }
 
         // Resolve the canonical Track before publication so an ambiguous case does
         // not leave an orphan object behind.
-        let primary_ids = resolved.primary_artist_ids();
         let candidates = catalog::track_candidates(pool, &identity_title, &primary_ids).await?;
-        let target = match candidates.as_slice() {
-            [] => Some(TrackTarget::New {
+        let target = if reviewed_distinct {
+            Some(TrackTarget::ReviewedDistinct {
                 title: &title_display,
                 credits: resolved.new_credits(),
-            }),
-            [existing] => Some(TrackTarget::Existing(existing.id)),
-            _multiple => None,
+            })
+        } else {
+            match candidates.as_slice() {
+                [] => Some(TrackTarget::New {
+                    title: &title_display,
+                    credits: resolved.new_credits(),
+                }),
+                [existing] => Some(TrackTarget::Existing(existing.id)),
+                _multiple => None,
+            }
         };
         let Some(target) = target else {
             resolve_timer.finish(StageOutcome::Review);
@@ -772,40 +882,52 @@ pub async fn ingest_release_fenced(
             },
         )
         .await?;
-        // Persist the deterministic assessment used for this committed Track. An
-        // unknown audio lineage yields an unknown AQS rather than zero.
-        let quality_policy = QualityPolicy::reference();
-        let metadata_assessment =
-            assess_metadata(&metadata_score_inputs(&metadata), &quality_policy);
-        let audio_assessment = assess_audio(&quality_audio_facts(&step), &quality_policy);
-        let combined =
-            combined_display_score(&metadata_assessment, &audio_assessment, &quality_policy);
-        crate::store::quality::record(
-            pool,
-            committed.track.public_id(),
-            committed.asset_id,
-            &metadata_assessment,
-            &audio_assessment,
-            combined,
-            &quality_policy,
-            now,
-        )
-        .await?;
-        // Canonical genre assignment is evidence-driven and bounded: unknown tag
-        // text becomes `Other`, never a new canonical genre.
-        if let Some(observed) = facts.genre.as_deref() {
-            crate::store::listener::assign_observed_genres(
+        // Post-commit catalog effects must not be produced by an attempt whose
+        // lease has been superseded. Re-check the durable fence immediately
+        // before them; the primary commit above is already transactional.
+        let post_commit_owned = ensure_fence(fence).await.is_ok();
+        if post_commit_owned {
+            // Persist the deterministic assessment used for this committed Track.
+            // An unknown audio lineage yields an unknown AQS rather than zero.
+            let quality_policy = QualityPolicy::reference();
+            let metadata_assessment =
+                assess_metadata(&metadata_score_inputs(&metadata), &quality_policy);
+            let audio_assessment = assess_audio(&quality_audio_facts(&step), &quality_policy);
+            let combined =
+                combined_display_score(&metadata_assessment, &audio_assessment, &quality_policy);
+            crate::store::quality::record(
                 pool,
-                committed.track.id(),
-                observed,
-                "tag",
+                committed.track.public_id(),
+                committed.asset_id,
+                &metadata_assessment,
+                &audio_assessment,
+                combined,
+                &quality_policy,
+                now,
             )
             .await?;
+            // Canonical genre assignment is evidence-driven and bounded: unknown
+            // tag text becomes `Other`, never a new canonical genre.
+            if let Some(observed) = facts.genre.as_deref() {
+                crate::store::listener::assign_observed_genres(
+                    pool,
+                    committed.track.id(),
+                    observed,
+                    "tag",
+                )
+                .await?;
+            }
         }
-        publish_timer.finish(StageOutcome::Succeeded);
+        publish_timer.finish(if post_commit_owned {
+            StageOutcome::Succeeded
+        } else {
+            StageOutcome::Failed
+        });
         any_published = true;
         any_membership = true;
-        mark(pool, input, Milestone::Published, now).await?;
+        if post_commit_owned {
+            mark(pool, input, Milestone::Published, now).await?;
+        }
 
         if committed.created_track {
             effects.tracks_created = effects.tracks_created.saturating_add(1);
@@ -829,7 +951,7 @@ pub async fn ingest_release_fenced(
             volume,
             owner_epoch,
             committed.asset_id,
-            &track.source,
+            verified_source.path(),
             cancel.clone(),
         )
         .await;

@@ -11,6 +11,7 @@ use melodee_api::ingest::source;
 use melodee_api::media::WorkDir;
 use melodee_api::storage::Volume;
 use melodee_api::store::Database;
+use melodee_api::store::catalog;
 use melodee_api::store::fingerprint as fingerprint_store;
 use melodee_api::store::ingest::{
     AssetFacts, AttemptFence, CommitTrackInput, LocationInput, MembershipInput, TrackTarget,
@@ -263,8 +264,136 @@ fn release(
         classification,
         main_artist,
         year: year(release_year),
+        source_root: tracks
+            .first()
+            .expect("track")
+            .source
+            .parent()
+            .expect("source parent")
+            .to_path_buf(),
         tracks,
     }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end conflict/review scenario
+async fn exact_bytes_with_conflicting_semantics_review_then_share_bytes_as_distinct_tracks() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "exact-conflict").await;
+    let workspace = WorkDir::create("exact-conflict").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "shared.mp3", 440, &[]);
+
+    let first_operation = OperationId::generate();
+    let first = release(
+        first_operation,
+        "First Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&tone, "Shared Recording", 1, &["Artist One"], false)],
+    );
+    let first_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    assert_eq!(first_report.effects.tracks_created, 1);
+
+    // Same verified bytes, different primary Artist: the digest must not silently
+    // attach this observation to the first Track.
+    let second_operation = OperationId::generate();
+    let second = release(
+        second_operation,
+        "Second Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist Two".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&tone, "Shared Recording", 1, &["Artist Two"], false)],
+    );
+    let conflict = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("conflicting ingest");
+    assert_eq!(conflict.reviews.len(), 1, "conflict enters review");
+    assert_eq!(
+        conflict.reviews[0].reason, "ingest.identity_conflict",
+        "conflict is explicit, not an unrelated review"
+    );
+    assert_eq!(conflict.effects.memberships_added, 0);
+    assert_eq!(conflict.effects.tracks_created, 0);
+
+    // An operator resolves the review, explicitly accepting a distinct Track that
+    // references the same verified bytes.
+    let open = review_store::open_reviews(&db.pool, second_operation)
+        .await
+        .expect("open reviews");
+    assert_eq!(open.len(), 1);
+    review_store::resolve_review(
+        &db.pool,
+        open[0].id,
+        "resolved",
+        "distinct recording; share the verified object",
+    )
+    .await
+    .expect("resolve review");
+
+    let approved = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("reviewed distinct ingest");
+    assert_eq!(approved.effects.tracks_created, 1);
+    assert_eq!(approved.effects.assets_created, 1);
+    assert_eq!(approved.effects.memberships_added, 1);
+    assert_eq!(approved.reviews.len(), 0);
+
+    // Both canonical Tracks now reference the same physical digest with their own
+    // asset association and membership.
+    let digest = first_report
+        .tracks
+        .first()
+        .and_then(|track| track.digest.as_deref())
+        .expect("published digest")
+        .to_owned();
+    let owners = catalog::digest_owners(&db.pool, "sha256", &digest)
+        .await
+        .expect("digest owners");
+    assert_eq!(owners.len(), 2, "distinct Tracks share verified bytes");
+    let first_track = first_report.tracks[0].track.as_ref().expect("track one");
+    let second_track = approved.tracks[0].track.as_ref().expect("track two");
+    assert_ne!(first_track.id, second_track.id);
+    assert!(owners.iter().any(|owner| owner.track == first_track.id));
+    assert!(owners.iter().any(|owner| owner.track == second_track.id));
+
+    db.cleanup().await;
 }
 
 #[tokio::test]
@@ -2027,6 +2156,92 @@ async fn stale_attempt_is_fenced_before_any_catalog_effect() {
         .expect("operations");
     assert_eq!(tracks, 0, "no catalog effect from a stale attempt");
     assert_eq!(operations, 0, "no reporting effect from a stale attempt");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn membership_commit_is_fenced_inside_its_own_transaction() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "membership-fence").await;
+    let workspace = WorkDir::create("membership-fence").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "membership.mp3", 440, &[]);
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &release(
+            OperationId::generate(),
+            "Fence Album",
+            ReleaseKind::Real,
+            ReleaseClassification::Studio,
+            MainArtistInput::Billing {
+                name: "Fence Artist".to_owned(),
+                kind: ArtistKind::Group,
+            },
+            2001,
+            vec![track(&tone, "Fence Song", 1, &["Fence Artist"], false)],
+        ),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest");
+    let release_id = report.release.as_ref().expect("release").id;
+    let track_id = report.tracks[0].track.as_ref().expect("track").id;
+
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "membership-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(&db.pool)
+        .await
+        .expect("membership count");
+
+    // The exact-byte reuse path previously wrote this membership outside any
+    // fence. A stale attempt must now be refused by the transaction itself.
+    let membership = MembershipInput {
+        release_id,
+        disc: DiscNumber::single(),
+        position: position(2),
+        is_addition: false,
+        display_title: None,
+        source_edition: None,
+    };
+    let error = melodee_api::store::ingest::ensure_membership(
+        &db.pool,
+        &membership,
+        track_id,
+        Some(AttemptFence {
+            job: claimed.id,
+            owner_epoch: claimed.owner_epoch + 1,
+        }),
+    )
+    .await
+    .expect_err("stale membership must be fenced");
+    assert!(
+        matches!(error, melodee_api::store::StoreError::StaleAttempt),
+        "{error:?}"
+    );
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(&db.pool)
+        .await
+        .expect("membership count");
+    assert_eq!(before, after, "no stale membership effect");
 
     db.cleanup().await;
 }

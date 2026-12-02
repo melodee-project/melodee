@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Remediation candidate 1.0.1: the independent-review remediation of the 1.0.0 release baseline, still not published or production-qualified. URL major remains /api/v1. 1.0.0 was never published or supported; downstream consumers of the 1.0.0 candidate must adopt the documented cursor and playback-authorization changes. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions.",
+    "description": "Melodee native API 1.1.0. Independent-audit remediation of the unpublished 1.0.0/1.0.1 baseline. This revision restores legacy request compatibility (device approval without clientId/scopes, optional prune bodies, legacy Track UUID cursors), documents search continuation and the session list response, and marks additive response fields optional. AutomationScope remains the expanded 12-value vocabulary introduced by the remediation series; exhaustive clients must treat unknown scope values as unsupported. URL major remains /api/v1. Not published and not production-qualified.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -280,12 +280,7 @@
               }
             },
             "required": [
-              "credits",
-              "genres",
-              "membershipTotal",
-              "memberships",
-              "membershipsTruncated",
-              "revision"
+              "genres"
             ]
           }
         ]
@@ -362,7 +357,6 @@
         "type": "object",
         "required": [
           "artists",
-          "nextCursors",
           "releases",
           "tracks"
         ],
@@ -7406,6 +7400,48 @@
             "description": "Delivery purpose of the last failure."
           }
         }
+      },
+      "SessionDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "method",
+          "issuedAtMillis",
+          "rotateAtMillis",
+          "absoluteExpiryMillis",
+          "state",
+          "current"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "issuedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rotateAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "absoluteExpiryMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "awaiting_refresh"
+            ]
+          },
+          "current": {
+            "type": "boolean"
+          }
+        }
       }
     }
   },
@@ -8387,15 +8423,45 @@
             "in": "query",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 200,
+              "description": "Plain-text query."
             }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "artists",
+                "releases",
+                "tracks"
+              ],
+              "default": "all"
+            },
+            "description": "Restrict results to one type."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Opaque continuation cursor returned in nextCursors for the same type and query."
           },
           {
             "name": "limit",
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
             }
           }
         ]
@@ -8810,15 +8876,13 @@
           "auth"
         ],
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "required": [
-                  "userCode",
-                  "clientId",
-                  "scopes"
+                  "userCode"
                 ],
                 "properties": {
                   "userCode": {
@@ -8826,11 +8890,11 @@
                   },
                   "clientId": {
                     "type": "string",
-                    "description": "Registered client id shown on the consent screen"
+                    "description": "Optional compatibility confirmation. When supplied it must match the stored grant; omission never broadens the approved scopes."
                   },
                   "scopes": {
                     "type": "array",
-                    "description": "Exact scopes shown on the consent screen",
+                    "description": "Optional compatibility confirmation. When supplied the exact set must match the stored grant.",
                     "items": {
                       "$ref": "#/components/schemas/AutomationScope"
                     }
@@ -12036,7 +12100,7 @@
           }
         },
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -12094,7 +12158,7 @@
           }
         },
         "requestBody": {
-          "required": true,
+          "required": false,
           "content": {
             "application/json": {
               "schema": {
@@ -12867,7 +12931,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Live session families for the caller's account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionDto"
+                  }
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -20825,11 +20899,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
-    "contractVersion": "1.0.1",
+    "contractVersion": "1.1.0",
     "contractStatus": "remediation-candidate",
     "releaseBaseline": false,
     "previousArtifactVersion": "1.0.0",
     "previousArtifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
-    "note": "Independent-review remediation of the 1.0.0 baseline. Public-share pagination now uses stable composite string cursors; metadata opens start a bounded playback-authorization window; the stream contract is otherwise unchanged. No other path, operation, authentication, authorization, error or storage contract changed."
+    "note": "Independent-audit remediation of the unpublished 1.0.0/1.0.1 baseline. Request compatibility is restored for device approval, prune bodies and legacy Track UUID cursors; search continuation and the session list response are documented; additive response fields are optional. The 12-value AutomationScope vocabulary remains an additive-but-breaking enum expansion for exhaustive clients."
   }
 }

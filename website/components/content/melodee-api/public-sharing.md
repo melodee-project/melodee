@@ -76,17 +76,28 @@ There is no per-IP rate limiter inside the API. Deployment must front the public
 share routes with reverse-proxy rate limits; this is recorded as an operational
 requirement rather than silently assumed.
 
-## Downstream integration
+## Browser surfaces
 
-The unresolved public-share frontend ownership decision is respected: this
-repository provides no UI. A recipient-facing page must:
+The recipient experience is the anonymous Auth UI route
+`/auth/share/{token}` (`auth-ui/src/routes/SharePage.tsx`). It:
 
-1. read the token from its own route (never log it);
-2. call `GET /api/v1/public/shares/{token}` and render only the returned entries;
-3. use the returned `streamPath` verbatim for playback (the browser's media element
-   sends ranges);
-4. handle `404` as "link unavailable" without further detail;
-5. never attempt owner endpoints with the recipient token.
+1. reads the token from its own route and never persists or logs it;
+2. calls `GET /api/v1/public/shares/{token}` with credentials omitted and renders
+   only the returned entries, with a bounded "Load more Tracks" continuation;
+3. uses the returned `streamPath` verbatim for playback (the browser's media
+   element sends the ranges);
+4. handles `404` as "this share is no longer available" without distinguishing
+   expired, revoked or unknown links;
+5. never calls an owner or account endpoint with the recipient token.
+
+The Auth UI nginx configuration disables access logging for `/auth/share/`, so the
+token never reaches a proxy log; the edge keeps access logging off entirely.
+
+Owner management is the Admin UI page `/admin/library/shares`
+(`admin-ui/src/features/sharing/SharesPage.tsx`): create a link for one Track,
+Release or Playlist with an expiry and optional open budget, review the inventory,
+and revoke a share. The recipient link is `${origin}/auth/share/{token}` and is
+shown exactly once, held only in component memory.
 
 ## Verification
 

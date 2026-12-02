@@ -1187,6 +1187,27 @@ fn track_sort_expression(sort: TrackSort) -> &'static str {
     }
 }
 
+/// Compute the current sort key for one Track.
+///
+/// Used to upgrade a legacy UUID-only cursor (the 1.0.x wire format) into the
+/// keyset tuple without changing the page the caller asked for.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_sort_key(
+    pool: &PgPool,
+    track_id: i64,
+    sort: TrackSort,
+) -> Result<Option<String>, StoreError> {
+    let expression = track_sort_expression(sort);
+    let statement = format!("SELECT ({expression})::text FROM track t WHERE t.id = $1");
+    sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(statement))
+        .bind(track_id)
+        .fetch_optional(pool)
+        .await
+        .map_err(StoreError::Database)
+}
+
 /// List Tracks against the full catalog with server-side filters, a stable sort
 /// and a keyset cursor.
 ///

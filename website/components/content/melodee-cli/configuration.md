@@ -33,11 +33,15 @@ Two published credential families are supported, and the CLI keeps them distinct
 authorization grant. It requests `catalog.read` by default; add only the scopes
 needed. The supported vocabulary is `catalog.read`, `catalog.favorite.write`,
 `playback.report`, `reporting.read`, `operations.read`, `operations.write`,
-`catalog.admin.read` and `catalog.admin.write` (the shared `AutomationScope`
-vocabulary). Administrative scopes still require the matching account capability
+`catalog.admin.read`, `catalog.admin.write`, `providers.read`, `providers.write`,
+`listener.read` and `listener.write` (the shared `AutomationScope` vocabulary).
+Administrative scopes still require the matching account capability
 (`admin_reports`, `admin_jobs`, `admin_storage`, `admin_catalog`,
 `admin_providers`, `admin_accounts`); a credential scope never grants a capability
-the account lacks. The server supplies the user code, an absolute verification URI
+the account lacks. The listener scopes reach only the owning account's playlists,
+MQL, listening history, personal notifications, shares and user-state import or
+export; `providers.read|write` cover provider-circuit administration, and the job
+collection uses `operations.read`. The server supplies the user code, an absolute verification URI
 and approval details, the polling interval and a one-time **30-day scoped**
 credential. The CLI obeys the interval (increasing it on `slow_down`),
 distinguishes pending, denial and expiry, and makes bounded retries on transient
@@ -53,6 +57,16 @@ rights, has a `rotateAtMillis` deadline and an absolute family expiry, rotates
 through `POST /auth/refresh`, and ends through `POST /auth/logout`. The CLI
 rotates before the deadline at client construction and, after one `401`, performs
 exactly one refresh and one bounded retry.
+
+Before a one-time device code or magic link is requested, `auth login` runs a
+credential-store preflight: the CLI checks that `systemd-creds` is 256+ and
+performs a real encrypt/decrypt round trip. A missing or unusable backend is
+reported as a storage configuration error **before** the operator approves
+anything, never as a misleading transport error. The packaged Debian CLI
+container does not include systemd, so interactive login is a native-Linux
+workflow; the container is documented as automation-only (`--token-file` or
+`MELODEE_AUTOMATION_TOKEN`). `melodee doctor` reports
+`credential_store.{backend,available,detail}` without printing a token.
 
 The selected credential is stored with the Linux user-scoped `systemd-creds`
 store (systemd 256+), encrypted with the host/TPM key, in
@@ -80,15 +94,18 @@ performed by an authorized recent session/Auth UI; the CLI never approves or
 escalates itself. The real browser Auth UI and independent security review remain
 qualification gates, not implementation claims.
 
-### Interactive-session boundary
+### Scope boundary
 
-The 1.0.1 authorization table permits automation credentials only on catalog,
-favorite, play-back reporting and administrative routes. MQL, playlists, listener
-preferences/ratings/dislikes, user-state portability, history/statistics, public
-shares, personal notifications, account-security management, automation-token
-management and compatibility-credential management require an interactive
-session. The CLI surfaces this as `INTERACTIVE_SESSION_REQUIRED`; it does not
-retry, bypass the check or invent another authentication mechanism.
+The 1.1.0 authorization table permits scoped automation credentials on catalog,
+favorite, play-back reporting, administrative, provider and listener routes. A
+device credential reaches playlists, MQL, listening history, personal
+notifications, shares and user-state portability only with `listener.read` or
+`listener.write`; the account boundary still applies to every handler. Provider
+circuit administration uses `providers.read|write` and administrative jobs use
+`operations.read|write` (including the bounded job collection). Account-security
+management, automation-token management and compatibility-credential management
+remain interactive-session-only; the CLI surfaces that as
+`INTERACTIVE_SESSION_REQUIRED` and never bypasses it.
 
 ## C3 test/automation credential
 

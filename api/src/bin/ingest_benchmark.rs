@@ -234,6 +234,13 @@ async fn main() {
             kind: ArtistKind::Group,
         },
         year: ReleaseYear::year_only(2024, 2026).expect("year"),
+        source_root: track_inputs
+            .first()
+            .expect("track")
+            .source
+            .parent()
+            .expect("source parent")
+            .to_path_buf(),
         tracks: track_inputs,
     };
     let workspace = WorkDir::create("ingest-benchmark").expect("workspace");
@@ -262,6 +269,7 @@ async fn main() {
         None
     };
     let cpu_start = cpu_ticks();
+    melodee_api::metrics::WORK.reset();
     let started = Instant::now();
     let report = pipeline::ingest_release(
         &pool,
@@ -275,6 +283,7 @@ async fn main() {
     .await
     .expect("ingest");
     let ingest_ms = started.elapsed().as_millis();
+    let work = melodee_api::metrics::WORK.snapshot();
     let cpu_ms = cpu_ticks().saturating_sub(cpu_start).saturating_mul(10);
     let interactive = if let Some(reporter) = reporter {
         stop.store(true, Ordering::Relaxed);
@@ -479,6 +488,20 @@ async fn main() {
                 u128::from(cpu_ms) * 100 / ingest_ms.max(1)
             },
             "publishedTracks": report.tracks.len(),
+            "work": {
+                "discoveryOperations": work.discovery_operations,
+                "tagProbes": work.tag_probes,
+                "mediaProbes": work.media_probes,
+                "fullDecodes": work.full_decodes,
+                "fingerprintOperations": work.fingerprint_operations,
+                "hashOperations": work.hash_operations,
+                "bytesHashed": work.bytes_hashed,
+                "existingObjectChecks": work.existing_object_checks,
+                "publications": work.publications,
+                "exactReuseDecisions": work.exact_reuse_decisions,
+                "conflictReviews": work.conflict_reviews,
+                "decodeSkips": work.decode_skips,
+            },
             "reviews": report.reviews.len(),
             "databaseBytes": database_bytes,
             "bytesPerTrack": database_bytes / i64::try_from(tracks).unwrap_or(1),

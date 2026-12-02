@@ -1,71 +1,116 @@
-# Status — remediation branch and 1.0.0 baseline
+# Status — independent-audit corrective working tree
 
-**Outcome: local, disposable qualification of the remediation branch. Nothing is
-published or production-qualified.** The distribution lock remains `starter` and
-every image pin in `versions.lock.json` is still `null`.
+**Outcome: an uncommitted corrective working tree, locally gated. Nothing is
+committed, published, released or production-qualified.** The distribution lock
+remains `starter`; every image pin in `versions.lock.json` is still `null`.
 
-No image was pushed to a registry, tagged as a release or qualified for a clean
-end-user host. No owner media, NAS, credentials or production data was accessed:
-the evidence below uses synthetic media in unique disposable Compose projects,
-networks, volumes and ports. The consolidated 1.0.0 baseline sections further
-down remain historical and describe source-only checks; they are not release
-qualification.
+## Current source identity (2026-12-02)
 
-## Remediation branch qualification (2026-12-02)
+- Branch: `work/audit-remediation-102` (unchanged)
+- HEAD: `b076066369f0b1e8b96271b34c5fd0ea03663d49` (unchanged; not reset, tagged,
+  merged or pushed)
+- Working tree: **dirty and uncommitted**. 105 modified tracked files plus
+  untracked source/test files. The exact component source digests, OpenAPI digest,
+  migrations, lock hashes, toolchain and gate results are recorded in
+  [`evidence/independent-audit-remediation/WORKING-TREE-CANDIDATE-MANIFEST.json`](evidence/independent-audit-remediation/WORKING-TREE-CANDIDATE-MANIFEST.json).
+- Product version `1.0.0`; API version `1.1.0`; OpenAPI 1.1.0, SHA-256
+  `f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`.
+- The independent reviewers' candidate `b076066` and runtime `32d28ae` are the
+  historical review context. They are **not** the tested source of this
+  corrective pass; the dirty working tree is.
 
-**Identified assembled candidate:** `audit-final-3`, built with
-`python3 scripts/qualification.py prepare --run audit-final-3 --require-clean`
-from source revision `32d28aefc1ed19adde7a2203cddb92e34e79aa26`. All four
-component snapshots are `dirty=false`; image IDs are api
-`sha256:c93ccd22f6e3b3a696c9f2fc0c380c76a928152038367a1e1d28727df58c0114`,
-admin-ui `sha256:e70f5c033c0da825bd13cd472310e99e6a988fe44d8ce0b3d2cd93c38cf3df35`,
-auth-ui `sha256:0da9ec04bf5dc566193f2266861304440dbf8bec61ad95a0a78eb3803a5f7b47`,
-cli `sha256:74fd9b3f9f3a3c53563635d0f56d8bfa8d01a76baa24a52f9ea140f145bf3a91`.
-The images are local only (`releaseCandidate=true`, `published=false`).
-First-run/product verification passed 39/39, the real-browser auth boundary
-100/100, browser boundaries 27/27 and the accessibility audit 27/27 on this
-candidate. It remains running at `https://audit-final-3.localhost:18445`
-(Mailpit `http://127.0.0.1:18027`, CA `dev/qualification/audit-final-3/secrets/ca/dev-ca.crt`)
-for owner inspection; stop/remove it with
-`python3 scripts/qualification.py teardown --run audit-final-3`.
+## Corrective implementation
 
+The 39 reopened actions and seven additional findings are tracked action-by-action
+in
+[`evidence/independent-audit-remediation/CORRECTIVE-ACTION-REGISTER.json`](evidence/independent-audit-remediation/CORRECTIVE-ACTION-REGISTER.json).
+The main corrections are:
 
-Branch `work/audit-remediation-102`; the first candidate was built from
-`d3feca6` and the remaining fixes were verified on rebuilt development images of
-the same disposable stack. The four first-party images were built from immutable
-copied source snapshots, recorded by image ID, source revision/dirty flag and
-snapshot SHA-256, and deployed by image ID. Full literal results, commands,
-sizes and limits: [`evidence/qualification/`](evidence/qualification/README.md).
+- **Storage containment:** every media, artwork, passkey and probe read uses a
+  descriptor-relative no-follow verified handle; `libc::O_NOFOLLOW` replaces the
+  x86_64-only constant; inbound discovery walks parent components without
+  following symlinks; the old lexical `object_path` is debug-only.
+- **Canonical identity:** physical byte identity is separated from semantic Track
+  identity. Exact-byte reuse requires a matching title and exact primary-Artist
+  set; conflicting evidence enters review; a reviewed distinct Track may share the
+  verified object with independent listener state and preferred assets. Migration
+  `0075_shared_media_identity.sql`; reclamation and moves are reference-aware.
+- **Durability:** exact-byte membership commits are fenced transactionally;
+  post-commit effects re-check the fence; a successful grace-window completion is
+  no longer overwritten by a timeout/cancellation.
+- **Authentication:** recovery, device, magic-link, passkey and invitation
+  finalization are atomic; retired contacts are excluded from every path, count,
+  notification and bootstrap decision; contact retirement, identity unlink and
+  passkey revocation share one serialized last-usable-path invariant.
+- **Authorization:** capability gates run in middleware before body extraction;
+  an OpenAPI-derived behavioral matrix covers every administrative operation;
+  account, storage and diagnostics administration are interactive-only; principal
+  capabilities intersect credential scopes; destructive operations require recent
+  interactive proof; native listener/MQL scopes are explicit; cookie refresh
+  requires CSRF.
+- **Abuse bounds:** anonymous admission covers all public auth endpoints; trusted
+  proxies are explicit CIDRs; device attempt budgets are atomic; JWKS refresh is
+  single-flight with a cooldown.
+- **Contract and provenance:** legacy device approval, prune bodies and Track UUID
+  cursors are accepted again; search continuation and the session response are
+  documented; additive response fields are optional; API contract bumped to 1.1.0
+  and all consumers regenerated. `candidate.py` and `provenance.py` share one
+  `.dockerignore`-accurate hashing algorithm.
+- **Operations:** production HSTS is present on every proxied/redirect response;
+  API access logs carry the edge request id; `MELODEE_DEBUG_ADMIN` diagnostics are
+  removed; mail delivery is instrumented once; test credentials are compiled out
+  of release builds.
 
-| Capability | State | Evidence / limit |
-| --- | --- | --- |
-| Immutable local candidate build and identity verification | **Verified locally** (4/4 image IDs and labels match; `candidate.py verify` PASS) | Dirty-source local candidate (`releaseCandidate=false`); not published, not a release candidate. Reproduce clean with `--require-clean`. |
-| First-run storage registration, permissions and first-admin setup | **Verified locally on the disposable dev topology; production-topology install blocked by unpublished images** | Empty PostgreSQL 17 + empty storage → migrate → idempotent `storage init` → readiness → bootstrap → browser. `install` runs a non-root container-identity write probe, registers `/media/library`, restarts and waits for `/readyz`; mismatched marker is refused. Production `compose.yaml` renders and its `melodee_app` role applied the full schema, but a full production-topology install from published digests was not run (D-01). |
-| Supported provider configuration reaches the API | **Verified locally** | Artwork allowlist and browser return URL observed in the running API container; malformed/forbidden values fail closed in tests. Telegram/SMTP delivery is configured but not qualified against real providers. |
-| Whole-system backup + restore into a fresh environment | **Verified locally on the final candidate; off-host transfer external** | 21-artifact complete recovery point (DB, API identity volume, library/artwork/protected objects, marker, config/TLS, checksums); restore into a new project/containers/volumes/PG instance on `audit-final-3`; 3 Artists/2 Releases/6 Tracks, favorite, rating, playlist entry, listening event, storage marker, media/artwork hashes and ranged playback matched; corrupt/incomplete points refused before target creation. Small synthetic library; independent copy was same-host, so off-host retrievability remains operator qualification. |
-| Qualified upgrade and schema-aware recovery | **Verified locally with a stated limitation** | `migrate --check` rejects a newer applied version and an edited migration; an interrupted index migration (SIGKILL at a forced lock wait, 1.16 s) rolled back with no ledger row/partial index and resumed cleanly. No published prior candidate exists, so the pending-migration path re-applied embedded `0057`; not a previous-to-next release upgrade. |
-| Large-table migration locking/interruption | **Verified locally at a stated synthetic size** | 200,002 `listening_event` rows; index migration 2.58 s; DB 120 MB → 140 MB; forced lock wait and interruption recovery observed on disposable PostgreSQL 17.6. Not a production-scale estimate. |
-| Performance and resource efficiency | **Measured at 40K/150K/550K synthetic scale** | Random song selection 550K p95 9,984 ms → 148 ms; native search p95 309 ms → 1.9 ms; ingestion-report repeat reads 2.4 s → 33 ms with source-change invalidation; chart/export/auth-overhead budgets recorded; 300-cycle mixed load + restart with 0 errors. Real-media library, NAS, cgroup/swap and 24-hour endurance remain unqualified. See [`performance remediation evidence`](../api/design/evidence/implementation/performance-remediation-2026-12-02.md). |
-| PostgreSQL extension privileges | **Verified locally** | Only `pg_trgm` is required; PostgreSQL 17 trusts it, and a non-superuser database owner applied the full schema. A role without schema CREATE fails closed before tables are created. External/managed PostgreSQL is unsupported. |
-| Browser product journeys | **Verified locally on the disposable stack** | `dev_verify.py` 39/39 (bootstrap, magic link, passkey, Admin UI, CLI, ingest, catalog, artwork, ranged streaming, restart persistence); `dev_auth_boundary.mjs` 100/100 real-browser boundary checks; `dev_browser_boundaries.mjs` 27/27 (anonymous account/device routes, constrained-network login, cold Artist/Track/Release/asset/merge/artwork links, inbound browsing and enqueue, recipient share playback, cross-tab logout/Back, storage-failure diagnostics). |
-| Accessibility of protected workflows | **Automated pass verified locally; human AT session remains external** | `scripts/a11y_audit.mjs`: 27/27 checks, zero serious/critical axe results across anonymous login and authenticated Admin routes, visible focus on every sampled tab stop, protected-dialog focus entry/Escape/restore, 320 CSS px and 200% zoom reflow, both themes. A real screen-reader session (Orca) and high-contrast OS settings were not run because no isolated AT/speech desktop harness is available. |
-| Private security-reporting route | **Blocked on owner action** | GitHub Private Vulnerability Reporting is disabled (`{"enabled":false}`); enabling it is a GitHub settings change this branch must not make. `SECURITY.md` states the disabled state and the exact enable/verify command. |
-| Documentation/runbooks reconciled with the corrected deployment | **Done for root docs** | Inbound mount, non-root/read-only containers, storage commands, backup/restore, upgrade/recovery, TLS/SMTP/ingest diagnostics, dev-vs-release separation, candidate/qualification commands; README fence fixed. Website/component imports may still need a rebuild. |
+## Verification actually executed on this working tree
 
-### Still not qualified
+| Check | Result |
+|---|---|
+| API full pre-commit gate on disposable PostgreSQL | **PASS**, 35/35 checks |
+| Admin UI gate | **PASS** (110 tests plus typecheck/lint/contract/build) |
+| Auth UI gate | **PASS** |
+| CLI gate | **PASS**, 17/17 checks |
+| Live `systemd-creds` round-trip/preflight | **PASS**, 2/2 |
+| Root distribution tests | **PASS**, 47/47 |
+| Real-nginx edge routing (container nginx 1.29.2) | **PASS**, 9/9 |
+| Disposable backup/restore | **PASS** |
+| Contracts, versions, security route, static checks | **PASS** |
+| Website production build and output verification | **PASS** (API 1.1.0 imported, 41 component pages, 23 routes) |
+| Full live CLI matrix against a clean export and real disposable API | **PASS**, 45/45 checks |
+| Packaged CLI container against a real disposable API | **PASS** (status/contract/read/scope denial/automation-only login) |
+| Composed candidate first run | **PASS**, 40/40 integrated checks |
+| Real-browser SSE reconnect / refresh replay | **PASS**, 11/11 checks |
+| Real-browser a11y / boundary journeys | **PASS**, 27/27 each |
+| Coherent backup and fresh restore | **PASS**, listener/media/artwork/identity match |
+| Release binary test-credential scan | zero matches |
 
-- Published, digest-pinned multi-architecture images and a clean-host install
-  from release artifacts only (D-01/D-02/D-04/D-11).
-- Contract compatibility of published images; only source/snapshot integration
-  was exercised (D-03/D-07).
-- Owner NAS/real library, root-squash/ownership variants, scale and recovery
-  time (D-05/D-09).
-- A completed authenticated boundary sweep, assistive-technology/screen-reader
-  verification and WCAG claims (PROD-10/PROD-36 remain open, with findings).
-- A verified private vulnerability reporting channel until the owner enables and
-  re-runs `scripts/security-route.py check`.
-- Any claim that restarting an older container undoes a migration. Migration
-  recovery is a full recovery-point restore (see `docs/upgrades.md`).
+These are local deterministic gates. They do not qualify a real corpus, NAS,
+external providers/clients, clean-host install, off-host restore or a 24-hour
+production-like run.
+
+## Still not qualified
+
+- Independent acceptance of this corrective pass (not performed; this is the
+  implementing agent's evidence).
+- Published digest-pinned multi-architecture images and artifact-only clean-host
+  install (PROD-13/PROD-14).
+- Live Google OIDC, physical WebAuthn, Telegram/SMTP provider smokes
+  (SEC-32/PROD-15).
+- NAS/root-squash profiles and real-media qualification (DATA-17).
+- 550K synthetic scale: 40K/150K probes passed, but the 550K run returned bounded
+  HTTP 400 refusals (one per whole-state export slot); real-media 550K is
+  unqualified (DATA-27). True streaming export is an owner wire-shape decision
+  (DATA-25).
+- The required 24-hour composed-stack endurance run (DATA-28).
+- Off-host encrypted restore, representative RTO/RPO (PROD-19).
+- Human assistive-technology/high-contrast qualification (PROD-10).
+- True streaming whole-state export and cancellation release proof (DATA-25);
+  the current change bounds rows and documents the remaining gap.
+
+## Historical sections
+
+The consolidation, 1.0.0 baseline, earlier candidate and development-era sections
+below are retained as historical evidence. They describe earlier revisions and
+must not be read as the current corrective candidate's status.
 
 ## Consolidation (2026-12-01)
 

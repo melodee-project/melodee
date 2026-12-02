@@ -155,10 +155,12 @@ pub struct SignInTokenBody {
 /// `POST /api/v1/auth/google/sign-in/nonce`
 pub async fn sign_in_nonce(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
 ) -> Result<Json<SignInNonceDto>, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::GOOGLE_START, &source).await?;
     if api.google().is_none() {
         return Err(ApiError::unavailable("Google identity is not configured"));
     }
@@ -182,12 +184,14 @@ pub async fn sign_in_nonce(
 /// account. A Google token is not itself a Melodee credential.
 pub async fn sign_in_token(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     headers: HeaderMap,
     Json(body): Json<SignInTokenBody>,
 ) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::GOOGLE_TOKEN, &source).await?;
     let settings = api
         .google()
         .ok_or_else(|| ApiError::unavailable("Google identity is not configured"))?;

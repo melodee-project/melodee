@@ -20,6 +20,10 @@ proxy_set_header Connection "";
 # response header always describe the same request.
 proxy_set_header X-Request-Id $request_id;
 add_header X-Request-Id $request_id always;
+# nginx add_header inheritance is all-or-nothing: a location that declares any
+# add_header (as this include does) inherits none from the server block. HSTS is
+# therefore repeated here so every proxied production route keeps it.
+add_header Strict-Transport-Security "max-age=31536000" always;
 proxy_redirect off;
 proxy_connect_timeout 5s;
 # Read timeout stays at the nginx default here; streaming.inc overrides it.

@@ -79,7 +79,7 @@ const REQUIRED_SCHEMAS = [
 const EXPECTED_SURFACE = {
   paths: 176,
   operations: 201,
-  schemas: 246,
+  schemas: 247,
   administrativeOperations: 90,
 };
 

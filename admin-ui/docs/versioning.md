@@ -1,7 +1,7 @@
 # Versioning and release state
 
 - Application version: `2026.11.0-rc.0` (`VERSION`, `package.json`).
-- Supported native API contract: `1.0.1`
+- Supported native API contract: `1.1.0`
   (`release-metadata.json`, `contracts/openapi/PROVENANCE.json`).
 - Design system baseline: Melodee Operations `1.0.0`.
 - Release status: `rc-not-production-qualified`; publication `not-published`.

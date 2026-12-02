@@ -23,7 +23,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import shutil
 import subprocess
@@ -36,9 +35,7 @@ import provenance  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENTS = ("api", "admin-ui", "auth-ui", "cli")
-IGNORED = {".git", "node_modules", "target", "dist", "build", "coverage", ".venv", "venv",
-           "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", "playwright-report",
-           "test-results", ".prechecks"}
+
 
 
 class CandidateError(Exception):
@@ -64,39 +61,35 @@ def _image_identity(tag: str) -> dict:
 
 def snapshot_identity(directory: Path, *, revision: str, dirty: bool,
                       repo_dirty_files: list[str]) -> dict:
-    """Deterministic digest over the exact files handed to the Docker build."""
-    files = []
-    for path in directory.rglob("*"):
-        if not path.is_file():
-            continue
-        if any(part in IGNORED for part in path.relative_to(directory).parts):
-            continue
-        files.append(path.relative_to(directory).as_posix())
-    digest = hashlib.sha256()
-    digest.update(b"melodee-source-identity/1\0")
-    for relative in sorted(files):
-        digest.update(relative.encode("utf-8", "surrogateescape"))
-        digest.update(b"\0")
-        digest.update(hashlib.sha256((directory / relative).read_bytes()).digest())
-        digest.update(b"\0")
+    """Digest the exact files handed to Docker, with the shared algorithm.
+
+    ``provenance.directory_content_identity`` is also used by
+    ``provenance.source_identity``; one implementation prevents the
+    component-relative/repo-relative mismatch that made both verifiers fail.
+    """
+    identity = provenance.directory_content_identity(directory)
     return {
         "revision": revision,
         "dirty": dirty,
         "state": "dirty" if dirty else "clean",
         "dirtyFiles": repo_dirty_files,
         "dirtyFileCount": len(repo_dirty_files),
-        "sha256": "sha256:" + digest.hexdigest(),
-        "fileCount": len(files),
+        "sha256": identity["sha256"],
+        "fileCount": identity["fileCount"],
         "identityScope": f"immutable build snapshot of {directory.name}: copied paths and bytes",
     }
 
 
 def copy_snapshot(component: str, destination: Path) -> None:
-    source = ROOT / component
+    """Copy exactly the files the shared build-context rules select."""
     if destination.exists():
         shutil.rmtree(destination)
-    shutil.copytree(source, destination,
-                    ignore=shutil.ignore_patterns(*IGNORED))
+    destination.mkdir(parents=True, exist_ok=True)
+    source = ROOT / component
+    for relative in provenance.component_files(component):
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source / relative, target)
 
 
 def build_snapshot(component: str, tag: str, out: Path, require_clean: bool) -> tuple[dict, dict]:
@@ -111,7 +104,7 @@ def build_snapshot(component: str, tag: str, out: Path, require_clean: bool) -> 
     destination = snapshots / component
     # Copy twice if repository edits land during the copy, so the recorded digest
     # always describes exactly the bytes the Docker build context received.
-    for attempt in range(2):
+    for _attempt in range(2):
         before = provenance.source_identity(component)
         copy_snapshot(component, destination)
         after = provenance.source_identity(component)

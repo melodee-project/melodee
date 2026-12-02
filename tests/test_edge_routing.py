@@ -224,6 +224,27 @@ http {{
                 self.assertEqual(payload.get('service'), service)
                 self.assertEqual(payload.get('path'), path)
 
+    def test_hsts_survives_location_level_add_header_directives(self):
+        # nginx add_header inheritance is all-or-nothing. Every location that
+        # declares X-Request-Id or the Auth policy must therefore repeat HSTS;
+        # otherwise production silently drops it on all proxied routes.
+        expected = [
+            ('/auth', 308),
+            ('/auth/login', 200),
+            ('/admin/index.html', 200),
+            ('/api/v1/auth/capabilities', 200),
+            ('/not-a-route', 404),
+        ]
+        for path, status in expected:
+            with self.subTest(path=path):
+                actual, headers, _ = request(self.port, path, HOST)
+                self.assertEqual(actual, status)
+                self.assertEqual(
+                    headers.get('strict-transport-security'),
+                    'max-age=31536000',
+                    f'HSTS missing or wrong on {path}',
+                )
+
     def test_forwarded_port_is_the_trusted_listen_port(self):
         status, headers, payload = request(self.port, '/api/v1/ping', HOST)
         self.assertEqual(status, 200)

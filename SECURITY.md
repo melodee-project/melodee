@@ -13,34 +13,26 @@ The intended private route is **GitHub Private Vulnerability Reporting** for
 https://github.com/melodee-project/melodee/security/advisories/new
 ```
 
-**Current verified state: disabled.** On 2026-12-02 (UTC) the repository setting
+**Current verified state: enabled.** On 2026-12-02 (UTC) the repository setting
 was read with:
 
 ```sh
 gh api repos/melodee-project/melodee/private-vulnerability-reporting
-# {"enabled":false}
-```
-
-Because the route is not enabled, this file must not tell a reporter to use it
-as if it worked. Do **not** publish vulnerability details, credentials, private
-media, exploit code or raw logs in a public issue, discussion or pull request
-while the private route is unavailable. Report privately to the repository owner
-through a channel you have independently established; record that the GitHub
-route is unavailable so the report is not lost.
-
-Enabling the route is an owner action (a repository setting change; the
-automation agents in this repository must not change GitHub settings):
-
-```sh
-gh api -X PUT repos/melodee-project/melodee/private-vulnerability-reporting -F enabled=true
-```
-
-After enabling, verify it without publishing a real report:
-
-```sh
+# {"enabled":true}
 python3 scripts/security-route.py check
 # PASS: private vulnerability reporting is enabled for melodee-project/melodee
 ```
+
+Use the private form above for any suspected vulnerability. Do **not** publish
+vulnerability details, credentials, private media, exploit code or raw logs in a
+public issue, discussion or pull request. If the private form is ever
+unavailable, report privately to the repository owner through a channel you have
+independently established and record that the GitHub route was unavailable so the
+report is not lost.
+
+The setting remains an owner-controlled GitHub setting. Verify (never enable
+blindly) with `python3 scripts/security-route.py check`; the script only reads
+the setting and never creates an advisory.
 
 `scripts/security-route.py` only reads the setting; it never creates an advisory
 or publishes anything. Evidence: `design/evidence/security-reporting.md`.

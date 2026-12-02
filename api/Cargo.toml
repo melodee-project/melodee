@@ -6,7 +6,7 @@ resolver = "3"
 # Single authoritative release version for every first-party package. The
 # release-baseline policy is recorded in design/adr/0010-ecosystem-versioning.md;
 # prechecks compare this value with VERSION, Cargo.lock and the OpenAPI artifact.
-version = "1.0.1"
+version = "1.1.0"
 
 [package]
 name = "melodee-api"
@@ -65,6 +65,10 @@ getrandom = "0.4.3"
 # SHA-256 for storage publication verification (S0-05). Mature, MIT/Apache-2.0;
 # the same digest domain the schema already constrains to hex text.
 sha2 = "0.11.2"
+# Platform-correct filesystem constants (O_NOFOLLOW/O_DIRECTORY) for verified
+# descriptor-relative source access. Already in the resolved graph; the values
+# differ by architecture and must never be hardcoded.
+libc = "0.2.191"
 # Structured tracing facade and subscriber (OPS-05, OPS-06).
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }

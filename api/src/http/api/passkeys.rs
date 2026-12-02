@@ -12,7 +12,7 @@ use super::{
     ApiError, Authenticated, ClientSource, path_id, require_admission, require_recent,
     system_now_ms,
 };
-use crate::auth::{linking, passkey};
+use crate::auth::passkey;
 use crate::http::AppState;
 
 /// Passkey DTO.
@@ -170,15 +170,8 @@ pub async fn revoke(
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     let id = path_id::<kind::PasskeyCredential>(&passkey_id, "passkey")?;
-    let paths = linking::usable_paths(api.pool(), authenticated.account)
-        .await
-        .map_err(map_link_error)?;
-    if paths <= 1 {
-        return Err(ApiError::conflict(
-            "last_usable_path",
-            "revoking the last passkey would remove the final sign-in path",
-        ));
-    }
+    // The last-usable-path invariant is enforced inside the revocation
+    // transaction, serialized with contact retirement and identity unlinking.
     passkey::revoke(
         api.pool(),
         authenticated.account,
@@ -200,13 +193,10 @@ fn map_error(error: passkey::PasskeyError) -> ApiError {
         passkey::PasskeyError::Conflict => {
             ApiError::conflict("passkey_conflict", "credential is unavailable")
         }
-    }
-}
-
-fn map_link_error(error: linking::LinkError) -> ApiError {
-    match error {
-        linking::LinkError::Store(store) => ApiError::from_store(store),
-        _ => ApiError::internal("could not count credential paths"),
+        passkey::PasskeyError::LastUsablePath => ApiError::conflict(
+            "last_usable_path",
+            "revoking the last passkey would remove the final sign-in path",
+        ),
     }
 }
 
@@ -599,6 +589,7 @@ pub async fn sign_in_start(
 }
 
 /// `POST /api/v1/auth/passkeys/sign-in/finish`
+#[allow(clippy::too_many_lines)] // one ceremony verification and issuance flow
 pub async fn sign_in_finish(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -648,8 +639,16 @@ pub async fn sign_in_finish(
             "user handle does not match the credential owner",
         ));
     }
-    passkey::update_authentication(
-        api.pool(),
+    // Counter advancement and the replacement session commit atomically: a
+    // failed grant leaves the counter untouched, and a committed grant cannot
+    // exist without the counter update that proves this assertion was consumed.
+    let mut tx = api
+        .pool()
+        .begin()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    passkey::update_authentication_in_tx(
+        &mut tx,
         account,
         &outcome.credential_id.to_b64url(),
         i64::from(outcome.new_counter),
@@ -658,8 +657,8 @@ pub async fn sign_in_finish(
     )
     .await
     .map_err(map_error)?;
-    let issued = crate::auth::durable::issue(
-        api.pool(),
+    let issued = crate::auth::durable::issue_in_tx(
+        &mut tx,
         account,
         "passkey",
         now,
@@ -673,6 +672,9 @@ pub async fn sign_in_finish(
             ApiError::unauthenticated("the account is not available")
         }
     })?;
+    tx.commit()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
     let _ = crate::auth::management::record_event(
         api.pool(),
         Some(account),

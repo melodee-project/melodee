@@ -188,7 +188,7 @@ function TrackTitleEditor({
 }) {
   const [title, setTitle] = useState(track.title);
   const mutation = useMutation((value: string) =>
-    updateTrack(track.id, { revision: track.revision, title: value }),
+    updateTrack(track.id, { revision: track.revision ?? 0, title: value }),
   );
   const { notify } = useToast();
   return (
@@ -273,7 +273,7 @@ function CreditsEditor({
   );
   const mutation = useMutation((input: CreditDraft[]) =>
     replaceTrackCredits(track.id, {
-      revision: track.revision,
+      revision: track.revision ?? 0,
       credits: input.map((row) => ({
         artistId: row.artistId.trim(),
         role: row.role,
@@ -557,7 +557,7 @@ function TrackDetailView({ trackId }: { trackId: string }) {
                 <CreditsEditor
                   key={`${track.data.revision}:credits`}
                   track={track.data}
-                  credits={track.data.credits}
+                  credits={track.data.credits ?? []}
                   disabledReason={
                     catalogDenied
                       ? "The server reports that this account lacks admin_catalog."
@@ -569,7 +569,7 @@ function TrackDetailView({ trackId }: { trackId: string }) {
 
               <Panel title="Release memberships" icon={<IconDisc size={17} />} flush>
                 <DataTable
-                  rows={track.data.memberships}
+                  rows={track.data.memberships ?? []}
                   columns={[
                     {
                       key: "release",
@@ -602,9 +602,9 @@ function TrackDetailView({ trackId }: { trackId: string }) {
                 />
                 {track.data.membershipsTruncated ? (
                   <p className="form-note" style={{ padding: 12 }}>
-                    Showing {track.data.memberships.length} of{" "}
-                    {track.data.membershipTotal} memberships. The list is bounded by the
-                    API.
+                    Showing {(track.data.memberships ?? []).length} of{" "}
+                    {track.data.membershipTotal ?? 0} memberships. The list is bounded
+                    by the API.
                   </p>
                 ) : null}
               </Panel>

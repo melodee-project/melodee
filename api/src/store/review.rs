@@ -305,6 +305,42 @@ pub async fn resolve_review_audited(
     Ok(())
 }
 
+/// Whether an operator explicitly accepted a distinct Track for this conflict.
+///
+/// The review state is the recorded decision: `resolved` means the reviewer
+/// accepted the conflicting observation as a distinct canonical Track that may
+/// reference the same verified bytes; `rejected` (or an open case) keeps the
+/// source blocked. The caller never infers acceptance from the existence of a
+/// review row alone.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn resolved_distinct_decision(
+    pool: &PgPool,
+    operation: OperationId,
+    subject: &str,
+    reason_code: &str,
+) -> Result<bool, StoreError> {
+    if subject.trim().is_empty() || reason_code.trim().is_empty() {
+        return Err(StoreError::InvalidInput(
+            "review decision lookup requires a subject and reason code".to_owned(),
+        ));
+    }
+    let resolved: (bool,) = sqlx::query_as(
+        "SELECT EXISTS (\
+           SELECT 1 FROM ingestion_review r \
+           JOIN ingestion_operation o ON o.id = r.operation_id \
+           WHERE o.public_id = $1 AND r.subject = $2 AND r.reason_code = $3 \
+             AND r.state = 'resolved')",
+    )
+    .bind(operation.public_id().as_uuid())
+    .bind(subject)
+    .bind(reason_code)
+    .fetch_one(pool)
+    .await?;
+    Ok(resolved.0)
+}
+
 /// Resolve an open review's internal key from its public id.
 ///
 /// # Errors

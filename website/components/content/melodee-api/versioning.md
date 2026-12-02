@@ -11,7 +11,7 @@ custom_edit_url: null
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
 Versioning for release and contract metadata. The first official release baseline
-is **1.0.1** (the independent-review remediation candidate; 1.0.0 was never published); the ecosystem policy is recorded in
+is **1.1.0** (the independent-audit corrective candidate; 1.0.0/1.1.0 were never published); the ecosystem policy is recorded in
 [ADR 0010](https://github.com/melodee-project/melodee/blob/main/api/design/adr/0010-ecosystem-versioning.md).
 
 ## Current release baseline
@@ -20,26 +20,30 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](/api-reference/) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.0.1`
-- `ETag: "openapi-1.0.1"`
+- `X-Melodee-API-Version: 1.1.0`
+- `ETag: "openapi-1.1.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.0.1` |
+| Contract version | `1.1.0` |
 | URL major | `1` |
-| SHA-256 | 9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281 |
-| Artifact bytes | 440,301 |
-| Paths / operations | 159 / 183 |
-| Administrative operations | 76 |
-| Schemas | 214 |
+| SHA-256 | f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d |
+| Artifact bytes | 512,724 |
+| Paths / operations | 176 / 201 |
+| Administrative operations | 90 |
+| Schemas | 247 |
 | Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
 
-1.0.0 is preserved unchanged as the prepared baseline. 1.0.1 is the
-independent-review remediation candidate and changes only public-share pagination
-(opaque composite string cursors) and playback authorization (metadata opens start
-a bounded playback window, reported as `playbackExpiresAtMillis`). See the
-[remediation report](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/remediation-1.0.1.md).
+1.0.0 is preserved unchanged as the prepared baseline. 1.1.0 is the
+independent-audit corrective candidate. It restores legacy request compatibility
+(device approval without `clientId`/`scopes`, optional prune bodies, legacy Track
+UUID cursors), documents search continuation and the session-list response, and
+marks additive response fields optional. The `AutomationScope` enum retains the
+12-value remediation vocabulary; exhaustive clients must treat unknown scope
+values as unsupported. The URL major remains `/api/v1`; this MINOR bump records
+additive surface and behavior, not a published release. Production qualification
+remains separate.
 
 Full provenance is recorded in
 [`openapi/v1/PROVENANCE.json`](https://github.com/melodee-project/melodee/blob/main/api/openapi/v1/PROVENANCE.json). The runtime version
@@ -71,7 +75,7 @@ supported release and is not published as one.
 ## Development-era history
 
 Before the first official release, the native contract was revised repeatedly
-while the backend was implemented: `1.0.1`, `1.1.0`, `1.6.0`–`1.6.2`, `1.7.0` and
+while the backend was implemented: `1.1.0`, `1.1.0`, `1.6.0`–`1.6.2`, `1.7.0` and
 finally `1.8.0`. These were **internal pre-release engineering revisions**. They
 were never published as supported public API versions, and no API release tag
 exists for them. They remain preserved in Git history, the changelog,
@@ -85,7 +89,7 @@ authoritative baseline. The reset changes only release metadata:
 - [human-readable comparison](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
 - [machine-readable comparison](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json)
 
-The comparison proves that all 159 paths, 183 operations, 214 schemas, security,
+The comparison proves that all 176 paths, 201 operations, 246 schemas, security,
 pagination, error and streaming behavior are unchanged. Clients pinned to a
 development-era revision must adopt the 1.0.0 artifact explicitly. A client must
 not auto-select the numerically highest version, reject 1.0.0 because
@@ -95,7 +99,12 @@ not auto-select the numerically highest version, reject 1.0.0 because
 
 Clients should fetch `/api/v1/openapi.json` (or consume the pinned artifact) and
 compare the URL major with `/api/v1/capabilities.apiVersion` before using an
-operation. They should pin the release baseline and its SHA-256, and declare the
+operation. `capabilities.authentication` advertises both supported credential
+presentations (`bearer` for native clients and `cookie` for same-origin browsers;
+see [browser and native sessions](/components/melodee-api/browser-sessions/)). The public Auth UI
+negotiates compatibility from the tiny public `/healthz` release version instead
+of downloading the artifact, and keeps the OpenAPI document available for clients
+that deliberately want it. They should pin the release baseline and its SHA-256, and declare the
 supported API contract range and required capabilities independently of their own
 (application) version.
 

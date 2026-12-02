@@ -497,9 +497,14 @@ pub async fn storage_summary(pool: &PgPool) -> Result<StorageSummary, StoreError
         sqlx::query_as("SELECT state, count(*) FROM asset_location GROUP BY state ORDER BY state")
             .fetch_all(pool)
             .await?;
+    // Distinct reviewed Tracks may share one physical object; count each stored
+    // object once rather than summing per-association byte sizes.
     let available_bytes: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(SUM(byte_size), 0)::bigint FROM media_asset \
-         WHERE lifecycle_state = 'available'",
+        "SELECT COALESCE(SUM(byte_size), 0)::bigint FROM ( \
+           SELECT DISTINCT ON (l.volume_id, l.relative_path) l.byte_size \
+             FROM asset_location l JOIN media_asset a ON a.id = l.asset_id \
+            WHERE a.lifecycle_state = 'available' AND l.state IN ('published', 'verified') \
+         ) stored",
     )
     .fetch_one(pool)
     .await?;

@@ -6,6 +6,40 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosystem-versioning.md).
 
+## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
+
+### Corrective implementation (2026-12-02)
+
+- Storage: every media, artwork, passkey and probe read resolves through the
+  descriptor-relative no-follow boundary; ARM64 uses `libc::O_NOFOLLOW`; inbound
+  discovery walks parent components without following symlinks.
+- Canonical identity: a digest proves bytes, not recording identity. Exact-byte
+  reuse requires a matching canonical identity; conflicts enter review, and a
+  reviewed distinct Track may reference the same verified object with independent
+  listener state and preferred assets. Reclamation and moves are reference-aware.
+- Durability: exact-byte membership commits are fenced; grace-window success is
+  no longer overwritten; one-time recovery, device, magic-link, passkey and
+  invitation finalization is atomic.
+- Authorization: administrative capability gates run before body extraction;
+  account/storage/diagnostics administration is interactive-only; principal
+  capabilities intersect credential scopes; destructive operations require recent
+  interactive proof; all native listener and MQL reads are scope-classified.
+- Authentication: retired contacts are excluded from every usable-path, admin,
+  notification and bootstrap count; last-path removal is serialized; device
+  attempt budgets, anonymous admission (including trusted-proxy sources) and
+  JWKS forced refreshes are bounded.
+- Contract: request compatibility restored for device approval, prune bodies and
+  legacy Track UUID cursors; search `type`/`cursor` and the session response are
+  documented; additive response fields are optional. AutomationScope remains the
+  12-value remediation vocabulary. The URL major remains `/api/v1`; this is a
+  MINOR contract bump, not a published or production-qualified release.
+- Edge/operations: production HSTS is repeated in every location-level
+  `add_header` context; request ids reach API access logs; production debug
+  `eprintln!` telemetry is removed; duplicate mail-delivery instrumentation is
+  removed; test credentials are compiled out of release artifacts.
+- Provenance: one component build-context hashing algorithm is shared by
+  `candidate.py` and `provenance.py`, with `.dockerignore`-accurate paths.
+
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
 
 ### Independent-review remediation (2026-12-02)

@@ -228,16 +228,7 @@ pub async fn revoke_all(
     now: Timestamp,
 ) -> Result<u64, StoreError> {
     let mut tx = pool.begin().await?;
-    let rows: Vec<(Uuid,)> = sqlx::query_as(
-        "SELECT f.public_id FROM auth_session_family f JOIN account a ON a.id = f.account_id \
-         WHERE a.public_id = $1 AND f.revoked_at IS NULL",
-    )
-    .bind(account.public_id().as_uuid())
-    .fetch_all(&mut *tx)
-    .await?;
-    for (family,) in &rows {
-        revoke_family_tx(&mut tx, *family, now).await?;
-    }
+    let count = revoke_all_in_tx(&mut tx, account, now).await?;
     tx.commit().await?;
     record_event(
         pool,
@@ -246,9 +237,35 @@ pub async fn revoke_all(
         "auth.recovery",
         None,
         "success",
-        Some(&format!("families={}", rows.len())),
+        Some(&format!("families={count}")),
     )
     .await?;
+    Ok(count)
+}
+
+/// Revoke every session family for an account inside an existing transaction.
+///
+/// Used by recovery so that account-status validation, one-time credential
+/// consumption, prior-session revocation and the replacement grant commit or
+/// roll back as one unit.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn revoke_all_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    account: AccountId,
+    now: Timestamp,
+) -> Result<u64, StoreError> {
+    let rows: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT f.public_id FROM auth_session_family f JOIN account a ON a.id = f.account_id \
+         WHERE a.public_id = $1 AND f.revoked_at IS NULL",
+    )
+    .bind(account.public_id().as_uuid())
+    .fetch_all(&mut **tx)
+    .await?;
+    for (family,) in &rows {
+        revoke_family_tx(tx, *family, now).await?;
+    }
     Ok(u64::try_from(rows.len()).unwrap_or(u64::MAX))
 }
 

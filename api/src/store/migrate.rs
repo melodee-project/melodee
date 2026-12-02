@@ -363,6 +363,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "auth_mail_delivery_state",
         sql: include_str!("../../migrations/0073_auth_mail_delivery_state.sql"),
     },
+    Migration {
+        version: 75,
+        description: "shared_media_identity",
+        sql: include_str!("../../migrations/0075_shared_media_identity.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

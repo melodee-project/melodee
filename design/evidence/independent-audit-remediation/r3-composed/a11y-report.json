@@ -1,0 +1,155 @@
+{
+  "schema": "melodee-a11y/1",
+  "origin": "https://corrective-r3d-102740.localhost:18443",
+  "email": "dev-verify@melodee.localhost",
+  "checks": [
+    {
+      "name": "axe serious/critical violations on auth login (anonymous)",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "magic-link sign-in completed for the accessibility pass",
+      "ok": true,
+      "detail": "https://corrective-r3d-102740.localhost:18443/admin/"
+    },
+    {
+      "name": "axe serious/critical violations on admin dashboard",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "keyboard tab order reaches controls (admin dashboard)",
+      "ok": true,
+      "detail": "button:Refresh > a:Import music > a:Tracks6Canonical Track identities > a:Releases2Physical + virtual > a:Open reviews0Reported open review cases > a:Active jobs00 running · 0 queued > a:Available bytes6.49 MBAsset availability > a:API healthHealthyLiveness only"
+    },
+    {
+      "name": "focused controls expose a visible indicator (admin dashboard)",
+      "ok": true,
+      "detail": "0 without outline/box-shadow"
+    },
+    {
+      "name": "axe serious/critical violations on /admin/library/tracks",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "keyboard tab order reaches controls (/admin/library/tracks)",
+      "ok": true,
+      "detail": "button:Refresh > a:Global search > input:(icon) > input:(icon) > input:(icon) > input:(icon) > input:(icon) > input:(icon)"
+    },
+    {
+      "name": "focused controls expose a visible indicator (/admin/library/tracks)",
+      "ok": true,
+      "detail": "0 without outline/box-shadow"
+    },
+    {
+      "name": "no horizontal overflow at 320 CSS px (/admin/library/tracks)",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "axe serious/critical violations on /admin/operations/jobs",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "keyboard tab order reaches controls (/admin/operations/jobs)",
+      "ok": true,
+      "detail": "button:Refresh > a:Queue ingest > a:Schedules > input:(icon) > input:(icon) > input:(icon) > input:(icon) > input:(icon)"
+    },
+    {
+      "name": "focused controls expose a visible indicator (/admin/operations/jobs)",
+      "ok": true,
+      "detail": "0 without outline/box-shadow"
+    },
+    {
+      "name": "no horizontal overflow at 320 CSS px (/admin/operations/jobs)",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "axe serious/critical violations on /admin/storage/volumes",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "keyboard tab order reaches controls (/admin/storage/volumes)",
+      "ok": true,
+      "detail": "button:Refresh > a:Storage report > a:Assets > div:Configured storage volumesVolumeKindStat > tr:Qualification librarylocalActive1000 B1 > a:Qualification library > a:Skip to main content"
+    },
+    {
+      "name": "focused controls expose a visible indicator (/admin/storage/volumes)",
+      "ok": true,
+      "detail": "0 without outline/box-shadow"
+    },
+    {
+      "name": "no horizontal overflow at 320 CSS px (/admin/storage/volumes)",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "axe serious/critical violations on /admin/access/accounts",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "keyboard tab order reaches controls (/admin/access/accounts)",
+      "ok": true,
+      "detail": "button:Refresh > a:Provision account > a:Compatibility credentials > a:My sessions > input:Search accounts by display name > button:Search > div:Administrative account lifecycle invento > tr:AdministratorActive310Accounts, Catalog "
+    },
+    {
+      "name": "focused controls expose a visible indicator (/admin/access/accounts)",
+      "ok": true,
+      "detail": "0 without outline/box-shadow"
+    },
+    {
+      "name": "no horizontal overflow at 320 CSS px (/admin/access/accounts)",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "no horizontal overflow at 200% zoom equivalent (/admin/)",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "no horizontal overflow at 200% zoom equivalent (/admin/access/accounts)",
+      "ok": true,
+      "detail": "0px"
+    },
+    {
+      "name": "protected dialog moves focus inside",
+      "ok": true,
+      "detail": "before=MAIN"
+    },
+    {
+      "name": "Escape closes the protected dialog and returns focus to a control",
+      "ok": true,
+      "detail": "{\"ok\":true,\"tag\":\"A\",\"id\":\"\",\"text\":\"Cancel\"}"
+    },
+    {
+      "name": "axe serious/critical violations on admin dashboard (light)",
+      "ok": true,
+      "detail": "0 lesser violations"
+    },
+    {
+      "name": "axe serious/critical violations on admin dashboard (dark)",
+      "ok": true,
+      "detail": "0 lesser violations"
+    }
+  ],
+  "violations": [],
+  "screenshots": [
+    "/home/steven/src/melodee-project/melodee/dev/qualification/corrective-r3d-102740/evidence/a11y/a11y-auth-login.png",
+    "/home/steven/src/melodee-project/melodee/dev/qualification/corrective-r3d-102740/evidence/a11y/a11y-admin-dashboard.png",
+    "/home/steven/src/melodee-project/melodee/dev/qualification/corrective-r3d-102740/evidence/a11y/a11y-dashboard-light.png",
+    "/home/steven/src/melodee-project/melodee/dev/qualification/corrective-r3d-102740/evidence/a11y/a11y-dashboard-dark.png"
+  ],
+  "summary": {
+    "total": 27,
+    "passed": 27,
+    "failed": 0,
+    "seriousOrCriticalViolations": 0
+  }
+}

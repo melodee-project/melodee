@@ -1,8 +1,23 @@
 # PROD-16/17/18 CLI qualification evidence
 
 Date: 2026-12-02. Candidate: this working tree (CLI CalVer `2026.11.0-rc.1`,
-API contract `1.0.1`, artifact SHA-256 `bb0e2189…c09`). Synthetic fixtures only;
+API contract `1.1.0`, artifact SHA-256 `f31cca80…a28d`). Synthetic fixtures only;
 no production credentials, real library, NAS or published release.
+
+## Latest 1.1.0 corrective run (2026-12-02)
+
+- `python3 scripts/c3/live.py --api-ref HEAD --skip-upstream` against a clean
+  export commit derived from this working tree: **PASS, 45/45 checks**, API
+  contract 1.1.0, SHA-256 `f31cca80…a28d`. Report:
+  [C3-LIVE-REPORT-1.1.0.json](C3-LIVE-REPORT-1.1.0.json).
+- The packaged container image was executed against a real disposable API with
+  an automation credential: `server status` negotiated 1.1.0 with the pinned
+  digest, `track list` returned a schema-valid page, and a favorite write with a
+  `catalog.read` token returned a 403 `forbidden` with a request id. See
+  [PACKAGED-CLI-E2E.md](PACKAGED-CLI-E2E.md).
+- Live interactive login, device grants, refresh, logout, credential storage,
+  CA handling, export/preview/apply, MQL, playlists, admin and SSE are included
+  in the 45-check report. Hosted image publication remains external.
 
 ## PROD-16 — secure credential storage
 

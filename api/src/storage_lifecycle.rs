@@ -238,24 +238,35 @@ pub async fn move_asset(
     // The old generation may be removed once the new one is durable. Any pin or
     // preferred reference is already represented by the asset lifecycle; a
     // playback/review pin keeps the old object for safety.
+    // Another Track may reference the same physical object (reviewed distinct
+    // recordings sharing bytes). In that case retire only this asset's location
+    // row and keep the object for its other owners.
+    let shared =
+        storage_store::location_shared_with(pool, facts.volume_id, &facts.relative_path, asset)
+            .await?;
     let protection = storage_store::reclaimability(pool, asset, now).await?;
-    let old_reclaimed = match source.reclaim(
-        &facts.relative_path,
-        &ReclaimAuthorization {
-            owner_epoch: source.owner_epoch(),
-            pinned: protection.pinned,
-            active_playback: protection.active_playback,
-        },
-    ) {
-        Ok(_)
-        | Err(StorageError::ReclaimRefused {
-            reason: ReclaimRefusal::NotFound,
-        }) => {
-            storage_store::mark_location_reclaimed(pool, asset, facts.generation).await?;
-            true
+    let old_reclaimed = if shared {
+        storage_store::mark_location_reclaimed(pool, asset, facts.generation).await?;
+        false
+    } else {
+        match source.reclaim(
+            &facts.relative_path,
+            &ReclaimAuthorization {
+                owner_epoch: source.owner_epoch(),
+                pinned: protection.pinned,
+                active_playback: protection.active_playback,
+            },
+        ) {
+            Ok(_)
+            | Err(StorageError::ReclaimRefused {
+                reason: ReclaimRefusal::NotFound,
+            }) => {
+                storage_store::mark_location_reclaimed(pool, asset, facts.generation).await?;
+                true
+            }
+            Err(StorageError::ReclaimRefused { .. }) => false,
+            Err(error) => return Err(error.into()),
         }
-        Err(StorageError::ReclaimRefused { .. }) => false,
-        Err(error) => return Err(error.into()),
     };
     Ok(MoveOutcome {
         generation,

@@ -29,6 +29,7 @@ const checks = [];
 const consoleErrors = [];
 const failedRequests = [];
 let token = null;
+let sessionToken = null;
 
 function record(name, ok, detail = '') {
   checks.push({name, ok, detail});
@@ -214,20 +215,6 @@ try {
   record('disposable passkey removed (operator can bootstrap again)', removed,
     removed ? 'passkeys list is empty again' : 'a passkey is still registered');
 
-  // Sign out so the emitted token is the only credential left behind.
-  const signOut = await page.evaluate(async () => {
-    const cookies = Object.fromEntries(document.cookie.split('; ').map(part => {
-      const index = part.indexOf('=');
-      return [part.slice(0, index), part.slice(index + 1)];
-    }));
-    const response = await fetch('/api/v1/auth/logout', {
-      method: 'POST', credentials: 'include',
-      headers: {'x-csrf-token': cookies.melodee_csrf ?? ''},
-    });
-    return response.status;
-  });
-  record('browser session signed out', signOut === 200 || signOut === 204, `HTTP ${signOut}`);
-
   // Magic-link sign-in with an Admin UI continuation: request a link, follow the
   // real emailed URL from Mailpit, and land back in the Admin UI.
   await page.goto(`${origin}/auth/login?continue=%2Fadmin%2F`, {waitUntil: 'load'});
@@ -265,6 +252,13 @@ try {
     const landed = new URL(page.url()).pathname;
     record('magic-link sign-in returns to the requested Admin UI screen',
       landed.startsWith('/admin/'), `landed on ${landed}`);
+    // Keep the post-magic-link interactive session for the integrated
+    // admin/ingest and real-browser checks in dev_verify.py.
+    const cookies = await context.cookies(origin);
+    const sessionCookie = cookies.find(cookie => cookie.name === 'melodee_session');
+    sessionToken = sessionCookie ? decodeURIComponent(sessionCookie.value) : null;
+    record('interactive browser session captured for integrated checks', Boolean(sessionToken),
+      sessionToken ? 'session cookie present' : 'no session cookie');
   }
 } catch (error) {
   record('browser flow completed', false, error.message.split('\n')[0]);
@@ -280,4 +274,5 @@ process.stdout.write(`${JSON.stringify({
   checks,
   token,
   tokenPrefix: token ? `${token.slice(0, 8)}…` : null,
+  sessionToken,
 })}\n`);

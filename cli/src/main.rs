@@ -44,7 +44,7 @@ use std::{path::PathBuf, process::ExitCode};
         "\nCLI application version: ",
         env!("CARGO_PKG_VERSION"),
         "\nSupported API contract: >=1.0.0 <2.0.0 (URL major 1)",
-        "\nPinned contract: 1.0.1"
+        "\nPinned contract: 1.1.0"
     ),
     about = "Native command-line client for the Melodee Canonical Music Architecture",
     after_help = "Examples:\n  melodee profile add home --url https://music.example.test\n  melodee auth login --scope catalog.read\n  melodee auth login --method magic-link --email you@example.test\n  melodee search 'Björk' --limit 10\n  melodee playlist create --title Live --kind concert\n  melodee state inspect state.json\n  melodee admin reports catalog -o csv --out catalog.csv\n  melodee admin coverage -o json\n\nJSON is written to stdout; diagnostics and progress go to stderr. See docs/commands.md."
@@ -102,6 +102,12 @@ enum Command {
     Search {
         /// Plain-text query (at most 200 characters).
         query: String,
+        /// Result type: all, artists, releases or tracks.
+        #[arg(long = "type", value_name = "TYPE")]
+        kind: Option<String>,
+        /// Opaque continuation cursor returned by a previous search of the same type.
+        #[arg(long)]
+        cursor: Option<String>,
         /// Results per group (1–100, server-bound).
         #[arg(long)]
         limit: Option<u32>,
@@ -987,22 +993,47 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 "server_capabilities_discovered": false
             })
         }
-        Command::Search { query, limit } => {
+        Command::Search {
+            query,
+            kind,
+            cursor,
+            limit,
+        } => {
             if query.trim().is_empty() || query.chars().count() > 200 {
                 return Err(CliError::input(
                     "search query must contain 1–200 characters",
                 ));
             }
+            if let Some(kind) = kind
+                && !matches!(kind.as_str(), "all" | "artists" | "releases" | "tracks")
+            {
+                return Err(CliError::input(
+                    "--type must be all, artists, releases or tracks",
+                ));
+            }
+            if cursor.is_some() && kind.as_deref().is_none_or(|kind| kind == "all") {
+                return Err(CliError::input(
+                    "--cursor requires --type artists, releases or tracks",
+                ));
+            }
             let client = connection(cli)?;
             let capabilities = client.connect()?;
             let effective = limit.unwrap_or(25);
-            let results = client.search(query, *limit, capabilities.max_page_size)?;
+            let results = client.search(
+                query,
+                kind.as_deref(),
+                cursor.as_deref(),
+                *limit,
+                capabilities.max_page_size,
+            )?;
             json!({
                 "query": query,
+                "type": kind.as_deref().unwrap_or("all"),
                 "limit": effective,
                 "artists": results.artists,
                 "releases": results.releases,
-                "tracks": results.tracks
+                "tracks": results.tracks,
+                "nextCursors": results.next_cursors
             })
         }
         Command::Artist { command } => match command {

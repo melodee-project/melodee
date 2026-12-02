@@ -203,16 +203,40 @@ pub async fn issue(
     rotation_ms: u64,
     absolute_ms: u64,
 ) -> Result<IssuedSession, DurableAuthError> {
+    let mut tx = pool.begin().await?;
+    let issued = issue_in_tx(&mut tx, account, method, now, rotation_ms, absolute_ms).await?;
+    tx.commit().await?;
+    Ok(issued)
+}
+
+/// Issue a session inside an existing transaction.
+///
+/// The active-account check, rotation/absolute timestamps and both session rows
+/// are written through `tx`. A caller that consumes a one-time credential in the
+/// same transaction therefore rolls back consumption if issuance fails, and a
+/// disabled account can never consume a credential it cannot use.
+///
+/// # Errors
+/// Returns [`DurableAuthError::Auth`] for an unknown or disabled account and
+/// [`DurableAuthError::Store`] for database failure.
+pub async fn issue_in_tx(
+    tx: &mut sqlx::PgConnection,
+    account: AccountId,
+    method: &'static str,
+    now: Timestamp,
+    rotation_ms: u64,
+    absolute_ms: u64,
+) -> Result<IssuedSession, DurableAuthError> {
     let account_key: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
         .bind(account.public_id().as_uuid())
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?;
     let (account_key,) = account_key.ok_or(DurableAuthError::Auth(AuthError::UnknownToken))?;
     let status: (String,) = sqlx::query_as("SELECT status FROM account WHERE id = $1")
         .bind(account_key)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await?;
-    if status.0 == "disabled" {
+    if status.0 != "active" {
         return Err(DurableAuthError::Auth(AuthError::Revoked));
     }
     let token = SessionToken::generate().map_err(AuthError::Malformed)?;
@@ -226,7 +250,6 @@ pub async fn issue(
     let absolute_expiry = millis(Timestamp::from_millis(
         now.as_millis().saturating_add(absolute_ms),
     ));
-    let mut tx = pool.begin().await?;
     let (family_id,): (i64,) = sqlx::query_as(
         "INSERT INTO auth_session_family \
          (public_id, account_id, method, created_at, absolute_expiry) \
@@ -258,7 +281,6 @@ pub async fn issue(
     .bind(method)
     .execute(&mut *tx)
     .await?;
-    tx.commit().await?;
     Ok(IssuedSession {
         token,
         session: Session {

@@ -448,12 +448,21 @@ const JWKS_FAILURE_TTL: Duration = Duration::from_secs(30);
 
 struct CachedJwks {
     fetched_at: Instant,
+    /// Last forced refresh (unknown key id). Bounds attacker-driven fetches.
+    forced_at: Option<Instant>,
     /// `None` records a recent provider failure.
     keys: Option<jsonwebtoken::jwk::JwkSet>,
 }
 
+/// Minimum interval between forced refreshes for one JWKS URL.
+const JWKS_FORCED_REFRESH_COOLDOWN: Duration = Duration::from_secs(45);
+
 static JWKS_CACHE: LazyLock<tokio::sync::Mutex<HashMap<String, CachedJwks>>> =
     LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
+
+/// Coalesces concurrent fetch/failure paths so only one request performs the
+/// network operation and the cache lock is never held across I/O.
+static JWKS_FETCH: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
 static JWKS_HTTP: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
     reqwest::Client::builder()
@@ -462,27 +471,69 @@ static JWKS_HTTP: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
         .map_err(|error| error.to_string())
 });
 
+/// Read the cache for one URL.
+///
+/// `waited_since` is present after acquiring the single-flight lock: an entry
+/// fetched at or after that instant was produced by another request, so this
+/// caller reuses it instead of fetching again.
+async fn jwks_cached(
+    url: &str,
+    refresh: bool,
+    waited_since: Option<Instant>,
+) -> Option<Result<jsonwebtoken::jwk::JwkSet, GoogleError>> {
+    let cache = JWKS_CACHE.lock().await;
+    let entry = cache.get(url)?;
+    if let Some(keys) = &entry.keys {
+        let fresh = entry.fetched_at.elapsed() < JWKS_TTL;
+        let completed_by_other = waited_since.is_some_and(|start| entry.fetched_at >= start);
+        if completed_by_other {
+            return Some(Ok(keys.clone()));
+        }
+        if refresh {
+            // An unknown key id may be caused by provider rotation, but a flood of
+            // forged key ids must not become a fetch per request.
+            if entry
+                .forced_at
+                .is_some_and(|forced| forced.elapsed() < JWKS_FORCED_REFRESH_COOLDOWN)
+            {
+                return Some(Ok(keys.clone()));
+            }
+            return None;
+        }
+        if fresh {
+            return Some(Ok(keys.clone()));
+        }
+        return None;
+    }
+    if waited_since.is_some_and(|start| entry.fetched_at >= start) {
+        return Some(Err(GoogleError::Jwks(
+            "the signing-key provider was recently unavailable".to_owned(),
+        )));
+    }
+    if entry.fetched_at.elapsed() < JWKS_FAILURE_TTL {
+        return Some(Err(GoogleError::Jwks(
+            "the signing-key provider was recently unavailable".to_owned(),
+        )));
+    }
+    None
+}
+
 /// Fetch (or reuse) the signing-key set for a JWKS URL.
 ///
-/// The cache is process-wide, keyed by URL, and serialized so concurrent
-/// verifications share one fetch. A failed fetch is remembered briefly so a
-/// provider outage cannot cause a fetch per request. `refresh` bypasses a
-/// successful cache entry once (used when a token names an unknown key id), so
-/// key rotation is handled without unbounded refetching.
+/// The cache is process-wide and keyed by URL. Network I/O runs under a
+/// single-flight lock with the cache lock released, so a slow provider cannot
+/// block unrelated readers and concurrent verifications share one fetch. A
+/// failed fetch is remembered briefly. Forced refreshes (unknown key id) have a
+/// cooldown, so forged key ids cannot drive unbounded outbound requests while
+/// genuine provider rotation still succeeds after the cooldown.
 async fn jwks_for(url: &str, refresh: bool) -> Result<jsonwebtoken::jwk::JwkSet, GoogleError> {
-    let mut cache = JWKS_CACHE.lock().await;
-    if let Some(entry) = cache.get(url) {
-        match &entry.keys {
-            Some(keys) if !refresh && entry.fetched_at.elapsed() < JWKS_TTL => {
-                return Ok(keys.clone());
-            }
-            None if entry.fetched_at.elapsed() < JWKS_FAILURE_TTL => {
-                return Err(GoogleError::Jwks(
-                    "the signing-key provider was recently unavailable".to_owned(),
-                ));
-            }
-            _ => {}
-        }
+    let started = Instant::now();
+    if let Some(result) = jwks_cached(url, refresh, None).await {
+        return result;
+    }
+    let _single = JWKS_FETCH.lock().await;
+    if let Some(result) = jwks_cached(url, refresh, Some(started)).await {
+        return result;
     }
     let client = JWKS_HTTP
         .as_ref()
@@ -495,12 +546,19 @@ async fn jwks_for(url: &str, refresh: bool) -> Result<jsonwebtoken::jwk::JwkSet,
         },
         Err(error) => Err(error.to_string()),
     };
+    let mut cache = JWKS_CACHE.lock().await;
+    let forced_at = if refresh {
+        Some(Instant::now())
+    } else {
+        cache.get(url).and_then(|entry| entry.forced_at)
+    };
     match fetched {
         Ok(keys) => {
             cache.insert(
                 url.to_owned(),
                 CachedJwks {
                     fetched_at: Instant::now(),
+                    forced_at,
                     keys: Some(keys.clone()),
                 },
             );
@@ -511,6 +569,7 @@ async fn jwks_for(url: &str, refresh: bool) -> Result<jsonwebtoken::jwk::JwkSet,
                 url.to_owned(),
                 CachedJwks {
                     fetched_at: Instant::now(),
+                    forced_at,
                     keys: None,
                 },
             );
@@ -766,8 +825,47 @@ mod tests {
         assert!(verify(&other_settings, TEST_TOKEN).await.is_err());
         assert_eq!(
             other.fetches.load(Ordering::SeqCst),
+            2,
+            "a forced refresh is bounded by its cooldown window"
+        );
+
+        // After the cooldown a genuine rotation is discovered again.
+        {
+            let mut cache = JWKS_CACHE.lock().await;
+            if let Some(entry) = cache.get_mut(&other.url) {
+                entry.forced_at = Instant::now()
+                    .checked_sub(JWKS_FORCED_REFRESH_COOLDOWN + Duration::from_secs(1));
+            }
+        }
+        assert!(verify(&other_settings, TEST_TOKEN).await.is_err());
+        assert_eq!(
+            other.fetches.load(Ordering::SeqCst),
             3,
-            "each verification performs at most one unknown-key refresh"
+            "a later cooldown window permits one bounded refresh"
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_unknown_key_ids_trigger_one_forced_refresh() {
+        let server = counting_jwks_server(
+            r#"{"keys":[{"kty":"RSA","kid":"other-key","use":"sig","alg":"RS256","n":"t0levdTA-xV-aIKqkMji_JHOVnP76w9tPbNdt5wUVsIeRbwHaX0GMcdzU4NwdJWAWXDP8HsjNeX3SEyLmGMfBPQgChf6IWftcBVfgc4ALiC0z8WFaU65fTGOILn7WVHvqXPGfLRgGhaczDdQ0Xo7TnDZriA8k1_bRMlh0W7ETU_4topvIeGgB78vyvDPBvj9ZyrLw6-abdyPRvBzJssIwdP0g9MDaw1m-fgNIHHhJtsO0lTPd2I8Fs7DzX2kPCPtRii-h5CU6IlNlG3HbYhk1IBcsFc5yPDfIRdWZKr-RYqe4F1Vj0OLoywuKJeplAgbO6HwUy9JjJ5NMG05I2c76w","e":"AQAB"}]}"#,
+        )
+        .await;
+        let settings = Arc::new(settings_for(&server.url));
+        let mut handles = Vec::new();
+        for _ in 0..20 {
+            let settings = Arc::clone(&settings);
+            handles.push(tokio::spawn(async move {
+                verify(&settings, TEST_TOKEN).await.is_err()
+            }));
+        }
+        for handle in handles {
+            assert!(handle.await.expect("task"), "forged key id is rejected");
+        }
+        assert!(
+            server.fetches.load(Ordering::SeqCst) <= 2,
+            "initial fetch plus at most one coalesced forced refresh, got {}",
+            server.fetches.load(Ordering::SeqCst)
         );
     }
 

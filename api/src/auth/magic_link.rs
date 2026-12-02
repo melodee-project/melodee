@@ -744,15 +744,37 @@ pub async fn confirm_recovery(
     binding: Option<&str>,
     now: Timestamp,
 ) -> Result<AccountId, MagicLinkError> {
+    let mut tx = pool.begin().await?;
+    let account = consume_recovery_in_tx(&mut tx, token, binding, now).await?;
+    tx.commit().await?;
+    Ok(account)
+}
+
+/// Consume a recovery link inside an existing transaction.
+///
+/// The row is locked and validated against an active account, so a caller can
+/// consume the link, revoke prior families and issue the replacement session in
+/// one transaction. No restoration is needed: any later failure rolls the
+/// consumption back.
+///
+/// # Errors
+/// Returns [`MagicLinkError::Unauthorized`] for unknown/expired/consumed,
+/// wrong-purpose or binding-mismatched links and [`MagicLinkError`] for database
+/// failure.
+pub async fn consume_recovery_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    token: &str,
+    binding: Option<&str>,
+    now: Timestamp,
+) -> Result<AccountId, MagicLinkError> {
     let digest = TokenDigest::of(token).to_hex();
     let binding_digest = binding.map(|value| sha256_hex(value.as_bytes()));
-    let mut tx = pool.begin().await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "SELECT a.public_id FROM auth_magic_link l \
          JOIN account a ON a.id = l.account_id \
          JOIN auth_contact c ON c.id = l.contact_id \
          WHERE l.token_digest = $1 AND l.purpose = 'recovery' AND l.consumed_at IS NULL \
-           AND c.retired_at IS NULL \
+           AND c.retired_at IS NULL AND a.status = 'active' \
            AND l.expires_at > to_timestamp($2::bigint / 1000.0) \
            AND ((l.binding_digest IS NULL AND $3::text IS NULL) \
                 OR l.binding_digest = $3) \
@@ -761,53 +783,20 @@ pub async fn confirm_recovery(
     .bind(&digest)
     .bind(millis(now))
     .bind(&binding_digest)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((account,)) = row else {
         return Err(MagicLinkError::Unauthorized);
     };
     sqlx::query(
         "UPDATE auth_magic_link SET consumed_at = to_timestamp($2::bigint / 1000.0) \
-         WHERE token_digest = $1",
+         WHERE token_digest = $1 AND consumed_at IS NULL",
     )
     .bind(&digest)
     .bind(millis(now))
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(AccountId::from_public(PublicId::from_uuid(account)))
-}
-
-/// Restore a recovery link after a post-consumption failure.
-///
-/// Consumption, revocation and grant issuance are separate steps. If the grant
-/// cannot be issued after the link was consumed, restoring the link within a
-/// short window gives the user a safe retry instead of a permanent lockout. No
-/// session was created, so at-most-once issuance is preserved; a later
-/// successful retry still revokes the prior families again.
-///
-/// # Errors
-/// Returns [`MagicLinkError`] for database failure.
-pub async fn restore_recovery(
-    pool: &PgPool,
-    token: &str,
-    now: Timestamp,
-) -> Result<bool, MagicLinkError> {
-    let digest = TokenDigest::of(token).to_hex();
-    let updated = sqlx::query(
-        "UPDATE auth_magic_link SET consumed_at = NULL \
-         WHERE token_digest = $1 AND purpose = 'recovery' \
-           AND consumed_at IS NOT NULL \
-           AND consumed_at > to_timestamp($2::bigint / 1000.0) - interval '60 seconds' \
-           AND EXISTS (SELECT 1 FROM auth_contact c \
-                       WHERE c.id = auth_magic_link.contact_id \
-                         AND c.retired_at IS NULL)",
-    )
-    .bind(&digest)
-    .bind(millis(now))
-    .execute(pool)
-    .await?;
-    Ok(updated.rows_affected() == 1)
 }
 
 /// Consume a sign-in link and return its account.
@@ -821,15 +810,32 @@ pub async fn confirm_sign_in(
     binding: Option<&str>,
     now: Timestamp,
 ) -> Result<AccountId, MagicLinkError> {
+    let mut tx = pool.begin().await?;
+    let account = consume_sign_in_in_tx(&mut tx, token, binding, now).await?;
+    tx.commit().await?;
+    Ok(account)
+}
+
+/// Consume a sign-in link inside an existing transaction.
+///
+/// # Errors
+/// Returns [`MagicLinkError::Unauthorized`] for unknown/expired/consumed,
+/// wrong-purpose, retired-contact or binding-mismatched links, and
+/// [`MagicLinkError`] for database failure.
+pub async fn consume_sign_in_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    token: &str,
+    binding: Option<&str>,
+    now: Timestamp,
+) -> Result<AccountId, MagicLinkError> {
     let digest = TokenDigest::of(token).to_hex();
     let binding_digest = binding.map(|value| sha256_hex(value.as_bytes()));
-    let mut tx = pool.begin().await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "SELECT a.public_id FROM auth_magic_link l \
          JOIN account a ON a.id = l.account_id \
          JOIN auth_contact c ON c.id = l.contact_id \
          WHERE l.token_digest = $1 AND l.purpose = 'sign_in' AND l.consumed_at IS NULL \
-           AND c.retired_at IS NULL \
+           AND c.retired_at IS NULL AND a.status = 'active' \
            AND l.expires_at > to_timestamp($2::bigint / 1000.0) \
            AND ((l.binding_digest IS NULL AND $3::text IS NULL) \
                 OR l.binding_digest = $3) \
@@ -838,19 +844,18 @@ pub async fn confirm_sign_in(
     .bind(&digest)
     .bind(millis(now))
     .bind(&binding_digest)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((account,)) = row else {
         return Err(MagicLinkError::Unauthorized);
     };
     sqlx::query(
         "UPDATE auth_magic_link SET consumed_at = to_timestamp($2::bigint / 1000.0) \
-         WHERE token_digest = $1",
+         WHERE token_digest = $1 AND consumed_at IS NULL",
     )
     .bind(&digest)
     .bind(millis(now))
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(AccountId::from_public(PublicId::from_uuid(account)))
 }

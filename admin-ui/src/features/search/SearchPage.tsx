@@ -130,11 +130,11 @@ export function SearchPage() {
   const releases = [...(result.data?.releases ?? []), ...extraReleases];
   const tracks = [...(result.data?.tracks ?? []), ...extraTracks];
   const nextArtists =
-    "artists" in cursors ? cursors.artists : result.data?.nextCursors.artists;
+    "artists" in cursors ? cursors.artists : result.data?.nextCursors?.artists;
   const nextReleases =
-    "releases" in cursors ? cursors.releases : result.data?.nextCursors.releases;
+    "releases" in cursors ? cursors.releases : result.data?.nextCursors?.releases;
   const nextTracks =
-    "tracks" in cursors ? cursors.tracks : result.data?.nextCursors.tracks;
+    "tracks" in cursors ? cursors.tracks : result.data?.nextCursors?.tracks;
 
   async function loadMore(kind: "artists" | "releases" | "tracks") {
     const cursor =
@@ -157,7 +157,7 @@ export function SearchPage() {
       }
       setCursors((current) => ({
         ...current,
-        [kind]: page.nextCursors[kind] ?? null,
+        [kind]: page.nextCursors?.[kind] ?? null,
       }));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Continuation failed");

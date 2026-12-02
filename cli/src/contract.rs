@@ -9,12 +9,12 @@
 /// Contract major implemented by the CLI.
 pub const API_MAJOR: u32 = 1;
 /// Pinned contract version.
-pub const CONTRACT_VERSION: &str = "1.0.1";
+pub const CONTRACT_VERSION: &str = "1.1.0";
 /// Supported API contract range, declared independently of the CLI CalVer.
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact.
 pub const CONTRACT_SHA256: &str =
-    "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac";
+    "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d";
 /// Path serving the contract.
 pub const OPENAPI_PATH: &str = "api/v1/openapi.json";
 /// Path serving capabilities.
@@ -229,10 +229,10 @@ mod tests {
             minor,
             patch,
         };
-        assert!(ensure_compatible(&version(1, 0, 0)).is_err());
-        assert!(ensure_compatible(&version(1, 0, 1)).is_ok());
-        assert!(ensure_compatible(&version(1, 0, 2)).is_ok());
+        assert!(ensure_compatible(&version(1, 0, 1)).is_err());
         assert!(ensure_compatible(&version(1, 1, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 1, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 2, 0)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }
@@ -251,7 +251,7 @@ mod generated_tests {
         assert_eq!(crate::generated::operations::OPERATION_COUNT, 201);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
         assert_eq!(admin.len(), 90);
-        // The 1.0.1 authorization table permits scoped automation credentials for
+        // The current authorization table permits scoped automation credentials for
         // every administrative route except delivery-notification inspection and
         // testing, which the API restricts to an interactive session.
         let unscoped: Vec<_> = admin

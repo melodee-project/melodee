@@ -73,12 +73,16 @@ pub const ENV_WEBAUTHN_ORIGIN: &str = "MELODEE_WEBAUTHN_ORIGIN";
 /// Optional comma-separated 32-hex AAGUID allowlist for passkey registration.
 pub const ENV_WEBAUTHN_ALLOWED_AAGUIDS: &str = "MELODEE_WEBAUTHN_ALLOWED_AAGUIDS";
 /// Explicit guard enabling the disposable CLI test credential.
+#[cfg(debug_assertions)]
 pub const ENV_ALLOW_TEST_CREDENTIALS: &str = "MELODEE_ALLOW_TEST_CREDENTIALS";
 /// Fixed 64-hex token for the disposable CLI credential (test only).
+#[cfg(debug_assertions)]
 pub const ENV_TEST_AUTOMATION_TOKEN: &str = "MELODEE_TEST_AUTOMATION_TOKEN";
 /// Account UUID provisioned for the disposable CLI credential.
+#[cfg(debug_assertions)]
 pub const ENV_TEST_AUTOMATION_ACCOUNT: &str = "MELODEE_TEST_AUTOMATION_ACCOUNT";
 /// Comma-separated scopes for the disposable credential (default `catalog.read`).
+#[cfg(debug_assertions)]
 pub const ENV_TEST_AUTOMATION_SCOPES: &str = "MELODEE_TEST_AUTOMATION_SCOPES";
 /// Comma-separated host allowlist for provider artwork fetching (empty disables it).
 pub const ENV_ARTWORK_PROVIDER_HOSTS: &str = "MELODEE_ARTWORK_PROVIDER_HOSTS";
@@ -86,6 +90,8 @@ pub const ENV_ARTWORK_PROVIDER_HOSTS: &str = "MELODEE_ARTWORK_PROVIDER_HOSTS";
 pub const ENV_DEVICE_CLIENT_ID: &str = "MELODEE_DEVICE_CLIENT_ID";
 /// Optional same-origin browser URL to return to after an OIDC browser sign-in.
 pub const ENV_AUTH_BROWSER_RETURN_URL: &str = "MELODEE_AUTH_BROWSER_RETURN_URL";
+/// Comma-separated CIDRs of reverse proxies whose forwarding headers are trusted.
+pub const ENV_TRUSTED_PROXIES: &str = "MELODEE_TRUSTED_PROXIES";
 
 /// Maximum PostgreSQL pool connections (1-100), bounded against worker slots.
 pub const ENV_DB_MAX_CONNECTIONS: &str = "MELODEE_DB_MAX_CONNECTIONS";
@@ -116,7 +122,10 @@ pub struct Settings {
     pub google: Option<GoogleSettings>,
     /// Optional WebAuthn relying-party configuration.
     pub webauthn: Option<WebauthnSettings>,
-    /// Explicitly guarded disposable CLI credential.
+    /// Explicitly guarded disposable CLI credential. Compiled only into
+    /// debug/test builds; no environment variable can enable it in a release
+    /// production artifact.
+    #[cfg(debug_assertions)]
     pub test_credential: Option<TestCredential>,
     /// Host allowlist for provider artwork fetching.
     pub artwork_provider_hosts: Vec<String>,
@@ -126,6 +135,8 @@ pub struct Settings {
     pub public_base_url: String,
     /// Optional same-origin URL a browser returns to after federated sign-in.
     pub auth_browser_return_url: Option<String>,
+    /// Reverse-proxy networks whose forwarding headers may establish a source.
+    pub trusted_proxies: Vec<TrustedProxy>,
 }
 
 impl Settings {
@@ -159,7 +170,8 @@ impl Settings {
         self.webauthn.as_ref()
     }
 
-    /// Optional disposable CLI credential (test only).
+    /// Optional disposable CLI credential (debug/test builds only).
+    #[cfg(debug_assertions)]
     #[must_use]
     pub fn test_credential(&self) -> Option<&TestCredential> {
         self.test_credential.as_ref()
@@ -189,6 +201,12 @@ impl Settings {
         self.auth_browser_return_url.as_deref()
     }
 
+    /// Reverse proxies trusted to supply a client source header.
+    #[must_use]
+    pub fn trusted_proxies(&self) -> &[TrustedProxy] {
+        &self.trusted_proxies
+    }
+
     /// Read settings from the process environment, applying documented defaults.
     ///
     /// # Errors
@@ -207,6 +225,7 @@ impl Settings {
     /// # Errors
     ///
     /// Returns [`ConfigError`] when a supplied value is empty or invalid.
+    #[allow(clippy::too_many_lines)] // one ordered, auditable environment mapping
     pub fn from_variables<I, K, V>(vars: I) -> Result<Self, ConfigError>
     where
         I: IntoIterator<Item = (K, V)>,
@@ -235,6 +254,7 @@ impl Settings {
         let smtp = parse_smtp(&vars)?;
         let google = parse_google(&vars)?;
         let webauthn = parse_webauthn(&vars)?;
+        #[cfg(debug_assertions)]
         let test_credential = parse_test_credential(&vars)?;
         let artwork_provider_hosts =
             vars.get(ENV_ARTWORK_PROVIDER_HOSTS)
@@ -285,6 +305,20 @@ impl Settings {
                 Some(value.to_owned())
             }
         };
+        let trusted_proxies = match vars.get(ENV_TRUSTED_PROXIES).map(|value| value.trim()) {
+            None | Some("") => Vec::new(),
+            Some(value) => value
+                .split(',')
+                .map(str::trim)
+                .filter(|entry| !entry.is_empty())
+                .map(|entry| {
+                    TrustedProxy::parse(entry).ok_or_else(|| ConfigError::InvalidCapacity {
+                        variable: ENV_TRUSTED_PROXIES,
+                        reason: format!("invalid CIDR {entry:?}"),
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        };
         Ok(Self {
             http: HttpSettings {
                 bind: parse_bind(&bind)?,
@@ -298,11 +332,13 @@ impl Settings {
             smtp,
             google,
             webauthn,
+            #[cfg(debug_assertions)]
             test_credential,
             artwork_provider_hosts,
             device_client_id,
             public_base_url,
             auth_browser_return_url,
+            trusted_proxies,
         })
     }
 }
@@ -848,7 +884,8 @@ fn parse_webauthn(
     }))
 }
 
-/// Disposable CLI test credential configuration.
+/// Disposable CLI test credential configuration (debug/test builds only).
+#[cfg(debug_assertions)]
 #[derive(Clone, PartialEq, Eq)]
 pub struct TestCredential {
     /// Account UUID to provision.
@@ -859,6 +896,7 @@ pub struct TestCredential {
     pub scopes: Vec<String>,
 }
 
+#[cfg(debug_assertions)]
 impl fmt::Debug for TestCredential {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -870,6 +908,7 @@ impl fmt::Debug for TestCredential {
     }
 }
 
+#[cfg(debug_assertions)]
 fn parse_test_credential(
     vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<Option<TestCredential>, ConfigError> {
@@ -931,6 +970,64 @@ fn parse_test_credential(
         token,
         scopes,
     }))
+}
+
+/// One CIDR network trusted to supply forwarding headers.
+///
+/// Forwarding headers are attacker-controlled unless the immediate TCP peer is
+/// explicitly configured here. An empty list therefore trusts no proxy and the
+/// peer address is always authoritative.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrustedProxy {
+    network: std::net::IpAddr,
+    prefix: u8,
+}
+
+impl TrustedProxy {
+    /// Parse `address` or `address/prefix`.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        let (address, prefix) = match value.split_once('/') {
+            Some((address, prefix)) => {
+                let prefix: u8 = prefix.parse().ok()?;
+                (address.parse().ok()?, Some(prefix))
+            }
+            None => (value.parse().ok()?, None),
+        };
+        let maximum = match address {
+            std::net::IpAddr::V4(_) => 32,
+            std::net::IpAddr::V6(_) => 128,
+        };
+        let prefix = prefix.unwrap_or(maximum);
+        (prefix <= maximum).then_some(Self {
+            network: address,
+            prefix,
+        })
+    }
+
+    /// Whether `address` is inside this trusted network.
+    #[must_use]
+    pub fn contains(&self, address: std::net::IpAddr) -> bool {
+        match (self.network, address) {
+            (std::net::IpAddr::V4(network), std::net::IpAddr::V4(address)) => {
+                let mask = if self.prefix == 0 {
+                    0
+                } else {
+                    u32::MAX << (32 - u32::from(self.prefix))
+                };
+                (u32::from(network) & mask) == (u32::from(address) & mask)
+            }
+            (std::net::IpAddr::V6(network), std::net::IpAddr::V6(address)) => {
+                let mask = if self.prefix == 0 {
+                    0
+                } else {
+                    u128::MAX << (128 - u32::from(self.prefix))
+                };
+                (u128::from(network) & mask) == (u128::from(address) & mask)
+            }
+            _ => false,
+        }
+    }
 }
 
 /// A startup configuration problem.
@@ -1003,6 +1100,7 @@ pub enum ConfigError {
         reason: String,
     },
     /// A disposable test credential was supplied without the explicit guard.
+    #[cfg(debug_assertions)]
     TestCredentialRequiresGuard,
     /// The disposable test credential is invalid.
     InvalidTestCredential(&'static str),
@@ -1040,6 +1138,7 @@ impl fmt::Display for ConfigError {
             | Self::InvalidWebauthn { variable, reason } => {
                 write!(formatter, "{variable} is invalid: {reason}")
             }
+            #[cfg(debug_assertions)]
             Self::TestCredentialRequiresGuard => write!(
                 formatter,
                 "{ENV_ALLOW_TEST_CREDENTIALS}=1 is required for the disposable CLI credential"
@@ -1114,6 +1213,27 @@ mod tests {
 
     fn settings(pairs: &[(&str, &str)]) -> Result<Settings, ConfigError> {
         Settings::from_variables(pairs.iter().map(|(key, value)| (*key, *value)))
+    }
+
+    #[test]
+    fn trusted_proxy_networks_parse_and_match() {
+        let v4 = TrustedProxy::parse("10.0.0.0/8").expect("v4 cidr");
+        assert!(v4.contains("10.1.2.3".parse().expect("ip")));
+        assert!(!v4.contains("11.0.0.1".parse().expect("ip")));
+        let v6 = TrustedProxy::parse("fd00::/8").expect("v6 cidr");
+        assert!(v6.contains("fd12:3456::1".parse().expect("ip")));
+        assert!(!v6.contains("fe80::1".parse().expect("ip")));
+        assert!(TrustedProxy::parse("192.0.2.1").is_some());
+        assert!(TrustedProxy::parse("10.0.0.0/33").is_none());
+        assert!(TrustedProxy::parse("not-an-address").is_none());
+
+        let configured =
+            settings(&[(ENV_TRUSTED_PROXIES, "10.0.0.0/8, fd00::/8")]).expect("trusted proxies");
+        assert_eq!(configured.trusted_proxies().len(), 2);
+        assert!(matches!(
+            settings(&[(ENV_TRUSTED_PROXIES, "10.0.0.0/99")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
     }
 
     #[test]

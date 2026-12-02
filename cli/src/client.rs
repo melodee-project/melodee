@@ -217,6 +217,17 @@ pub struct SearchResults {
     pub artists: Vec<Artist>,
     pub releases: Vec<Release>,
     pub tracks: Vec<Track>,
+    /// Per-type continuation cursors; absent from older servers.
+    #[serde(default)]
+    pub next_cursors: SearchCursors,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchCursors {
+    pub artists: Option<String>,
+    pub releases: Option<String>,
+    pub tracks: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -737,12 +748,25 @@ impl ApiClient {
         self.capabilities()
     }
 
-    pub fn search(&self, query: &str, limit: Option<u32>, max: u32) -> Result<SearchResults> {
+    pub fn search(
+        &self,
+        query: &str,
+        kind: Option<&str>,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+        max: u32,
+    ) -> Result<SearchResults> {
         let limit = validate_limit(limit, max)?;
         let mut url = self.endpoint("api/v1/search")?;
         url.query_pairs_mut()
             .append_pair("q", query)
             .append_pair("limit", &limit.to_string());
+        if let Some(kind) = kind {
+            url.query_pairs_mut().append_pair("type", kind);
+        }
+        if let Some(cursor) = cursor {
+            url.query_pairs_mut().append_pair("cursor", cursor);
+        }
         self.json(url, true)
     }
 

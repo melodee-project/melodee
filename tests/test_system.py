@@ -33,6 +33,17 @@ class SystemTests(unittest.TestCase):
                            MELODEE_STORAGE_GID=str(os.getgid()))
         self.values.update({key: '' for _, key in system.KEYS.values()})
 
+    def test_auth_mail_delivery_instrumentation_has_one_owner(self):
+        # NEW-03: main.rs wrapped an already-instrumented delivery, recording two
+        # telemetry rows per authentication email. NativeApi owns the single
+        # wrapper and main must pass the raw delivery.
+        main = (system.ROOT / 'api/src/main.rs').read_text(encoding='utf-8')
+        api_mod = (system.ROOT / 'api/src/http/api/mod.rs').read_text(encoding='utf-8')
+        mail = (system.ROOT / 'api/src/mail.rs').read_text(encoding='utf-8')
+        self.assertNotIn('instrument_delivery', main)
+        self.assertEqual(api_mod.count('instrument_delivery'), 1)
+        self.assertIn('pub fn instrument_delivery', mail)
+
     def lockfile(self, data):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)/'lock.json'

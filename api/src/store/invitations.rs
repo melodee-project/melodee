@@ -311,7 +311,8 @@ pub async fn list(
                 EXISTS (SELECT 1 FROM auth_passkey_credential p \
                           WHERE p.account_id = a.id AND p.revoked_at IS NULL) \
                   OR EXISTS (SELECT 1 FROM auth_contact c2 \
-                          WHERE c2.account_id = a.id AND c2.verified_at IS NOT NULL) \
+                          WHERE c2.account_id = a.id AND c2.verified_at IS NOT NULL \
+                            AND c2.retired_at IS NULL) \
          FROM account_invitation i JOIN account a ON a.id = i.account_id \
          WHERE ($1::uuid IS NULL OR i.id < (SELECT id FROM account_invitation \
                                              WHERE public_id = $1)) \
@@ -398,10 +399,30 @@ pub async fn consume(
     token: &str,
     now: Timestamp,
 ) -> Result<PublicId<kind::Account>, InvitationError> {
+    let mut tx = begin(pool).await?;
+    let account = consume_in_tx(&mut tx, token, now).await?;
+    tx.commit().await.map_err(|_| InvitationError::Store)?;
+    Ok(account)
+}
+
+/// Consume an enrollment token inside an existing transaction.
+///
+/// A caller that issues the replacement session in the same transaction rolls
+/// the consumption back if issuance fails, so a token can never be consumed
+/// without a grant and an ambiguous commit cannot mint two grants.
+///
+/// # Errors
+/// Returns [`InvitationError::Invalid`] for an unknown/expired/consumed token,
+/// [`InvitationError::AccountUnavailable`] for a disabled account and
+/// [`InvitationError::Store`] for database failure.
+pub async fn consume_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    token: &str,
+    now: Timestamp,
+) -> Result<PublicId<kind::Account>, InvitationError> {
     let presented =
         crate::auth::SessionToken::parse(token).map_err(|_| InvitationError::Invalid)?;
     let digest = presented.digest().to_hex();
-    let mut tx = begin(pool).await?;
     let row: Option<(i64, i64, Uuid, String)> = sqlx::query_as(
         "SELECT i.id, i.account_id, a.public_id, a.status \
          FROM account_invitation i JOIN account a ON a.id = i.account_id \
@@ -411,7 +432,7 @@ pub async fn consume(
     )
     .bind(&digest)
     .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await
     .map_err(|error| {
         tracing::error!(reason = error.to_string(), "invitation lookup failed");
@@ -425,7 +446,7 @@ pub async fn consume(
     }
     sqlx::query("UPDATE account_invitation SET consumed_at = now() WHERE id = $1")
         .bind(invitation_key)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await
         .map_err(|_| InvitationError::Store)?;
     sqlx::query(
@@ -435,10 +456,9 @@ pub async fn consume(
     .bind("account.invitation_accept")
     .bind(account_public.to_string())
     .bind("one-time enrollment token consumed")
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(|_| InvitationError::Store)?;
-    tx.commit().await.map_err(|_| InvitationError::Store)?;
     let _ = account_key;
     Ok(PublicId::<kind::Account>::from_uuid(account_public))
 }

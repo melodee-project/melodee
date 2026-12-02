@@ -209,6 +209,35 @@ pub async fn issue(
     created_by: &str,
     now: Timestamp,
 ) -> Result<IssuedAutomationToken, AutomationError> {
+    let mut tx = pool.begin().await?;
+    let issued = issue_in_tx(
+        &mut tx, account, name, purpose, scopes, expires_at, created_by, now,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(issued)
+}
+
+/// Issue a scoped credential inside an existing transaction.
+///
+/// Account eligibility, capability delegation, the token row and its scopes are
+/// all written through `tx`. A caller that consumes a device approval in the same
+/// transaction rolls the approval back if issuance fails instead of restoring a
+/// credential whose grant may already have committed.
+///
+/// # Errors
+/// Same as [`issue`].
+#[allow(clippy::too_many_arguments)] // explicit credential policy inputs
+pub async fn issue_in_tx(
+    tx: &mut sqlx::PgConnection,
+    account: AccountId,
+    name: &str,
+    purpose: &str,
+    scopes: &[String],
+    expires_at: Timestamp,
+    created_by: &str,
+    now: Timestamp,
+) -> Result<IssuedAutomationToken, AutomationError> {
     if name.trim().is_empty() || name.len() > 200 {
         return Err(AutomationError::Invalid(
             "name is blank or too long".to_owned(),
@@ -244,17 +273,16 @@ pub async fn issue(
     let account_row: Option<(i64, String)> =
         sqlx::query_as("SELECT id, status FROM account WHERE public_id = $1")
             .bind(account.public_id().as_uuid())
-            .fetch_optional(pool)
+            .fetch_optional(&mut *tx)
             .await?;
     let (account_key, status) = account_row.ok_or(AutomationError::Unauthorized)?;
     if status != "active" {
         return Err(AutomationError::Unauthorized);
     }
-    ensure_delegable(pool, account_key, &unique).await?;
+    ensure_delegable_in_tx(tx, account_key, &unique).await?;
     let token =
         SessionToken::generate().map_err(|error| AutomationError::Invalid(error.to_string()))?;
     let public_id = PublicId::<kind::Session>::generate();
-    let mut tx = pool.begin().await?;
     let (id,): (i64,) = sqlx::query_as(
         "INSERT INTO auth_automation_token \
          (public_id, account_id, name, purpose, token_digest, created_by, created_at, expires_at) \
@@ -278,12 +306,39 @@ pub async fn issue(
             .execute(&mut *tx)
             .await?;
     }
-    tx.commit().await?;
     Ok(IssuedAutomationToken {
         public_id,
         token,
         scopes: unique,
     })
+}
+
+/// Delegation check inside an existing transaction.
+async fn ensure_delegable_in_tx(
+    tx: &mut sqlx::PgConnection,
+    account_key: i64,
+    scopes: &[String],
+) -> Result<(), AutomationError> {
+    for scope in scopes {
+        let Some(capability) = required_capability(scope) else {
+            continue;
+        };
+        let row: Option<(i32,)> = sqlx::query_as(
+            "SELECT 1 FROM account_capability \
+             WHERE account_id = $1 AND capability = $2 AND revoked_at IS NULL",
+        )
+        .bind(account_key)
+        .bind(capability)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| AutomationError::from(StoreError::Database(error)))?;
+        if row.is_none() {
+            return Err(AutomationError::Forbidden(format!(
+                "scope {scope} requires the {capability} capability"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Authenticate a scoped token and update its last-use instant.
@@ -524,6 +579,7 @@ pub async fn issue_fixed(
 ///
 /// # Errors
 /// Returns [`AutomationError`] for an invalid account UUID or database failure.
+#[cfg(debug_assertions)]
 pub async fn seed_test_credential(
     pool: &PgPool,
     account: &str,

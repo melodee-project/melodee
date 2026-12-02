@@ -46,8 +46,8 @@ def main() -> int:
         fail(f"release metadata version {metadata.get('version')!r} != VERSION {version!r}")
     if metadata.get("supportedApiContract") != ">=1.0.0 <2.0.0":
         fail("release metadata must declare supportedApiContract >=1.0.0 <2.0.0")
-    if metadata.get("pinnedApiContract") != "1.0.1":
-        fail("release metadata must pin API contract 1.0.1")
+    if metadata.get("pinnedApiContract") != "1.1.0":
+        fail("release metadata must pin API contract 1.1.0")
     if metadata.get("published") is not False:
         fail("this candidate is not a published release")
 

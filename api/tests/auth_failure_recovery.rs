@@ -219,7 +219,7 @@ impl Harness {
 }
 
 #[tokio::test]
-async fn recovery_link_is_restored_when_issuance_fails() {
+async fn recovery_consumption_rolls_back_when_issuance_fails() {
     let harness = Harness::create("recovery-retry").await;
     let now = Timestamp::from_millis(
         std::time::SystemTime::now()
@@ -260,8 +260,8 @@ async fn recovery_link_is_restored_when_issuance_fails() {
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{error}");
     harness.set_status("active").await;
 
-    // The token is usable again: no permanent lockout, and exactly one session is
-    // created by the successful retry.
+    // Atomic rollback left the token unconsumed: no permanent lockout, and
+    // exactly one session is created by the successful retry.
     let (status, issued) = harness
         .json(
             "POST",
@@ -304,7 +304,7 @@ async fn recovery_link_is_restored_when_issuance_fails() {
 }
 
 #[tokio::test]
-async fn device_approval_is_restored_when_credential_issuance_fails() {
+async fn device_approval_rolls_back_when_credential_issuance_fails() {
     let harness = Harness::create("device-retry").await;
     let (status, started) = harness
         .json(
@@ -339,13 +339,15 @@ async fn device_approval_is_restored_when_credential_issuance_fails() {
             Some(json!({ "clientId": "melodee-cli", "deviceCode": device_code })),
         )
         .await;
-    assert!(
-        status == StatusCode::UNAUTHORIZED || status == StatusCode::UNPROCESSABLE_ENTITY,
-        "{error}"
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "a disabled account cannot turn an approval into a credential: {error}"
     );
+    assert_eq!(error["error"]["code"], "device_unavailable");
     harness.set_status("active").await;
 
-    // The approval is restored exactly once; the retry yields one credential.
+    // The approval was never consumed; the retry yields exactly one credential.
     let (status, token) = harness
         .json(
             "POST",
@@ -373,5 +375,84 @@ async fn device_approval_is_restored_when_credential_issuance_fails() {
         .await
         .expect("tokens");
     assert_eq!(tokens, 1);
+    harness.cleanup().await;
+}
+
+async fn confirm_once(app: Router, token: String) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/recovery/confirm")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(&json!({ "token": token })).expect("json"),
+        ))
+        .expect("request");
+    let response = ServiceExt::<Request<Body>>::oneshot(app, request)
+        .await
+        .expect("response");
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body")
+        .to_vec();
+    (
+        status,
+        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn concurrent_recovery_redeems_the_one_time_link_exactly_once() {
+    let harness = Harness::create("recovery-race").await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account),
+        "race@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery",
+            Some(json!({ "email": "race@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let token = harness.wait_for_link(MagicLinkPurpose::Recovery).await;
+
+    let (first, second) = tokio::join!(
+        confirm_once(harness.app.clone(), token.clone()),
+        confirm_once(harness.app.clone(), token.clone()),
+    );
+    let mut statuses = [first.0, second.0];
+    statuses.sort_by_key(StatusCode::as_u16);
+    assert_eq!(
+        statuses,
+        [StatusCode::OK, StatusCode::UNAUTHORIZED],
+        "exactly one concurrent redemption wins"
+    );
+    let families: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_session_family WHERE account_id = \
+         (SELECT id FROM account WHERE public_id = $1)",
+    )
+    .bind(harness.account.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("families");
+    assert_eq!(
+        families, 2,
+        "the harness session plus exactly one recovery grant"
+    );
     harness.cleanup().await;
 }

@@ -23,7 +23,7 @@ and `cli/`). Internal `design/`, evidence and review packages are not published.
 | Qualified | The distribution has verified the component in the real coordinated stack. |
 | Planned | Not implemented or not yet accepted for publication. |
 
-These are separate. For example, the API's `1.0.1` remediation candidate is implemented and
+These are separate. For example, the API's `1.1.0` remediation candidate is implemented and
 automatically verified, but it is not published or production-qualified, and the distribution
 has no immutable image pin for it.
 
@@ -31,10 +31,10 @@ has no immutable image pin for it.
 
 | Component | Source version | Source path | Component status | Published artifact | Distribution manifest |
 | --- | --- | --- | --- | --- | --- |
-| [API](/components/melodee-api/) | `1.0.1` | [`api/`](../../api/) | Remediation candidate with local integration qualification (first-run, backup/restore, migrations); not published or production-qualified. | No published `1.0.x` release object. `1.0.0` was never published or supported; only a source tag exists. | `source_version` 1.0.1, image not pinned |
+| [API](/components/melodee-api/) | `1.1.0` | `api/` | Remediation candidate with local integration qualification (first-run, backup/restore, migrations); not published or production-qualified. | No published `1.0.x`/`1.1.x` release object. `1.0.0` was never published or supported; only a source tag exists. | `source_version` 1.1.0, image not pinned |
 | [CLI](/components/melodee-cli/) | `2026.11.0-rc.1` | [`cli/`](../../cli/) | Source candidate; complete gate and disposable live suite exercised in local qualification. | No tag or release. | `source_version` 2026.11.0-rc.1, image not pinned |
-| [Admin UI](/components/melodee-admin-ui/) | `2026.11.0-rc.0` | [`admin-ui/`](../../admin-ui/) | Release candidate; local browser journeys qualified on the candidate image, not published or production-qualified. | No tag or release. | `source_version` 2026.11.0-rc.0, image not pinned |
-| [Auth UI](/components/melodee-auth-ui/) | `2026.11.0-rc.0` | [`auth-ui/`](../../auth-ui/) | Verified on a disposable real API 1.0.1 stack; publication, production deployment, live Google, physical authenticators and independent security approval remain external. | No tag or release. | `source_version` 2026.11.0-rc.0, image not pinned |
+| [Admin UI](/components/melodee-admin-ui/) | `2026.11.0-rc.0` | `admin-ui/` | Release candidate; local browser journeys qualified on the candidate image, not published or production-qualified. | No tag or release. | `source_version` 2026.11.0-rc.0, image not pinned |
+| [Auth UI](/components/melodee-auth-ui/) | `2026.11.0-rc.0` | `auth-ui/` | Verified on a disposable real API 1.1.0 stack; publication, production deployment, live Google, physical authenticators and independent security approval remain external. | No tag or release. | `source_version` 2026.11.0-rc.0, image not pinned |
 | [Android app](/components/melodee-android-app/) | `0.1.0-starter` | [`cb66e26b`](https://github.com/melodee-project/melodee-android-app/tree/cb66e26b08441a8e80688f72b3720bb5e30ea6fc) | Implemented and verified against a supplied production instance; Android Auto DHU-verified. Physical-vehicle testing, refresh fault injection, endurance and release signing remain outstanding. | No tag or release. | Independent; not bundled |
 | [MeloAmp](/components/meloamp/) | `1.5.0` source changelog | [`0c3aed5f`](https://github.com/melodee-project/meloamp/tree/0c3aed5f39ba73b48b9bb9ff00e3ede02c6f56eb) | Independent desktop client; source and older release history exist, but the distribution has not qualified it. | GitHub release `v1.2.0` has desktop artifacts; `v1.3.0` has no assets; `1.5.0` is source-only. | Independent; not bundled |
 | PostgreSQL | `17` | — | Distribution dependency; no coordinated image pin. | No image pin recorded. | `source_version` 17, image not pinned |

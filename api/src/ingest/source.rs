@@ -271,23 +271,33 @@ pub struct VerifiedSource {
 }
 
 impl VerifiedSource {
-    /// Open a source and verify it is still the discovered regular file.
+    /// Open a source beneath `root` and verify it is still the discovered file.
+    ///
+    /// Every component between the trusted release root and the file is opened
+    /// with `O_NOFOLLOW` (directories additionally with `O_DIRECTORY`), so a
+    /// symlinked or concurrently replaced intermediate directory cannot redirect
+    /// this handle outside the discovered tree. The final component is opened
+    /// no-follow as well. `O_NOFOLLOW` comes from `libc`, so the flag value is
+    /// correct on every supported architecture rather than assuming the `x86_64`
+    /// bit pattern (where `0o400_000` is the `O_LARGEFILE` flag on `aarch64`).
     ///
     /// # Errors
-    /// Returns an I/O error when the file is missing, is no longer a regular
-    /// file, or its device/inode differs from discovery.
-    pub fn open(path: &std::path::Path, expected: Option<FileIdentity>) -> std::io::Result<Self> {
+    /// Returns an I/O error when `path` is not beneath `root`, contains a
+    /// non-normal component, is missing, is no longer a regular file, or its
+    /// device/inode differs from discovery.
+    pub fn open(
+        root: &std::path::Path,
+        path: &std::path::Path,
+        expected: Option<FileIdentity>,
+    ) -> std::io::Result<Self> {
+        let relative = path.strip_prefix(root).map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "source is outside the release root",
+            )
+        })?;
         #[cfg(unix)]
-        let file = {
-            use std::os::unix::fs::OpenOptionsExt;
-            // O_NOFOLLOW: never traverse a final-component symlink planted after
-            // discovery.
-            const O_NOFOLLOW: i32 = 0o400_000;
-            std::fs::OpenOptions::new()
-                .read(true)
-                .custom_flags(O_NOFOLLOW)
-                .open(path)?
-        };
+        let file = open_beneath(root, relative)?;
         #[cfg(not(unix))]
         let file = File::open(path)?;
         let metadata = file.metadata()?;
@@ -328,6 +338,59 @@ impl VerifiedSource {
     pub fn file(&self) -> &File {
         &self.file
     }
+}
+
+/// Open `relative` beneath the trusted `root` without following any component.
+#[cfg(unix)]
+fn open_beneath(root: &std::path::Path, relative: &std::path::Path) -> std::io::Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut names = Vec::new();
+    for component in relative.components() {
+        match component {
+            std::path::Component::Normal(name) => names.push(name.to_os_string()),
+            _ => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "source path contains a non-normal component",
+                ));
+            }
+        }
+    }
+    let Some((last, parents)) = names.split_last() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "source path is the release root",
+        ));
+    };
+    let mut directory = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_DIRECTORY | libc::O_CLOEXEC)
+        .open(root)?;
+    for name in parents {
+        let child = open_child(&directory, name, true)?;
+        directory = child;
+    }
+    open_child(&directory, last, false)
+}
+
+#[cfg(unix)]
+fn open_child(
+    directory: &File,
+    name: &std::ffi::OsStr,
+    is_directory: bool,
+) -> std::io::Result<File> {
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    let path =
+        std::path::PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd())).join(name);
+    let mut flags = libc::O_NOFOLLOW | libc::O_CLOEXEC;
+    if is_directory {
+        flags |= libc::O_DIRECTORY;
+    }
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags)
+        .open(path)
 }
 
 /// One discovered Track with merged evidence.
@@ -407,6 +470,7 @@ fn describe_with_probe(
     root: &Path,
     probe: &dyn Fn(&Path) -> Result<tags::EmbeddedTags, crate::media::MediaError>,
 ) -> Result<SourceRelease, SourceError> {
+    crate::metrics::WORK.record_discovery();
     let metadata = std::fs::symlink_metadata(root)?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err(SourceError::RootUnreadable {
@@ -453,7 +517,16 @@ fn describe_with_probe(
             .unwrap_or_default()
             .to_owned();
         let guess = infer_filename(&file_name);
-        let embedded = probe(path).unwrap_or_default();
+        // Probe the verified descriptor, never the discovered path: a component
+        // replaced after discovery is rejected here, and external tools read the
+        // exact inode the pipeline will later publish.
+        let embedded = match VerifiedSource::open(root, path, Some(*identity)) {
+            Ok(verified) => {
+                crate::metrics::WORK.record_tag_probe();
+                probe(verified.path()).unwrap_or_default()
+            }
+            Err(_) => tags::EmbeddedTags::default(),
+        };
         let cue_track = cue_applicable.and_then(|sheet| {
             if let Some(matched) = sheet.tracks.iter().find(|track| {
                 track
@@ -754,6 +827,7 @@ impl SourceRelease {
                 kind: main_artist_kind,
             },
             year: year.expect("checked"),
+            source_root: self.root.clone(),
             tracks,
         })
     }
@@ -1485,7 +1559,7 @@ FILE "album.flac" WAVE
         }
         let identity =
             FileIdentity::of_metadata(&std::fs::symlink_metadata(&original).expect("metadata"));
-        let opened = VerifiedSource::open(&original, Some(identity)).expect("open original");
+        let opened = VerifiedSource::open(&root, &original, Some(identity)).expect("open original");
         assert_eq!(
             std::fs::read(opened.path()).expect("read through handle"),
             b"original bytes"
@@ -1497,7 +1571,7 @@ FILE "album.flac" WAVE
             let mut file = File::create(&original).expect("recreate");
             file.write_all(b"replacement bytes").expect("write");
         }
-        let error = VerifiedSource::open(&original, Some(identity))
+        let error = VerifiedSource::open(&root, &original, Some(identity))
             .expect_err("a replaced file must be refused");
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
 
@@ -1506,10 +1580,70 @@ FILE "album.flac" WAVE
         std::fs::write(&target, b"target").expect("target");
         std::fs::remove_file(&original).expect("remove again");
         symlink(&target, &original).expect("symlink");
-        let error = VerifiedSource::open(&original, None)
+        let error = VerifiedSource::open(&root, &original, None)
             .expect_err("a final symlink must not be followed");
         assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
 
         let _ = std::fs::remove_dir_all(root);
+    }
+    #[cfg(unix)]
+    #[test]
+    fn verified_source_rejects_an_intermediate_symlinked_directory() {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!(
+            "melodee-verified-nested-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        let inside = root.join("Album/Disc 1/Track 01.mp3");
+        std::fs::create_dir_all(inside.parent().expect("parent")).expect("inside tree");
+        std::fs::write(&inside, b"inside bytes").expect("inside file");
+        let identity =
+            FileIdentity::of_metadata(&std::fs::symlink_metadata(&inside).expect("metadata"));
+        let opened =
+            VerifiedSource::open(&root, &inside, Some(identity)).expect("valid nested path");
+        assert_eq!(
+            std::fs::read(opened.path()).expect("read handle"),
+            b"inside bytes"
+        );
+
+        // Swap the intermediate directory for a link to a same-shaped tree
+        // outside the release root. Neither the identity nor the shape is enough:
+        // the no-follow parent walk must reject the traversal itself.
+        let outside = std::env::temp_dir().join(format!(
+            "melodee-verified-nested-outside-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        let outside_file = outside.join("Disc 1/Track 01.mp3");
+        std::fs::create_dir_all(outside_file.parent().expect("outside parent"))
+            .expect("outside tree");
+        std::fs::write(&outside_file, b"outside bytes").expect("outside file");
+        let disc = root.join("Album/Disc 1");
+        let real_disc = root.join("Album/Disc 1.real");
+        std::fs::rename(&disc, &real_disc).expect("move disc");
+        symlink(&outside, &disc).expect("plant intermediate symlink");
+
+        let error = VerifiedSource::open(&root, &inside, None)
+            .expect_err("intermediate symlink must not be followed");
+        assert_ne!(error.kind(), std::io::ErrorKind::NotFound);
+
+        std::fs::remove_file(&disc).expect("remove link");
+        std::fs::rename(&real_disc, &disc).expect("restore disc");
+        let reopened = VerifiedSource::open(&root, &inside, None).expect("restored path opens");
+        assert_eq!(
+            std::fs::read(reopened.path()).expect("read restored"),
+            b"inside bytes"
+        );
+
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
     }
 }

@@ -1,0 +1,22 @@
+{
+  "schema": "melodee-restore-qualification/1",
+  "runId": "corrective-r3d-102740",
+  "restoreProject": "melodee-qual-102740-r",
+  "sourceBackup": "/home/steven/src/melodee-project/melodee/dev/qualification/corrective-r3d-102740/offhost/backup",
+  "manifestComplete": true,
+  "checks": [
+    "schema-current",
+    "storage-identity",
+    "account-token",
+    "favorites",
+    "rating",
+    "playlist",
+    "history",
+    "artwork-hash",
+    "media-hash",
+    "ranged-playback",
+    "negative-corrupt-refused",
+    "negative-incomplete-refused"
+  ],
+  "completedAt": "2026-12-02T16:30:49.933084+00:00"
+}

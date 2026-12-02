@@ -71,6 +71,8 @@ pub enum PasskeyError {
     NotFound,
     /// Duplicate credential id or unavailable object.
     Conflict,
+    /// Removing this credential would leave no usable authentication path.
+    LastUsablePath,
 }
 
 impl core::fmt::Display for PasskeyError {
@@ -80,6 +82,9 @@ impl core::fmt::Display for PasskeyError {
             Self::Invalid(detail) => write!(formatter, "invalid passkey input: {detail}"),
             Self::NotFound => formatter.write_str("passkey object/credential not found"),
             Self::Conflict => formatter.write_str("passkey credential/object conflict"),
+            Self::LastUsablePath => {
+                formatter.write_str("removing this passkey would remove the last usable path")
+            }
         }
     }
 }
@@ -363,6 +368,10 @@ pub async fn revoke(
     now: Timestamp,
 ) -> Result<(), PasskeyError> {
     let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(account.public_id().to_hyphenated())
+        .execute(&mut *tx)
+        .await?;
     let row: Option<(i64, i64)> = sqlx::query_as(
         "SELECT c.id, c.public_key_object_id FROM auth_passkey_credential c \
          JOIN account a ON a.id = c.account_id \
@@ -375,6 +384,33 @@ pub async fn revoke(
     let Some((id, object_id)) = row else {
         return Err(PasskeyError::NotFound);
     };
+    // Serialize every authentication-method removal on the same per-account key
+    // used by contact retirement and identity unlinking, then re-count inside the
+    // transaction. Two concurrent removals can no longer each observe the other
+    // method and collectively remove every usable path.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(account.public_id().to_hyphenated())
+        .execute(&mut *tx)
+        .await?;
+    let remaining: (i64,) = sqlx::query_as(
+        "SELECT \
+           (SELECT count(*) FROM auth_contact c JOIN account a ON a.id = c.account_id \
+            WHERE a.public_id = $1 AND c.verified_at IS NOT NULL \
+              AND c.retired_at IS NULL) \
+         + (SELECT count(*) FROM auth_external_identity i \
+            JOIN account a ON a.id = i.account_id \
+            WHERE a.public_id = $1 AND i.unlinked_at IS NULL) \
+         + (SELECT count(*) FROM auth_passkey_credential c \
+            JOIN account a ON a.id = c.account_id \
+            WHERE a.public_id = $1 AND c.revoked_at IS NULL AND c.id <> $2)",
+    )
+    .bind(account.public_id().as_uuid())
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await?;
+    if remaining.0 == 0 {
+        return Err(PasskeyError::LastUsablePath);
+    }
     let at = millis(now);
     sqlx::query(
         "UPDATE auth_passkey_credential SET revoked_at = to_timestamp($2::bigint / 1000.0) \
@@ -417,10 +453,9 @@ pub async fn read_object(
         return Err(PasskeyError::NotFound);
     };
     let volume = volume_lookup(volume_id).ok_or(PasskeyError::NotFound)?;
-    let path = volume
-        .object_path(&relative_path)
-        .map_err(|error| PasskeyError::Invalid(error.to_string()))?;
-    std::fs::read(path).map_err(|error| PasskeyError::Invalid(error.to_string()))
+    volume
+        .read_object(&relative_path)
+        .map_err(|error| PasskeyError::Invalid(error.to_string()))
 }
 
 /// Store a short-lived WebAuthn ceremony state, replacing an active one.
@@ -518,11 +553,9 @@ pub async fn webauthn_credentials(
         let id = passkey_auth::CredentialId::from_b64url(&credential_id)
             .map_err(|error| PasskeyError::Invalid(error.to_string()))?;
         let volume = volume_lookup(volume_id).ok_or(PasskeyError::NotFound)?;
-        let path = volume
-            .object_path(&relative_path)
+        let bytes = volume
+            .read_object(&relative_path)
             .map_err(|error| PasskeyError::Invalid(error.to_string()))?;
-        let bytes =
-            std::fs::read(path).map_err(|error| PasskeyError::Invalid(error.to_string()))?;
         let mut credential = passkey_auth::PasskeyCredential::new(
             id,
             passkey_auth::CosePublicKey(bytes),
@@ -552,6 +585,30 @@ pub async fn update_authentication(
     backed_up: bool,
     now: Timestamp,
 ) -> Result<(), PasskeyError> {
+    let mut tx = pool.begin().await?;
+    update_authentication_in_tx(&mut tx, account, credential_id, sign_count, backed_up, now)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Advance a credential counter inside an existing transaction.
+///
+/// The caller issues the replacement session in the same transaction, so a
+/// failed grant does not advance the counter and a committed grant always has
+/// its counter update.
+///
+/// # Errors
+/// Returns [`PasskeyError::NotFound`] for an unknown active credential and
+/// [`PasskeyError`] for database failure.
+pub async fn update_authentication_in_tx(
+    executor: &mut sqlx::PgConnection,
+    account: AccountId,
+    credential_id: &str,
+    sign_count: i64,
+    backed_up: bool,
+    now: Timestamp,
+) -> Result<(), PasskeyError> {
     let updated = sqlx::query(
         "UPDATE auth_passkey_credential c SET sign_count = $3, backed_up = $4, \
                 last_used_at = to_timestamp($5::bigint / 1000.0) \
@@ -563,7 +620,7 @@ pub async fn update_authentication(
     .bind(sign_count)
     .bind(backed_up)
     .bind(millis(now))
-    .execute(pool)
+    .execute(&mut *executor)
     .await?;
     if updated.rows_affected() == 1 {
         Ok(())
@@ -691,10 +748,9 @@ pub async fn webauthn_credential_by_id(
     let id = passkey_auth::CredentialId::from_b64url(credential_id)
         .map_err(|error| PasskeyError::Invalid(error.to_string()))?;
     let volume = volume_lookup(volume_id).ok_or(PasskeyError::NotFound)?;
-    let path = volume
-        .object_path(&relative_path)
+    let bytes = volume
+        .read_object(&relative_path)
         .map_err(|error| PasskeyError::Invalid(error.to_string()))?;
-    let bytes = std::fs::read(path).map_err(|error| PasskeyError::Invalid(error.to_string()))?;
     let mut credential = passkey_auth::PasskeyCredential::new(
         id,
         passkey_auth::CosePublicKey(bytes),

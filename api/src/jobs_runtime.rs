@@ -333,7 +333,17 @@ async fn run_once_matching<H: JobHandler + Sync>(
         return Err(error);
     }
     if timed_out || shutdown_requested {
-        let _ = tokio::time::timeout(grace, &mut handler_future).await;
+        // The handler gets a bounded window to finish. A successful completion
+        // inside that window is authoritative: overwriting it with a synthetic
+        // timeout/cancellation would both lose real committed work and report a
+        // false state. A non-success result still follows timeout semantics.
+        if let Ok(HandlerOutcome::Succeeded) =
+            tokio::time::timeout(grace, &mut handler_future).await
+        {
+            outcome = Some(HandlerOutcome::Succeeded);
+            timed_out = false;
+            shutdown_requested = false;
+        }
     }
 
     let outcome = if timed_out {

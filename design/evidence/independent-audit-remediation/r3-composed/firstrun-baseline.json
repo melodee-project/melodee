@@ -1,0 +1,40 @@
+{
+  "createdAt": "2026-12-02T16:28:53.144449+00:00",
+  "counts": {
+    "artists": 3,
+    "releases": 2,
+    "tracks": 6
+  },
+  "dbCounts": {
+    "artists": "3",
+    "releases": "2",
+    "tracks": "6",
+    "favorites": "1",
+    "ratings": "1",
+    "playlists": "1",
+    "playlist_entries": "1",
+    "listening_events": "1"
+  },
+  "schema": {
+    "applied": "68",
+    "maxVersion": "75",
+    "server": "17.6 (Debian 17.6-2.pgdg12+1)"
+  },
+  "volume": {
+    "publicId": "01a23795-84ee-74a6-b8d0-8ccbe7da59be",
+    "marker": "volume_id=01a23795-84ee-74a6-b8d0-8ccbe7da59be",
+    "row": "01a23795-84ee-74a6-b8d0-8ccbe7da59be|/media/library"
+  },
+  "track": {
+    "id": "01a23795-facf-7066-bf7a-2d8c1ea5ac5b",
+    "sha256": "feff2400674e1f45410f6edf712b9f46e49e2de5f68d7c2797f6aeb860283a27",
+    "rangeOk": true,
+    "rangeBytes": 1024,
+    "rangeSha256": "c820c81e2b8e9194fd83e0705f5dcd69cee4ad73981a5cd8d782b13dc7431ceb"
+  },
+  "artwork": {
+    "basePath": "/api/v1/artworks/01a23796-5f54-7713-a522-560ac82b82eb/2",
+    "sha256": "913e93a347c1a6a298bb0c8dca1b6f4a3779ff0b2e59eea78bef0c165d2605e1"
+  },
+  "releaseId": "01a23795-f971-75de-a88f-32d06d876bd5"
+}

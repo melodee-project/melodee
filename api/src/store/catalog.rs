@@ -585,7 +585,7 @@ pub async fn create_media_asset(
     .fetch_one(pool)
     .await
     .map_err(|error| {
-        if is_constraint(&error, &["media_asset_digest_unique"]) {
+        if is_constraint(&error, &["media_asset_track_digest_unique"]) {
             StoreError::DuplicateAsset {
                 digest_algorithm: input.digest_algorithm.to_owned(),
                 content_digest: input.content_digest.to_owned(),
@@ -997,31 +997,61 @@ pub async fn track_candidates(
         .collect()
 }
 
-/// The immutable asset already registered for these exact bytes.
+/// One Track-scoped asset registered for these exact bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DigestOwner {
+    /// Asset association owned by the Track.
+    pub asset: MediaAssetId,
+    /// Canonical Track that owns the association.
+    pub track: TrackId,
+    /// Normalized title key of the owning Track.
+    pub title_key: String,
+    /// Exact primary-Artist set of the owning Track.
+    pub primary_artist_ids: Vec<i64>,
+}
+
+/// Every Track-scoped asset registered for these exact bytes.
+///
+/// A digest proves physical byte identity, not semantic identity. More than one
+/// reviewed distinct Track may therefore legitimately reference the same
+/// verified bytes. Callers must compare canonical identity before reusing an
+/// association; they must not treat the first row as the owner.
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
-pub async fn asset_by_digest(
+pub async fn digest_owners(
     pool: &PgPool,
     digest_algorithm: &str,
     content_digest: &str,
-) -> Result<Option<(MediaAssetId, TrackId)>, StoreError> {
-    let row: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id, track_id FROM media_asset \
-         WHERE digest_algorithm = $1 AND content_digest = $2",
+) -> Result<Vec<DigestOwner>, StoreError> {
+    let rows: Vec<(i64, i64, String, Vec<i64>)> = sqlx::query_as(
+        "SELECT a.id, a.track_id, t.title_key, \
+                COALESCE(( \
+                  SELECT array_agg(DISTINCT c.artist_id ORDER BY c.artist_id) \
+                  FROM track_artist_credit c \
+                  WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+                ), ARRAY[]::bigint[]) \
+           FROM media_asset a JOIN track t ON t.id = a.track_id \
+          WHERE a.digest_algorithm = $1 AND a.content_digest = $2 \
+            AND t.retired_at IS NULL \
+          ORDER BY a.id",
     )
     .bind(digest_algorithm)
     .bind(content_digest)
-    .fetch_optional(pool)
+    .fetch_all(pool)
     .await?;
-    row.map(|(asset, track)| {
-        Ok((
-            MediaAssetId::new(asset)
-                .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-            TrackId::new(track).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-        ))
-    })
-    .transpose()
+    rows.into_iter()
+        .map(|(asset, track, title_key, primary_artist_ids)| {
+            Ok(DigestOwner {
+                asset: MediaAssetId::new(asset)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                track: TrackId::new(track)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                title_key,
+                primary_artist_ids,
+            })
+        })
+        .collect()
 }
 
 /// Resolve a seeded system Artist by its stable system key.

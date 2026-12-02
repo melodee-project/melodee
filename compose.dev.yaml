@@ -217,7 +217,7 @@ services:
       - '127.0.0.1:${MELODEE_DEV_EDGE_PORT:-8443}:${MELODEE_DEV_EDGE_PORT:-8443}'
     volumes:
       - ./config/dev/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
-      - ./config/nginx/proxy.inc:/etc/nginx/conf.d/melodee-proxy.inc:ro
+      - ./config/dev/nginx/proxy.inc:/etc/nginx/conf.d/melodee-proxy.inc:ro
       - ./config/nginx/streaming.inc:/etc/nginx/conf.d/melodee-streaming.inc:ro
       - ./config/auth-ui/security-headers.conf:/etc/nginx/melodee-auth-security-headers.conf:ro
       - ${MELODEE_DEV_TLS:-./dev/secrets/tls}:/etc/nginx/tls:ro

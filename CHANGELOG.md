@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased — independent-audit corrective pass (branch `work/audit-remediation-102`)
+
+- Correct the 39 actions reopened by the Gemini 4 Neon and Kimi K3.1 Pro
+  acceptance reviews plus seven additional findings. Still uncommitted and
+  unpublished.
+- Security/storage: descriptor-relative no-follow access for every media,
+  artwork, passkey and probe read; platform-correct `O_NOFOLLOW`; hardened
+  inbound parent traversal; private artwork no longer follows a bare active
+  share; cookie refresh requires CSRF.
+- Data: physical bytes separated from canonical Track identity; conflicting
+  exact bytes enter review; reviewed distinct Tracks can share verified bytes with
+  independent listener state; reclamation/moves are reference-aware; exact-byte
+  membership commits are fenced and grace-window success is preserved.
+- Authentication: atomic one-time credential finalization across recovery,
+  device, magic link, passkey and invitation; retired contacts excluded from all
+  path/count/notification/bootstrap decisions; serialized last-usable-path
+  invariant.
+- Authorization: capability gates before body extraction; OpenAPI-derived
+  behavioral admin matrix; interactive-only account/storage/diagnostics
+  administration; scope-intersected principal capabilities; recent-auth matrix
+  for destructive operations; complete native listener/MQL scope classification.
+- Abuse/runtime: anonymous admission on all auth endpoints with trusted-proxy
+  CIDRs; atomic device attempt budgets; single-flight JWKS with cooldown; SSE
+  fresh-EventSource reconnect and terminal handling; refresh-lease renewal.
+- Contract/operations: API contract 1.1.0 with restored legacy requests and
+  documented search/session surface; unified provenance hashing; HSTS preserved
+  on every production route; request-id correlation in API logs; production debug
+  prints removed; single mail telemetry; test credentials compiled out of release
+  artifacts.
+- Verification: API gate 35/35, Admin UI gate PASS, Auth UI gate PASS, CLI 17/17,
+  root tests 47/47, real-nginx edge 9/9, live `systemd-creds` 2/2, full 45-check
+  live CLI matrix against a clean export and real disposable API, packaged CLI
+  container against a real API, local backup/restore PASS. Real-media/NAS, 24-hour endurance, live providers,
+  published multi-arch clean-host install and off-host restore remain
+  unqualified; see `design/evidence/independent-audit-remediation/`.
+
 ## Unreleased — independent-review remediation (branch `work/audit-remediation-102`)
 
 - Address the consolidated 102-action audit (35 SEC, 29 DATA, 38 PROD; 138

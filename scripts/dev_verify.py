@@ -159,7 +159,7 @@ def stage_http() -> None:
     import hashlib
     digest = hashlib.sha256(payload).hexdigest()
     document = json.loads(payload)
-    record(status == 200 and document["info"]["version"] == "1.0.1", "served contract is 1.0.1",
+    record(status == 200 and document["info"]["version"] == "1.1.0", "served contract is 1.1.0",
            f"HTTP {status} version={document['info']['version']}")
     record(digest == EXPECTED_CONTRACT_SHA, "served contract bytes match the pinned artifact",
            f"{digest[:12]}…")
@@ -223,11 +223,14 @@ def stage_browser(code: str) -> str:
     token = result.get("token")
     if not token:
         fail("the browser flow did not issue an automation token")
+    session = result.get("sessionToken")
+    if not session:
+        fail("the browser flow did not expose the interactive session for admin checks")
     token_path = Path(os.environ.get("MELODEE_DEV_CLI_WORK") or DEV / "cli-work") / "token"
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.write_text(token + "\n")
     token_path.chmod(0o600)
-    return token
+    return token, session
 
 
 def cli(*args: str, timeout: int = 120) -> subprocess.CompletedProcess[str]:
@@ -246,9 +249,9 @@ def stage_cli(token: str) -> None:
     result = cli("server", "capabilities")
     record(result.returncode == 0, "CLI negotiates the API contract", f"exit {result.returncode}")
 
-    result = cli("admin", "storage", "volumes")
+    result = cli("track", "list", "--limit", "1")
     listed = result.returncode == 0 and bool(result.stdout.strip())
-    record(listed, "CLI reads the registered Storage Volume",
+    record(listed, "CLI reads catalog data with the issued automation token",
            f"exit {result.returncode} bytes={len(result.stdout.strip())}")
 
 
@@ -315,9 +318,9 @@ def catalog_counts(token: str) -> tuple[int, int, int]:
     return count("/api/v1/artists"), count("/api/v1/releases"), count("/api/v1/tracks")
 
 
-def stage_ingest(token: str) -> None:
+def stage_ingest(token: str, admin: str) -> None:
     print("\n==> Ingest, catalog, search, artwork and streaming")
-    volume_list = volumes(token)
+    volume_list = volumes(admin)
     if not volume_list:
         fail("no storage volume is registered")
     volume = volume_list[0]
@@ -327,9 +330,9 @@ def stage_ingest(token: str) -> None:
     albums = sorted(path.name for path in root.iterdir() if path.is_dir() and path.name != "duplicates")
     if not albums:
         fail("no fixtures found; run `./scripts/dev fixtures` first")
-    jobs = [ingest(token, volume_id, f"fixtures/{album}") for album in albums]
+    jobs = [ingest(admin, volume_id, f"fixtures/{album}") for album in albums]
     for job_id in jobs:
-        state = wait_job(token, job_id)
+        state = wait_job(admin, job_id)
         record(str(state.get("state", "")).lower() in {"completed", "succeeded"},
                f"ingest job {job_id} completed", f"state={state.get('state')}")
 
@@ -352,7 +355,7 @@ def stage_ingest(token: str) -> None:
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
                     "-i", "color=c=0x24507a:s=800x600:d=1", "-frames:v", "1", str(png)], check=True)
     status, body = http_json(f"/api/v1/admin/artworks/release/{release_id}", method="POST",
-                             token=token, content_type="image/png", body=png.read_bytes())
+                             token=admin, content_type="image/png", body=png.read_bytes())
     record(status == 201 and body.get("revision") == 1, "release artwork stored",
            f"HTTP {status} revision={body.get('revision')}")
     base_path = body.get("basePath") if isinstance(body, dict) else None
@@ -376,8 +379,8 @@ def stage_ingest(token: str) -> None:
            f"HTTP {status} bytes={len(payload)} content-range={headers.get('content-range', '')}")
 
     # Repeat ingestion of byte-identical files must not duplicate the catalog.
-    duplicate_job = ingest(token, volume_id, "fixtures/duplicates/Northern Signals copy")
-    wait_job(token, duplicate_job)
+    duplicate_job = ingest(admin, volume_id, "fixtures/duplicates/Northern Signals copy")
+    wait_job(admin, duplicate_job)
     artists_after, releases_after, tracks_after = catalog_counts(token)
     record((artists_after, releases_after, tracks_after) == (artists, releases, tracks),
            "duplicate ingestion does not duplicate the catalog",
@@ -434,11 +437,17 @@ def main() -> int:
     print(f"Origin: {ORIGIN}")
     stage_http()
     code = stage_bootstrap()
-    token = stage_browser(code)
+    token, session = stage_browser(code)
     stage_cli(token)
-    stage_ingest(token)
+    stage_ingest(token, session)
     stage_mailpit()
     stage_persistence(token)
+    session_path = Path(os.environ.get("MELODEE_DEV_CLI_WORK") or DEV / "cli-work") / "session"
+    session_path.parent.mkdir(parents=True, exist_ok=True)
+    session_path.write_text(session + "\n")
+    session_path.chmod(0o600)
+    record("interactive session retained for real-browser qualification", True,
+           "private file under the disposable CLI work directory")
     summary()
     failed = [item for item in RESULTS if not item[0]]
     if failed:

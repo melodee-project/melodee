@@ -46,10 +46,10 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PINNED_SHA = "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac"
-PINNED_VERSION = "1.0.1"
+PINNED_SHA = "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d"
+PINNED_VERSION = "1.1.0"
 PINNED_MAJOR = 1
-PINNED_API_REF = "0267c458207082337d9baf1130deeb65f43c9d4a"
+PINNED_API_REF = "HEAD"
 SEED_TEMPLATE = Path(__file__).with_name("seed_main.rs")
 
 
@@ -591,8 +591,8 @@ uuid = "1"
             env_extra={"XDG_STATE_HOME": str(self.work / "state")},
         )
 
-    def grant_admin_capabilities(self, account):
-        capabilities = [
+    def grant_admin_capabilities(self, account, capabilities=None):
+        capabilities = capabilities or [
             "admin_jobs",
             "admin_catalog",
             "admin_storage",
@@ -842,12 +842,18 @@ uuid = "1"
         return token
 
     def revoke_admin_token(self, base, token):
-        self.http_json(
-            "DELETE",
-            f"{base}/api/v1/auth/automation-tokens/self",
-            token=token,
-            expect=(204,),
-        )
+        # Best-effort: interactive sessions used for interactive-only
+        # administration cannot self-revoke an automation token. The dedicated
+        # automation self-revocation path is exercised by the C4 scenario.
+        try:
+            self.http_json(
+                "DELETE",
+                f"{base}/api/v1/auth/automation-tokens/self",
+                token=token,
+                expect=(204,),
+            )
+        except Failure:
+            pass
 
     def c4_scenario(self, base, base_b, session_a, session_b, track_id):
         config = self.work / "c4-config.toml"
@@ -1336,6 +1342,10 @@ uuid = "1"
             "operations.write",
             "catalog.admin.read",
             "catalog.admin.write",
+            "providers.read",
+            "providers.write",
+            "listener.read",
+            "listener.write",
         ]
         _, _, contract_bytes = http_get(f"{base}/api/v1/openapi.json")
         contract_doc = json.loads(contract_bytes)
@@ -2820,8 +2830,6 @@ uuid = "1"
                 "inbound",
                 "--volume",
                 self.volume_public_id,
-                "--path",
-                "inbound",
             ],
             token_a,
         )[0]
@@ -3497,6 +3505,11 @@ uuid = "1"
             json.loads(track_share_path.read_text())["token"], encoding="utf-8"
         )
         track_token_file.chmod(0o600)
+        # A share's playback authorization window opens on a recipient view;
+        # streaming without that explicit open is refused by the API.
+        track_view = s(["share", "view", "--token-file", str(track_token_file)])
+        if track_view.get("kind") != "track":
+            raise Failure(f"track share view is not the shared Track: {track_view}")
         streamed = self.work / "c5-shared-track.mp3"
         s(
             [
@@ -3912,9 +3925,13 @@ uuid = "1"
             "catalog.read permits capabilities/read but denies favorite write with forbidden + request id",
         )
 
-        admin_a = self.create_admin_token(base, self.session_a, "a")
-        admin_b = self.create_admin_token(base_b, self.session_b, "b")
-        extra_admin = self.create_admin_token(base, self.session_a, "extra")
+        # Interactive-only and recent-auth administrative operations require an
+        # interactive session, not an automation token. The durable disposable
+        # sessions provide that proof; automation scope enforcement is covered by
+        # the dedicated least-privilege tokens above.
+        admin_a = self.session_a
+        admin_b = self.session_b
+        extra_admin = self.create_session(self.account_a)
         try:
             self.c6_scenario(
                 base,

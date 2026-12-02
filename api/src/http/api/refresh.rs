@@ -65,10 +65,20 @@ pub async fn refresh(
             "the refresh credential is invalid",
         ));
     }
-    if from_cookie && !super::cookies::same_origin(&headers, api.public_base_url()) {
-        return Err(ApiError::forbidden(
-            "cookie-authenticated refresh requires the configured origin",
-        ));
+    if from_cookie {
+        // A cookie is ambient authority: same-origin alone does not prove the
+        // request was issued by the application, so the double-submit CSRF proof
+        // is mandatory in addition to the origin check.
+        if !super::cookies::csrf_matches(&headers) {
+            return Err(ApiError::forbidden(
+                "cookie-authenticated refresh requires the CSRF token",
+            ));
+        }
+        if !super::cookies::same_origin(&headers, api.public_base_url()) {
+            return Err(ApiError::forbidden(
+                "cookie-authenticated refresh requires the configured origin",
+            ));
+        }
     }
     let now = Timestamp::from_millis(super::system_now_ms());
     let issued = durable::rotate(

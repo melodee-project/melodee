@@ -359,10 +359,8 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
             );
             error.reason_code()
         })?;
-        // The composed delivery records bounded, redacted success/failure state
-        // so an authorized operator can distinguish a misconfigured relay from a
-        // healthy one without changing the public generic responses.
-        let delivery = melodee_api::mail::instrument_delivery(db.pool().clone(), delivery);
+        // NativeApi::with_magic_link_delivery owns the single instrumentation
+        // wrapper; wrapping here as well recorded every delivery attempt twice.
         api = api.with_magic_link_delivery(delivery);
         info!(smtp_host = %smtp.host, smtp_tls = ?smtp.tls, "authentication mail enabled");
     }
@@ -377,7 +375,9 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
     api = api.with_provider_artwork_hosts(settings.artwork_provider_hosts());
     api = api.with_device_client_id(settings.device_client_id());
     api = api.with_public_base_url(settings.public_base_url());
+    api = api.with_trusted_proxies(settings.trusted_proxies().to_vec());
     api = api.with_browser_return_url(settings.auth_browser_return_url());
+    #[cfg(debug_assertions)]
     if let Some(test) = settings.test_credential() {
         let now = melodee_domain::reporting::Timestamp::from_millis(
             std::time::SystemTime::now()

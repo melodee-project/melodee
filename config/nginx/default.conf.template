@@ -76,6 +76,7 @@ server {
         # The redirect carries the reviewed Auth policy too, so a client that
         # inspects the redirect cannot see a header-less origin response.
         include /etc/nginx/melodee-auth-security-headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
         return 308 /auth/login;
     }
     location ^~ /admin/ {

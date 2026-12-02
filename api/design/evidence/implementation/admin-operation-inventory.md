@@ -1,29 +1,30 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.0.1** by `scripts/admin_inventory.py`.
+Generated from OpenAPI **1.1.0** by `scripts/admin_inventory.py`.
 Total: **90** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 14 |
 | `catalog.admin.write` | 28 |
-| `operations.read` | 15 |
-| `operations.write` | 23 |
+| `interactive-only` | 20 |
+| `operations.read` | 7 |
+| `operations.write` | 11 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
 | `reporting.read` | 8 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
-| `listAdminAccounts` | GET | `/api/v1/admin/accounts` | `operations.read` | `admin_accounts` |
-| `listAdminAccountInvitations` | GET | `/api/v1/admin/accounts/invitations` | `operations.read` | `admin_accounts` |
-| `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | `operations.write` | `admin_accounts` |
-| `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | `operations.write` | `admin_accounts` |
-| `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | `operations.read` | `admin_accounts` |
-| `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `operations.write` | `admin_accounts` |
-| `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `operations.write` | `admin_accounts` |
-| `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `operations.write` | `admin_accounts` |
-| `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `operations.write` | `admin_accounts` |
+| `listAdminAccounts` | GET | `/api/v1/admin/accounts` | `interactive-only` | `admin_accounts` |
+| `listAdminAccountInvitations` | GET | `/api/v1/admin/accounts/invitations` | `interactive-only` | `admin_accounts` |
+| `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | `interactive-only` | `admin_accounts` |
+| `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | `interactive-only` | `admin_accounts` |
+| `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | `interactive-only` | `admin_accounts` |
+| `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
+| `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
+| `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `interactive-only` | `admin_accounts` |
+| `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `interactive-only` | `admin_accounts` |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
@@ -35,7 +36,7 @@ Total: **90** administrative operations.
 | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin_catalog` |
-| `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `operations.read` | `admin_accounts` |
+| `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `interactive-only` | `admin_accounts` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
 | `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin_catalog` |
@@ -79,21 +80,21 @@ Total: **90** administrative operations.
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin_reports` |
 | `adminReportQuality` | GET | `/api/v1/admin/reports/quality` | `reporting.read` | `admin_reports` |
 | `adminListReportSnapshots` | GET | `/api/v1/admin/reports/snapshots` | `reporting.read` | `admin_reports` |
-| `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | `operations.write` | `admin_reports` |
+| `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | `interactive-only` | `admin_reports` |
 | `adminGetReportSnapshot` | GET | `/api/v1/admin/reports/snapshots/{snapshot_id}` | `reporting.read` | `admin_reports` |
 | `adminReportStorage` | GET | `/api/v1/admin/reports/storage` | `reporting.read` | `admin_reports` |
 | `adminListReviews` | GET | `/api/v1/admin/reviews` | `catalog.admin.read` | `admin_catalog` |
 | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | `catalog.admin.write` | `admin_catalog` |
-| `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | `operations.read` | `admin_storage` |
-| `adminGetStorageAsset` | GET | `/api/v1/admin/storage/assets/{asset_id}` | `operations.read` | `admin_storage` |
-| `adminMoveAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/move` | `operations.write` | `admin_storage` |
-| `adminEnqueueStorageMove` | POST | `/api/v1/admin/storage/assets/{asset_id}/move-jobs` | `operations.write` | `admin_storage` |
-| `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | `operations.write` | `admin_storage` |
-| `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | `operations.write` | `admin_storage` |
-| `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `operations.read` | `admin_storage` |
-| `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `operations.read` | `admin_storage` |
-| `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `operations.write` | `admin_storage` |
+| `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | `interactive-only` | `admin_storage` |
+| `adminGetStorageAsset` | GET | `/api/v1/admin/storage/assets/{asset_id}` | `interactive-only` | `admin_storage` |
+| `adminMoveAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/move` | `interactive-only` | `admin_storage` |
+| `adminEnqueueStorageMove` | POST | `/api/v1/admin/storage/assets/{asset_id}/move-jobs` | `interactive-only` | `admin_storage` |
+| `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | `interactive-only` | `admin_storage` |
+| `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | `interactive-only` | `admin_storage` |
+| `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `interactive-only` | `admin_storage` |
+| `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `interactive-only` | `admin_storage` |
+| `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `interactive-only` | `admin_storage` |
 | `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseTrackAsset` | DELETE | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin_catalog` |
 | `adminLockTrackAsset` | PUT | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin_catalog` |

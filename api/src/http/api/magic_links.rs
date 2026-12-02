@@ -99,8 +99,16 @@ pub async fn confirm(
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     let now = Timestamp::from_millis(system_now_ms());
+    // Consumption and issuance share one transaction: a disabled account or a
+    // failed grant rolls the consumption back, and a committed grant cannot be
+    // produced twice from the same link.
+    let mut tx = api
+        .pool()
+        .begin()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
     let account =
-        magic_link::confirm_sign_in(api.pool(), &body.token, body.binding.as_deref(), now)
+        magic_link::consume_sign_in_in_tx(&mut tx, &body.token, body.binding.as_deref(), now)
             .await
             .map_err(|error| match error {
                 magic_link::MagicLinkError::Store(store) => ApiError::from_store(store),
@@ -110,8 +118,8 @@ pub async fn confirm(
                     ApiError::unauthenticated("the magic link is not valid")
                 }
             })?;
-    let issued = durable::issue(
-        api.pool(),
+    let issued = durable::issue_in_tx(
+        &mut tx,
         account,
         "magic_link",
         now,
@@ -125,6 +133,9 @@ pub async fn confirm(
             ApiError::unauthenticated("the account is not available")
         }
     })?;
+    tx.commit()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
     let _ = crate::auth::management::record_event(
         api.pool(),
         Some(account),

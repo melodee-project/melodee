@@ -46,10 +46,12 @@ pub struct StartResponse {
 pub struct ApproveRequest {
     /// Human-entered code.
     pub user_code: String,
-    /// Registered public client id shown to the approver.
-    pub client_id: String,
-    /// Scopes shown to the approver.
-    pub scopes: Vec<String>,
+    /// Registered public client id shown to the approver. Optional for
+    /// compatibility; when omitted the stored grant is used and never widened.
+    pub client_id: Option<String>,
+    /// Scopes shown to the approver. Optional for compatibility; when supplied
+    /// they must exactly match the stored grant.
+    pub scopes: Option<Vec<String>>,
 }
 
 /// Denial request. Denial needs only the code; it grants nothing.
@@ -197,8 +199,8 @@ pub async fn approve(
     let scopes = device::approve(
         api.pool(),
         &body.user_code,
-        &body.client_id,
-        &body.scopes,
+        body.client_id.as_deref(),
+        body.scopes.as_deref(),
         authenticated.account,
         Timestamp::from_millis(system_now_ms()),
     )
@@ -234,20 +236,30 @@ pub async fn deny(
 /// `POST /api/v1/auth/device/token`
 pub async fn token(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     Json(body): Json<TokenRequest>,
 ) -> Result<Json<TokenResponse>, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     check_client(api, &body.client_id)?;
+    require_admission(api.pool(), crate::auth::budget::DEVICE_TOKEN, &source).await?;
     let now = Timestamp::from_millis(system_now_ms());
-    match device::poll(api.pool(), &body.device_code, now)
+    // Approval consumption and credential issuance share one transaction. A
+    // failure rolls the approval back atomically; there is no post-hoc restore
+    // that could re-enable a grant whose credential may already exist.
+    let mut tx = api
+        .pool()
+        .begin()
         .await
-        .map_err(map_error)?
-    {
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let poll = device::poll_in_tx(&mut tx, &body.device_code, now)
+        .await
+        .map_err(map_error)?;
+    match poll {
         Poll::Approved { account, scopes } => {
-            let issued = crate::auth::automation::issue(
-                api.pool(),
+            let issued = crate::auth::automation::issue_in_tx(
+                &mut tx,
                 account,
                 "cli-device",
                 "device authorization grant",
@@ -259,21 +271,16 @@ pub async fn token(
                 "device-grant",
                 now,
             )
-            .await;
-            let issued = match issued {
-                Ok(issued) => issued,
-                Err(error) => {
-                    // The approval was consumed but no credential exists. Restore
-                    // it so the client can retry instead of losing the grant.
-                    let _ = device::restore_approval(api.pool(), &body.device_code, now).await;
-                    return Err(match error {
-                        crate::auth::automation::AutomationError::Store(store) => {
-                            ApiError::from_store(store)
-                        }
-                        other => ApiError::unprocessable("device_token_failed", other.to_string()),
-                    });
+            .await
+            .map_err(|error| match error {
+                crate::auth::automation::AutomationError::Store(store) => {
+                    ApiError::from_store(store)
                 }
-            };
+                other => ApiError::unprocessable("device_token_failed", other.to_string()),
+            })?;
+            tx.commit()
+                .await
+                .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
             let _ = crate::auth::management::record_event(
                 api.pool(),
                 Some(account),
@@ -291,22 +298,32 @@ pub async fn token(
                 scopes: issued.scopes,
             }))
         }
-        Poll::Pending => Err(ApiError::bad_request(
-            "authorization_pending",
-            "the user has not approved this device yet",
-        )),
-        Poll::SlowDown => Err(ApiError::bad_request(
-            "slow_down",
-            "polling faster than the advertised interval",
-        )),
-        Poll::Denied => Err(ApiError::bad_request(
-            "access_denied",
-            "the user denied this device",
-        )),
-        Poll::Expired => Err(ApiError::bad_request(
-            "expired_token",
-            "the device code is expired or consumed",
-        )),
+        other => {
+            // Persist interval/status observations even when this poll is not the
+            // one that completes the grant.
+            tx.commit()
+                .await
+                .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+            match other {
+                Poll::Pending => Err(ApiError::bad_request(
+                    "authorization_pending",
+                    "the user has not approved this device yet",
+                )),
+                Poll::SlowDown => Err(ApiError::bad_request(
+                    "slow_down",
+                    "polling faster than the advertised interval",
+                )),
+                Poll::Denied => Err(ApiError::bad_request(
+                    "access_denied",
+                    "the user denied this device",
+                )),
+                Poll::Expired => Err(ApiError::bad_request(
+                    "expired_token",
+                    "the device code is expired or consumed",
+                )),
+                Poll::Approved { .. } => unreachable!("approved handled above"),
+            }
+        }
     }
 }
 

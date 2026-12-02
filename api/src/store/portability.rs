@@ -1660,10 +1660,30 @@ async fn apply_playlist(
     Ok(Some(format!("playlist {public} created")))
 }
 
-/// Export the account's portable state.
+/// Hard cap on rows read for one export.
+///
+/// The export document is bounded by construction; a larger account receives a
+/// stable error instead of an unbounded allocation. This is not a substitute for
+/// a streaming export, which remains a qualification gap.
+const EXPORT_ROW_CAP: usize = 200_000;
+
+fn enforce_export_bound(row_count: usize) -> Result<(), StoreError> {
+    if row_count > EXPORT_ROW_CAP {
+        return Err(StoreError::InvalidInput(format!(
+            "export exceeds the {EXPORT_ROW_CAP}-row bound; the account state is too large for a single whole-state export"
+        )));
+    }
+    Ok(())
+}
+
+/// Export one account's portable state.
+///
+/// The document is bounded by [`EXPORT_ROW_CAP`] and hashed with SHA-256 so an
+/// import plan can prove it read exactly these bytes.
 ///
 /// # Errors
-/// Returns [`StoreError`] for database failure.
+/// Returns [`StoreError::InvalidInput`] when the account exceeds the export row
+/// bound and [`StoreError`] for database failure.
 #[allow(clippy::too_many_lines)] // one consistent export document
 pub async fn export(
     pool: &PgPool,
@@ -1675,7 +1695,7 @@ pub async fn export(
     let favorites: Vec<(Uuid, i64)> = sqlx::query_as(
         "SELECT t.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint \
          FROM track_favorite f JOIN track t ON t.id = f.track_id \
-         WHERE f.account_id = $1 ORDER BY f.favorited_at, f.track_id",
+         WHERE f.account_id = $1 ORDER BY f.favorited_at, f.track_id LIMIT 200001",
     )
     .bind(account_key)
     .fetch_all(pool)
@@ -1683,7 +1703,7 @@ pub async fn export(
     let ratings: Vec<(Uuid, i16, i64)> = sqlx::query_as(
         "SELECT t.public_id, r.rating, (EXTRACT(EPOCH FROM r.rated_at) * 1000)::bigint \
          FROM track_rating r JOIN track t ON t.id = r.track_id \
-         WHERE r.account_id = $1 ORDER BY r.rated_at, r.track_id",
+         WHERE r.account_id = $1 ORDER BY r.rated_at, r.track_id LIMIT 200001",
     )
     .bind(account_key)
     .fetch_all(pool)
@@ -1691,7 +1711,7 @@ pub async fn export(
     let dislikes: Vec<(Uuid, i64)> = sqlx::query_as(
         "SELECT t.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint \
          FROM track_dislike d JOIN track t ON t.id = d.track_id \
-         WHERE d.account_id = $1 ORDER BY d.disliked_at, d.track_id",
+         WHERE d.account_id = $1 ORDER BY d.disliked_at, d.track_id LIMIT 200001",
     )
     .bind(account_key)
     .fetch_all(pool)
@@ -1702,7 +1722,7 @@ pub async fn export(
                 e.playback_source, e.qualification \
          FROM listening_event e JOIN track t ON t.id = e.track_id \
          WHERE e.listener_namespace = 'account' AND e.listener_id = $1 \
-         ORDER BY e.occurred_at, e.id",
+         ORDER BY e.occurred_at, e.id LIMIT 200001",
     )
     .bind(account.to_string())
     .fetch_all(pool)
@@ -1711,7 +1731,7 @@ pub async fn export(
         "SELECT t.public_id, s.play_count, s.played_ms, \
                 (EXTRACT(EPOCH FROM s.last_played_at) * 1000)::bigint \
          FROM historical_play_summary s JOIN track t ON t.id = s.track_id \
-         WHERE s.account_id = $1 ORDER BY s.play_count DESC, t.id",
+         WHERE s.account_id = $1 ORDER BY s.play_count DESC, t.id LIMIT 200001",
     )
     .bind(account_key)
     .fetch_all(pool)
@@ -1719,7 +1739,7 @@ pub async fn export(
     let playlists: Vec<RawPlaylist> = sqlx::query_as(
         "SELECT public_id, title, description, kind, visibility, mql_query, \
                     to_char(concert_date, 'YYYY-MM-DD') \
-             FROM playlist WHERE account_id = $1 AND retired_at IS NULL ORDER BY id",
+             FROM playlist WHERE account_id = $1 AND retired_at IS NULL ORDER BY id LIMIT 200001",
     )
     .bind(account_key)
     .fetch_all(pool)
@@ -1729,7 +1749,7 @@ pub async fn export(
         let entries: Vec<(Uuid, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT t.public_id, e.section, e.note FROM playlist_entry e \
              JOIN track t ON t.id = e.track_id WHERE e.playlist_id = \
-                (SELECT id FROM playlist WHERE public_id = $1) ORDER BY e.position",
+                (SELECT id FROM playlist WHERE public_id = $1) ORDER BY e.position LIMIT 200001",
         )
         .bind(public)
         .fetch_all(pool)
@@ -1856,6 +1876,18 @@ pub async fn export(
             excluded_genres: genres,
         }),
     };
+    let row_count = document.favorites.len()
+        + document.ratings.len()
+        + document.dislikes.len()
+        + document.history.events.len()
+        + document.history.summaries.len()
+        + document.playlists.len()
+        + document
+            .playlists
+            .iter()
+            .map(|playlist| playlist.entries.len())
+            .sum::<usize>();
+    enforce_export_bound(row_count)?;
     let digest = digest_bytes(
         &serde_json::to_vec(&document)
             .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
@@ -1981,5 +2013,21 @@ pub async fn apply_to_completion(
         if outcome.status == "applied" {
             return Ok(outcome);
         }
+    }
+}
+
+#[cfg(test)]
+mod export_bound_tests {
+    use super::*;
+
+    #[test]
+    fn over_cap_export_reports_the_truthful_condition() {
+        let error = enforce_export_bound(EXPORT_ROW_CAP + 1).expect_err("over cap");
+        let StoreError::InvalidInput(message) = error else {
+            panic!("unexpected error");
+        };
+        assert!(message.contains("too large for a single whole-state export"));
+        assert!(!message.contains("smaller scopes"));
+        assert!(enforce_export_bound(EXPORT_ROW_CAP).is_ok());
     }
 }

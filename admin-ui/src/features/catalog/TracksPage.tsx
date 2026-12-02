@@ -128,8 +128,8 @@ function TrackInspector({
                 {
                   term: "Credits",
                   value:
-                    detail.credits.length > 0
-                      ? detail.credits
+                    (detail.credits ?? []).length > 0
+                      ? (detail.credits ?? [])
                           .map((credit) => `${credit.artistName} (${credit.role})`)
                           .join(" · ")
                       : "No structured credits",
@@ -137,8 +137,8 @@ function TrackInspector({
                 {
                   term: "Releases",
                   value:
-                    detail.memberships.length > 0
-                      ? detail.memberships
+                    (detail.memberships ?? []).length > 0
+                      ? (detail.memberships ?? [])
                           .map(
                             (membership) =>
                               `${membership.releaseTitle} · disc ${membership.discNumber} · ${membership.position}`,

@@ -7,8 +7,8 @@
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
 use sha2::{Digest, Sha256};
-use sqlx::PgPool;
 use sqlx::types::Uuid;
+use sqlx::{PgPool, Postgres, Transaction};
 
 use super::session::AccountId;
 use super::token::SessionToken;
@@ -244,6 +244,13 @@ pub async fn reserve_attempt(
     now: Timestamp,
 ) -> Result<(), DeviceError> {
     let mut tx = pool.begin().await?;
+    // Serialize the whole check-and-insert budget update per account. Without
+    // this lock, concurrent requests each observe count < limit and together
+    // exceed it under READ COMMITTED.
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(account.public_id().to_hyphenated())
+        .execute(&mut *tx)
+        .await?;
     let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
         .bind(account.public_id().as_uuid())
         .fetch_optional(&mut *tx)
@@ -278,8 +285,8 @@ pub async fn reserve_attempt(
 pub async fn approve(
     pool: &PgPool,
     user_code: &str,
-    client_id: &str,
-    expected_scopes: &[String],
+    client_id: Option<&str>,
+    expected_scopes: Option<&[String]>,
     account: AccountId,
     now: Timestamp,
 ) -> Result<Vec<String>, DeviceError> {
@@ -309,7 +316,9 @@ pub async fn approve(
     let Some((id, stored_client)) = row else {
         return Err(DeviceError::NotFound);
     };
-    if stored_client != client_id {
+    if let Some(client_id) = client_id
+        && stored_client != client_id
+    {
         return Err(DeviceError::Invalid(
             "the reviewed client does not match this grant".to_owned(),
         ));
@@ -320,12 +329,17 @@ pub async fn approve(
             .fetch_all(pool)
             .await?;
     let scopes: Vec<String> = scopes.into_iter().map(|(scope,)| scope).collect();
-    let mut reviewed = validate_scopes(expected_scopes)?;
-    reviewed.sort_unstable();
-    if reviewed != scopes {
-        return Err(DeviceError::Invalid(
-            "the reviewed scopes do not match this grant".to_owned(),
-        ));
+    // A legacy approver body may name only the user code. The stored grant is
+    // still the reviewed consent: when the caller supplies the client/scopes they
+    // must match exactly, and omission never broadens what is approved.
+    if let Some(expected) = expected_scopes {
+        let mut reviewed = validate_scopes(expected)?;
+        reviewed.sort_unstable();
+        if reviewed != scopes {
+            return Err(DeviceError::Invalid(
+                "the reviewed scopes do not match this grant".to_owned(),
+            ));
+        }
     }
     for scope in &scopes {
         let Some(capability) = crate::auth::automation::required_capability(scope) else {
@@ -344,7 +358,8 @@ pub async fn approve(
     let updated = sqlx::query(
         "UPDATE auth_device_code SET status = 'approved', account_id = $2, \
                 approved_at = to_timestamp($3::bigint / 1000.0) \
-         WHERE id = $1 AND status = 'pending' AND client_id = $4",
+         WHERE id = $1 AND status = 'pending' \
+           AND ($4::text IS NULL OR client_id = $4)",
     )
     .bind(id)
     .bind(account_key)
@@ -363,6 +378,25 @@ pub async fn approve(
 /// # Errors
 /// Returns [`DeviceError`] for malformed codes or database failure.
 pub async fn poll(pool: &PgPool, device_code: &str, now: Timestamp) -> Result<Poll, DeviceError> {
+    let mut tx = pool.begin().await?;
+    let outcome = poll_in_tx(&mut tx, device_code, now).await?;
+    tx.commit().await?;
+    Ok(outcome)
+}
+
+/// Poll a device grant inside an existing transaction.
+///
+/// An approved grant is consumed by the caller's transaction so issuance and
+/// consumption commit or roll back together. Pending polls still update their
+/// bounded interval.
+///
+/// # Errors
+/// Returns [`DeviceError`] for malformed codes or database failure.
+pub async fn poll_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    device_code: &str,
+    now: Timestamp,
+) -> Result<Poll, DeviceError> {
     let token = SessionToken::parse(device_code)
         .map_err(|_| DeviceError::Invalid("device code must be 64 hex".to_owned()))?;
     let digest = sha256_hex(token.expose().as_bytes());
@@ -373,7 +407,7 @@ pub async fn poll(pool: &PgPool, device_code: &str, now: Timestamp) -> Result<Po
          FROM auth_device_code d WHERE device_code_digest = $1",
     )
     .bind(&digest)
-    .fetch_optional(pool)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((id, status, account, interval, last_polled)) = row else {
         return Ok(Poll::Expired);
@@ -383,7 +417,7 @@ pub async fn poll(pool: &PgPool, device_code: &str, now: Timestamp) -> Result<Po
     )
     .bind(id)
     .bind(millis(now))
-    .fetch_one(pool)
+    .fetch_one(&mut **tx)
     .await?;
     if expired || status == "consumed" || status == "expired" {
         return Ok(Poll::Expired);
@@ -392,30 +426,7 @@ pub async fn poll(pool: &PgPool, device_code: &str, now: Timestamp) -> Result<Po
         return Ok(Poll::Denied);
     }
     if status == "approved" {
-        let row: Option<(i64, Option<Uuid>)> = sqlx::query_as(
-            "UPDATE auth_device_code d SET status = 'consumed', \
-                    consumed_at = to_timestamp($2::bigint / 1000.0) \
-             WHERE id = $1 AND status = 'approved' \
-             RETURNING id, (SELECT public_id FROM account WHERE id = d.account_id)",
-        )
-        .bind(id)
-        .bind(millis(now))
-        .fetch_optional(pool)
-        .await?;
-        let Some((id, account)) = row else {
-            return Ok(Poll::Expired);
-        };
-        let account = account.ok_or(DeviceError::Unavailable)?;
-        let scopes: Vec<(String,)> = sqlx::query_as(
-            "SELECT scope FROM auth_device_scope WHERE device_id = $1 ORDER BY scope",
-        )
-        .bind(id)
-        .fetch_all(pool)
-        .await?;
-        return Ok(Poll::Approved {
-            account: AccountId::from_public(PublicId::from_uuid(account)),
-            scopes: scopes.into_iter().map(|(scope,)| scope).collect(),
-        });
+        return consume_approved_in_tx(tx, device_code, now).await;
     }
     if let Some(last) = last_polled {
         let elapsed = now
@@ -431,10 +442,82 @@ pub async fn poll(pool: &PgPool, device_code: &str, now: Timestamp) -> Result<Po
     )
     .bind(id)
     .bind(millis(now))
-    .execute(pool)
+    .execute(&mut **tx)
     .await?;
     let _ = account;
     Ok(Poll::Pending)
+}
+
+/// Consume an approved device grant inside an existing transaction.
+///
+/// The code row is marked consumed only when it is approved, unexpired and owned
+/// by an active account. Callers issue the scoped credential in the same
+/// transaction, so a failed issuance rolls the approval back instead of
+/// restoring a grant that may already have committed.
+///
+/// # Errors
+/// Returns [`DeviceError`] for malformed codes, an unusable approval or database
+/// failure.
+pub async fn consume_approved_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    device_code: &str,
+    now: Timestamp,
+) -> Result<Poll, DeviceError> {
+    let token = SessionToken::parse(device_code)
+        .map_err(|_| DeviceError::Invalid("device code must be 64 hex".to_owned()))?;
+    let digest = sha256_hex(token.expose().as_bytes());
+    let row: Option<(i64, String, bool, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT d.id, d.status, d.expires_at <= to_timestamp($2::bigint / 1000.0), \
+                (SELECT a.public_id FROM account a WHERE a.id = d.account_id), \
+                EXISTS (SELECT 1 FROM account a \
+                        WHERE a.id = d.account_id AND a.status = 'active') \
+         FROM auth_device_code d WHERE d.device_code_digest = $1 \
+         FOR UPDATE OF d",
+    )
+    .bind(&digest)
+    .bind(millis(now))
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((id, status, expired, account, account_active)) = row else {
+        return Ok(Poll::Expired);
+    };
+    if expired || status == "consumed" || status == "expired" {
+        return Ok(Poll::Expired);
+    }
+    if status == "denied" {
+        return Ok(Poll::Denied);
+    }
+    if status != "approved" {
+        return Ok(Poll::Pending);
+    }
+    if !account_active {
+        // The approval exists but cannot become a usable grant. Failing before
+        // the consumption update leaves the code retryable if the account is
+        // restored, without reviving anything already revoked.
+        return Err(DeviceError::Unavailable);
+    }
+    let account = account.ok_or(DeviceError::Unavailable)?;
+    let updated = sqlx::query(
+        "UPDATE auth_device_code SET status = 'consumed', \
+                consumed_at = to_timestamp($2::bigint / 1000.0) \
+         WHERE id = $1 AND status = 'approved'",
+    )
+    .bind(id)
+    .bind(millis(now))
+    .execute(&mut **tx)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Ok(Poll::Expired);
+    }
+    let scopes: Vec<(String,)> =
+        sqlx::query_as("SELECT scope FROM auth_device_scope WHERE device_id = $1 ORDER BY scope")
+            .bind(id)
+            .fetch_all(&mut **tx)
+            .await?;
+    Ok(Poll::Approved {
+        account: AccountId::from_public(PublicId::from_uuid(account)),
+        scopes: scopes.into_iter().map(|(scope,)| scope).collect(),
+    })
 }
 
 /// Deny a pending device grant from an authenticated recent session.
@@ -461,35 +544,6 @@ pub async fn deny(
     } else {
         Err(DeviceError::NotFound)
     }
-}
-
-/// Restore a consumed device approval after grant issuance failed.
-///
-/// The device code is consumed before the scoped credential is written. If that
-/// write fails, the approval is restored within a short window so the polling
-/// client can retry instead of losing the grant. No credential was issued, so a
-/// retry cannot duplicate one.
-///
-/// # Errors
-/// Returns [`DeviceError`] for database failure.
-pub async fn restore_approval(
-    pool: &PgPool,
-    device_code: &str,
-    now: Timestamp,
-) -> Result<bool, DeviceError> {
-    let token = SessionToken::parse(device_code)
-        .map_err(|_| DeviceError::Invalid("device code must be 64 hex".to_owned()))?;
-    let digest = sha256_hex(token.expose().as_bytes());
-    let updated = sqlx::query(
-        "UPDATE auth_device_code SET status = 'approved', consumed_at = NULL \
-         WHERE device_code_digest = $1 AND status = 'consumed' \
-           AND consumed_at > to_timestamp($2::bigint / 1000.0) - interval '60 seconds'",
-    )
-    .bind(&digest)
-    .bind(millis(now))
-    .execute(pool)
-    .await?;
-    Ok(updated.rows_affected() == 1)
 }
 
 /// Delete expired device codes and their scopes after retention.

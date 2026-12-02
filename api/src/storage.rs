@@ -503,11 +503,18 @@ impl Volume {
         ))
     }
 
-    /// Resolve a stored relative path to an absolute path inside the object root.
+    /// Lexically resolve a stored relative path inside the object root.
+    ///
+    /// This deliberately does **not** touch the filesystem or verify the
+    /// components. It exists for internal containment construction and for
+    /// debug/test fixtures that must plant a hostile entry; production reads and
+    /// writes must use [`Volume::open_object`], [`Volume::read_object`],
+    /// [`Volume::publish`] or [`Volume::remove_object`]. The public accessor is
+    /// compiled out of release builds so it cannot become an escape hatch.
     ///
     /// # Errors
     /// Rejects absolute paths, `.`/`..` components and paths outside `objects/`.
-    pub fn object_path(&self, relative_path: &str) -> Result<PathBuf, StorageError> {
+    fn object_path_impl(&self, relative_path: &str) -> Result<PathBuf, StorageError> {
         let relative = Path::new(relative_path);
         let mut components = relative.components();
         let first = components.next();
@@ -529,6 +536,15 @@ impl Volume {
             });
         }
         Ok(self.root.join(relative))
+    }
+
+    /// Debug/test-only lexical path accessor. Never present in release builds.
+    ///
+    /// # Errors
+    /// Same as [`Volume::object_path_impl`].
+    #[cfg(any(test, debug_assertions))]
+    pub fn object_path(&self, relative_path: &str) -> Result<PathBuf, StorageError> {
+        self.object_path_impl(relative_path)
     }
 
     /// Publish content at its deterministic path.
@@ -652,6 +668,7 @@ impl Volume {
                 });
             }
             Ok(_) => {
+                crate::metrics::WORK.record_existing_object_check();
                 let existing = Self::digest_of_path(&target.path)?;
                 let _ = fs::remove_file(&staging_path);
                 if existing == digest {
@@ -676,6 +693,7 @@ impl Volume {
             }
         }
 
+        crate::metrics::WORK.record_publication();
         fs::rename(&staging_path, &target.path).map_err(|error| {
             let _ = fs::remove_file(&staging_path);
             StorageError::io("rename staged object", Some(&target.path), error)
@@ -769,7 +787,7 @@ impl Volume {
     ) -> Result<ContainedTarget, StorageError> {
         // Validate the lexical shape first: absolute paths, `..` and paths that
         // do not start at `objects/` are rejected before the filesystem is touched.
-        self.object_path(relative_path)?;
+        self.object_path_impl(relative_path)?;
         let relative = Path::new(relative_path);
         let mut names: Vec<&OsStr> = Vec::new();
         for component in relative.components() {

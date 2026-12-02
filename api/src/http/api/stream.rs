@@ -113,14 +113,25 @@ pub async fn serve_track(
     let volume = api.volumes().get(location.volume_id).ok_or_else(|| {
         ApiError::unavailable("the storage volume is not mounted in this process")
     })?;
-    let path = volume
-        .object_path(&location.relative_path)
-        .map_err(|_| ApiError::internal("the recorded object path is not safe"))?;
-    let metadata = match tokio::fs::metadata(&path).await {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+    // Open through the storage boundary, not a lexical path: every parent and
+    // the final component are resolved with no-follow identity checks, and the
+    // returned descriptor is the authoritative object for the rest of this
+    // response. Size, range validation and bytes therefore all describe the
+    // verified inode even if the path is swapped concurrently.
+    let std_file = match volume.open_object(&location.relative_path) {
+        Ok(file) => file,
+        Err(crate::storage::StorageError::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
             return Err(ApiError::unavailable("the published object is not present"));
         }
+        Err(error) => {
+            tracing::error!(error = %error, "stream open through storage boundary failed");
+            return Err(ApiError::internal("the asset could not be opened"));
+        }
+    };
+    let metadata = match std_file.metadata() {
+        Ok(metadata) => metadata,
         Err(error) => {
             tracing::error!(error = %error, "stream metadata failure");
             return Err(ApiError::internal("the asset could not be opened"));
@@ -189,15 +200,9 @@ pub async fn serve_track(
         None => (StatusCode::OK, 0, total, None),
     };
 
-    let mut file = match tokio::fs::File::open(&path).await {
-        Ok(file) => file,
-        Err(error) => {
-            tracing::error!(error = %error, "stream open failure");
-            return Err(ApiError::unavailable(
-                "the published object is not readable",
-            ));
-        }
-    };
+    // The verified descriptor opened above is converted to the async reader; the
+    // path is never reopened, so a concurrent replacement cannot splice bytes.
+    let mut file = tokio::fs::File::from_std(std_file);
     if start > 0
         && let Err(error) = file.seek(std::io::SeekFrom::Start(start)).await
     {

@@ -97,8 +97,17 @@ pub async fn confirm(
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     let now = Timestamp::from_millis(system_now_ms());
+    // One transaction owns the whole finalization: active-account eligibility,
+    // one-time link consumption, revocation of prior families, the replacement
+    // session and its durable metadata. Any failure rolls every effect back, so
+    // an ambiguous outcome can never consume twice or revive a revoked family.
+    let mut tx = api
+        .pool()
+        .begin()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
     let account =
-        magic_link::confirm_recovery(api.pool(), &body.token, body.binding.as_deref(), now)
+        magic_link::consume_recovery_in_tx(&mut tx, &body.token, body.binding.as_deref(), now)
             .await
             .map_err(|error| match error {
                 magic_link::MagicLinkError::Store(store) => ApiError::from_store(store),
@@ -108,14 +117,11 @@ pub async fn confirm(
                     ApiError::unauthenticated("the recovery link is not valid")
                 }
             })?;
-    if let Err(error) = management::revoke_all(api.pool(), account, now).await {
-        // The link was consumed but revocation failed; restore it so the user is
-        // not locked out by a transient failure.
-        let _ = magic_link::restore_recovery(api.pool(), &body.token, now).await;
-        return Err(ApiError::from_store(error));
-    }
-    let issued = durable::issue(
-        api.pool(),
+    let revoked = management::revoke_all_in_tx(&mut tx, account, now)
+        .await
+        .map_err(ApiError::from_store)?;
+    let issued = durable::issue_in_tx(
+        &mut tx,
         account,
         "recovery",
         now,
@@ -126,23 +132,22 @@ pub async fn confirm(
     .map_err(|error| match error {
         durable::DurableAuthError::Store(store) => ApiError::from_store(store),
         durable::DurableAuthError::Auth(_) => {
-            // Issuance failed after consumption: restore the link for a safe
-            // retry. No session exists, so nothing is duplicated.
             ApiError::unauthenticated("the account is not available")
         }
-    });
-    let issued = match issued {
-        Ok(issued) => issued,
-        Err(error) => {
-            let _ = magic_link::restore_recovery(
-                api.pool(),
-                &body.token,
-                Timestamp::from_millis(system_now_ms()),
-            )
-            .await;
-            return Err(error);
-        }
-    };
+    })?;
+    tx.commit()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let _ = crate::auth::management::record_event(
+        api.pool(),
+        Some(account),
+        &account.public_id().to_hyphenated(),
+        "auth.recovery",
+        None,
+        "success",
+        Some(&format!("families={revoked}")),
+    )
+    .await;
     let _ = crate::auth::management::record_event(
         api.pool(),
         Some(account),

@@ -96,6 +96,34 @@ pub const GOOGLE_START: Admission = Admission {
     global: 1_200,
 };
 
+/// Google sign-in token exchange admission. A verified token is expensive
+/// (JWKS verification); the window still allows retries after a transient
+/// provider failure.
+pub const GOOGLE_TOKEN: Admission = Admission {
+    scope: "admission.google_token",
+    window_ms: 10 * 60 * 1_000,
+    per_source: 60,
+    global: 1_200,
+};
+
+/// Device-token polling admission. A legitimate CLI polls about once per
+/// advertised interval (5 s), which is 120 polls per ten minutes; this leaves
+/// headroom while bounding a flood of distinct unknown codes.
+pub const DEVICE_TOKEN: Admission = Admission {
+    scope: "admission.device_token",
+    window_ms: 10 * 60 * 1_000,
+    per_source: 240,
+    global: 4_800,
+};
+
+/// Anonymous invitation acceptance admission (per hour).
+pub const INVITATION_ACCEPT: Admission = Admission {
+    scope: "admission.invitation_accept",
+    window_ms: 60 * 60 * 1_000,
+    per_source: 30,
+    global: 600,
+};
+
 /// Administrator bootstrap admission (per hour). Bootstrap is a one-time setup
 /// path, so the bound is intentionally small.
 pub const BOOTSTRAP: Admission = Admission {
@@ -144,6 +172,9 @@ mod tests {
             DEVICE_CODE_START,
             PASSKEY_START,
             GOOGLE_START,
+            GOOGLE_TOKEN,
+            DEVICE_TOKEN,
+            INVITATION_ACCEPT,
             BOOTSTRAP,
         ] {
             assert!(policy.window_ms > 0);

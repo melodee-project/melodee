@@ -52,7 +52,7 @@ determinable pre-migration state. Qualification exercised this on a disposable
 PostgreSQL 17.6 cluster by forcing the embedded index migration (`0057`) to wait
 on a conflicting `ACCESS EXCLUSIVE` lock, killing the migration at the lock wait,
 then resuming. Evidence is under
-[`design/evidence/qualification/`](../design/evidence/qualification/).
+`design/evidence/qualification/`.
 
 An interruption **between** migrations leaves earlier migrations applied and
 later ones pending; restart is safe. An interruption during a long
@@ -110,5 +110,5 @@ no images are published for this baseline; the pending-migration path was
 therefore exercised by re-applying the embedded `0057` migration and is labelled
 as such. Do not present a same-candidate no-op upgrade as a previous-to-next
 release qualification. See
-[`design/evidence/qualification/`](../design/evidence/qualification/) for the
+`design/evidence/qualification/` for the
 literal measurements and replay commands.
