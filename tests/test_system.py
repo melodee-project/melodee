@@ -28,6 +28,7 @@ class SystemTests(unittest.TestCase):
         self.lock = system.read_lock()
         self.values = dict(COMPOSE_PROJECT_NAME='melodee', MELODEE_HOSTNAME='music.example.test',
                            MELODEE_BIND_IP='127.0.0.1', MELODEE_DB_PASSWORD='a'*64,
+                           MELODEE_APP_DB_PASSWORD='b'*64,
                            MELODEE_LIBRARY_PATH='./data/library', MELODEE_INBOUND_PATH='./data/inbound',
                            MELODEE_TLS_PATH='./secrets/tls', MELODEE_CLI_PATH='./cli-work',
                            MELODEE_STORAGE_GID=str(os.getgid()))
@@ -294,6 +295,34 @@ class SystemTests(unittest.TestCase):
                 self.assertTrue(cfg['services'][name].get('init'))
         self.assertIn('|| wget', ' '.join(cfg['services']['api']['healthcheck']['test']))
 
+    def test_credential_transition_rewrites_only_the_application_secret(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            env_path = root / '.env'
+            values = dict(self.values)
+            values.pop('MELODEE_APP_DB_PASSWORD')
+            env_path.write_text(''.join(f'{key}={value}\n' for key, value in values.items()))
+            env_path.chmod(0o600)
+            verify = mock.Mock(returncode=0, stdout='false|false|false|false|false\n')
+            denied = mock.Mock(returncode=1, stdout='', stderr='ERROR: permission denied')
+            with mock.patch.object(system, 'read_env', return_value=values), \
+                    mock.patch.object(system, 'project_resources',
+                                      return_value={'containers': ['melodee-postgres-1'],
+                                                    'volumes': [], 'networks': []}), \
+                    mock.patch.object(system, 'compose'), \
+                    mock.patch.object(system, 'ENV', env_path), \
+                    mock.patch.object(system.subprocess, 'run',
+                                      side_effect=[verify, denied, denied]), \
+                    redirect_stdout(io.StringIO()) as output:
+                system.db_credential_transition()
+            updated = system.read_env(env_path)
+            self.assertNotEqual(updated['MELODEE_APP_DB_PASSWORD'],
+                                updated['MELODEE_DB_PASSWORD'])
+            self.assertEqual(updated['MELODEE_DB_PASSWORD'], values['MELODEE_DB_PASSWORD'])
+            self.assertNotIn(updated['MELODEE_APP_DB_PASSWORD'], output.getvalue())
+            self.assertNotIn(updated['MELODEE_DB_PASSWORD'], output.getvalue())
+            self.assertEqual(stat.S_IMODE(env_path.stat().st_mode), 0o600)
+
     def test_edge_route_table_and_streaming_split(self):
         edge = (system.ROOT/'config/nginx/default.conf.template').read_text()
         locations = self.location_blocks(edge)
@@ -372,8 +401,28 @@ class SystemTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()):
             system.install(self.values, resume=True)
             commands = [call.args[1:] for call in compose.call_args_list]
-            self.assertIn(('run', '--rm', '--no-deps', '-T', 'api', 'migrate'), commands)
+            migrations = [command for command in commands if command[-1] == 'migrate']
+            self.assertEqual(len(migrations), 1)
+            self.assertIn('-e', migrations[0])
+            admin_url = f'MELODEE_DATABASE_URL=postgres://melodee:{self.values["MELODEE_DB_PASSWORD"]}@postgres:5432/melodee'
+            self.assertIn(admin_url, migrations[0])
             self.assertEqual(commands[-1], ('up', '-d'))
+
+    def test_runtime_uses_the_restricted_application_role(self):
+        production = (system.ROOT / 'compose.yaml').read_text(encoding='utf-8')
+        development = (system.ROOT / 'compose.dev.yaml').read_text(encoding='utf-8')
+        for name, text in (('compose.yaml', production), ('compose.dev.yaml', development)):
+            self.assertIn('melodee_app:${MELODEE_APP_DB_PASSWORD', text, name)
+            self.assertIn('MELODEE_APP_DB_PASSWORD:', text, name)
+            self.assertNotIn('MELODEE_APP_DB_PASSWORD: ${MELODEE_DB_PASSWORD', text, name)
+        # The production runtime never receives the bootstrap credential.
+        self.assertNotIn('postgres://melodee:', production)
+        # Development uses the bootstrap credential only for the one-shot
+        # migration service; the long-running API uses the application role.
+        self.assertEqual(development.count('postgres://melodee:${MELODEE_DB_PASSWORD'), 1)
+        api_block = development.split('  api:', 1)[1].split('  auth-ui:', 1)[0]
+        self.assertIn('environment: *dev-api-environment', api_block)
+        self.assertNotIn('postgres://melodee:', api_block)
 
     def test_install_warns_when_other_project_owns_a_database(self):
         empty = {'containers': [], 'volumes': [], 'networks': []}

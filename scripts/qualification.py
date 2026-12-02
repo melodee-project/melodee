@@ -325,6 +325,7 @@ def prepare(args: argparse.Namespace) -> str:
         "MELODEE_DEV_UID": str(os.getuid()),
         "MELODEE_DEV_GID": str(os.getgid()),
         "MELODEE_DB_PASSWORD": secrets.token_hex(32),
+        "MELODEE_APP_DB_PASSWORD": secrets.token_hex(32),
         "MELODEE_DEV_DATA": str(directory / "data"),
         "MELODEE_DEV_TLS": str(directory / "secrets/tls"),
         "MELODEE_DEV_CA": str(directory / "secrets/ca/dev-ca.crt"),
@@ -863,6 +864,7 @@ def restore(args: argparse.Namespace) -> None:
             values[key] = value
     values["COMPOSE_PROJECT_NAME"] = restored.project
     values["MELODEE_DB_PASSWORD"] = secrets.token_hex(32)
+    values["MELODEE_APP_DB_PASSWORD"] = secrets.token_hex(32)
     values["MELODEE_DEV_DATA"] = str(restore_root / "data")
     values["MELODEE_DEV_TLS"] = str(restore_root / "secrets/tls")
     values["MELODEE_DEV_CA"] = str(restore_root / "secrets/ca/dev-ca.crt")

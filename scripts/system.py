@@ -34,7 +34,7 @@ SETTINGS = {'COMPOSE_PROJECT_NAME', 'MELODEE_HOSTNAME', 'MELODEE_BIND_IP', 'MELO
 # Added after the first installations existed: optional in an existing private
 # .env, written by `configure`, and never interpolated from the caller's
 # environment. It is the numeric group the non-root API joins to reach storage.
-OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID'}
+OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD'}
 ENV_KEYS = SETTINGS | OPTIONAL_SETTINGS | {v[1] for v in KEYS.values()}
 # Provider configuration is read from the private `config/api.env` file that
 # Compose mounts as the API service environment. Every key is allowlisted and
@@ -142,8 +142,21 @@ def validate_settings(values: dict[str, str]) -> None:
         raise Failure('Starter supports an explicit IPv4 bind address only.') from exc
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,47}', values['COMPOSE_PROJECT_NAME']):
         raise Failure('Invalid Compose project name.')
-    if not re.fullmatch(r'[a-f0-9]{64}', values['MELODEE_DB_PASSWORD']):
-        raise Failure('DB password must be 64 lowercase hex characters (URL-safe generated secret).')
+    for key, label in (('MELODEE_DB_PASSWORD', 'bootstrap database'),
+                       ('MELODEE_APP_DB_PASSWORD', 'application database')):
+        value = values.get(key, '')
+        # Pre-transition installations may not have the application credential
+        # yet; status/stop/backup must still work. preflight enforces it before
+        # any deployment or runtime action.
+        if key == 'MELODEE_APP_DB_PASSWORD' and not value:
+            continue
+        if not re.fullmatch(r'[a-f0-9]{64}', value):
+            raise Failure(f'{label} password must be 64 lowercase hex characters '
+                          '(URL-safe generated secret).')
+    if values.get('MELODEE_APP_DB_PASSWORD') and (
+            values['MELODEE_DB_PASSWORD'] == values['MELODEE_APP_DB_PASSWORD']):
+        raise Failure('Bootstrap and application database passwords must be independently '
+                      'generated; reusing one credential defeats least privilege.')
     try:
         storage_gid = int(values['MELODEE_STORAGE_GID'])
     except (KeyError, ValueError) as exc:
@@ -311,6 +324,7 @@ def configure(hostname: str, bind: str, project: str) -> None:
     lock = read_lock()
     values = {'COMPOSE_PROJECT_NAME': project, 'MELODEE_HOSTNAME': hostname,
               'MELODEE_BIND_IP': bind, 'MELODEE_DB_PASSWORD': secrets.token_hex(32),
+              'MELODEE_APP_DB_PASSWORD': secrets.token_hex(32),
               'MELODEE_STORAGE_GID': str(os.getgid()),
               'MELODEE_LIBRARY_PATH': './data/library', 'MELODEE_INBOUND_PATH': './data/inbound',
               'MELODEE_TLS_PATH': './secrets/tls', 'MELODEE_CLI_PATH': './cli-work'}
@@ -373,6 +387,10 @@ def docker_output(args: list[str]) -> str:
 
 def preflight(candidate: bool = False, docker: bool = True) -> dict[str, str]:
     lock, values = read_lock(), read_env()
+    if not values.get('MELODEE_APP_DB_PASSWORD'):
+        raise Failure('MELODEE_APP_DB_PASSWORD is missing. Existing installations must run '
+                      '`python3 scripts/system.py db-credential-transition` before installing '
+                      'or starting the restricted runtime role.')
     check_pins(values, lock, candidate)
     validate_paths(values)
     if docker:
@@ -483,8 +501,12 @@ def install(values: dict[str, str], resume: bool = False, storage_name: str = 'L
     storage_probe(values)
     # migrate applies pending migrations and is expected to be idempotent for a
     # partial install; --check --require-current proves the result before serve.
-    compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate')
-    compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate', '--check', '--require-current')
+    admin_url = (f'postgres://melodee:{values["MELODEE_DB_PASSWORD"]}'
+                 '@postgres:5432/melodee')
+    compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
+            f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate')
+    compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
+            f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate', '--check', '--require-current')
     # Register the first volume before the API is expected to report readiness.
     # This is idempotent; the on-disk marker wins over a generated identity.
     register_volume(values, storage_name, storage_kind)
@@ -497,6 +519,102 @@ def install(values: dict[str, str], resume: bool = False, storage_name: str = 'L
     print('Then open https://<MELODEE_HOSTNAME>/auth/bootstrap and enrol a sign-in method.')
     if resume:
         print('Resumed an existing project. Partial registrations are reported rather than replaced.')
+
+
+def _replace_env_value(path: Path, key: str, value: str) -> None:
+    """Atomically replace one private setting without printing or losing others."""
+    lines = path.read_text(encoding='utf-8').splitlines()
+    found = False
+    updated = []
+    for line in lines:
+        if line.startswith(key + '='):
+            updated.append(f'{key}={value}')
+            found = True
+        else:
+            updated.append(line)
+    if not found:
+        updated.append(f'{key}={value}')
+    temporary = path.with_name(path.name + '.transition')
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as file:
+        file.write('\n'.join(updated) + '\n')
+    os.replace(temporary, path)
+
+
+def db_credential_transition() -> None:
+    """Give an existing installation an independent restricted application role.
+
+    Idempotent: rerunning after an interruption changes the application password
+    again, re-grants the same least-privilege set and rewrites the private env
+    atomically. The database, volumes and catalog are never deleted or recreated.
+    """
+    values = read_env()
+    if values.get('MELODEE_APP_DB_PASSWORD'):
+        print('An application credential is already configured; rotating it to a new '
+              'independent value.')
+    project = values['COMPOSE_PROJECT_NAME']
+    resources = project_resources(project)
+    if not resources['containers']:
+        raise Failure(f'No Compose containers were found for project {project}. Start the '
+                      'installation first; transition never creates or recreates a database.')
+    password = secrets.token_hex(32)
+    while password == values['MELODEE_DB_PASSWORD']:
+        password = secrets.token_hex(32)
+    database = 'melodee'
+    sql = f"""
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'melodee_app') THEN
+    CREATE ROLE melodee_app LOGIN;
+  END IF;
+END
+$$;
+ALTER ROLE melodee_app WITH LOGIN PASSWORD '{password}'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE ALL ON DATABASE "{database}" FROM melodee_app;
+GRANT CONNECT, TEMPORARY ON DATABASE "{database}" TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO melodee_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO melodee_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO melodee_app;
+"""
+    compose(values, 'exec', '-T', 'postgres', 'psql', '-U', 'melodee', '-d', database,
+            '-v', 'ON_ERROR_STOP=1', '-c', sql, stdout=subprocess.DEVNULL)
+    # Verify the new credential over TCP, never printing it.
+    verify = ("SELECT rolsuper::text || '|' || rolcreatedb::text || '|' || "
+              "rolcreaterole::text || '|' || rolreplication::text || '|' || "
+              "rolbypassrls::text FROM pg_roles WHERE rolname = current_user")
+    environment = clean_environment()
+    environment['PGPASSWORD'] = password
+    result = subprocess.run(
+        compose_cmd(values, 'exec', '-T', '-e', 'PGPASSWORD', 'postgres', 'psql',
+                    '-h', '127.0.0.1', '-U', 'melodee_app', '-d', database,
+                    '-tAc', verify),
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
+    if result.returncode != 0 or result.stdout.strip() != 'false|false|false|false|false':
+        raise Failure('The application credential could not authenticate with the expected '
+                      'restricted role attributes; no env change was written. Fix the database '
+                      'role and rerun this command.')
+    for statement in ('CREATE ROLE transition_must_fail', 'CREATE DATABASE transition_must_fail'):
+        denied = subprocess.run(
+            compose_cmd(values, 'exec', '-T', '-e', 'PGPASSWORD', 'postgres', 'psql',
+                        '-h', '127.0.0.1', '-U', 'melodee_app', '-d', database,
+                        '-v', 'ON_ERROR_STOP=1', '-c', statement),
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
+        if denied.returncode == 0:
+            raise Failure('The application role unexpectedly executed a privileged statement; '
+                          'the database role is not least-privilege. No env change was written.')
+    _replace_env_value(ENV, 'MELODEE_APP_DB_PASSWORD', password)
+    print('Application database credential transitioned. The bootstrap credential is unchanged '
+          'and remains unused by the long-running API.')
+    compose(values, 'up', '-d', 'api')
+    print('API container recreated with the restricted application credential.')
 
 
 def status(values: dict[str, str]) -> None:
@@ -644,7 +762,7 @@ def main() -> int:
     conf.add_argument('--bind-ip', default='127.0.0.1')
     conf.add_argument('--project', default='melodee')
     for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup',
-                   'smoke', 'storage-check', 'storage-init', 'ready'):
+                   'smoke', 'storage-check', 'storage-init', 'ready', 'db-credential-transition'):
         sub = subs.add_parser(action)
         sub.add_argument('--candidate', action='store_true',
                          help='Allow a fully pinned candidate lock (deploy actions only)')
@@ -662,6 +780,9 @@ def main() -> int:
     args = parser.parse_args()
     if args.action == 'configure':
         configure(args.hostname, args.bind_ip, args.project)
+        return 0
+    if args.action == 'db-credential-transition':
+        db_credential_transition()
         return 0
     if args.action in CONFIG_ONLY_ACTIONS:
         values = read_env()

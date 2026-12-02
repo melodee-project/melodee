@@ -230,6 +230,7 @@ def configure(force: bool = False) -> None:
             "MELODEE_DEV_UID": str(uid),
             "MELODEE_DEV_GID": str(gid),
             "MELODEE_DB_PASSWORD": password,
+            "MELODEE_APP_DB_PASSWORD": secrets.token_hex(32),
             "MELODEE_API_SRC": str(COMPONENTS["api"].resolve()),
             "MELODEE_ADMIN_UI_SRC": str(COMPONENTS["admin-ui"].resolve()),
             "MELODEE_AUTH_UI_SRC": str(COMPONENTS["auth-ui"].resolve()),

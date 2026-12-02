@@ -85,6 +85,7 @@ def root_checks(args: argparse.Namespace) -> int:
         env = system.clean_environment()
         env.update({'COMPOSE_PROJECT_NAME': 'melodee-prechecks', 'MELODEE_HOSTNAME': 'music.example.test',
                     'MELODEE_BIND_IP': '127.0.0.1', 'MELODEE_DB_PASSWORD': 'a'*64,
+                    'MELODEE_APP_DB_PASSWORD': 'b'*64,
                     'MELODEE_LIBRARY_PATH': './data/library', 'MELODEE_INBOUND_PATH': './data/inbound',
                     'MELODEE_TLS_PATH': './secrets/tls', 'MELODEE_CLI_PATH': './cli-work',
                     'MELODEE_STORAGE_GID': '1000'})

@@ -333,6 +333,7 @@ def restore(args: argparse.Namespace) -> None:
     env.update({
         "COMPOSE_PROJECT_NAME": args.project,
         "MELODEE_DB_PASSWORD": secrets.token_hex(32),
+        "MELODEE_APP_DB_PASSWORD": secrets.token_hex(32),
         "MELODEE_LIBRARY_PATH": str(library),
         "MELODEE_INBOUND_PATH": str(inbound),
         "MELODEE_TLS_PATH": str(tls),

@@ -43,14 +43,34 @@ pg_ctl -D "$pgdata" -w -l "$workdir/postgres.log" \
   -o "-k $socket -p $pg_port -c listen_addresses='' -c fsync=off" start >/dev/null
 createdb -h "$socket" -p "$pg_port" -U melodee melodee_test_admin_ui
 url="postgres://melodee@127.0.0.1:${pg_port}/melodee_test_admin_ui?host=${socket}"
+# The disposable cluster is created by the bootstrap administrator. The API under
+# test connects with an independent restricted role, matching the composed model.
+app_password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+app_url="postgres://melodee_app:${app_password}@127.0.0.1:${pg_port}/melodee_test_admin_ui?host=${socket}"
 
 export MELODEE_DATABASE_URL="$url"
+export MELODEE_APP_DB_PASSWORD="$app_password"
 export MELODEE_HTTP_BIND="127.0.0.1:${api_port}"
 export MELODEE_PUBLIC_BASE_URL="http://localhost:${ui_port}"
 export MELODEE_LOG_FILTER="${MELODEE_LOG_FILTER:-warn}"
 export MELODEE_LOG_FORMAT=text
 
 "$api_bin" migrate >"$workdir/migrate.log" 2>&1
+psql "$url" -q -v ON_ERROR_STOP=1 -v app_password="$app_password" <<'SQL'
+CREATE ROLE melodee_app LOGIN PASSWORD :'app_password'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT CONNECT, TEMPORARY ON DATABASE melodee_test_admin_ui TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO melodee_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO melodee_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO melodee_app;
+SQL
 bootstrap_output="$("$api_bin" bootstrap --name 'Integration Administrator')"
 printf '%s\n' "$bootstrap_output" >"$workdir/bootstrap.log"
 code="$(printf '%s\n' "$bootstrap_output" | sed -n 's/.*"code":"\([^"]*\)".*/\1/p' | head -1)"
@@ -78,7 +98,7 @@ fi
 export INTEGRATION_SCALE="${MELODEE_SCALE:-0}"
 export INTEGRATION_SCALE_TRACKS="${MELODEE_SCALE_TRACKS:-500000}"
 
-"$api_bin" serve >"$workdir/api.log" 2>&1 &
+MELODEE_DATABASE_URL="$app_url" "$api_bin" serve >"$workdir/api.log" 2>&1 &
 api_pid=$!
 for _ in $(seq 1 60); do
   if curl -fsS "http://127.0.0.1:${api_port}/healthz" >/dev/null 2>&1; then break; fi

@@ -11,7 +11,8 @@ one IPv4 bind address and one host.
 | `COMPOSE_PROJECT_NAME` | Compose resource namespace; default `melodee`. Never change it to recover missing data. |
 | `MELODEE_HOSTNAME` | Lowercase DNS hostname; origin, TLS, WebAuthn and the CLI target. |
 | `MELODEE_BIND_IP` | Host interface for HTTPS; default loopback `127.0.0.1`. |
-| `MELODEE_DB_PASSWORD` | Generated 64-hex secret; used by PostgreSQL bootstrap and the `melodee_app` runtime role. |
+| `MELODEE_DB_PASSWORD` | Generated 64-hex bootstrap/administrative secret; used only by PostgreSQL initialisation, the one-shot migration step and operator backup/restore. Never given to the long-running API. |
+| `MELODEE_APP_DB_PASSWORD` | Independently generated 64-hex secret for the restricted `melodee_app` runtime role. Configuration is refused if it equals the bootstrap secret. |
 | `MELODEE_STORAGE_GID` | Numeric host group the non-root API joins to write storage. Defaults to the operator's primary gid; set it to the NAS/mount group. |
 | `MELODEE_LIBRARY_PATH` | Host path mounted at `/media/library`. |
 | `MELODEE_INBOUND_PATH` | Host path mounted at `/media/library/inbound` (inside the library mount). |
@@ -30,17 +31,37 @@ automatically; fix the mount or `.env` instead of using `chmod 777`.
 ## Database profile
 
 The supported profile is the bundled PostgreSQL 17 container. Its official-image
-bootstrap user (`POSTGRES_USER=melodee`) is a cluster superuser used **only inside
-the database container** for first-time initialisation. `config/postgres/init/`
-creates `melodee_app`, makes it the owner of the application database and the API
-connects as that non-superuser role. `pg_trgm` is the only extension required by
-the migrations (`0045_search_trigram_indexes.sql`); in PostgreSQL 17 it is a
-trusted extension, so the database owner can create it without a superuser
-credential. The runtime role has no superuser attribute.
+bootstrap user (`POSTGRES_USER=melodee`) is a cluster superuser used **only** for
+first-time initialisation, schema migration and operator backup/restore. The
+long-running API connects as `melodee_app`, a separate LOGIN role with no
+`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS` attribute and
+no ownership of the database or schema. It receives only `CONNECT`, `TEMPORARY`,
+schema `USAGE`, table DML, sequence use and function execution. `config/postgres/init/`
+creates the role on a fresh database; `scripts/system.py install` runs migrations
+with the bootstrap credential in a one-shot container, and the API service never
+receives that credential. `pg_trgm` is the only extension required by the
+migrations (`0045_search_trigram_indexes.sql`); it is created by the operator
+migration step.
+
+Changing the init script does not alter an existing database: PostgreSQL runs it
+only when the data directory is empty. An existing installation adopts the
+restricted model with:
+
+```sh
+python3 scripts/system.py db-credential-transition
+```
+
+The command verifies the database identity, generates an independent application
+secret, updates the role attributes and grants, verifies over TCP that the role
+cannot perform privileged operations, atomically rewrites only
+`MELODEE_APP_DB_PASSWORD` in the private `.env`, and recreates the API container.
+It never prints either secret and never deletes or recreates the database. If it
+is interrupted, rerun it; it is idempotent.
 
 An external or managed PostgreSQL service is **not supported** by 1.0.0. If you
-operate one anyway, it must pre-create `pg_trgm` and provision a role with the
-rights to create the schema; no preflight covers that unsupported profile.
+operate one anyway, it must pre-create `pg_trgm`, a migration credential with
+schema authority and a restricted runtime role matching the grants above; no
+preflight covers that unsupported profile.
 
 ## Named volumes
 

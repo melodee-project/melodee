@@ -65,5 +65,7 @@ or private media.
 - `scripts/node-audit.py` scans the committed Admin UI, Auth UI and website
   lockfiles; scanner failures are failures, and exceptions must be explicit,
   justified and expiring ([policy](config/node-audit-policy.json)).
-- The bundled PostgreSQL profile creates a non-superuser `melodee_app` database
-  owner; the container bootstrap superuser is not used by the API.
+- The bundled PostgreSQL profile runs the API as a separate restricted
+  `melodee_app` role (no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS and no
+  schema ownership). The bootstrap superuser is used only for one-shot migration
+  and operator backup/restore and is never given to the long-running API.

@@ -16,7 +16,7 @@ x-logging: &logging
     max-file: "3"
 
 x-dev-api-environment: &dev-api-environment
-  MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD:?run ./scripts/dev configure first}@postgres:5432/melodee
+  MELODEE_DATABASE_URL: postgres://melodee_app:${MELODEE_APP_DB_PASSWORD:?run ./scripts/dev configure first}@postgres:5432/melodee
   MELODEE_HTTP_BIND: 0.0.0.0:8080
   MELODEE_PUBLIC_BASE_URL: https://${MELODEE_DEV_HOSTNAME:-melodee.localhost}:${MELODEE_DEV_EDGE_PORT:-8443}
   MELODEE_WEBAUTHN_RP_ID: ${MELODEE_DEV_HOSTNAME:-melodee.localhost}
@@ -40,8 +40,10 @@ services:
       POSTGRES_USER: melodee
       POSTGRES_DB: melodee
       POSTGRES_PASSWORD: ${MELODEE_DB_PASSWORD:?run ./scripts/dev configure first}
+      MELODEE_APP_DB_PASSWORD: ${MELODEE_APP_DB_PASSWORD:?run ./scripts/dev configure first}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./config/postgres/init:/docker-entrypoint-initdb.d:ro
     networks: [database]
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -U melodee -d melodee']
@@ -59,7 +61,11 @@ services:
     cap_drop: [ALL]
     tmpfs:
       - /tmp
-    environment: *dev-api-environment
+    environment:
+      <<: *dev-api-environment
+      # Migration is the explicit privileged operator step. The long-running API
+      # never receives this bootstrap credential.
+      MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD:?run ./scripts/dev configure first}@postgres:5432/melodee
     networks: [database]
     restart: "no"
     depends_on:

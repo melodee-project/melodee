@@ -13,7 +13,7 @@ x-api-common: &api-common
   # through this shared group. Directories are mode 2770, never world-writable.
   group_add: ['${MELODEE_STORAGE_GID:?configure a storage group id}']
   environment:
-    MELODEE_DATABASE_URL: postgres://melodee_app:${MELODEE_DB_PASSWORD:?configure a DB password}@postgres:5432/melodee
+    MELODEE_DATABASE_URL: postgres://melodee_app:${MELODEE_APP_DB_PASSWORD:?configure the application DB password}@postgres:5432/melodee
     MELODEE_HTTP_BIND: 0.0.0.0:8080
     MELODEE_PUBLIC_BASE_URL: https://${MELODEE_HOSTNAME:?configure hostname}
     MELODEE_WEBAUTHN_RP_ID: ${MELODEE_HOSTNAME:?configure hostname}
@@ -39,7 +39,7 @@ services:
       POSTGRES_PASSWORD: ${MELODEE_DB_PASSWORD:?configure a DB password}
       # One-time init creates the non-superuser application role. The bootstrap
       # superuser stays inside the database container and is never used by the API.
-      MELODEE_APP_DB_PASSWORD: ${MELODEE_DB_PASSWORD:?configure a DB password}
+      MELODEE_APP_DB_PASSWORD: ${MELODEE_APP_DB_PASSWORD:?configure the application DB password}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./config/postgres/init:/docker-entrypoint-initdb.d:ro
