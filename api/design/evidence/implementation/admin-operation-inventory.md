@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.0.1** by `scripts/admin_inventory.py`.
-Total: **89** administrative operations.
+Total: **90** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 14 |
 | `catalog.admin.write` | 28 |
-| `operations.read` | 14 |
+| `operations.read` | 15 |
 | `operations.write` | 23 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
@@ -35,6 +35,7 @@ Total: **89** administrative operations.
 | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin_catalog` |
+| `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `operations.read` | `admin_accounts` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
 | `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin_catalog` |

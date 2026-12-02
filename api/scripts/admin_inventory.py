@@ -28,6 +28,8 @@ def classify(path: str, method: str) -> tuple[str, str]:
             if method == "GET"
             else ("providers.write", "admin_providers")
         )
+    if path == "/api/v1/admin/auth/mail-diagnostics":
+        return ("operations.read", "admin_accounts")
     if path == "/api/v1/admin/notifications" or path.startswith(
         "/api/v1/admin/notifications/"
     ):

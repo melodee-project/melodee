@@ -174,6 +174,10 @@ const AccountInvitePage = lazyPage(
   () => import("../features/access/AccountInvitePage"),
   "AccountInvitePage",
 );
+const MailDiagnosticsPage = lazyPage(
+  () => import("../features/access/MailDiagnosticsPage"),
+  "MailDiagnosticsPage",
+);
 const MergeHistoryPage = lazyPage(
   () => import("../features/corrections/MergeHistoryPage"),
   "MergeHistoryPage",
@@ -280,6 +284,7 @@ export const router = createBrowserRouter(
         { path: "access/accounts", element: <AccountsPage /> },
         { path: "access/accounts/invite", element: <AccountInvitePage /> },
         { path: "access/accounts/:accountId", element: <AccountDetailPage /> },
+        { path: "access/mail-diagnostics", element: <MailDiagnosticsPage /> },
         { path: "access/devices", element: <DevicesPage /> },
         { path: "access/compatibility", element: <CompatibilityCredentialsPage /> },
         { path: "integrations/automation", element: <AutomationCredentialsPage /> },

@@ -1,11 +1,11 @@
 {
   "contractVersion": "1.0.1",
-  "artifactSha256": "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b",
-  "totalAdminOperations": 89,
+  "artifactSha256": "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac",
+  "totalAdminOperations": 90,
   "byScope": {
     "catalog.admin.read": 14,
     "catalog.admin.write": 28,
-    "operations.read": 14,
+    "operations.read": 15,
     "operations.write": 23,
     "providers.read": 1,
     "providers.write": 1,
@@ -208,6 +208,16 @@
       "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "getAuthMailDiagnostics",
+      "method": "GET",
+      "path": "/api/v1/admin/auth/mail-diagnostics",
+      "scope": "operations.read",
+      "capability": "admin_accounts",
       "tags": [
         "admin"
       ]

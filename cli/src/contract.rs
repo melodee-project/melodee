@@ -14,7 +14,7 @@ pub const CONTRACT_VERSION: &str = "1.0.1";
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact.
 pub const CONTRACT_SHA256: &str =
-    "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b";
+    "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac";
 /// Path serving the contract.
 pub const OPENAPI_PATH: &str = "api/v1/openapi.json";
 /// Path serving capabilities.
@@ -248,9 +248,9 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 199);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 201);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 89);
+        assert_eq!(admin.len(), 90);
         // The 1.0.1 authorization table permits scoped automation credentials for
         // every administrative route except delivery-notification inspection and
         // testing, which the API restricts to an interactive session.
@@ -285,6 +285,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 199);
+        assert_eq!(ids.len(), 201);
     }
 }

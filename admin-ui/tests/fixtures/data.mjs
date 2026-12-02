@@ -449,6 +449,18 @@ export const compatibility = [
   },
 ];
 
+export const mailDiagnostics = {
+  configured: true,
+  state: "healthy",
+  degraded: false,
+  stale: false,
+  staleAfterMs: 3600000,
+  lastSuccessAtMillis: 1764550000000,
+  lastFailureAtMillis: 1764540000000,
+  lastFailureReason: "mail.timeout",
+  lastFailureOperation: "sign_in",
+};
+
 export const deliveries = [
   {
     id: uuid(1200),

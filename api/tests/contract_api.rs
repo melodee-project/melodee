@@ -361,7 +361,7 @@ fn administrative_inventory_is_complete_and_scope_classified() {
     );
     assert_eq!(inventory["totalAdminOperations"], admin_count);
     assert_eq!(inventory["byScope"]["operations.write"], 23);
-    assert_eq!(inventory["byScope"]["operations.read"], 14);
+    assert_eq!(inventory["byScope"]["operations.read"], 15);
     assert_eq!(inventory["byScope"]["reporting.read"], 8);
     assert_eq!(inventory["byScope"]["providers.read"], 1);
     assert_eq!(inventory["byScope"]["providers.write"], 1);

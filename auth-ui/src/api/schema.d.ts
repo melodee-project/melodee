@@ -3116,6 +3116,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/contacts/{contact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Retire an authentication contact
+         * @description Retires one of the caller's own enrolled email contacts after a recent interactive authentication. Pending one-time sign-in, recovery and verification links for the contact stop working, and the last usable sign-in/recovery path is refused with 409 last_usable_path. A contact owned by another account is indistinguishable from an unknown id (404).
+         */
+        delete: operations["retireContact"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/auth/mail-diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Authentication mail delivery diagnostics
+         * @description Bounded, redacted authentication-mail delivery health for authorized operators. Requires the admin_accounts capability and an interactive administrative session. The response never contains a recipient address, one-time token, link URL or relay credential. degraded means the last delivery failure is newer than the last success; stale means that failure record is older than the advertised threshold.
+         */
+        get: operations["getAuthMailDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5060,6 +5100,24 @@ export interface components {
             removedVariants: number;
             /** Format: int64 */
             filesRemoved: number;
+        };
+        AuthMailDiagnostics: {
+            /** @description Authentication mail delivery is configured in this API process. */
+            configured: boolean;
+            /** @enum {string} */
+            state: "unconfigured" | "unknown" | "healthy" | "degraded";
+            degraded: boolean;
+            stale: boolean;
+            /** Format: int64 */
+            staleAfterMs: number;
+            /** Format: int64 */
+            lastSuccessAtMillis?: number | null;
+            /** Format: int64 */
+            lastFailureAtMillis?: number | null;
+            /** @description Stable non-secret reason code such as mail.timeout or mail.refused. */
+            lastFailureReason?: string | null;
+            /** @description Delivery purpose of the last failure. */
+            lastFailureOperation?: string | null;
         };
     };
     responses: never;
@@ -15476,6 +15534,103 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    retireContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                contact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Retired */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Last usable path */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAuthMailDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authentication mail delivery health */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthMailDiagnostics"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

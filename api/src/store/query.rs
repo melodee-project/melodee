@@ -1480,6 +1480,96 @@ async fn search_releases_page(
     Ok((items, next))
 }
 
+/// First search page for Tracks: exact, then prefix, then substring, each
+/// bounded and index-backed. The paginated OR query evaluates every matching
+/// Track; for a broad prefix that is a full-catalog scan even though only one
+/// page is returned.
+#[allow(clippy::too_many_arguments)]
+async fn search_tracks_first_page(
+    pool: &PgPool,
+    account: i64,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+    limit: i64,
+) -> Result<(Vec<TrackRow>, Option<SearchCursor>), StoreError> {
+    let prefix_upper = format!("{key}\u{10ffff}");
+    let mut rows: Vec<RawSearchTrack> = sqlx::query_as(
+        "SELECT t.public_id, t.title, a.duration_ms, \
+                EXISTS (SELECT 1 FROM track_favorite f \
+                        WHERE f.track_id = t.id AND f.account_id = $2) AS favorite, \
+                t.title_key, 0 AS rank \
+         FROM track t LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
+         WHERE t.retired_at IS NULL AND t.title_key = $1 \
+         ORDER BY t.title_key COLLATE \"C\", t.public_id LIMIT $3",
+    )
+    .bind(key)
+    .bind(account)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    if i64::try_from(rows.len()).unwrap_or(i64::MAX) < limit {
+        let remaining = limit.saturating_sub(i64::try_from(rows.len()).unwrap_or(i64::MAX));
+        let prefix_rows: Vec<RawSearchTrack> = sqlx::query_as(
+            "SELECT t.public_id, t.title, a.duration_ms, \
+                    EXISTS (SELECT 1 FROM track_favorite f \
+                            WHERE f.track_id = t.id AND f.account_id = $3) AS favorite, \
+                    t.title_key, 1 AS rank \
+             FROM track t LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
+             WHERE t.retired_at IS NULL AND t.title_key COLLATE \"C\" >= $1 \
+               AND t.title_key COLLATE \"C\" < $2 AND t.title_key <> $1 \
+             ORDER BY t.title_key COLLATE \"C\", t.public_id LIMIT $4",
+        )
+        .bind(key)
+        .bind(&prefix_upper)
+        .bind(account)
+        .bind(remaining)
+        .fetch_all(pool)
+        .await?;
+        rows.extend(prefix_rows);
+    }
+    if i64::try_from(rows.len()).unwrap_or(i64::MAX) < limit && allow_substring {
+        let remaining = limit.saturating_sub(i64::try_from(rows.len()).unwrap_or(i64::MAX));
+        let substring_rows: Vec<RawSearchTrack> = sqlx::query_as(
+            "SELECT t.public_id, t.title, a.duration_ms, \
+                    EXISTS (SELECT 1 FROM track_favorite f \
+                            WHERE f.track_id = t.id AND f.account_id = $3) AS favorite, \
+                    t.title_key, 2 AS rank \
+             FROM track t LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
+             WHERE t.retired_at IS NULL AND t.title_key LIKE $1 ESCAPE '\\' \
+               AND t.title_key NOT LIKE $2 ESCAPE '\\' \
+             ORDER BY t.title_key COLLATE \"C\", t.public_id LIMIT $4",
+        )
+        .bind(pattern)
+        .bind(prefix)
+        .bind(account)
+        .bind(remaining)
+        .fetch_all(pool)
+        .await?;
+        rows.extend(substring_rows);
+    }
+    let next = rows.last().map(|row| SearchCursor {
+        rank: row.5,
+        key: row.4.clone(),
+        id: row.0,
+    });
+    let count = rows.len();
+    let items: Vec<TrackRow> = rows
+        .into_iter()
+        .map(|(public_id, title, duration_ms, favorite, _, _)| TrackRow {
+            public_id: PublicId::from_uuid(public_id),
+            title,
+            duration_ms,
+            favorite,
+        })
+        .collect();
+    let next = (i64::try_from(count).unwrap_or(i64::MAX) >= limit)
+        .then_some(next)
+        .flatten();
+    Ok((items, next))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn search_tracks_page(
     pool: &PgPool,
@@ -1491,6 +1581,18 @@ async fn search_tracks_page(
     limit: i64,
     cursor: Option<&SearchCursor>,
 ) -> Result<(Vec<TrackRow>, Option<SearchCursor>), StoreError> {
+    if cursor.is_none() {
+        return search_tracks_first_page(
+            pool,
+            account,
+            key,
+            prefix,
+            pattern,
+            allow_substring,
+            limit,
+        )
+        .await;
+    }
     let rows: Vec<RawSearchTrack> = sqlx::query_as(
         "SELECT public_id, title, duration_ms, favorite, title_key, rank FROM ( \
            SELECT t.public_id, t.title, a.duration_ms, \

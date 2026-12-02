@@ -160,7 +160,7 @@ pub async fn set_status(
             "SELECT count(DISTINCT c.account_id)::bigint FROM account_capability c \
              JOIN account a ON a.id = c.account_id \
              WHERE c.capability = 'admin_accounts' AND c.revoked_at IS NULL \
-               AND a.status = 'active' AND a.public_id <> $1",
+               AND a.status = 'active'",
         )
         .bind(account.as_uuid())
         .fetch_one(&mut *tx)

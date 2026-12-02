@@ -124,6 +124,7 @@ function adminPathCapability(pathname) {
   if (pathname.startsWith("/api/v1/admin/storage/")) return "admin_storage";
   if (pathname.startsWith("/api/v1/admin/reports/")) return "admin_reports";
   if (pathname.startsWith("/api/v1/admin/accounts")) return "admin_accounts";
+  if (pathname === "/api/v1/admin/auth/mail-diagnostics") return "admin_accounts";
   if (
     pathname === "/api/v1/admin/jobs" ||
     pathname.startsWith("/api/v1/admin/jobs/") ||
@@ -1087,6 +1088,10 @@ const server = createServer(async (request, response) => {
     }
 
     // --------------------------------------------------------------- account
+    if (method === "GET" && pathname === "/api/v1/admin/auth/mail-diagnostics") {
+      respond(200, data.mailDiagnostics);
+      return;
+    }
     if (method === "GET" && pathname === "/api/v1/admin/accounts") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       let items = state.accounts;

@@ -359,6 +359,10 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
             );
             error.reason_code()
         })?;
+        // The composed delivery records bounded, redacted success/failure state
+        // so an authorized operator can distinguish a misconfigured relay from a
+        // healthy one without changing the public generic responses.
+        let delivery = melodee_api::mail::instrument_delivery(db.pool().clone(), delivery);
         api = api.with_magic_link_delivery(delivery);
         info!(smtp_host = %smtp.host, smtp_tls = ?smtp.tls, "authentication mail enabled");
     }

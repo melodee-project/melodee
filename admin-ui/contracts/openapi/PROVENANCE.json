@@ -6,8 +6,8 @@
   "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a",
   "upstreamCommitDate": "2026-12-01T05:58:37-06:00",
   "upstreamBlobSha": "f43ae7e1f7f70e394ac4c048d02384aa39ca89a6",
-  "artifactSha256": "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b",
-  "artifactBytes": 505260,
+  "artifactSha256": "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac",
+  "artifactBytes": 510452,
   "openapi": "3.1.0",
   "contractVersion": "1.0.1",
   "contractTitle": "Melodee Native API",
@@ -16,10 +16,10 @@
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "surface": {
-    "paths": 174,
-    "operations": 199,
-    "schemas": 245,
-    "administrativeOperations": 89
+    "paths": 176,
+    "operations": 201,
+    "schemas": 246,
+    "administrativeOperations": 90
   },
   "recordedDiscrepancy": {
     "observed": "The design kit recorded OpenAPI 1.0.0 with git blob SHA 83f7ea2bbf113a10ab1d6c9bba334416aaed7017, while prior project work reported 1.6.2 and 1.8.0.",
@@ -34,7 +34,8 @@
     "The artifact is vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json; do not edit it. `make contracts-check` enforces the copy.",
     "The vendored 1.0.1 artifact is the independent-review remediation candidate for the never-published 1.0.0 baseline: public-share pagination now uses opaque composite string cursors, a metadata open starts a bounded playback-authorization window reported as playbackExpiresAtMillis, and ShareRecipientItem exposes the optional discNumber. Publication and production qualification remain separate.",
     "The served artifact and X-Melodee-API-Version header are asserted by the API test suite; this repository's drift gate asserts the vendored bytes, version, surface and generated types.",
-    "v1.0.1 remediation candidate extended with the PROD-01..07 administration operations: account provisioning invitations, canonical edit contracts, self-contained Artist/Track detail, full-catalog Track filters, native search continuation, asset/merge-journal/owner-artwork reads, and explicit prune/cache/reassess/correction-import request and response bodies. Still unpublished and unqualified."
+    "v1.0.1 remediation candidate extended with the PROD-01..07 administration operations: account provisioning invitations, canonical edit contracts, self-contained Artist/Track detail, full-catalog Track filters, native search continuation, asset/merge-journal/owner-artwork reads, and explicit prune/cache/reassess/correction-import request and response bodies. Still unpublished and unqualified.",
+    "1.0.1 remediation candidate extended with the SEC-28/SEC-31 security-lifecycle operations: GET /api/v1/admin/auth/mail-diagnostics (capability admin_accounts, bounded redacted delivery health) and DELETE /api/v1/auth/contacts/{contact_id} (recent-auth contact retirement with last-usable-path protection and pending-link invalidation). Surface is now 176 paths, 201 operations, 246 schemas. Still unpublished and unqualified."
   ],
   "upstreamWorktreeNote": "The pre-consolidation upstream worktree note is superseded. The vendored bytes are byte-identical to api/openapi/v1/openapi.json, verified by scripts/contracts.py.",
   "sourcePath": "api/openapi/v1/openapi.json",

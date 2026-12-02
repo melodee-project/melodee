@@ -7342,6 +7342,70 @@
             "format": "int64"
           }
         }
+      },
+      "AuthMailDiagnostics": {
+        "type": "object",
+        "required": [
+          "configured",
+          "state",
+          "degraded",
+          "stale",
+          "staleAfterMs"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "Authentication mail delivery is configured in this API process."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unconfigured",
+              "unknown",
+              "healthy",
+              "degraded"
+            ]
+          },
+          "degraded": {
+            "type": "boolean"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "staleAfterMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "lastSuccessAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastFailureAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "lastFailureReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Stable non-secret reason code such as mail.timeout or mail.refused."
+          },
+          "lastFailureOperation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Delivery purpose of the last failure."
+          }
+        }
       }
     }
   },
@@ -20633,6 +20697,119 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/contacts/{contact_id}": {
+      "delete": {
+        "operationId": "retireContact",
+        "summary": "Retire an authentication contact",
+        "description": "Retires one of the caller's own enrolled email contacts after a recent interactive authentication. Pending one-time sign-in, recovery and verification links for the contact stop working, and the last usable sign-in/recovery path is refused with 409 last_usable_path. A contact owned by another account is indistinguishable from an unknown id (404).",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Retired"
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "409": {
+            "description": "Last usable path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/auth/mail-diagnostics": {
+      "get": {
+        "operationId": "getAuthMailDiagnostics",
+        "summary": "Authentication mail delivery diagnostics",
+        "description": "Bounded, redacted authentication-mail delivery health for authorized operators. Requires the admin_accounts capability and an interactive administrative session. The response never contains a recipient address, one-time token, link URL or relay credential. degraded means the last delivery failure is newer than the last success; stale means that failure record is older than the advertised threshold.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Authentication mail delivery health",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMailDiagnostics"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
             "content": {
               "application/json": {
                 "schema": {

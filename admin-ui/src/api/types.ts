@@ -6,6 +6,7 @@ export type OperationId = keyof operations;
 export type Liveness = Schemas["Liveness"];
 export type Capabilities = Schemas["Capabilities"];
 export type AuthCapabilities = Schemas["AuthCapabilities"];
+export type AuthMailDiagnostics = Schemas["AuthMailDiagnostics"];
 export type Principal = Schemas["Principal"];
 export type ApiErrorBody = Schemas["Error"];
 

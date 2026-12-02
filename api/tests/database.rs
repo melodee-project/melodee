@@ -178,8 +178,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        64,
-        "sixty-four embedded forward migrations expected (through 0071 canonical edit revision)"
+        67,
+        "sixty-seven embedded forward migrations expected (through 0074 ingestion rollup freshness)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -227,6 +227,11 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[58].1, "automation_provider_scopes");
     assert_eq!(applied[59].1, "listener_automation_scopes");
     assert_eq!(applied[60].1, "family_reauthentication");
+    assert_eq!(applied[61].1, "merge_listener_state");
+    assert_eq!(applied[62].1, "account_invitation");
+    assert_eq!(applied[63].1, "canonical_edit_revision");
+    assert_eq!(applied[64].1, "auth_contact_retirement");
+    assert_eq!(applied[65].1, "auth_mail_delivery_state");
 
     let reserved: (String, String, String) = sqlx::query_as(
         "SELECT public_id::text, display_name, kind FROM artist WHERE system_key = 'various_artists'",
@@ -7453,4 +7458,221 @@ async fn operational_retention_prunes_transient_rows_and_preserves_listener_hist
 /// not part of the domain surface.
 fn fresh_uuid() -> Uuid {
     PublicId::<melodee_domain::kind::Job>::generate().as_uuid()
+}
+
+#[tokio::test]
+async fn contact_retirement_is_last_path_safe_and_invalidates_pending_links() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link::{self, MagicLinkError, MagicLinkPolicy, RetireError};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Retirement Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let policy = MagicLinkPolicy::reference();
+
+    let first = magic_link::add_contact(&db.pool, account, "retire-one@example.test", true, now)
+        .await
+        .expect("first contact");
+    // The only verified path cannot be retired.
+    assert!(matches!(
+        magic_link::retire_contact(&db.pool, account, first, now).await,
+        Err(RetireError::LastUsablePath)
+    ));
+    let second = magic_link::add_contact(&db.pool, account, "retire-two@example.test", true, now)
+        .await
+        .expect("second contact");
+
+    // Pending one-time links exist before retirement.
+    let (_, sign_in_token, _) =
+        magic_link::request_sign_in(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .expect("sign-in link");
+    let (_, recovery_token, _) =
+        magic_link::request_recovery(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("recovery request")
+            .expect("recovery link");
+
+    magic_link::retire_contact(&db.pool, account, first, now)
+        .await
+        .expect("retire first contact");
+
+    // Every pending link for the retired contact stops working.
+    assert!(matches!(
+        magic_link::confirm_sign_in(&db.pool, &sign_in_token, None, now).await,
+        Err(MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_recovery(&db.pool, &recovery_token, None, now).await,
+        Err(MagicLinkError::Unauthorized)
+    ));
+    // No new links are issued for a retired contact.
+    assert!(
+        magic_link::request_sign_in(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("retired sign-in request")
+            .is_none()
+    );
+    assert!(
+        magic_link::request_recovery(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("retired recovery request")
+            .is_none()
+    );
+    // The active contact list hides the retired row but keeps the row for audit.
+    let listed = magic_link::contacts(&db.pool, account)
+        .await
+        .expect("contacts");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].public_id, second);
+    let retired: Option<(bool,)> =
+        sqlx::query_as("SELECT retired_at IS NOT NULL FROM auth_contact WHERE public_id = $1")
+            .bind(first.as_uuid())
+            .fetch_optional(&db.pool)
+            .await
+            .expect("retired row");
+    assert_eq!(retired, Some((true,)));
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_magic_link l JOIN auth_contact c ON c.id = l.contact_id \
+         WHERE c.public_id = $1 AND l.consumed_at IS NULL",
+    )
+    .bind(first.as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("pending links");
+    assert_eq!(pending, 0, "retirement consumes every pending link");
+
+    // Re-enrolling the same address revives the owning row and requires a fresh
+    // verification; another account can never claim it.
+    let revived = magic_link::ensure_contact(&db.pool, account, "retire-one@example.test", now)
+        .await
+        .expect("revive contact");
+    assert_eq!(revived.public_id, first);
+    assert!(!revived.verified);
+
+    // Another account and an unknown id are both NotFound for retirement.
+    let other_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, other_public, "Other Tester")
+        .await
+        .expect("other account");
+    assert!(matches!(
+        magic_link::retire_contact(&db.pool, AccountId::from_public(other_public), second, now)
+            .await,
+        Err(RetireError::NotFound)
+    ));
+    assert!(matches!(
+        magic_link::retire_contact(
+            &db.pool,
+            account,
+            PublicId::<kind::Account>::generate(),
+            now
+        )
+        .await,
+        Err(RetireError::NotFound)
+    ));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn mail_delivery_state_is_bounded_redacted_and_stale_aware() {
+    use melodee_api::auth::mail_delivery::{self, STALE_AFTER_MS};
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    // Fresh database: configured but no delivery observed yet.
+    let initial = mail_delivery::health(&db.pool, true, now)
+        .await
+        .expect("initial health");
+    assert_eq!(initial.state, "unknown");
+    assert!(!initial.degraded);
+    assert!(!initial.stale);
+
+    mail_delivery::record_failure(&db.pool, "mail.timeout", "sign_in", now)
+        .await
+        .expect("failure");
+    let degraded = mail_delivery::health(&db.pool, true, now)
+        .await
+        .expect("degraded health");
+    assert_eq!(degraded.state, "degraded");
+    assert!(degraded.degraded);
+    assert!(!degraded.stale);
+    assert_eq!(
+        degraded.last_failure_reason.as_deref(),
+        Some("mail.timeout")
+    );
+    assert_eq!(degraded.last_failure_operation.as_deref(), Some("sign_in"));
+    assert_eq!(degraded.last_success_at_ms, None);
+
+    // A failure older than the threshold is identifiable as stale.
+    let later = Timestamp::from_millis(1_700_000_000_000 + STALE_AFTER_MS + 1);
+    let stale = mail_delivery::health(&db.pool, true, later)
+        .await
+        .expect("stale health");
+    assert!(stale.degraded && stale.stale);
+
+    // A successful delivery clears the degraded comparison and records a success.
+    mail_delivery::record_success(&db.pool, later)
+        .await
+        .expect("success");
+    let recovered = mail_delivery::health(&db.pool, true, later)
+        .await
+        .expect("recovered health");
+    assert_eq!(recovered.state, "healthy");
+    assert!(!recovered.degraded);
+    assert!(!recovered.stale);
+    assert_eq!(
+        recovered.last_success_at_ms,
+        Some(i64::try_from(later.as_millis()).expect("epoch millis fit in i64"))
+    );
+
+    // Arbitrary caller detail is reduced to a bounded known-shape code, and a
+    // single state row bounds storage.
+    mail_delivery::record_failure(
+        &db.pool,
+        "recipient listener@example.test",
+        "bogus usage",
+        later,
+    )
+    .await
+    .expect("sanitized failure");
+    let sanitized = mail_delivery::health(&db.pool, true, later)
+        .await
+        .expect("sanitized health");
+    assert_eq!(
+        sanitized.last_failure_reason.as_deref(),
+        Some("mail.failed"),
+        "reason must be a bounded code, never caller detail or an address"
+    );
+    assert_eq!(
+        sanitized.last_failure_operation.as_deref(),
+        Some("delivery")
+    );
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM auth_mail_delivery_state")
+        .fetch_one(&db.pool)
+        .await
+        .expect("state rows");
+    assert_eq!(rows, 1, "delivery state is a single bounded row");
+    let stored: (Option<String>,) =
+        sqlx::query_as("SELECT last_failure_reason FROM auth_mail_delivery_state")
+            .fetch_one(&db.pool)
+            .await
+            .expect("stored reason");
+    assert!(!stored.0.as_deref().unwrap_or_default().contains('@'));
+
+    // Without configured delivery the state reports unconfigured, not degraded.
+    let unconfigured = mail_delivery::health(&db.pool, false, later)
+        .await
+        .expect("unconfigured health");
+    assert_eq!(unconfigured.state, "unconfigured");
+    assert!(!unconfigured.configured);
+
+    db.cleanup().await;
 }

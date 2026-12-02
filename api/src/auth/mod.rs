@@ -25,6 +25,7 @@ pub mod durable;
 pub mod google;
 pub mod linking;
 pub mod magic_link;
+pub mod mail_delivery;
 pub mod management;
 pub mod passkey;
 mod pkce;

@@ -39,6 +39,8 @@ def scope_for(path: str, method: str):
         )
     ):
         return "operations.read" if method == "GET" else "operations.write"
+    if path == "/api/v1/admin/auth/mail-diagnostics":
+        return "operations.read" if method == "GET" else None
     if path == "/api/v1/admin/metrics":
         return "operations.read" if method == "GET" else None
     if path.startswith("/api/v1/admin/accounts"):

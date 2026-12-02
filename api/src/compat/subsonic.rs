@@ -762,13 +762,34 @@ async fn dispatch(
                     )));
                 }
             };
-            let query = format!("{ALBUM_SELECT} ORDER BY {order} LIMIT $1 OFFSET $2");
-            let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+            let rows = if kind == "random" {
+                // Sample Release identities and evaluate the expensive
+                // per-Release aggregates only for the page.
+                let picked: Vec<(Uuid,)> = sqlx::query_as(
+                    "SELECT id FROM release WHERE retired_at IS NULL \
+                     ORDER BY random() LIMIT $1 OFFSET $2",
+                )
                 .bind(size)
                 .bind(offset)
                 .fetch_all(pool)
                 .await
                 .map_err(|error| Fault::from(StoreError::Database(error)))?;
+                let picked: Vec<Uuid> = picked.into_iter().map(|(id,)| id).collect();
+                let query = format!("{ALBUM_SELECT} AND r.id = ANY($1) ORDER BY random()");
+                sqlx::query(sqlx::AssertSqlSafe(query))
+                    .bind(&picked)
+                    .fetch_all(pool)
+                    .await
+                    .map_err(|error| Fault::from(StoreError::Database(error)))?
+            } else {
+                let query = format!("{ALBUM_SELECT} ORDER BY {order} LIMIT $1 OFFSET $2");
+                sqlx::query(sqlx::AssertSqlSafe(query))
+                    .bind(size)
+                    .bind(offset)
+                    .fetch_all(pool)
+                    .await
+                    .map_err(|error| Fault::from(StoreError::Database(error)))?
+            };
             return Ok(success(
                 json!({"albumList2": {"album": rows.iter().map(album_json).collect::<Vec<_>>()}}),
                 format,
@@ -776,10 +797,22 @@ async fn dispatch(
         }
         "getrandomsongs" => {
             let size = page(params, "size", 10).clamp(1, MAX_PAGE);
-            let query = format!("{SONG_SELECT} ORDER BY random() LIMIT $2");
+            // Sample Track identities first and hydrate only the page. Sorting
+            // the 8-byte internal keys avoids evaluating the wide projection and
+            // its per-Track membership/artwork/favorite joins for every catalog
+            // row, while every active Track keeps equal inclusion probability.
+            let picked: Vec<(i64,)> = sqlx::query_as(
+                "SELECT id FROM track WHERE retired_at IS NULL ORDER BY random() LIMIT $1",
+            )
+            .bind(size)
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let picked: Vec<i64> = picked.into_iter().map(|(id,)| id).collect();
+            let query = format!("{SONG_SELECT} AND t.id = ANY($2) ORDER BY random()");
             let rows = sqlx::query(sqlx::AssertSqlSafe(query))
                 .bind(key)
-                .bind(size)
+                .bind(&picked)
                 .fetch_all(pool)
                 .await
                 .map_err(|error| Fault::from(StoreError::Database(error)))?;

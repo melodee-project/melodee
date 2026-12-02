@@ -50,6 +50,7 @@ const REQUIRED_OPERATIONS = [
   "listContacts",
   "enrollContact",
   "verifyContact",
+  "retireContact",
   "listSessions",
   "revokeSession",
   "revokeOtherSessions",
@@ -76,10 +77,10 @@ const REQUIRED_SCHEMAS = [
 ];
 
 const EXPECTED_SURFACE = {
-  paths: 174,
-  operations: 199,
-  schemas: 245,
-  administrativeOperations: 89,
+  paths: 176,
+  operations: 201,
+  schemas: 246,
+  administrativeOperations: 90,
 };
 
 const GENERATED_HEADER = `/**

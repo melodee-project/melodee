@@ -58,6 +58,8 @@ pub enum Command {
     },
     /// Runtime metrics (Prometheus text exposition).
     Metrics,
+    /// Authentication mail delivery diagnostics (redacted).
+    MailDiagnostics,
     /// Call any published operation by its OpenAPI operation id.
     Api {
         operation: String,
@@ -1066,6 +1068,13 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
         Command::Accounts { command } => run_accounts(command, client),
         Command::Notifications { command } => run_notifications(command, client),
         Command::Metrics => run_metrics(client),
+        Command::MailDiagnostics => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/auth/mail-diagnostics",
+            &[],
+            None,
+        )?)),
         Command::Api {
             operation,
             params,
@@ -2661,6 +2670,7 @@ fn coverage_command(id: &str) -> &'static str {
         "adminListNotifications" => "admin notifications list",
         "adminTestNotification" => "admin notifications test --yes",
         "getMetrics" => "admin metrics",
+        "getAuthMailDiagnostics" => "admin mail-diagnostics",
         "adminGetReview" => "admin catalog review-show ID",
         "setTrackGenres" => "admin catalog track genres ID ... --yes",
         "adminUpdateStorageVolume" => "admin storage volume-update ID ... --yes",

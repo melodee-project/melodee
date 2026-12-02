@@ -23,6 +23,14 @@ use super::StoreError;
 pub const REPORT_DICTIONARY_VERSION: u16 = 1;
 /// Inclusive maximum report range in days.
 pub const MAX_REPORT_DAYS: i64 = 366;
+/// How long a materialized ingestion range may be served without recomputing.
+///
+/// Reports are derived data with an explicit freshness policy: an unchanged
+/// range is served from `report_rollup` for this window, then recomputed. The
+/// window also bounds the visibility of a source row whose transaction was still
+/// in flight when the rollup was computed. The response always carries
+/// `generatedAt`/`sourceWatermark`, so a caller can see the age.
+pub const REPORT_FRESHNESS_MS: u64 = 30_000;
 
 /// Ingestion metric ids recorded per day.
 pub const INGESTION_METRICS: [&str; 9] = [
@@ -123,6 +131,77 @@ pub struct StorageSummary {
     pub generated_at: String,
 }
 
+fn bounded_days(from: Timestamp, to: Timestamp) -> Result<i64, StoreError> {
+    if from.as_millis() > to.as_millis() {
+        return Err(StoreError::InvalidInput(
+            "report range start is after its end".to_owned(),
+        ));
+    }
+    let days = i64::try_from((to.as_millis().saturating_sub(from.as_millis())) / 86_400_000)
+        .unwrap_or(i64::MAX);
+    if days > MAX_REPORT_DAYS {
+        return Err(StoreError::InvalidInput(format!(
+            "report range exceeds {MAX_REPORT_DAYS} days"
+        )));
+    }
+    Ok(days)
+}
+
+async fn known_timezone(pool: &PgPool, timezone: &str) -> Result<(), StoreError> {
+    let timezone = timezone.trim();
+    let known: Option<(i32,)> = sqlx::query_as("SELECT 1 FROM pg_timezone_names WHERE name = $1")
+        .bind(timezone)
+        .fetch_optional(pool)
+        .await?;
+    if known.is_none() {
+        return Err(StoreError::InvalidInput(format!(
+            "unknown report timezone {timezone:?}"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the requested range is fully materialized, current for this process
+/// version, and younger than [`REPORT_FRESHNESS_MS`].
+async fn rollup_is_fresh(
+    pool: &PgPool,
+    from_ms: i64,
+    to_ms: i64,
+    timezone: &str,
+) -> Result<bool, StoreError> {
+    let expected: (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM generate_series( \
+           (to_timestamp($1::bigint / 1000.0) AT TIME ZONE $3)::date, \
+           (to_timestamp($2::bigint / 1000.0) AT TIME ZONE $3)::date, interval '1 day') d",
+    )
+    .bind(from_ms)
+    .bind(to_ms)
+    .bind(timezone)
+    .fetch_one(pool)
+    .await?;
+    if expected.0 <= 0 {
+        return Ok(false);
+    }
+    let row: (i64, bool, bool) = sqlx::query_as(
+        "SELECT count(*)::bigint, \
+                COALESCE(min(computed_at) >= now() - make_interval(secs => $6), false), \
+                COALESCE(min(dictionary_version) = $5, false) \
+         FROM report_rollup \
+         WHERE metric_id = $1 AND timezone = $2 \
+           AND bucket_start BETWEEN (to_timestamp($3::bigint / 1000.0) AT TIME ZONE $2)::date \
+                               AND (to_timestamp($4::bigint / 1000.0) AT TIME ZONE $2)::date",
+    )
+    .bind(COVERAGE_METRIC)
+    .bind(timezone)
+    .bind(from_ms)
+    .bind(to_ms)
+    .bind(i32::from(REPORT_DICTIONARY_VERSION))
+    .bind(i64::try_from(REPORT_FRESHNESS_MS / 1_000).unwrap_or(30))
+    .fetch_one(pool)
+    .await?;
+    Ok(row.0 == expected.0 && row.1 && row.2)
+}
+
 /// Recompute ingestion rollups for an inclusive UTC day range.
 ///
 /// `from`/`to` are day boundary instants; the SQL uses their UTC dates. Returns the
@@ -138,28 +217,9 @@ pub async fn recompute_ingestion(
     to: Timestamp,
     timezone: &str,
 ) -> Result<u64, StoreError> {
-    if from.as_millis() > to.as_millis() {
-        return Err(StoreError::InvalidInput(
-            "report range start is after its end".to_owned(),
-        ));
-    }
-    let days = i64::try_from((to.as_millis().saturating_sub(from.as_millis())) / 86_400_000)
-        .unwrap_or(i64::MAX);
-    if days > MAX_REPORT_DAYS {
-        return Err(StoreError::InvalidInput(format!(
-            "report range exceeds {MAX_REPORT_DAYS} days"
-        )));
-    }
+    let _ = bounded_days(from, to)?;
     let timezone = timezone.trim();
-    let known: Option<(i32,)> = sqlx::query_as("SELECT 1 FROM pg_timezone_names WHERE name = $1")
-        .bind(timezone)
-        .fetch_optional(pool)
-        .await?;
-    if known.is_none() {
-        return Err(StoreError::InvalidInput(format!(
-            "unknown report timezone {timezone:?}"
-        )));
-    }
+    known_timezone(pool, timezone).await?;
     let from_ms = i64::try_from(from.as_millis()).unwrap_or(i64::MAX);
     let to_ms = i64::try_from(to.as_millis()).unwrap_or(i64::MAX);
     let mut tx = pool.begin().await?;
@@ -260,7 +320,11 @@ pub async fn recompute_ingestion(
     Ok(written)
 }
 
-/// Read an ingestion report in one explicit timezone, recomputing it first.
+/// Read an ingestion report in one explicit timezone.
+///
+/// The first read of a changed range materializes the idempotent rollup; a
+/// repeat read within [`REPORT_FRESHNESS_MS`] serves the same durable rows
+/// without scanning the ingestion event tables again.
 ///
 /// # Errors
 /// Returns [`StoreError`] for an invalid range/timezone or database failure.
@@ -270,9 +334,14 @@ pub async fn ingestion_report(
     to: Timestamp,
     timezone: &str,
 ) -> Result<IngestionReport, StoreError> {
-    recompute_ingestion(pool, from, to, timezone).await?;
+    let _ = bounded_days(from, to)?;
+    let timezone = timezone.trim();
+    known_timezone(pool, timezone).await?;
     let from_ms = i64::try_from(from.as_millis()).unwrap_or(i64::MAX);
     let to_ms = i64::try_from(to.as_millis()).unwrap_or(i64::MAX);
+    if !rollup_is_fresh(pool, from_ms, to_ms, timezone).await? {
+        recompute_ingestion(pool, from, to, timezone).await?;
+    }
     let rows: Vec<RawRollup> = sqlx::query_as(
         "SELECT metric_id, to_char(bucket_start, 'YYYY-MM-DD'), value, coverage, \
                 to_char(computed_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF'), \

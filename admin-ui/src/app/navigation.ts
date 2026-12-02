@@ -177,7 +177,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     icon: IconUsers,
     to: "/access/accounts",
     top: "access-api",
-    match: ["/access/accounts", "/access/compatibility"],
+    match: ["/access/accounts", "/access/compatibility", "/access/mail-diagnostics"],
     requires: ["admin_accounts"],
     topLabel: "Access",
     leaves: [
@@ -186,6 +186,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         label: "Compatibility Credentials",
         to: "/access/compatibility",
         match: ["/access/compatibility"],
+      },
+      {
+        label: "Authentication Mail",
+        to: "/access/mail-diagnostics",
+        match: ["/access/mail-diagnostics"],
       },
     ],
   },

@@ -184,6 +184,7 @@ struct Harness {
     space: Space,
     app: Router,
     account_a: PublicId<kind::Account>,
+    account_b: PublicId<kind::Account>,
     token_a: String,
     token_b: String,
     second_volume: Volume,
@@ -369,6 +370,7 @@ impl Harness {
             space,
             app,
             account_a,
+            account_b,
             token_a,
             token_b,
             second_volume,
@@ -14183,6 +14185,471 @@ async fn prod_administration_responses_validate_against_published_schemas() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     validate("/api/v1/admin/corrections/import", "post", 200, &body);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn contact_retirement_is_owner_only_recent_and_last_path_safe() {
+    use futures_util::future::ready;
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::operations;
+    use std::sync::{Arc, Mutex};
+
+    let captured: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&captured);
+    let delivery: melodee_api::auth::magic_link::MagicLinkDelivery =
+        Arc::new(move |email, token, purpose, _expires| {
+            sink.lock()
+                .expect("sink")
+                .push((email, token, purpose.as_str().to_owned()));
+            Box::pin(ready(Ok(())))
+        });
+    let harness = Harness::create_with_delivery("retirement", 1, 1, Some(delivery)).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let account_a = AccountId::from_public(harness.account_a);
+    let first = magic_link::add_contact(
+        &harness.db.pool,
+        account_a,
+        "retire-first@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("first contact");
+    let second = magic_link::add_contact(
+        &harness.db.pool,
+        account_a,
+        "retire-second@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("second contact");
+
+    // Another account's contact is indistinguishable from an unknown id.
+    let (status, error) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/auth/contacts/{}", first.to_hyphenated()),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+
+    // A pending sign-in link exists before retirement.
+    let (_, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "retire-first@example.test" })),
+        )
+        .await;
+    for _ in 0..300 {
+        if captured
+            .lock()
+            .expect("sink")
+            .iter()
+            .any(|(_, _, purpose)| purpose == "sign_in")
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let pending = captured
+        .lock()
+        .expect("sink")
+        .iter()
+        .find(|(_, _, purpose)| purpose == "sign_in")
+        .expect("pending sign-in link")
+        .1
+        .clone();
+
+    // Owner retirement succeeds while another verified contact remains.
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/auth/contacts/{}", first.to_hyphenated()),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, contacts) = harness
+        .json("GET", "/api/v1/auth/contacts", Some(&harness.token_a), None)
+        .await;
+    let contacts = contacts.as_array().expect("contacts");
+    assert_eq!(contacts.len(), 1);
+    assert_eq!(contacts[0]["id"], second.to_hyphenated());
+
+    // The pending link stops working, and no new link is delivered for a
+    // retired contact.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": pending })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{error}");
+    let delivered_before = captured.lock().expect("sink").len();
+    let (status, accepted) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "retire-first@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(accepted, json!({ "status": "accepted" }));
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    assert_eq!(
+        captured.lock().expect("sink").len(),
+        delivered_before,
+        "a retired contact must receive no new sign-in link"
+    );
+
+    // The last usable path is refused, preserving a way back in.
+    let (status, error) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/auth/contacts/{}", second.to_hyphenated()),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"]["code"], "last_usable_path");
+
+    // Two simultaneous retirements cannot strand the account: exactly one wins.
+    let third = magic_link::add_contact(
+        &harness.db.pool,
+        account_a,
+        "retire-third@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("third contact");
+    let second_uri = format!("/api/v1/auth/contacts/{}", second.to_hyphenated());
+    let third_uri = format!("/api/v1/auth/contacts/{}", third.to_hyphenated());
+    let (left, right) = tokio::join!(
+        harness.json("DELETE", &second_uri, Some(&harness.token_a), None),
+        harness.json("DELETE", &third_uri, Some(&harness.token_a), None),
+    );
+    let mut statuses = [left.0, right.0];
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [StatusCode::NO_CONTENT, StatusCode::CONFLICT],
+        "exactly one concurrent retirement may succeed"
+    );
+    let (_, contacts) = harness
+        .json("GET", "/api/v1/auth/contacts", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(
+        contacts.as_array().expect("contacts").len(),
+        1,
+        "one usable path must remain after concurrent retirement"
+    );
+
+    // Recent authentication is required for the owner.
+    let other_contact = magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_b),
+        "retire-other@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("account b contact");
+    sqlx::query(
+        "UPDATE auth_session_family f \
+         SET created_at = now() - interval '10 minutes', reauthenticated_at = NULL \
+         FROM auth_session s JOIN account a ON a.id = s.account_id \
+         WHERE s.family_id = f.id AND a.public_id = $1",
+    )
+    .bind(harness.account_b.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("age account b session");
+    let (status, error) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/auth/contacts/{}", other_contact.to_hyphenated()),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert_eq!(error["error"]["code"], "reauthentication_required");
+
+    // A disabled account cannot retire contacts at all.
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("admin capability");
+    let (status, disabled) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/admin/accounts/{}/status",
+                harness.account_b.to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{disabled}");
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/auth/contacts/{}", other_contact.to_hyphenated()),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn mail_diagnostics_are_operator_gated_redacted_and_clear_on_success() {
+    use futures_util::future::ready;
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::operations;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // The first delivery fails with a detail that contains a recipient address
+    // and a token; the second succeeds. Neither may reach the diagnostics read.
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&calls);
+    let delivery: melodee_api::auth::magic_link::MagicLinkDelivery =
+        Arc::new(move |_email, _token, _purpose, _expires| {
+            let attempt = counter.fetch_add(1, Ordering::SeqCst);
+            Box::pin(ready(if attempt == 0 {
+                Err("connection refused; rcpt listener@example.test; token=SECRET-TOKEN".to_owned())
+            } else {
+                Ok(())
+            }))
+        });
+    let harness = Harness::create_with_delivery("mail-diagnostics", 1, 1, Some(delivery)).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "diagnostics@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
+
+    // Without the admin_accounts capability the read is forbidden.
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/auth/mail-diagnostics",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("admin capability");
+
+    // Public request bodies stay generic even when delivery fails.
+    let (status, public_body) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "diagnostics@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(public_body, json!({ "status": "accepted" }));
+    let (status, unknown_body) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery",
+            None,
+            Some(json!({ "email": "absent@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(unknown_body, json!({ "status": "accepted" }));
+
+    let mut degraded = Value::Null;
+    for _ in 0..300 {
+        let (status, body) = harness
+            .json(
+                "GET",
+                "/api/v1/admin/auth/mail-diagnostics",
+                Some(&harness.token_a),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        if body["degraded"] == true {
+            degraded = body;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(degraded["state"], "degraded");
+    assert_eq!(degraded["degraded"], true);
+    assert_eq!(degraded["stale"], false);
+    assert_eq!(degraded["configured"], true);
+    assert_eq!(degraded["lastFailureReason"], "mail.refused");
+    assert_eq!(degraded["lastFailureOperation"], "sign_in");
+    let serialized = degraded.to_string();
+    assert!(!serialized.contains("listener@example.test"));
+    assert!(!serialized.contains("SECRET-TOKEN"));
+    assert!(!serialized.contains("http"));
+    assert!(!serialized.contains("diagnostics@example.test"));
+
+    // A successful delivery clears the degraded state while retaining the last
+    // failure timestamp for context.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "diagnostics@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let mut healthy = Value::Null;
+    for _ in 0..300 {
+        let (status, body) = harness
+            .json(
+                "GET",
+                "/api/v1/admin/auth/mail-diagnostics",
+                Some(&harness.token_a),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        if body["state"] == "healthy" {
+            healthy = body;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    assert_eq!(healthy["state"], "healthy");
+    assert_eq!(healthy["degraded"], false);
+    assert!(healthy["lastSuccessAtMillis"].as_i64().is_some());
+    assert_eq!(healthy["lastFailureReason"], "mail.refused");
+
+    // An old unresolved failure is identifiable as stale.
+    sqlx::query(
+        "UPDATE auth_mail_delivery_state \
+         SET last_failure_at = now() - interval '2 hours', \
+             last_success_at = now() - interval '3 hours'",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("age delivery state");
+    let (status, stale) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/auth/mail-diagnostics",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stale}");
+    assert_eq!(stale["degraded"], true);
+    assert_eq!(stale["stale"], true);
+
+    // A scoped automation credential needs both the operations scope and the
+    // current administrative capability; revoking the capability denies it.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("job capability");
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "diagnostics",
+                "purpose": "test",
+                "expiresAtMillis": now.as_millis() + 3_600_000,
+                "scopes": ["operations.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let (status, diagnostics) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/auth/mail-diagnostics",
+            issued["token"].as_str(),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{diagnostics}");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_b,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("second administrator");
+    operations::revoke_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("revoke");
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/auth/mail-diagnostics",
+            issued["token"].as_str(),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
 
     harness.cleanup().await;
 }

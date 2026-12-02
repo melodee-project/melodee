@@ -348,6 +348,21 @@ const MIGRATIONS: &[Migration] = &[
         description: "canonical_edit_revision",
         sql: include_str!("../../migrations/0071_canonical_edit_revision.sql"),
     },
+    Migration {
+        version: 74,
+        description: "ingestion_rollup_freshness",
+        sql: include_str!("../../migrations/0074_ingestion_rollup_freshness.sql"),
+    },
+    Migration {
+        version: 72,
+        description: "auth_contact_retirement",
+        sql: include_str!("../../migrations/0072_auth_contact_retirement.sql"),
+    },
+    Migration {
+        version: 73,
+        description: "auth_mail_delivery_state",
+        sql: include_str!("../../migrations/0073_auth_mail_delivery_state.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

@@ -20,7 +20,7 @@ pub struct Operation {
 }
 
 pub const CONTRACT_VERSION: &str = "1.0.1";
-pub const OPERATION_COUNT: usize = 199;
+pub const OPERATION_COUNT: usize = 201;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -317,6 +317,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_content: &["application/json"],
         response_schema: None,
         response_content: &[],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "getAuthMailDiagnostics",
+        method: "GET",
+        path: "/api/v1/admin/auth/mail-diagnostics",
+        tag: "admin",
+        scope: Some("operations.read"),
+        path_params: &[],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("AuthMailDiagnostics"),
+        response_content: &["application/json"],
         success_status: Some(200),
     },
     Operation {
@@ -1517,6 +1531,20 @@ pub const OPERATIONS: &[Operation] = &[
         response_schema: None,
         response_content: &[],
         success_status: Some(200),
+    },
+    Operation {
+        id: "retireContact",
+        method: "DELETE",
+        path: "/api/v1/auth/contacts/{contact_id}",
+        tag: "auth",
+        scope: None,
+        path_params: &["contact_id"],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: None,
+        response_content: &[],
+        success_status: Some(204),
     },
     Operation {
         id: "describeDeviceAuthorization",

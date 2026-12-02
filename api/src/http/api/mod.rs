@@ -43,6 +43,7 @@ mod identities;
 mod listener;
 mod logout;
 mod magic_links;
+mod mail_diagnostics;
 mod merges;
 mod mql;
 mod notifications;
@@ -239,9 +240,16 @@ impl NativeApi {
     }
 
     /// Attach the email delivery used by magic-link sign-in.
+    ///
+    /// This is the composition point for authentication mail: the delivery is
+    /// wrapped so every attempt records bounded, redacted health in the same
+    /// database (SEC-28), keeping the delivery trait unchanged.
     #[must_use]
     pub fn with_magic_link_delivery(mut self, delivery: MagicLinkDelivery) -> Self {
-        self.magic_link_delivery = Some(delivery);
+        self.magic_link_delivery = Some(crate::mail::instrument_delivery(
+            self.pool.clone(),
+            delivery,
+        ));
         self
     }
 
@@ -1038,6 +1046,14 @@ pub fn router() -> Router<AppState> {
             get(contacts::list).post(contacts::enroll),
         )
         .route("/api/v1/auth/contacts/verify", post(contacts::verify))
+        .route(
+            "/api/v1/auth/contacts/{contact_id}",
+            axum::routing::delete(contacts::retire),
+        )
+        .route(
+            "/api/v1/admin/auth/mail-diagnostics",
+            get(mail_diagnostics::get),
+        )
         .route("/api/v1/auth/capabilities", get(bootstrap::capabilities))
         .route("/api/v1/auth/principal", get(principal))
         .route("/api/v1/auth/bootstrap", post(bootstrap::complete))
@@ -1420,6 +1436,11 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
             "POST" | "PUT" | "DELETE" => Some("operations.write"),
             _ => None,
         };
+    }
+    if path == "/api/v1/admin/auth/mail-diagnostics" {
+        // Operator diagnostics require the admin_accounts capability; automation
+        // credentials additionally need the operations scope.
+        return (method == "GET").then_some("operations.read");
     }
     if path == "/api/v1/admin/metrics" {
         return (method == "GET").then_some("operations.read");

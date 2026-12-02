@@ -28,6 +28,7 @@ import type {
   ArtworkResponse,
   Assessment,
   AuthCapabilities,
+  AuthMailDiagnostics,
   AutomationScope,
   AutomationToken,
   AutomationTokenIssued,
@@ -115,6 +116,12 @@ export const getCapabilities = (signal?: AbortSignal): Promise<Capabilities> =>
 
 export const getAuthCapabilities = (signal?: AbortSignal): Promise<AuthCapabilities> =>
   getJson("getAuthCapabilities", "/api/v1/auth/capabilities", signal);
+
+/** Bounded, redacted authentication-mail delivery health for operators. */
+export const getAuthMailDiagnostics = (
+  signal?: AbortSignal,
+): Promise<AuthMailDiagnostics> =>
+  getJson("getAuthMailDiagnostics", "/api/v1/admin/auth/mail-diagnostics", signal);
 
 /** One authenticated call supplies the effective current capabilities. The
  * administration boundary uses this instead of probing administrative resource

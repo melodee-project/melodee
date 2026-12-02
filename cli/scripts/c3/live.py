@@ -46,7 +46,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PINNED_SHA = "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b"
+PINNED_SHA = "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac"
 PINNED_VERSION = "1.0.1"
 PINNED_MAJOR = 1
 PINNED_API_REF = "0267c458207082337d9baf1130deeb65f43c9d4a"
