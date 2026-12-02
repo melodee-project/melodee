@@ -1554,3 +1554,720 @@ async fn deterministic_track_permutations_converge_on_the_same_canonical_members
         ]
     );
 }
+
+// ------------------------------------------------------------------------- //
+// Worker-runtime regressions (DATA-03/04/05/06/07/08)
+// ------------------------------------------------------------------------- //
+
+#[tokio::test]
+async fn due_schedules_run_without_the_run_due_api_and_install_once() {
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let seeded = melodee_api::store::operations::ensure_reference_schedules(&db.pool, now)
+        .await
+        .expect("seed reference schedules");
+    assert_eq!(seeded, 1, "a fresh installation installs cleanup once");
+    let seeded_again = melodee_api::store::operations::ensure_reference_schedules(&db.pool, now)
+        .await
+        .expect("seed again");
+    assert_eq!(seeded_again, 0, "restart must not duplicate maintenance");
+    let schedules: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job_schedule WHERE kind = 'cleanup' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedules");
+    assert_eq!(schedules, 1);
+
+    let enqueued = melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16)
+        .await
+        .expect("scheduler tick");
+    assert_eq!(enqueued, 1, "a due schedule fires without the run-due API");
+    let state: String = sqlx::query_scalar("SELECT state FROM job WHERE kind = 'cleanup'")
+        .fetch_one(&db.pool)
+        .await
+        .expect("cleanup job");
+    assert_eq!(state, "queued");
+    let again = melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16)
+        .await
+        .expect("second scheduler tick");
+    assert_eq!(again, 0, "the same occurrence is not enqueued twice");
+    let occurrences: i64 = sqlx::query_scalar("SELECT count(*) FROM job_schedule_occurrence")
+        .fetch_one(&db.pool)
+        .await
+        .expect("occurrences");
+    assert_eq!(occurrences, 1);
+
+    // Concurrent scheduler ticks coalesce one occurrence instead of duplicating it.
+    melodee_api::store::operations::create_schedule(
+        &db.pool,
+        &melodee_api::store::operations::NewJobSchedule {
+            kind: "report",
+            interval_ms: 3_600_000,
+            next_run_at: now,
+            overlap_policy: "coalesce",
+            payload: None,
+            actor: "test",
+        },
+    )
+    .await
+    .expect("second schedule");
+    let (left, right) = tokio::join!(
+        melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16),
+        melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16)
+    );
+    let concurrent = left.expect("tick one") + right.expect("tick two");
+    assert_eq!(
+        concurrent, 1,
+        "concurrent ticks must not duplicate an occurrence"
+    );
+    let report_jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'report'")
+        .fetch_one(&db.pool)
+        .await
+        .expect("report jobs");
+    assert_eq!(report_jobs, 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn supervisor_runs_a_seeded_maintenance_schedule_without_any_manual_tick() {
+    struct NoopHandler;
+
+    impl melodee_api::jobs_runtime::JobHandler for NoopHandler {
+        async fn handle(
+            &self,
+            _context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            tokio::task::yield_now().await;
+            melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let shutdown = melodee_api::cancel::CancellationToken::new();
+    let worker = tokio::spawn(melodee_api::jobs_runtime::run_worker(
+        db.pool.clone(),
+        "scheduler-worker",
+        std::sync::Arc::new(NoopHandler),
+        shutdown.clone(),
+        melodee_api::jobs_runtime::WorkerSettings {
+            lease_ms: 5_000,
+            idle_backoff: std::time::Duration::from_millis(20),
+            scheduler_interval: std::time::Duration::from_secs(3_600),
+            max_slots: 2,
+            shutdown_grace: std::time::Duration::from_secs(5),
+        },
+    ));
+    let ran = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let state: Option<String> =
+                sqlx::query_scalar("SELECT state FROM job WHERE kind = 'cleanup'")
+                    .fetch_optional(&db.pool)
+                    .await
+                    .expect("cleanup state");
+            if state.as_deref() == Some("succeeded") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    ran.expect("the seeded cleanup schedule must execute without the run-due API");
+    shutdown.cancel();
+    worker.await.expect("worker joins").expect("worker result");
+    let schedule: (String, bool) = sqlx::query_as(
+        "SELECT kind, last_run_at IS NOT NULL FROM job_schedule WHERE kind = 'cleanup'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule row");
+    assert_eq!(schedule.0, "cleanup");
+    assert!(schedule.1, "last success is observable on the schedule");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one live concurrency scenario
+async fn worker_dispatches_two_jobs_concurrently_without_exceeding_the_global_limit() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    struct GateHandler {
+        started: Arc<AtomicUsize>,
+        in_flight: Arc<AtomicUsize>,
+        maximum: Arc<AtomicUsize>,
+        gate: Arc<AtomicBool>,
+        wake: Arc<tokio::sync::Notify>,
+    }
+
+    impl melodee_api::jobs_runtime::JobHandler for GateHandler {
+        async fn handle(
+            &self,
+            _context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            let current = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            self.maximum.fetch_max(current, Ordering::SeqCst);
+            self.started.fetch_add(1, Ordering::SeqCst);
+            while !self.gate.load(Ordering::SeqCst) {
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_millis(100),
+                    self.wake.notified(),
+                )
+                .await;
+            }
+            self.in_flight.fetch_sub(1, Ordering::SeqCst);
+            melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    melodee_api::store::operations::ensure_reference_schedules(&db.pool, now)
+        .await
+        .expect("seed schedules");
+    sqlx::query("UPDATE job_schedule SET next_run_at = now() + interval '1 day'")
+        .execute(&db.pool)
+        .await
+        .expect("push maintenance out of the window");
+    sqlx::query("UPDATE job_limit_revision SET global_limit = 2")
+        .execute(&db.pool)
+        .await
+        .expect("global limit two");
+    sqlx::query("UPDATE job_type_control SET max_running = 4 WHERE kind = 'probe'")
+        .execute(&db.pool)
+        .await
+        .expect("per-kind headroom");
+    for _ in 0..4 {
+        melodee_api::store::jobs::enqueue(
+            &db.pool,
+            melodee_domain::jobs::JobId::generate(),
+            melodee_domain::jobs::JobKind::Probe,
+            0,
+            &[],
+            Timestamp::from_millis(0),
+        )
+        .await
+        .expect("enqueue");
+    }
+
+    let started = Arc::new(AtomicUsize::new(0));
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let maximum = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new(AtomicBool::new(false));
+    let wake = Arc::new(tokio::sync::Notify::new());
+    let handler = Arc::new(GateHandler {
+        started: Arc::clone(&started),
+        in_flight: Arc::clone(&in_flight),
+        maximum: Arc::clone(&maximum),
+        gate: Arc::clone(&gate),
+        wake: Arc::clone(&wake),
+    });
+    let shutdown = melodee_api::cancel::CancellationToken::new();
+    let worker = tokio::spawn(melodee_api::jobs_runtime::run_worker(
+        db.pool.clone(),
+        "test-worker",
+        handler,
+        shutdown.clone(),
+        melodee_api::jobs_runtime::WorkerSettings {
+            lease_ms: 5_000,
+            idle_backoff: std::time::Duration::from_millis(20),
+            scheduler_interval: std::time::Duration::from_secs(3_600),
+            max_slots: 4,
+            shutdown_grace: std::time::Duration::from_secs(5),
+        },
+    ));
+    let overlap = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if started.load(Ordering::SeqCst) >= 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    overlap.expect("two eligible probe jobs must overlap when the limit permits");
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    assert_eq!(
+        maximum.load(Ordering::SeqCst),
+        2,
+        "the global limit of two bounds concurrent attempts"
+    );
+    gate.store(true, Ordering::SeqCst);
+    wake.notify_waiters();
+    let drained = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let running: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM job WHERE state = 'running'")
+                    .fetch_one(&db.pool)
+                    .await
+                    .expect("running count");
+            let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE state = 'queued'")
+                .fetch_one(&db.pool)
+                .await
+                .expect("queued count");
+            if running == 0 && queued == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    drained.expect("all four jobs complete after the gate opens");
+    shutdown.cancel();
+    worker.await.expect("worker joins").expect("worker result");
+    assert_eq!(started.load(Ordering::SeqCst), 4);
+    assert_eq!(maximum.load(Ordering::SeqCst), 2);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn timed_out_handler_observes_cancellation_and_records_an_actionable_reason() {
+    struct WaitingHandler;
+
+    impl melodee_api::jobs_runtime::JobHandler for WaitingHandler {
+        async fn handle(
+            &self,
+            context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            // Genuinely blocking work on the blocking pool, exactly like media
+            // inspection: it can only stop by observing the shared token.
+            let token = context.cancel_token();
+            let stopped = context
+                .run_blocking(move || {
+                    for _ in 0..1_000 {
+                        if token.is_cancelled() {
+                            return true;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+            if stopped || context.is_cancelled() {
+                melodee_api::jobs_runtime::HandlerOutcome::Cancelled
+            } else {
+                melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+            }
+        }
+    }
+
+    let db = TestDb::create().await;
+    sqlx::query("UPDATE job_type_control SET timeout_ms = 100 WHERE kind = 'cleanup'")
+        .execute(&db.pool)
+        .await
+        .expect("short timeout");
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let started = std::time::Instant::now();
+    let report = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "timeout-worker",
+        &WaitingHandler,
+        Timestamp::from_millis(1_700_000_000_000),
+        1_000,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "the timeout must reach the cancellation token, not wait for the handler"
+    );
+    assert_eq!(report.state, "retry_scheduled");
+    let (state, reason): (String, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code FROM job WHERE public_id = $1")
+            .bind(job.public_id().as_uuid())
+            .fetch_one(&db.pool)
+            .await
+            .expect("job row");
+    assert_eq!(state, "queued");
+    assert_eq!(reason.as_deref(), Some("job.timeout"));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn expired_lease_records_a_stable_reason_and_can_retry() {
+    let db = TestDb::create().await;
+    let job = melodee_domain::jobs::JobId::generate();
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| {
+                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+            }),
+    );
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        now,
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "expiry-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let expired = melodee_api::store::jobs::expire_leases(
+        &db.pool,
+        Timestamp::from_millis(now.as_millis() + 5_000),
+    )
+    .await
+    .expect("expire");
+    assert_eq!(expired, 1);
+    let (state, reason, failure_class): (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code, failure_class FROM job WHERE id = $1")
+            .bind(claimed.id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("job row");
+    assert_eq!(state, "queued");
+    assert_eq!(reason.as_deref(), Some("job.lease_expired"));
+    assert_eq!(failure_class.as_deref(), Some("transient"));
+    let reclaimed = melodee_api::store::jobs::claim_next(
+        &db.pool,
+        "expiry-worker-2",
+        Timestamp::from_millis(now.as_millis() + 60_000),
+        1_000,
+    )
+    .await
+    .expect("reclaim")
+    .expect("a failed attempt remains retryable");
+    assert_eq!(reclaimed.id, claimed.id);
+    assert!(reclaimed.owner_epoch > claimed.owner_epoch);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn stale_attempt_is_fenced_before_any_catalog_effect() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "fence").await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "stale-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let workspace = WorkDir::create("fence").expect("workspace");
+    let input = release(
+        OperationId::generate(),
+        "Fenced Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Fenced Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(
+            &space.root.join("missing.mp3"),
+            "Fenced Song",
+            1,
+            &["Fenced Artist"],
+            false,
+        )],
+    );
+    // The presented epoch is one behind the claim: a stale execution.
+    let stale =
+        melodee_api::jobs_runtime::EffectFence::new(&db.pool, claimed.id, claimed.owner_epoch + 1);
+    let error = pipeline::ingest_release_fenced(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+        melodee_api::cancel::CancellationToken::new(),
+        Some(&stale),
+    )
+    .await
+    .expect_err("stale attempt must be fenced");
+    assert!(matches!(error, pipeline::IngestError::Fenced), "{error:?}");
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    let operations: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_operation")
+        .fetch_one(&db.pool)
+        .await
+        .expect("operations");
+    assert_eq!(tracks, 0, "no catalog effect from a stale attempt");
+    assert_eq!(operations, 0, "no reporting effect from a stale attempt");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // production handler and failure reason in one scenario
+async fn production_ingest_handler_records_attempt_effect_and_reason() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "production").await;
+    // The handler resolves the registered volume's mount path, so point the test
+    // volume at its real disposable root.
+    let mount = space.root.to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    let album = space.root.join("inbound/Album/Disc 1");
+    std::fs::create_dir_all(&album).expect("inbound album");
+    Space::tagged_mp3(
+        &album,
+        "01 - Handler Song.mp3",
+        440,
+        &[
+            ("title", "Handler Song"),
+            ("artist", "Handler Artist"),
+            ("album", "Handler Album"),
+            ("album_artist", "Handler Artist"),
+            ("track", "1/1"),
+            ("date", "2015"),
+        ],
+    );
+    let job = melodee_domain::jobs::JobId::generate();
+    let payload = serde_json::json!({
+        "action": "ingest",
+        "volume": space.volume.public_id().to_hyphenated(),
+        "sourcePath": "Album/Disc 1",
+        "generation": 1,
+        "currentYear": 2026,
+        "mainArtistKind": "group",
+        "creditKind": "group",
+    })
+    .to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "production-worker",
+        &melodee_api::job_handlers::IngestHandler::new(),
+        Timestamp::from_millis(1_700_000_000_000),
+        60_000,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded");
+    let (operation_public, attempt_outcome, effects): (sqlx::types::Uuid, Option<String>, i64) =
+        sqlx::query_as(
+            "SELECT o.public_id, a.terminal_outcome, \
+                    (SELECT count(*) FROM ingestion_effect e WHERE e.operation_id = o.id) \
+             FROM ingestion_operation o JOIN ingestion_attempt a ON a.operation_id = o.id \
+             WHERE o.public_id = $1",
+        )
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("production operation uses the job identity");
+    assert_eq!(operation_public, job.public_id().as_uuid());
+    assert_eq!(
+        attempt_outcome.as_deref(),
+        Some("new_publication"),
+        "the production worker records a completed attempt outcome"
+    );
+    assert_eq!(effects, 1, "one committed effect for the job operation");
+    let counters: (i32, i32) = sqlx::query_as(
+        "SELECT tracks_created, memberships_added FROM ingestion_effect WHERE operation_id = \
+         (SELECT id FROM ingestion_operation WHERE public_id = $1)",
+    )
+    .bind(job.public_id().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("effect counters");
+    assert_eq!(counters, (1, 1));
+    let job_attempts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job_attempt a JOIN job j ON j.id = a.job_id \
+         WHERE j.public_id = $1 AND a.finished_at IS NOT NULL AND a.outcome = 'succeeded'",
+    )
+    .bind(job.public_id().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("job attempt");
+    assert_eq!(job_attempts, 1);
+
+    // Re-importing identical bytes is a distinct attempt whose effect records
+    // reuse instead of another creation: no double count of successful effects.
+    let duplicate = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &db.pool,
+        duplicate,
+        melodee_domain::jobs::JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &payload,
+    )
+    .await
+    .expect("enqueue duplicate");
+    let reused = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "production-worker",
+        &melodee_api::job_handlers::IngestHandler::new(),
+        Timestamp::from_millis(1_700_000_001_000),
+        60_000,
+    )
+    .await
+    .expect("run duplicate")
+    .expect("claimed duplicate");
+    assert_eq!(reused.state, "succeeded");
+    let (created, reused_tracks, reused_assets): (i32, i32, i32) = sqlx::query_as(
+        "SELECT tracks_created, tracks_reused, assets_reused FROM ingestion_effect WHERE operation_id = \
+         (SELECT id FROM ingestion_operation WHERE public_id = $1)",
+    )
+    .bind(duplicate.public_id().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("duplicate effect counters");
+    assert_eq!((created, reused_tracks, reused_assets), (0, 1, 1));
+    let track_count: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(track_count, 1, "duplicate bytes reuse one canonical Track");
+
+    // A missing source produces a terminal, actionable reason rather than NULL.
+    let missing = melodee_domain::jobs::JobId::generate();
+    let missing_payload = serde_json::json!({
+        "action": "ingest",
+        "volume": space.volume.public_id().to_hyphenated(),
+        "sourcePath": "Does Not Exist",
+        "generation": 1,
+        "currentYear": 2026,
+        "mainArtistKind": "group",
+        "creditKind": "group",
+    })
+    .to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &db.pool,
+        missing,
+        melodee_domain::jobs::JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &missing_payload,
+    )
+    .await
+    .expect("enqueue missing");
+    let failed = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "production-worker",
+        &melodee_api::job_handlers::IngestHandler::new(),
+        Timestamp::from_millis(1_700_000_000_000),
+        60_000,
+    )
+    .await
+    .expect("run missing")
+    .expect("claimed missing");
+    assert_eq!(failed.state, "failed");
+    let (state, reason): (String, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code FROM job WHERE public_id = $1")
+            .bind(missing.public_id().as_uuid())
+            .fetch_one(&db.pool)
+            .await
+            .expect("missing job row");
+    assert_eq!(state, "failed");
+    assert_eq!(reason.as_deref(), Some("job.source.missing"));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn cancellation_after_a_safe_completion_is_recorded_as_deferred_not_false_cancel() {
+    struct DelayedSuccess;
+
+    impl melodee_api::jobs_runtime::JobHandler for DelayedSuccess {
+        async fn handle(
+            &self,
+            _context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            tokio::time::sleep(std::time::Duration::from_millis(1_200)).await;
+            melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("job id");
+    let pool = db.pool.clone();
+    let run = tokio::spawn(async move {
+        melodee_api::jobs_runtime::run_once(
+            &pool,
+            "cancel-worker",
+            &DelayedSuccess,
+            Timestamp::from_millis(1_700_000_000_000),
+            400,
+        )
+        .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sqlx::query("UPDATE job SET cancel_requested_at = now() WHERE id = $1")
+        .bind(internal)
+        .execute(&db.pool)
+        .await
+        .expect("request cancellation");
+    let report = run.await.expect("join").expect("run").expect("claimed");
+    assert_eq!(report.state, "succeeded_deferred_cancellation");
+    let (state, reason): (String, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code FROM job WHERE id = $1")
+            .bind(internal)
+            .fetch_one(&db.pool)
+            .await
+            .expect("job row");
+    assert_eq!(state, "succeeded");
+    assert_eq!(reason.as_deref(), Some("cancel_requested_deferred"));
+
+    db.cleanup().await;
+}

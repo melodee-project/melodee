@@ -139,6 +139,8 @@ pub enum StoreError {
         /// The already-recorded relative path.
         existing_path: String,
     },
+    /// The change would leave no usable account administrator.
+    LastAdministrator,
     /// The referenced canonical row does not exist.
     NotFound,
 }
@@ -169,6 +171,7 @@ impl StoreError {
             Self::MergeNotEligible { .. } => "store.merge.not_eligible",
             Self::FingerprintConflict { .. } => "store.fingerprint.conflict",
             Self::LocationConflict { .. } => "store.location.conflict",
+            Self::LastAdministrator => "store.account.last_administrator",
             Self::NotFound => "store.not_found",
         }
     }
@@ -267,6 +270,9 @@ impl core::fmt::Display for StoreError {
                 formatter,
                 "this asset generation is already recorded at {existing_path}"
             ),
+            Self::LastAdministrator => {
+                formatter.write_str("the change would leave no usable account administrator")
+            }
             Self::NotFound => formatter.write_str("referenced canonical row does not exist"),
         }
     }

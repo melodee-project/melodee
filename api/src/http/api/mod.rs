@@ -8,7 +8,11 @@
 //!
 //! Contract rules enforced here:
 //!
-//! * every route except liveness requires `Authorization: Bearer <opaque token>`;
+//! * protected routes accept either an API-owned `HttpOnly` browser session cookie
+//!   (mutations also require the matching CSRF token and same origin) or
+//!   `Authorization: Bearer <opaque token>`; only the explicitly public routes
+//!   under `/api/v1/auth/*`, `/api/v1/public/*`, `/api/v1/artworks/*` and
+//!   `GET /api/v1/openapi.json` are unauthenticated;
 //! * the authenticated account comes from the session, never from a parameter;
 //! * list responses are bounded and keyset-paginated with an opaque public-id
 //!   cursor;
@@ -83,6 +87,12 @@ use super::AppState;
 
 /// Native API major version implemented by this module.
 pub const API_VERSION: &str = "v1";
+
+/// Credential presentations accepted for protected native routes. Keep this in
+/// agreement with the `bearerAuth`/`cookieAuth` security schemes in the
+/// published `OpenAPI` artifact and with [`super::require_auth`].
+pub const AUTHENTICATION_METHODS: [&str; 2] = ["bearer", "cookie"];
+
 /// Default page size.
 pub const DEFAULT_PAGE_SIZE: u32 = 25;
 /// Maximum page size.
@@ -440,9 +450,10 @@ pub struct Authenticated {
     pub automation_scopes: Option<Vec<String>>,
     /// Public id of the automation credential used, when applicable.
     pub automation_token: Option<PublicId<kind::Session>>,
-    /// When the interactive session was issued (step-up freshness); `None` for an
-    /// automation credential.
-    pub session_issued_at: Option<Timestamp>,
+    /// When the account last proved authentication for the session family
+    /// (step-up freshness); `None` for an automation credential. Rotation and
+    /// refresh never advance it.
+    pub session_authenticated_at: Option<Timestamp>,
     /// Current interactive session id; `None` for an automation credential.
     pub session_id: Option<crate::auth::SessionId>,
     /// Current interactive session family; `None` for an automation credential.
@@ -487,10 +498,11 @@ pub async fn require_capability(
     }
 }
 
-/// Require a recently-issued interactive session for a sensitive action.
+/// Require a genuinely recent interactive authentication for a sensitive action.
 ///
-/// Automation credentials never satisfy step-up. The window is a reference policy
-/// (five minutes) until the S3 security review fixes it.
+/// Freshness is measured from the authentication that created the session family,
+/// not from the latest rotation or refresh, so refreshing a credential never
+/// creates a new step-up window. Automation credentials never satisfy step-up.
 ///
 /// # Errors
 /// Returns [`ApiError::reauthentication_required`] for stale sessions or
@@ -498,9 +510,68 @@ pub async fn require_capability(
 pub fn require_recent(authenticated: &Authenticated) -> Result<(), ApiError> {
     const RECENT_MS: u64 = 5 * 60 * 1_000;
     let now = system_now_ms();
-    match authenticated.session_issued_at {
-        Some(issued_at) if now.saturating_sub(issued_at.as_millis()) <= RECENT_MS => Ok(()),
+    match authenticated.session_authenticated_at {
+        Some(authenticated_at) if now.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS => {
+            Ok(())
+        }
         _ => Err(ApiError::reauthentication_required()),
+    }
+}
+
+/// Normalized client source used by anonymous-admission budgets.
+///
+/// The value comes from the TCP peer address, never from a client-supplied
+/// forwarding header. IPv4-mapped IPv6 addresses are reduced to IPv4, and IPv6
+/// sources are grouped by their /64 prefix so a single host cannot rotate
+/// addresses within its allocation to bypass a budget. When no peer address is
+/// available (in-process tests), every request shares the `direct` source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientSource(pub String);
+
+fn normalize_source(peer: std::net::SocketAddr) -> String {
+    match peer.ip() {
+        std::net::IpAddr::V4(address) => address.to_string(),
+        std::net::IpAddr::V6(address) => {
+            if let Some(mapped) = address.to_ipv4_mapped() {
+                mapped.to_string()
+            } else {
+                let segments = address.segments();
+                format!(
+                    "{}/64",
+                    std::net::Ipv6Addr::new(
+                        segments[0],
+                        segments[1],
+                        segments[2],
+                        segments[3],
+                        0,
+                        0,
+                        0,
+                        0
+                    )
+                )
+            }
+        }
+    }
+}
+
+/// Apply an anonymous-authentication admission budget.
+///
+/// # Errors
+/// Returns [`ApiError::rate_limited`] when either the per-source or global budget
+/// is exhausted, and [`ApiError`] for database failure.
+pub async fn require_admission(
+    pool: &sqlx::PgPool,
+    admission: crate::auth::budget::Admission,
+    source: &ClientSource,
+) -> Result<(), ApiError> {
+    let now = Timestamp::from_millis(system_now_ms());
+    match admission.admit(pool, &source.0, now).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ApiError::rate_limited(
+            "auth_requests_limited",
+            "too many authentication requests; try again later",
+        )),
+        Err(error) => Err(ApiError::from_store(error)),
     }
 }
 
@@ -932,6 +1003,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/auth/contacts/verify", post(contacts::verify))
         .route("/api/v1/auth/capabilities", get(bootstrap::capabilities))
+        .route("/api/v1/auth/principal", get(principal))
         .route("/api/v1/auth/bootstrap", post(bootstrap::complete))
         .route("/api/v1/auth/refresh", post(refresh::refresh))
         .route("/api/v1/auth/logout", post(logout::logout))
@@ -1059,6 +1131,11 @@ pub async fn require_auth(
     mut request: Request,
     next: Next,
 ) -> Response {
+    let source = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map_or_else(|| "direct".to_owned(), |peer| normalize_source(peer.0));
+    request.extensions_mut().insert(ClientSource(source));
     // The compatibility adapters perform their own protocol authentication.
     let path = request.uri().path();
     if path.starts_with("/rest/")
@@ -1134,7 +1211,7 @@ pub async fn require_auth(
         account_key,
         automation_scopes,
         automation_token,
-        session_issued_at,
+        session_authenticated_at,
         session_id,
         family_id,
     ) = match durable::authenticate(api.pool(), token, now).await {
@@ -1157,7 +1234,7 @@ pub async fn require_auth(
                 account_key,
                 None,
                 None,
-                Some(session.issued_at),
+                Some(session.authenticated_at),
                 Some(session.id),
                 Some(session.family),
             )
@@ -1189,13 +1266,16 @@ pub async fn require_auth(
         Err(error) => return auth_failure(&error),
     };
     if let Some(scopes) = &automation_scopes {
-        if request.uri().path() == "/api/v1/auth/automation-tokens/self" {
+        if matches!(
+            request.uri().path(),
+            "/api/v1/auth/automation-tokens/self" | "/api/v1/auth/principal"
+        ) {
             request.extensions_mut().insert(Authenticated {
                 account,
                 account_key,
                 automation_scopes,
                 automation_token,
-                session_issued_at,
+                session_authenticated_at,
                 session_id,
                 family_id,
             });
@@ -1218,7 +1298,7 @@ pub async fn require_auth(
         account_key,
         automation_scopes,
         automation_token,
-        session_issued_at,
+        session_authenticated_at,
         session_id,
         family_id,
     });
@@ -1248,6 +1328,7 @@ fn auth_failure(error: &durable::DurableAuthError) -> Response {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one explicit deny-by-default route classification
 fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/auth/") {
         return None;
@@ -1263,12 +1344,13 @@ fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/providers/circuits/")
     {
         return match method {
-            "GET" => Some("operations.read"),
-            "DELETE" => Some("operations.write"),
+            "GET" => Some("providers.read"),
+            "DELETE" => Some("providers.write"),
             _ => None,
         };
     }
-    if path.starts_with("/api/v1/admin/job-controls")
+    if path == "/api/v1/admin/jobs"
+        || path.starts_with("/api/v1/admin/job-controls")
         || path.starts_with("/api/v1/admin/job-schedules")
         || path.starts_with("/api/v1/admin/jobs/")
     {
@@ -1309,6 +1391,27 @@ fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
         return match method {
             "GET" => Some("catalog.admin.read"),
             "POST" | "PUT" | "DELETE" => Some("catalog.admin.write"),
+            _ => None,
+        };
+    }
+    // Listener-owned state (playlists, history, notifications, shares, import
+    // and export) is reachable by device-grant credentials with the listener
+    // scopes; the account boundary is still applied by each handler.
+    if path == "/api/v1/playlists"
+        || path.starts_with("/api/v1/playlists/")
+        || path.starts_with("/api/v1/mql/")
+        || path == "/api/v1/history"
+        || path.starts_with("/api/v1/history/")
+        || path == "/api/v1/notifications"
+        || path.starts_with("/api/v1/notifications/")
+        || path == "/api/v1/shares"
+        || path.starts_with("/api/v1/shares/")
+        || path == "/api/v1/user-state/export"
+        || path.starts_with("/api/v1/user-state/")
+    {
+        return match method {
+            "GET" => Some("listener.read"),
+            "POST" | "PUT" | "DELETE" => Some("listener.write"),
             _ => None,
         };
     }
@@ -1539,6 +1642,10 @@ impl ApiError {
     pub fn from_store(error: StoreError) -> Self {
         match error {
             StoreError::NotFound => Self::not_found("resource"),
+            StoreError::LastAdministrator => Self::conflict(
+                "last_account_administrator",
+                "the change would leave no usable account administrator",
+            ),
             StoreError::InvalidInput(detail) => Self::unprocessable("invalid_input", detail),
             StoreError::RevisionConflict { scope } => Self::conflict(
                 "revision_conflict",
@@ -1662,7 +1769,11 @@ pub struct Capabilities {
     pub api_version: &'static str,
     /// Server software version (not the design baseline).
     pub server_version: &'static str,
-    /// Authentication mechanisms currently accepted.
+    /// Authentication mechanisms accepted for protected routes. `bearer` is an
+    /// opaque interactive or scoped automation token in the `Authorization`
+    /// header for native clients; `cookie` is the API-owned `HttpOnly` browser
+    /// session cookie, whose mutations also require the CSRF header. Public
+    /// routes are unauthenticated and are not listed here.
     pub authentication: Vec<&'static str>,
     /// Maximum page size.
     pub max_page_size: u32,
@@ -1678,11 +1789,74 @@ pub struct Capabilities {
     pub play_minimum_fraction_basis_points: u32,
 }
 
+/// The signed-in principal and its effective authority.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PrincipalDto {
+    /// Account public id.
+    pub account_id: String,
+    /// Display name.
+    pub display_name: String,
+    /// Account status.
+    pub status: String,
+    /// Administrative capabilities the account currently holds. Server
+    /// enforcement uses the same grants; clients use them only to choose what to
+    /// present.
+    pub capabilities: Vec<String>,
+    /// Scopes of the automation credential in use, if any. `null` for an
+    /// interactive session.
+    pub automation_scopes: Option<Vec<String>>,
+    /// When the account last proved authentication for this session family.
+    pub authenticated_at_millis: Option<u64>,
+}
+
+/// `GET /api/v1/auth/principal` — effective authority for the current principal.
+///
+/// One authenticated call replaces the previous practice of probing several
+/// administrative resource endpoints to infer access. It returns no secrets and
+/// no other account's data.
+async fn principal(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+) -> Result<Json<PrincipalDto>, ApiError> {
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT display_name, status FROM account WHERE id = $1")
+            .bind(authenticated.account_key)
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    let Some((display_name, status)) = row else {
+        return Err(ApiError::unauthenticated("the account is not available"));
+    };
+    let capabilities: Vec<String> = sqlx::query_scalar(
+        "SELECT capability FROM account_capability \
+         WHERE account_id = $1 AND revoked_at IS NULL ORDER BY capability",
+    )
+    .bind(authenticated.account_key)
+    .fetch_all(api.pool())
+    .await
+    .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    Ok(Json(PrincipalDto {
+        account_id: authenticated.account_public(),
+        display_name,
+        status,
+        capabilities,
+        automation_scopes: authenticated.automation_scopes.clone(),
+        authenticated_at_millis: authenticated
+            .session_authenticated_at
+            .map(melodee_domain::reporting::Timestamp::as_millis),
+    }))
+}
+
 /// `GET /api/v1/admin/metrics` — bounded Prometheus text exposition.
 ///
-/// Automation credentials need `operations.read`; interactive sessions need the
-/// `admin_jobs` capability. Values are process/build/readiness facts only; no
-/// catalog, account or listener data is exposed.
+/// Automation credentials need both the `operations.read` scope and the
+/// `admin_jobs` account capability; interactive sessions need the capability.
+/// Values are process/build/readiness facts only; no catalog, account or
+/// listener data is exposed.
 async fn metrics(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
@@ -1690,16 +1864,15 @@ async fn metrics(
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
-    match &authenticated.automation_scopes {
-        Some(scopes) => {
-            if !scopes.iter().any(|scope| scope == "operations.read") {
-                return Err(ApiError::forbidden("scope operations.read is required"));
-            }
-        }
-        None => {
-            require_capability(&state, &authenticated, "admin_jobs").await?;
-        }
+    // Both authorities are required: the credential must carry the operations
+    // scope and the account must still hold the administrative capability. An
+    // automation credential never exceeds the account that issued it.
+    if let Some(scopes) = &authenticated.automation_scopes
+        && !scopes.iter().any(|scope| scope == "operations.read")
+    {
+        return Err(ApiError::forbidden("scope operations.read is required"));
     }
+    require_capability(&state, &authenticated, "admin_jobs").await?;
     let database_ready = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(api.pool())
         .await
@@ -1736,7 +1909,7 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
     Ok(Json(Capabilities {
         api_version: API_VERSION,
         server_version: state.build().version(),
-        authentication: vec!["bearer"],
+        authentication: AUTHENTICATION_METHODS.to_vec(),
         max_page_size: MAX_PAGE_SIZE,
         range_streaming: true,
         stream_validator: "sha256",
@@ -1749,6 +1922,16 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advertised_authentication_matches_the_transport() {
+        // The public capability document must advertise the cookie-backed browser
+        // session as well as bearer credentials; otherwise consumers conclude that
+        // only native bearer calls are supported.
+        assert!(AUTHENTICATION_METHODS.contains(&"bearer"));
+        assert!(AUTHENTICATION_METHODS.contains(&"cookie"));
+        assert_eq!(AUTHENTICATION_METHODS.len(), 2);
+    }
 
     #[test]
     fn page_size_is_bounded() {

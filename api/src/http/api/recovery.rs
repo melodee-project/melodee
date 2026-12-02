@@ -5,13 +5,13 @@
 //! event and issues a fresh session.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, system_now_ms};
+use super::{ApiError, ClientSource, require_admission, system_now_ms};
 use crate::auth::magic_link::{self, MagicLinkPolicy, MagicLinkPurpose};
 use crate::auth::{durable, management};
 use crate::http::AppState;
@@ -45,11 +45,13 @@ pub struct ConfirmBody {
 /// `POST /api/v1/auth/recovery`
 pub async fn request(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     Json(body): Json<RequestBody>,
 ) -> Result<(StatusCode, Json<AcceptedDto>), ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::MAGIC_LINK_REQUEST, &source).await?;
     let delivery = api
         .magic_link_delivery()
         .ok_or_else(|| ApiError::unavailable("email delivery is not configured"))?;

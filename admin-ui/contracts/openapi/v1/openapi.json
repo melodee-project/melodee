@@ -411,6 +411,57 @@
           }
         }
       },
+      "Principal": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "displayName",
+          "status",
+          "capabilities",
+          "automationScopes",
+          "authenticatedAtMillis"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "automationScopes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Scopes of the automation credential in use; null for an interactive session.",
+            "items": {
+              "$ref": "#/components/schemas/AutomationScope"
+            }
+          },
+          "authenticatedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the account last proved authentication for the session family."
+          }
+        }
+      },
       "AutomationTokenRequest": {
         "type": "object",
         "required": [
@@ -2547,7 +2598,11 @@
           "operations.read",
           "operations.write",
           "catalog.admin.read",
-          "catalog.admin.write"
+          "catalog.admin.write",
+          "providers.read",
+          "providers.write",
+          "listener.read",
+          "listener.write"
         ]
       },
       "ArtworkResponse": {
@@ -7614,11 +7669,24 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "userCode"
+                  "userCode",
+                  "clientId",
+                  "scopes"
                 ],
                 "properties": {
                   "userCode": {
                     "type": "string"
+                  },
+                  "clientId": {
+                    "type": "string",
+                    "description": "Registered client id shown on the consent screen"
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "description": "Exact scopes shown on the consent screen",
+                    "items": {
+                      "$ref": "#/components/schemas/AutomationScope"
+                    }
                   }
                 }
               }
@@ -11451,6 +11519,49 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/auth/principal": {
+      "get": {
+        "operationId": "getAuthPrincipal",
+        "summary": "Effective authority for the signed-in principal",
+        "description": "Returns the account identity, current administrative capabilities and (for automation credentials) the credential scopes. Clients use this one response to choose navigation and actions instead of probing administrative resource endpoints; the API remains the enforcement point.",
+        "tags": [
+          "auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective principal authority",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Principal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required"
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/v1/auth/recovery": {

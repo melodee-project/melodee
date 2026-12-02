@@ -106,7 +106,7 @@ pub fn parse_options(args: &[String]) -> Result<Option<StorageInitOptions>, Stri
                         KINDS.join(", ")
                     ));
                 }
-                kind = value.trim().to_owned();
+                value.trim().clone_into(&mut kind);
             }
             "--public-id" => {
                 index += 1;
@@ -217,13 +217,12 @@ pub async fn run(settings: &Settings, options: &StorageInitOptions) -> Result<St
     .fetch_optional(db.pool())
     .await
     .map_err(|error| error.to_string())?
+        && other != public_id.to_string()
     {
-        if other != public_id.to_string() {
-            return Err(format!(
-                "{mount_path} is already registered as volume {other}; \
-                 refusing to register a second identity for the same mount"
-            ));
-        }
+        return Err(format!(
+            "{mount_path} is already registered as volume {other}; \
+             refusing to register a second identity for the same mount"
+        ));
     }
 
     let outcome = register_volume(
@@ -278,8 +277,7 @@ mod tests {
     fn requires_name_and_absolute_mount() {
         assert!(parse_options(&args(&["init", "--mount", "/media/library"])).is_err());
         assert!(
-            parse_options(&args(&["init", "--name", "Library", "--mount", "relative"]))
-                .is_err()
+            parse_options(&args(&["init", "--name", "Library", "--mount", "relative"])).is_err()
         );
     }
 

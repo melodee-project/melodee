@@ -15,7 +15,7 @@ use super::token::SessionToken;
 use crate::store::StoreError;
 
 /// Supported device-grant scopes.
-pub const SCOPES: [&str; 8] = crate::auth::automation::SCOPES;
+pub const SCOPES: [&str; 12] = crate::auth::automation::SCOPES;
 /// Default polling interval.
 pub const DEFAULT_INTERVAL_SECONDS: u32 = 5;
 
@@ -32,6 +32,8 @@ pub enum DeviceError {
     Unavailable,
     /// Approval attempt budget exhausted.
     RateLimited,
+    /// The account may not delegate the requested scope.
+    Forbidden(String),
 }
 
 impl DeviceError {
@@ -44,6 +46,7 @@ impl DeviceError {
             Self::NotFound => "auth.device.not_found",
             Self::Unavailable => "auth.device.unavailable",
             Self::RateLimited => "auth.device.rate_limited",
+            Self::Forbidden(_) => "auth.device.forbidden",
         }
     }
 }
@@ -56,6 +59,7 @@ impl core::fmt::Display for DeviceError {
             Self::NotFound => formatter.write_str("device authorization code not found"),
             Self::Unavailable => formatter.write_str("device authorization code is unavailable"),
             Self::RateLimited => formatter.write_str("device approval attempts are rate limited"),
+            Self::Forbidden(detail) => write!(formatter, "device scope is not delegable: {detail}"),
         }
     }
 }
@@ -88,19 +92,33 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn user_code() -> Result<String, DeviceError> {
-    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let token =
-        SessionToken::generate().map_err(|error| DeviceError::Invalid(error.to_string()))?;
-    let bytes = token.expose().as_bytes();
-    let mut code = String::with_capacity(9);
-    for (index, byte) in bytes.iter().take(8).enumerate() {
-        if index == 4 {
+/// Published user-code alphabet: 32 unambiguous symbols (no I, O, 0 or 1).
+pub const USER_CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/// Number of random symbols in a user code (rendered as two groups of four).
+pub const USER_CODE_SYMBOLS: usize = 8;
+
+/// Encode deterministic entropy as a user code.
+///
+/// 256 is an exact multiple of 32, so reducing each random byte modulo the
+/// alphabet length is unbiased for uniformly random input.
+fn encode_user_code(random: [u8; USER_CODE_SYMBOLS]) -> String {
+    let mut code = String::with_capacity(USER_CODE_SYMBOLS + 1);
+    for (index, byte) in random.iter().enumerate() {
+        if index == USER_CODE_SYMBOLS / 2 {
             code.push('-');
         }
-        code.push(char::from(ALPHABET[usize::from(*byte) % ALPHABET.len()]));
+        code.push(char::from(
+            USER_CODE_ALPHABET[usize::from(*byte) % USER_CODE_ALPHABET.len()],
+        ));
     }
-    Ok(code)
+    code
+}
+
+fn user_code() -> Result<String, DeviceError> {
+    let mut random = [0u8; USER_CODE_SYMBOLS];
+    getrandom::fill(&mut random)
+        .map_err(|error| DeviceError::Invalid(format!("entropy unavailable: {error}")))?;
+    Ok(encode_user_code(random))
 }
 
 /// Normalize a user code for digest lookup.
@@ -260,39 +278,84 @@ pub async fn reserve_attempt(
 pub async fn approve(
     pool: &PgPool,
     user_code: &str,
+    client_id: &str,
+    expected_scopes: &[String],
     account: AccountId,
     now: Timestamp,
 ) -> Result<Vec<String>, DeviceError> {
     reserve_attempt(pool, account, now).await?;
-    let account_key: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
-        .bind(account.public_id().as_uuid())
-        .fetch_optional(pool)
-        .await?;
-    let (account_key,) = account_key.ok_or(DeviceError::NotFound)?;
-    let mut tx = pool.begin().await?;
-    let row: Option<(i64,)> = sqlx::query_as(
-        "UPDATE auth_device_code SET status = 'approved', account_id = $3, \
-                approved_at = to_timestamp($4::bigint / 1000.0) \
+    let account_row: Option<(i64, String)> =
+        sqlx::query_as("SELECT id, status FROM account WHERE public_id = $1")
+            .bind(account.public_id().as_uuid())
+            .fetch_optional(pool)
+            .await?;
+    let (account_key, status) = account_row.ok_or(DeviceError::NotFound)?;
+    if status != "active" {
+        return Err(DeviceError::Unavailable);
+    }
+    let digest = sha256_hex(normalize_user_code(user_code).as_bytes());
+    // Read the grant the user is reviewing. Scopes are fixed when the grant is
+    // created; the approval is bound to the reviewed client and exact scope set,
+    // so changing either after review invalidates the approval.
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT id, client_id FROM auth_device_code \
          WHERE user_code_digest = $1 AND status = 'pending' \
-           AND expires_at > to_timestamp($4::bigint / 1000.0) \
-         RETURNING id",
+           AND expires_at > to_timestamp($2::bigint / 1000.0)",
     )
-    .bind(sha256_hex(normalize_user_code(user_code).as_bytes()))
+    .bind(&digest)
     .bind(millis(now))
-    .bind(account_key)
-    .bind(millis(now))
-    .fetch_optional(&mut *tx)
+    .fetch_optional(pool)
     .await?;
-    let Some((id,)) = row else {
+    let Some((id, stored_client)) = row else {
         return Err(DeviceError::NotFound);
     };
+    if stored_client != client_id {
+        return Err(DeviceError::Invalid(
+            "the reviewed client does not match this grant".to_owned(),
+        ));
+    }
     let scopes: Vec<(String,)> =
         sqlx::query_as("SELECT scope FROM auth_device_scope WHERE device_id = $1 ORDER BY scope")
             .bind(id)
-            .fetch_all(&mut *tx)
+            .fetch_all(pool)
             .await?;
-    tx.commit().await?;
-    Ok(scopes.into_iter().map(|(scope,)| scope).collect())
+    let scopes: Vec<String> = scopes.into_iter().map(|(scope,)| scope).collect();
+    let mut reviewed = validate_scopes(expected_scopes)?;
+    reviewed.sort_unstable();
+    if reviewed != scopes {
+        return Err(DeviceError::Invalid(
+            "the reviewed scopes do not match this grant".to_owned(),
+        ));
+    }
+    for scope in &scopes {
+        let Some(capability) = crate::auth::automation::required_capability(scope) else {
+            continue;
+        };
+        match crate::store::operations::has_capability(pool, account_key, capability).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(DeviceError::Forbidden(format!(
+                    "scope {scope} requires the {capability} capability"
+                )));
+            }
+            Err(error) => return Err(DeviceError::from(error)),
+        }
+    }
+    let updated = sqlx::query(
+        "UPDATE auth_device_code SET status = 'approved', account_id = $2, \
+                approved_at = to_timestamp($3::bigint / 1000.0) \
+         WHERE id = $1 AND status = 'pending' AND client_id = $4",
+    )
+    .bind(id)
+    .bind(account_key)
+    .bind(millis(now))
+    .bind(client_id)
+    .execute(pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(DeviceError::Unavailable);
+    }
+    Ok(scopes)
 }
 
 /// Poll a device grant. Approved grants are consumed atomically.
@@ -468,4 +531,47 @@ pub async fn describe(
         scopes: scopes.into_iter().map(|(scope,)| scope).collect(),
         expires_at_ms,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_code_encoding_covers_the_published_alphabet() {
+        // The full byte range maps onto every symbol exactly once per 32 values,
+        // so the alphabet is the complete code space.
+        let mut reachable = [false; USER_CODE_ALPHABET.len()];
+        for byte in 0..=255u8 {
+            reachable[usize::from(byte) % USER_CODE_ALPHABET.len()] = true;
+        }
+        assert!(reachable.iter().all(|value| *value));
+
+        // Deterministic mapping: no randomness is involved in rendering.
+        assert_eq!(encode_user_code([0, 1, 2, 3, 4, 5, 6, 7]), "ABCD-EFGH");
+        assert_eq!(
+            encode_user_code([24, 25, 26, 27, 28, 29, 30, 31]),
+            "2345-6789"
+        );
+
+        // Formatting and normalization preserve exactly the selected code space.
+        let mut observed = [false; USER_CODE_ALPHABET.len()];
+        for base in 0..4u8 {
+            let mut random = [0u8; USER_CODE_SYMBOLS];
+            for (offset, slot) in random.iter_mut().enumerate() {
+                *slot = base * 8 + u8::try_from(offset).unwrap_or(0);
+            }
+            let code = encode_user_code(random);
+            assert_eq!(code.len(), USER_CODE_SYMBOLS + 1);
+            for symbol in code.chars().filter(|symbol| *symbol != '-') {
+                let index = USER_CODE_ALPHABET
+                    .iter()
+                    .position(|byte| char::from(*byte) == symbol)
+                    .expect("symbol is in the alphabet");
+                observed[index] = true;
+            }
+        }
+        assert!(observed.iter().all(|value| *value));
+        assert_eq!(normalize_user_code("abcd-efgh"), "ABCDEFGH");
+    }
 }

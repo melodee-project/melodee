@@ -3,9 +3,15 @@
 //! Output is drained concurrently into bounded buffers. The child is polled for
 //! timeout/cancellation and killed/reaped; retained output never grows past the
 //! caller's limits even when the child writes indefinitely.
+//!
+//! Children run with a null stdin. On Unix each child is placed in its own
+//! process group and a cancellation boundary kills the whole group, so a
+//! descendant launched by a tool cannot outlive the job. Other platforms
+//! terminate only the direct child; that limitation is explicit and covered by
+//! the module's platform-gated tests.
 
 use std::io::Read;
-use std::process::{Command, ExitStatus, Output, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -87,6 +93,25 @@ fn read_bounded<R: Read + Send + 'static>(
     let _ = sender.send((is_stdout, retained, truncated));
 }
 
+/// Kill the child's process group (Unix) and reap the direct child.
+///
+/// The child is made a group leader before spawn, so the group identifier is the
+/// child's pid. Platforms without process groups fall back to terminating the
+/// direct child; their descendant behaviour is explicitly scoped in the module
+/// documentation rather than silently assumed.
+fn terminate(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let group = child.id();
+        let _ = Command::new("sh")
+            .args(["-c", "kill -KILL -- \"$1\" 2>/dev/null", "sh"])
+            .arg(format!("-{group}"))
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Run a command with bounded output, timeout and cancellation.
 ///
 /// # Errors
@@ -101,11 +126,22 @@ pub fn run<F>(
 where
     F: Fn() -> bool,
 {
-    let mut child = command
+    // Unattended media work must never read the operator's terminal. A null
+    // stdin also turns an accidental interactive prompt into an immediate EOF
+    // instead of a hang.
+    command
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(BoundedError::Io)?;
+        .stderr(Stdio::piped());
+    // Put the child in its own process group so a timeout/cancel can terminate
+    // descendants it spawned (encoders, shells, decoders), not only the direct
+    // child. The direct kill below remains as a fallback.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+    }
+    let mut child = command.spawn().map_err(BoundedError::Io)?;
     let stdout = child.stdout.take().ok_or_else(|| {
         BoundedError::Io(std::io::Error::other("child stdout pipe is unavailable"))
     })?;
@@ -121,21 +157,18 @@ where
     let deadline = Instant::now() + timeout;
     let status = loop {
         if cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
+            terminate(&mut child);
             return Err(BoundedError::Cancelled);
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
             Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate(&mut child);
                 return Err(BoundedError::Timeout);
             }
             Err(error) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                terminate(&mut child);
                 return Err(BoundedError::Io(error));
             }
         }
@@ -247,6 +280,70 @@ mod tests {
         )
         .expect_err("cancelled");
         assert!(matches!(error, BoundedError::Cancelled));
+    }
+
+    #[test]
+    fn stdin_is_closed_so_a_tool_cannot_block_on_operator_input() {
+        let output = run(
+            shell("if read line; then printf 'read:%s' \"$line\"; else printf eof; fi"),
+            limits(1024, 1024),
+            Duration::from_secs(5),
+            &|| false,
+        )
+        .expect("run");
+        assert_eq!(output.stdout, b"eof");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn timeout_terminates_descendant_processes() {
+        let directory = std::env::temp_dir();
+        let pid_file = directory.join(format!(
+            "melodee-descendant-{}-{}.pid",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        let mut command = Command::new("sh");
+        command.args([
+            "-c",
+            "sleep 30 & child=$!; printf '%s' \"$child\" > \"$1\"; wait",
+            "sh",
+        ]);
+        command.arg(&pid_file);
+        let error = run(
+            command,
+            limits(1024, 1024),
+            Duration::from_millis(300),
+            &|| false,
+        )
+        .expect_err("timeout");
+        assert!(matches!(error, BoundedError::Timeout));
+        let pid = std::fs::read_to_string(&pid_file)
+            .expect("descendant pid file")
+            .trim()
+            .to_owned();
+        assert_ne!(pid, "");
+        for _ in 0..40 {
+            if !process_alive(&pid) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            !process_alive(&pid),
+            "descendant {pid} survived the cancellation boundary"
+        );
+        let _ = std::fs::remove_file(&pid_file);
+    }
+
+    #[cfg(unix)]
+    fn process_alive(pid: &str) -> bool {
+        Command::new("sh")
+            .args(["-c", "kill -0 \"$1\" 2>/dev/null", "sh", pid])
+            .status()
+            .is_ok_and(|status| status.success())
     }
 
     #[test]

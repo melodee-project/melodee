@@ -20,7 +20,7 @@ pub struct Operation {
 }
 
 pub const CONTRACT_VERSION: &str = "1.0.1";
-pub const OPERATION_COUNT: usize = 183;
+pub const OPERATION_COUNT: usize = 184;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -32,6 +32,10 @@ pub const AUTOMATION_SCOPES: &[&str] = &[
     "operations.write",
     "catalog.admin.read",
     "catalog.admin.write",
+    "providers.read",
+    "providers.write",
+    "listener.read",
+    "listener.write",
 ];
 
 pub const OPERATIONS: &[Operation] = &[
@@ -1777,6 +1781,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: Some("ListenerPreference"),
         request_content: &["application/json"],
         response_schema: Some("ListenerPreference"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "getAuthPrincipal",
+        method: "GET",
+        path: "/api/v1/auth/principal",
+        tag: "auth",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("Principal"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

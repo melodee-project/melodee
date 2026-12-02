@@ -6,13 +6,13 @@
 //! sign-in methods to offer without probing private routes.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, system_now_ms};
+use super::{ApiError, ClientSource, require_admission, system_now_ms};
 use crate::auth::{durable, management};
 use crate::http::AppState;
 use crate::store::bootstrap::{self, BootstrapError, BootstrapState};
@@ -117,12 +117,14 @@ pub async fn capabilities(
 /// `POST /api/v1/auth/bootstrap`
 pub async fn complete(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     headers: HeaderMap,
     Json(body): Json<CompleteBody>,
 ) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::BOOTSTRAP, &source).await?;
     let now = Timestamp::from_millis(system_now_ms());
     let account_public = bootstrap::complete(api.pool(), &body.code, now)
         .await

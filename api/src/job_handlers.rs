@@ -4,13 +4,16 @@
 //! loop. They use the durable per-type batch/timeout policy supplied by the runner
 //! and report transient failures so retries remain bounded by job attempts.
 
+use melodee_domain::jobs::JobKind;
+use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::quality::QualityPolicy;
-use melodee_domain::reporting::Timestamp;
+use melodee_domain::reporting::{EffectId, OperationId, Timestamp};
 
 use std::fmt::Write as _;
 
-use crate::jobs_runtime::{HandlerOutcome, JobContext, JobHandler};
+use crate::jobs_runtime::{EffectFence, HandlerOutcome, JobContext, JobHandler};
 use crate::store::quality;
+use crate::store::reporting::{self, NewOperation};
 
 /// Reassess bounded stale Track quality assessments.
 #[derive(Debug, Clone, Copy, Default)]
@@ -432,6 +435,7 @@ impl JobHandler for ProbeHandler {
         let Ok(path) = volume.object_path(&facts.relative_path) else {
             return HandlerOutcome::PermanentFailure("job.asset.path".to_owned());
         };
+        let cancel = context.cancel_token();
         let (actual, size) = match tokio::task::spawn_blocking(move || {
             use sha2::Digest;
             use std::io::Read;
@@ -440,6 +444,12 @@ impl JobHandler for ProbeHandler {
             let mut buffer = vec![0_u8; 64 * 1024];
             let mut size = 0_u64;
             loop {
+                if cancel.is_cancelled() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::Interrupted,
+                        "verification cancelled",
+                    ));
+                }
                 let read = file.read(&mut buffer)?;
                 if read == 0 {
                     break;
@@ -457,6 +467,9 @@ impl JobHandler for ProbeHandler {
         .await
         {
             Ok(Ok(value)) => value,
+            Ok(Err(_)) | Err(_) if context.is_cancelled() => {
+                return HandlerOutcome::Cancelled;
+            }
             Ok(Err(_)) | Err(_) => {
                 return HandlerOutcome::TransientFailure("job.asset.read".to_owned());
             }
@@ -622,6 +635,29 @@ impl JobHandler for IngestHandler {
         else {
             return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
         };
+        // One durable job owns one logical operation, so a retry reports the same
+        // operation and the same deterministic effect instead of inventing new
+        // identities. The attempt identity is the claim's own reporting attempt.
+        let Ok(operation) = OperationId::parse(&context.job.public_id().to_hyphenated()) else {
+            return HandlerOutcome::PermanentFailure("job.identity".to_owned());
+        };
+        let effect = EffectId::from_public(PublicId::<kind::Effect>::from_uuid(
+            context.job.public_id().as_uuid(),
+        ));
+        let policy = QualityPolicy::reference();
+        let capture = crate::ingest::CaptureContext {
+            operation,
+            generation,
+            policy_revision: policy.revision.0,
+            registry_version: policy.registry_version,
+        };
+        let now = Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| {
+                    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                }),
+        );
         let volumes = match crate::store::storage::volumes(context.pool()).await {
             Ok(value) => value,
             Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
@@ -656,14 +692,8 @@ impl JobHandler for IngestHandler {
         let resolved = context
             .run_blocking(
                 move || -> Result<(std::path::PathBuf, std::path::PathBuf), &'static str> {
-                    let root = std::fs::canonicalize(&volume_root)
-                        .map_err(|_| "job.volume.unavailable")?;
-                    let inbound = root.join("inbound");
-                    let source_root = std::fs::canonicalize(inbound.join(&requested_source))
-                        .map_err(|_| "job.source.missing")?;
-                    if !source_root.starts_with(&inbound) || !source_root.is_dir() {
-                        return Err("job.source.unsafe");
-                    }
+                    let inbound = resolve_inbound_root(&volume_root)?;
+                    let source_root = resolve_inbound_entry(&inbound, &requested_source, true)?;
                     Ok((inbound, source_root))
                 },
             )
@@ -699,7 +729,7 @@ impl JobHandler for IngestHandler {
             Err(_) => return HandlerOutcome::TransientFailure("job.source.read".to_owned()),
         };
         let input = match source.to_release_input(
-            melodee_domain::reporting::OperationId::generate(),
+            operation,
             generation,
             "inbound-job",
             current_year,
@@ -725,17 +755,32 @@ impl JobHandler for IngestHandler {
         else {
             return HandlerOutcome::TransientFailure("job.workspace".to_owned());
         };
-        let now = Timestamp::from_millis(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |duration| {
-                    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-                }),
-        );
         if context.is_cancelled() {
             return HandlerOutcome::Cancelled;
         }
-        let report = match crate::ingest::pipeline::ingest_release_with_cancel(
+        // Create the reporting operation/attempt only once the source and volume
+        // are usable, so a rejected path does not leave an orphan open attempt.
+        if let Err(error) = reporting::create_operation(
+            context.pool(),
+            &NewOperation {
+                operation,
+                kind: "ingest",
+                source_namespace: "inbound-job",
+                generation,
+                discovered_at: now,
+            },
+        )
+        .await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        if let Err(error) =
+            reporting::start_attempt(context.pool(), operation, context.attempt, now).await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        let fence = EffectFence::new(context.pool(), context.internal_id, context.owner_epoch);
+        let report = match crate::ingest::pipeline::ingest_release_fenced(
             context.pool(),
             &volume,
             record.id,
@@ -744,14 +789,29 @@ impl JobHandler for IngestHandler {
             &workspace,
             now,
             context.cancel_token(),
+            Some(&fence),
         )
         .await
         {
             Ok(report) => report,
             Err(crate::ingest::pipeline::IngestError::Cancelled) => {
+                let _ = reporting::finish_attempt(
+                    context.pool(),
+                    context.attempt,
+                    "failed",
+                    Some("ingest.cancelled"),
+                )
+                .await;
                 return HandlerOutcome::Cancelled;
             }
             Err(error) => {
+                let _ = reporting::finish_attempt(
+                    context.pool(),
+                    context.attempt,
+                    "failed",
+                    Some(error.reason_code()),
+                )
+                .await;
                 let _ = crate::store::operations::record_audit(
                     context.pool(),
                     "worker",
@@ -763,6 +823,72 @@ impl JobHandler for IngestHandler {
                 return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
             }
         };
+        // A review-only/rejected run commits no domain effect; it is recorded as
+        // a finished attempt, never as a zero-count effect. A run with counters
+        // commits one deterministic effect and completes the job under the same
+        // claim epoch.
+        if report.outcome.has_effects() {
+            let started = crate::ingest::StartedJob {
+                job_id: context.internal_id,
+                public_id: context.job,
+                owner_epoch: context.owner_epoch,
+                attempt: context.attempt,
+                effect,
+                kind: context.kind,
+                capture,
+            };
+            match crate::ingest::complete_success(context.pool(), &started, &report.outcome, now)
+                .await
+            {
+                Ok(_) => {
+                    // The attempt committed an effect; close its reporting row with
+                    // the same terminal disposition. A reporting failure does not
+                    // invalidate the committed domain effect.
+                    if let Err(error) = reporting::finish_attempt(
+                        context.pool(),
+                        context.attempt,
+                        report.outcome.terminal.as_str(),
+                        report
+                            .outcome
+                            .reason
+                            .map(melodee_domain::quality::ReasonCode::as_str),
+                    )
+                    .await
+                    {
+                        tracing::warn!(
+                            job = %context.job.public_id().to_hyphenated(),
+                            reason = error.reason_code(),
+                            "ingestion attempt report completion failed"
+                        );
+                    }
+                }
+                Err(crate::store::StoreError::EffectConflict { .. }) => {
+                    let _ = reporting::finish_attempt(
+                        context.pool(),
+                        context.attempt,
+                        "failed",
+                        Some("ingest.effect_conflict"),
+                    )
+                    .await;
+                    return HandlerOutcome::PermanentFailure("ingest.effect_conflict".to_owned());
+                }
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            }
+        } else if let Err(error) = reporting::finish_attempt(
+            context.pool(),
+            context.attempt,
+            report.outcome.terminal.as_str(),
+            report
+                .outcome
+                .reason
+                .map(melodee_domain::quality::ReasonCode::as_str),
+        )
+        .await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
         let _ = crate::store::operations::record_audit(
             context.pool(),
             "worker",
@@ -984,24 +1110,9 @@ impl JobHandler for NormalizeHandler {
         let resolved = context
             .run_blocking(
                 move || -> Result<(std::path::PathBuf, std::path::PathBuf), &'static str> {
-                    let root = std::fs::canonicalize(&volume_root)
-                        .map_err(|_| "job.volume.unavailable")?;
-                    let inbound = root.join("inbound");
-                    let source = std::fs::canonicalize(inbound.join(&requested_source))
-                        .map_err(|_| "job.source.missing")?;
-                    if !source.starts_with(&inbound) || !source.is_file() {
-                        return Err("job.source.unsafe");
-                    }
-                    let output = inbound.join(&requested_output);
-                    let Some(output_parent) = output.parent() else {
-                        return Err("job.source.unsafe");
-                    };
-                    let Ok(canonical_parent) = std::fs::canonicalize(output_parent) else {
-                        return Err("job.source.unsafe");
-                    };
-                    if !canonical_parent.starts_with(&inbound) || output.exists() {
-                        return Err("job.source.unsafe");
-                    }
+                    let inbound = resolve_inbound_root(&volume_root)?;
+                    let source = resolve_inbound_entry(&inbound, &requested_source, false)?;
+                    let output = resolve_inbound_output(&inbound, &requested_output)?;
                     Ok((source, output))
                 },
             )
@@ -1042,8 +1153,9 @@ impl JobHandler for NormalizeHandler {
                 .map(|_| facts)
                 .map_err(crate::media::MediaError::Io),
             crate::media::Preparation::Normalize => {
-                crate::media::normalize_task(
+                crate::media::normalize_task_verified(
                     source.clone(),
+                    facts.clone(),
                     temporary.clone(),
                     context.cancel_token(),
                 )
@@ -1076,5 +1188,235 @@ impl JobHandler for NormalizeHandler {
             .progress("normalize", Some(100), Some(facts.byte_size))
             .await;
         HandlerOutcome::Succeeded
+    }
+}
+
+/// The one authoritative inbound root: `<volume root>/inbound`.
+///
+/// The browse endpoint, enqueue contract and both handlers use paths relative to
+/// this directory. The library object tree, staging area, auxiliary objects and
+/// sibling mounts are therefore outside every accepted path by construction.
+fn resolve_inbound_root(volume_root: &std::path::Path) -> Result<std::path::PathBuf, &'static str> {
+    let root = std::fs::canonicalize(volume_root).map_err(|_| "job.volume.unavailable")?;
+    let staging = root.join("inbound");
+    if std::fs::symlink_metadata(&staging).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+        // A symlinked inbound directory must not relocate the staging root, even
+        // when the target is another directory inside the same volume.
+        return Err("job.source.unsafe");
+    }
+    let inbound = std::fs::canonicalize(&staging).map_err(|_| "job.source.missing")?;
+    if !inbound.is_dir() {
+        return Err("job.source.missing");
+    }
+    if !inbound.starts_with(&root) {
+        return Err("job.source.unsafe");
+    }
+    Ok(inbound)
+}
+
+fn safe_inbound_relative(value: &str) -> Result<&std::path::Path, &'static str> {
+    let path = std::path::Path::new(value);
+    if value.trim().is_empty()
+        || path.is_absolute()
+        || path
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err("job.source.unsafe");
+    }
+    Ok(path)
+}
+
+fn resolve_inbound_entry(
+    inbound: &std::path::Path,
+    relative: &str,
+    directory: bool,
+) -> Result<std::path::PathBuf, &'static str> {
+    let relative = safe_inbound_relative(relative)?;
+    let resolved =
+        std::fs::canonicalize(inbound.join(relative)).map_err(|_| "job.source.missing")?;
+    let expected = if directory {
+        resolved.is_dir()
+    } else {
+        resolved.is_file()
+    };
+    if !resolved.starts_with(inbound) || !expected {
+        return Err("job.source.unsafe");
+    }
+    Ok(resolved)
+}
+
+fn resolve_inbound_output(
+    inbound: &std::path::Path,
+    relative: &str,
+) -> Result<std::path::PathBuf, &'static str> {
+    let relative = safe_inbound_relative(relative)?;
+    let output = inbound.join(relative);
+    let Some(parent) = output.parent() else {
+        return Err("job.source.unsafe");
+    };
+    let parent = std::fs::canonicalize(parent).map_err(|_| "job.source.unsafe")?;
+    if !parent.starts_with(inbound) || output.exists() {
+        return Err("job.source.unsafe");
+    }
+    Ok(output)
+}
+
+/// Composite handler registered by the API worker supervisor.
+///
+/// One supervisor claims any admissible kind, so the bounded concurrency ceiling
+/// applies across the whole registered workload while the durable per-type and
+/// per-resource limits still decide what may be admitted. A kind without a
+/// registered handler fails permanently and visibly instead of being silently
+/// requeued.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LibraryHandlers;
+
+impl LibraryHandlers {
+    /// Build the composite handler.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+impl JobHandler for LibraryHandlers {
+    async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+        match context.kind {
+            JobKind::Reassess => ReassessHandler::new().handle(context).await,
+            JobKind::Cleanup => CleanupHandler::new().handle(context).await,
+            JobKind::Report => ReportHandler::new().handle(context).await,
+            JobKind::Publish => MoveHandler::new().handle(context).await,
+            JobKind::Probe => ProbeHandler::new().handle(context).await,
+            JobKind::Reconcile => ReconcileHandler::new().handle(context).await,
+            JobKind::Ingest => IngestHandler::new().handle(context).await,
+            JobKind::Normalize => NormalizeHandler::new().handle(context).await,
+            JobKind::ImportState => ImportStateHandler::new().handle(context).await,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Fixture {
+        root: std::path::PathBuf,
+    }
+
+    impl Fixture {
+        fn create() -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "melodee-inbound-contract-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |duration| duration.as_nanos())
+            ));
+            std::fs::create_dir_all(root.join("inbound/Album/Disc 1")).expect("inbound tree");
+            std::fs::create_dir_all(root.join("objects")).expect("object tree");
+            std::fs::write(root.join("inbound/Album/Disc 1/01 - Track.mp3"), b"fixture")
+                .expect("track");
+            std::fs::write(root.join("objects/published.mp3"), b"published").expect("object");
+            Self { root }
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn inbound_paths_are_relative_to_the_inbound_root_and_nested_names_work() {
+        let fixture = Fixture::create();
+        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        let directory =
+            resolve_inbound_entry(&inbound, "Album/Disc 1", true).expect("nested directory");
+        assert!(directory.ends_with("Album/Disc 1"));
+        let file = resolve_inbound_entry(&inbound, "Album/Disc 1/01 - Track.mp3", false)
+            .expect("nested file");
+        assert!(file.starts_with(&inbound));
+        let output =
+            resolve_inbound_output(&inbound, "Album/Disc 1/normalized.mp3").expect("output");
+        assert!(output.starts_with(&inbound));
+    }
+
+    #[test]
+    fn absolute_and_traversal_paths_are_refused() {
+        let fixture = Fixture::create();
+        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        for unsafe_path in [
+            "/etc/passwd",
+            "../objects/published.mp3",
+            "Album/../../objects",
+        ] {
+            assert_eq!(
+                resolve_inbound_entry(&inbound, unsafe_path, false).unwrap_err(),
+                "job.source.unsafe",
+                "{unsafe_path}"
+            );
+            assert_eq!(
+                resolve_inbound_output(&inbound, unsafe_path).unwrap_err(),
+                "job.source.unsafe",
+                "{unsafe_path}"
+            );
+        }
+    }
+
+    #[test]
+    fn volume_root_relative_inbound_prefix_is_not_a_second_contract() {
+        let fixture = Fixture::create();
+        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        assert_eq!(
+            resolve_inbound_entry(&inbound, "inbound/Album/Disc 1", true).unwrap_err(),
+            "job.source.missing",
+            "the only accepted contract is relative to inbound/, so a browser path must not \
+             repeat the inbound prefix"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinks_cannot_escape_the_inbound_root() {
+        let fixture = Fixture::create();
+        std::os::unix::fs::symlink(
+            fixture.root.join("objects"),
+            fixture.root.join("inbound/escape"),
+        )
+        .expect("symlink");
+        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        assert_eq!(
+            resolve_inbound_entry(&inbound, "escape/published.mp3", false).unwrap_err(),
+            "job.source.unsafe"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_symlinked_inbound_root_cannot_relocate_outside_the_volume() {
+        let fixture = Fixture::create();
+        std::fs::remove_dir_all(fixture.root.join("inbound")).expect("remove inbound");
+        std::os::unix::fs::symlink(fixture.root.join("objects"), fixture.root.join("inbound"))
+            .expect("symlink");
+        assert_eq!(
+            resolve_inbound_root(&fixture.root).unwrap_err(),
+            "job.source.unsafe"
+        );
+    }
+
+    #[test]
+    fn objects_outside_inbound_are_not_selectable() {
+        let fixture = Fixture::create();
+        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        assert_eq!(
+            resolve_inbound_entry(&inbound, "published.mp3", false).unwrap_err(),
+            "job.source.missing"
+        );
+        assert_eq!(
+            resolve_inbound_entry(&inbound, "../objects", true).unwrap_err(),
+            "job.source.unsafe"
+        );
     }
 }

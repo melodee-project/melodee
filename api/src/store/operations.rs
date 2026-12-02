@@ -228,6 +228,29 @@ pub async fn revoke_capability(
     actor: &str,
 ) -> Result<bool, StoreError> {
     validate_capability(capability)?;
+    // The last-administrator invariant must hold atomically across concurrent
+    // capability revocations, so the check and the update share one transaction
+    // under the account-administration advisory lock.
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(super::accounts::ADMINISTRATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    if capability == "admin_accounts" {
+        let remaining: (i64,) = sqlx::query_as(
+            "SELECT count(DISTINCT c.account_id)::bigint FROM account_capability c \
+             JOIN account a ON a.id = c.account_id \
+             WHERE c.capability = $1 AND c.revoked_at IS NULL \
+               AND a.status = 'active' AND a.public_id <> $2",
+        )
+        .bind(capability)
+        .bind(account.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+        if remaining.0 == 0 {
+            return Err(StoreError::LastAdministrator);
+        }
+    }
     let updated = sqlx::query(
         "UPDATE account_capability c SET revoked_at = now() FROM account a \
          WHERE a.id = c.account_id AND a.public_id = $1 AND c.capability = $2 \
@@ -235,9 +258,10 @@ pub async fn revoke_capability(
     )
     .bind(account.as_uuid())
     .bind(capability)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
     if updated.rows_affected() > 0 {
+        tx.commit().await?;
         audit(
             pool,
             actor,
@@ -595,6 +619,60 @@ pub async fn delete_schedule(
     )
     .await?;
     Ok(())
+}
+
+/// Advisory-lock key that serializes reference-schedule installation.
+const REFERENCE_SCHEDULE_LOCK_KEY: i64 = 0x4D45_4C4F_4445_5343;
+
+/// Reviewed maintenance schedule interval (24 hours).
+pub const MAINTENANCE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1_000;
+
+/// Install the reviewed maintenance schedules once for an installation.
+///
+/// A fresh installation must execute retention cleanup automatically; handlers
+/// alone are not execution evidence. The cleanup schedule is created due
+/// immediately and then every [`MAINTENANCE_INTERVAL_MS`]. Installation is
+/// idempotent and never recreates a schedule the operator retired or replaced:
+/// any existing cleanup schedule (including a retired one) suppresses the seed,
+/// so a restart cannot duplicate maintenance work.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn ensure_reference_schedules(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(REFERENCE_SCHEDULE_LOCK_KEY)
+        .execute(&mut *transaction)
+        .await?;
+    let existing: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM job_schedule WHERE kind = 'cleanup' LIMIT 1")
+            .fetch_optional(&mut *transaction)
+            .await?;
+    if existing.is_some() {
+        transaction.rollback().await?;
+        return Ok(0);
+    }
+    let public_id = PublicId::<kind::Job>::generate();
+    sqlx::query(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, overlap_policy, updated_by) \
+         VALUES ($1, 'cleanup', $2, to_timestamp($3::bigint / 1000.0), 'coalesce', 'system')",
+    )
+    .bind(public_id.as_uuid())
+    .bind(MAINTENANCE_INTERVAL_MS)
+    .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    audit(
+        pool,
+        "system",
+        "job_schedule.seed",
+        &public_id.to_hyphenated(),
+        &format!("kind=cleanup interval_ms={MAINTENANCE_INTERVAL_MS}"),
+    )
+    .await?;
+    Ok(1)
 }
 
 /// Coalesce missed intervals and enqueue one job per due schedule.

@@ -287,6 +287,19 @@ pub struct SidecarPresence {
 /// [`SourceRelease::to_release_input`], not guessed here.
 #[allow(clippy::too_many_lines)] // one bounded scan/merge pass, visible as one unit
 pub fn describe(root: &Path) -> Result<SourceRelease, SourceError> {
+    describe_with_probe(root, &tags::probe)
+}
+
+/// Discovery core with an injectable tag probe.
+///
+/// Tag evidence is collected once per eligible audio file and reused for both
+/// the Track-level and Release-level claims. The previous shape called the
+/// external probe twice per file in one discovery pass.
+#[allow(clippy::too_many_lines)] // one bounded scan/merge pass, visible as one unit
+fn describe_with_probe(
+    root: &Path,
+    probe: &dyn Fn(&Path) -> Result<tags::EmbeddedTags, crate::media::MediaError>,
+) -> Result<SourceRelease, SourceError> {
     let metadata = std::fs::symlink_metadata(root)?;
     if !metadata.is_dir() || metadata.file_type().is_symlink() {
         return Err(SourceError::RootUnreadable {
@@ -324,6 +337,7 @@ pub fn describe(root: &Path) -> Result<SourceRelease, SourceError> {
     let cue_applicable = cue.as_ref().filter(|sheet| !sheet.single_file);
     let mut release_conflicts: Vec<&'static str> = Vec::new();
     let mut tracks = Vec::with_capacity(audio.len());
+    let mut embedded_tags: Vec<tags::EmbeddedTags> = Vec::with_capacity(audio.len());
 
     for (index, (path, relative)) in audio.iter().enumerate() {
         let file_name = path
@@ -332,7 +346,7 @@ pub fn describe(root: &Path) -> Result<SourceRelease, SourceError> {
             .unwrap_or_default()
             .to_owned();
         let guess = infer_filename(&file_name);
-        let embedded = tags::probe(path).unwrap_or_default();
+        let embedded = probe(path).unwrap_or_default();
         let cue_track = cue_applicable.and_then(|sheet| {
             if let Some(matched) = sheet.tracks.iter().find(|track| {
                 track
@@ -431,16 +445,18 @@ pub fn describe(root: &Path) -> Result<SourceRelease, SourceError> {
             evidence,
             conflicts,
         });
+        embedded_tags.push(embedded);
     }
 
-    // Release-level fields are merged from CUE > NFO > tags > directory.
+    // Release-level fields are merged from CUE > NFO > tags > directory, reusing
+    // the tag evidence collected above instead of probing every file again.
     let mut album_claims: Vec<String> = Vec::new();
     let mut year_claims: Vec<u16> = Vec::new();
     let mut main_artist_claims: Vec<String> = Vec::new();
     let mut track_artists: Vec<String> = Vec::new();
-    for (path, _) in &audio {
-        let embedded = tags::probe(path).unwrap_or_default();
-        if let Some(album) = embedded.album {
+    for (index, _) in audio.iter().enumerate() {
+        let embedded = &embedded_tags[index];
+        if let Some(album) = embedded.album.clone() {
             album_claims.push(album);
         }
         if let Some(year) = embedded.year {
@@ -449,7 +465,7 @@ pub fn describe(root: &Path) -> Result<SourceRelease, SourceError> {
         if let Some(artist) = embedded.album_artist.clone() {
             main_artist_claims.push(artist);
         }
-        if let Some(artist) = embedded.artist {
+        if let Some(artist) = embedded.artist.clone() {
             track_artists.push(artist);
         }
     }
@@ -1299,6 +1315,42 @@ FILE "album.flac" WAVE
         // filename evidence suffice.
         assert!(missing.is_ok(), "{missing:?}");
 
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn discovery_probes_each_audio_file_once_and_reuses_tags_for_the_release() {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-source-probe-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        std::fs::create_dir_all(&root).expect("root");
+        for name in ["01 - First.mp3", "02 - Second.mp3"] {
+            std::fs::write(root.join(name), b"fixture").expect("audio fixture");
+        }
+        let calls = std::cell::Cell::new(0_usize);
+        let probe =
+            |path: &Path| -> Result<crate::media::tags::EmbeddedTags, crate::media::MediaError> {
+                calls.set(calls.get() + 1);
+                let stem = path
+                    .file_stem()
+                    .map_or_else(String::new, |value| value.to_string_lossy().into_owned());
+                Ok(crate::media::tags::EmbeddedTags {
+                    title: Some(format!("Tagged {stem}")),
+                    album: Some("Tagged Album".to_owned()),
+                    artist: Some("Tagged Artist".to_owned()),
+                    album_artist: Some("Tagged Artist".to_owned()),
+                    ..crate::media::tags::EmbeddedTags::default()
+                })
+            };
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert_eq!(calls.get(), 2, "one probe per eligible source file");
+        assert_eq!(source.tracks.len(), 2);
+        assert_eq!(source.title.as_deref(), Some("Tagged Album"));
+        assert_eq!(source.main_artist.as_deref(), Some("Tagged Artist"));
         let _ = std::fs::remove_dir_all(root);
     }
 }

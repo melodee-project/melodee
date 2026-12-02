@@ -131,6 +131,32 @@ pub async fn start_attempt(
     Ok(id)
 }
 
+/// Finish an attempt that committed no effect (review-only, rejected or failed).
+///
+/// Attempts are reported separately from committed effects; an outcome with no
+/// counters must be recorded here rather than as a zero effect.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn finish_attempt(
+    pool: &PgPool,
+    attempt: AttemptId,
+    terminal_outcome: &str,
+    reason: Option<&str>,
+) -> Result<bool, StoreError> {
+    let updated = sqlx::query(
+        "UPDATE ingestion_attempt SET finished_at = now(), terminal_outcome = $2, \
+                reason_code = $3 \
+         WHERE public_id = $1 AND finished_at IS NULL",
+    )
+    .bind(attempt.public_id().as_uuid())
+    .bind(terminal_outcome)
+    .bind(reason)
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected() == 1)
+}
+
 /// Input for [`commit_effect`].
 #[derive(Debug, Clone)]
 pub struct NewEffect<'a> {

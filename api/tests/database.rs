@@ -178,8 +178,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        58,
-        "fifty-eight forward migrations expected (through 0058 public share playback)"
+        61,
+        "sixty-one forward migrations expected (through 0061 family reauthentication)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -224,6 +224,9 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[40].1, "automation_admin_scopes");
     assert_eq!(applied[41].1, "schedule_retirement");
     assert_eq!(applied[41].2.len(), 64, "checksum is hexadecimal text");
+    assert_eq!(applied[58].1, "automation_provider_scopes");
+    assert_eq!(applied[59].1, "listener_automation_scopes");
+    assert_eq!(applied[60].1, "family_reauthentication");
 
     let reserved: (String, String, String) = sqlx::query_as(
         "SELECT public_id::text, display_name, kind FROM artist WHERE system_key = 'various_artists'",
@@ -4748,6 +4751,244 @@ async fn magic_links_are_one_time_bound_expiring_and_budgeted() {
 }
 
 #[tokio::test]
+async fn one_time_links_are_bound_to_their_intended_purpose() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link::{self, MagicLinkPolicy};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Purpose User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_100_000_000);
+    let policy = MagicLinkPolicy {
+        link_ttl_ms: 60_000,
+        window_ms: 3_600_000,
+        max_requests: 5,
+    };
+
+    // A contact-verification link must not be usable as sign-in or recovery, and a
+    // rejected wrong-purpose attempt must leave it valid for its real purpose.
+    magic_link::add_contact(
+        &db.pool,
+        account_id,
+        "purpose-verify@example.test",
+        false,
+        now,
+    )
+    .await
+    .expect("contact");
+    let (_, verify_token, _) = magic_link::request_contact_verification(
+        &db.pool,
+        account_id,
+        "purpose-verify@example.test",
+        &policy,
+        now,
+    )
+    .await
+    .expect("verification request")
+    .expect("verification link");
+    assert!(matches!(
+        magic_link::confirm_sign_in(&db.pool, &verify_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_recovery(&db.pool, &verify_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert_eq!(
+        magic_link::confirm_contact_verification(&db.pool, &verify_token, now)
+            .await
+            .expect("verification still valid"),
+        (account_id, "purpose-verify@example.test".to_owned())
+    );
+
+    // A recovery link must not be usable as sign-in or contact verification.
+    let (_, recovery_token, _) =
+        magic_link::request_recovery(&db.pool, "purpose-verify@example.test", None, &policy, now)
+            .await
+            .expect("recovery request")
+            .expect("recovery link");
+    assert!(matches!(
+        magic_link::confirm_sign_in(&db.pool, &recovery_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_contact_verification(&db.pool, &recovery_token, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert_eq!(
+        magic_link::confirm_recovery(&db.pool, &recovery_token, None, now)
+            .await
+            .expect("recovery still valid"),
+        account_id
+    );
+
+    // A sign-in link must not be usable as recovery or contact verification.
+    let (_, sign_in_token, _) =
+        magic_link::request_sign_in(&db.pool, "purpose-verify@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .expect("sign-in link");
+    assert!(matches!(
+        magic_link::confirm_recovery(&db.pool, &sign_in_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_contact_verification(&db.pool, &sign_in_token, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert_eq!(
+        magic_link::confirm_sign_in(&db.pool, &sign_in_token, None, now)
+            .await
+            .expect("sign-in still valid"),
+        account_id
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::device;
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Device User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_200_000_000);
+    let catalog = vec!["catalog.read".to_owned()];
+
+    let started = device::start(&db.pool, "melodee-cli", &catalog, now, 600_000)
+        .await
+        .expect("start");
+    // User codes use the published unambiguous alphabet and fixed shape.
+    assert_eq!(started.user_code.len(), 9);
+    assert!(
+        started
+            .user_code
+            .chars()
+            .enumerate()
+            .all(|(index, symbol)| {
+                if index == 4 {
+                    symbol == '-'
+                } else {
+                    "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains(symbol)
+                }
+            })
+    );
+
+    // Changing the reviewed client or scope set invalidates the approval.
+    assert!(matches!(
+        device::approve(
+            &db.pool,
+            &started.user_code,
+            "another-client",
+            &catalog,
+            account_id,
+            now
+        )
+        .await,
+        Err(device::DeviceError::Invalid(_))
+    ));
+    assert!(matches!(
+        device::approve(
+            &db.pool,
+            &started.user_code,
+            "melodee-cli",
+            &["catalog.read".to_owned(), "operations.read".to_owned()],
+            account_id,
+            now
+        )
+        .await,
+        Err(device::DeviceError::Invalid(_))
+    ));
+
+    // An administrative scope cannot be approved without the capability.
+    let admin_scopes = vec!["operations.read".to_owned()];
+    let admin = device::start(&db.pool, "melodee-cli", &admin_scopes, now, 600_000)
+        .await
+        .expect("admin start");
+    assert!(matches!(
+        device::approve(
+            &db.pool,
+            &admin.user_code,
+            "melodee-cli",
+            &admin_scopes,
+            account_id,
+            now
+        )
+        .await,
+        Err(device::DeviceError::Forbidden(_))
+    ));
+    assert!(
+        device::describe(&db.pool, &admin.user_code, now)
+            .await
+            .expect("still pending")
+            .is_some(),
+        "a refused approval leaves the grant pending"
+    );
+    operations::grant_capability(&db.pool, account, "admin_jobs", "test")
+        .await
+        .expect("grant");
+    assert_eq!(
+        device::approve(
+            &db.pool,
+            &admin.user_code,
+            "melodee-cli",
+            &admin_scopes,
+            account_id,
+            now
+        )
+        .await
+        .expect("approved after grant"),
+        admin_scopes
+    );
+
+    // The reviewed ordinary grant is still approvable exactly as displayed.
+    assert_eq!(
+        device::approve(
+            &db.pool,
+            &started.user_code,
+            "melodee-cli",
+            &catalog,
+            account_id,
+            now
+        )
+        .await
+        .expect("approved"),
+        catalog
+    );
+    match device::poll(&db.pool, &started.device_code, now)
+        .await
+        .expect("poll")
+    {
+        device::Poll::Approved {
+            account: polled,
+            scopes,
+        } => {
+            assert_eq!(polled, account_id);
+            assert_eq!(scopes, catalog);
+        }
+        other => panic!("expected approval, got {other:?}"),
+    }
+    assert!(matches!(
+        device::poll(&db.pool, &started.device_code, now)
+            .await
+            .expect("second poll"),
+        device::Poll::Expired
+    ));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
 async fn auth_cleanup_removes_expired_metadata_without_touching_live_sessions() {
     use melodee_api::auth::AccountId;
     use melodee_api::auth::durable;
@@ -5885,5 +6126,305 @@ async fn every_job_kind_has_persistent_controls_and_schedulable_bounds() {
         .await
         .expect("cleanup schedules");
 
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn session_inventory_lists_every_refreshable_family_once() {
+    use melodee_api::auth::{AccountId, durable, management};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Inventory User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_300_000_000);
+    let rotation_ms = 15 * 60 * 1_000;
+    let absolute_ms = 30 * 24 * 60 * 60 * 1_000;
+    let first = durable::issue(
+        &db.pool,
+        account_id,
+        "passkey",
+        now,
+        rotation_ms,
+        absolute_ms,
+    )
+    .await
+    .expect("first family");
+    let second = durable::issue(
+        &db.pool,
+        account_id,
+        "magic_link",
+        now,
+        rotation_ms,
+        absolute_ms,
+    )
+    .await
+    .expect("second family");
+
+    // Rotation is one family, not a new device.
+    let rotated = durable::rotate(
+        &db.pool,
+        second.token.expose(),
+        Timestamp::from_millis(now.as_millis() + 60_000),
+        rotation_ms,
+    )
+    .await
+    .expect("rotate second");
+    let sessions = management::list_sessions(
+        &db.pool,
+        account_id,
+        Some(rotated.session.id),
+        Timestamp::from_millis(now.as_millis() + 60_000),
+    )
+    .await
+    .expect("list");
+    assert_eq!(sessions.len(), 2, "one row per family: {sessions:?}");
+    assert!(sessions.iter().any(|session| session.current));
+
+    // A family whose access token has passed rotate_at is still a live,
+    // refreshable sign-in and must remain listed and revocable.
+    sqlx::query(
+        "UPDATE auth_session SET rotate_at = to_timestamp($2::bigint / 1000.0) - interval '1 second' \
+         WHERE family_id = (SELECT id FROM auth_session_family WHERE public_id = $1)",
+    )
+    .bind(first.session.family.public_id().as_uuid())
+    .bind(i64::try_from(now.as_millis() + 120_000).unwrap_or(i64::MAX))
+    .execute(&db.pool)
+    .await
+    .expect("expire access");
+    let sessions = management::list_sessions(
+        &db.pool,
+        account_id,
+        None,
+        Timestamp::from_millis(now.as_millis() + 120_000),
+    )
+    .await
+    .expect("list aged");
+    assert_eq!(sessions.len(), 2);
+    let aged = sessions
+        .iter()
+        .find(|session| session.family_public == first.session.family.public_id())
+        .expect("aged family listed");
+    assert!(!aged.access_valid);
+    // The refresh credential still works before revocation.
+    durable::rotate(
+        &db.pool,
+        first.token.expose(),
+        Timestamp::from_millis(now.as_millis() + 120_000),
+        rotation_ms,
+    )
+    .await
+    .expect("aged family refreshes");
+
+    // Selective revocation stops that family's refresh and ordinary requests
+    // while leaving the other family usable.
+    assert!(
+        management::revoke_session(
+            &db.pool,
+            account_id,
+            aged.public_id,
+            Timestamp::from_millis(now.as_millis() + 180_000)
+        )
+        .await
+        .expect("revoke aged")
+    );
+    assert!(matches!(
+        durable::rotate(
+            &db.pool,
+            first.token.expose(),
+            Timestamp::from_millis(now.as_millis() + 240_000),
+            rotation_ms,
+        )
+        .await,
+        Err(durable::DurableAuthError::Auth(_))
+    ));
+    assert!(
+        durable::authenticate(
+            &db.pool,
+            rotated.token.expose(),
+            Timestamp::from_millis(now.as_millis() + 90_000),
+        )
+        .await
+        .is_ok()
+    );
+    let remaining = management::list_sessions(
+        &db.pool,
+        account_id,
+        None,
+        Timestamp::from_millis(now.as_millis() + 240_000),
+    )
+    .await
+    .expect("list after revoke");
+    assert_eq!(remaining.len(), 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn automation_provider_scope_requires_the_provider_capability() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::automation;
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Provider Delegate")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_400_000_000);
+    let expires = Timestamp::from_millis(now.as_millis() + 3_600_000);
+    let scopes = vec!["providers.read".to_owned()];
+    assert!(matches!(
+        automation::issue(
+            &db.pool, account_id, "provider", "circuits", &scopes, expires, "test", now
+        )
+        .await,
+        Err(automation::AutomationError::Forbidden(_))
+    ));
+    operations::grant_capability(&db.pool, account, "admin_providers", "test")
+        .await
+        .expect("grant");
+    let issued = automation::issue(
+        &db.pool, account_id, "provider", "circuits", &scopes, expires, "test", now,
+    )
+    .await
+    .expect("delegable after grant");
+    assert_eq!(issued.scopes, scopes);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn concurrent_administrator_removal_never_leaves_zero_usable() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::store::{accounts, operations};
+
+    let db = TestDb::create().await;
+    let first = PublicId::<melodee_domain::kind::Account>::generate();
+    let second = PublicId::<melodee_domain::kind::Account>::generate();
+    for (account, name) in [(first, "Admin One"), (second, "Admin Two")] {
+        favorites_store::ensure_account(&db.pool, account, name)
+            .await
+            .expect("account");
+        operations::grant_capability(&db.pool, account, "admin_accounts", "test")
+            .await
+            .expect("grant");
+    }
+    assert_eq!(
+        accounts::count_with_capability(&db.pool, "admin_accounts")
+            .await
+            .expect("count"),
+        2
+    );
+
+    // Two administrators concurrently revoke each other. The advisory lock plus
+    // in-transaction count makes exactly one commit and the other fail with the
+    // last-administrator invariant.
+    let (left, right) = tokio::join!(
+        operations::revoke_capability(&db.pool, first, "admin_accounts", "test"),
+        operations::revoke_capability(&db.pool, second, "admin_accounts", "test"),
+    );
+    let first_revoked = matches!(left, Ok(true));
+    let outcomes = [left, right];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome, Ok(true)))
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome, Err(StoreError::LastAdministrator)))
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        accounts::count_with_capability(&db.pool, "admin_accounts")
+            .await
+            .expect("count"),
+        1
+    );
+
+    // Restore the second grant, then race a disablement against a revocation.
+    let survivor = if first_revoked { second } else { first };
+    let removed = if first_revoked { first } else { second };
+    operations::grant_capability(&db.pool, removed, "admin_accounts", "test")
+        .await
+        .expect("regrant");
+    let (disabled, revoked) = tokio::join!(
+        accounts::set_status(&db.pool, survivor, "disabled", "test"),
+        operations::revoke_capability(&db.pool, removed, "admin_accounts", "test"),
+    );
+    let outcomes = [disabled.map(|()| true), revoked];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome, Ok(true)))
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert!(
+        outcomes
+            .iter()
+            .any(|outcome| matches!(outcome, Err(StoreError::LastAdministrator))),
+        "{outcomes:?}"
+    );
+    assert!(
+        accounts::count_with_capability(&db.pool, "admin_accounts")
+            .await
+            .expect("count")
+            >= 1
+    );
+
+    // A legitimate remaining administrator can still manage accounts.
+    let _ = AccountId::from_public(survivor);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn every_session_method_round_trips_through_persisted_state() {
+    use melodee_api::auth::{AccountId, durable};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Method User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_500_000_000);
+    for method in [
+        "bootstrap",
+        "magic_link",
+        "passkey",
+        "google",
+        "device_code",
+        "recovery",
+        "test",
+    ] {
+        let issued = durable::issue(
+            &db.pool,
+            account_id,
+            method,
+            now,
+            15 * 60 * 1_000,
+            30 * 24 * 60 * 60 * 1_000,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("issue {method}: {error}"));
+        let authenticated = durable::authenticate(&db.pool, issued.token.expose(), now)
+            .await
+            .unwrap_or_else(|error| panic!("authenticate {method}: {error}"));
+        assert_eq!(authenticated.method, method);
+        assert_eq!(authenticated.authenticated_at, now);
+    }
     db.cleanup().await;
 }

@@ -18,6 +18,7 @@
 //! in `design/evidence/implementation/s0-06.md`.
 
 pub mod automation;
+pub mod budget;
 mod challenge;
 pub mod device;
 pub mod durable;

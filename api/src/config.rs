@@ -547,6 +547,7 @@ impl fmt::Debug for SmtpSettings {
             .field("from", &self.from)
             .field("tls", &self.tls)
             .field("public_base_url", &self.public_base_url)
+            .field("allow_plaintext", &self.allow_plaintext)
             .finish()
     }
 }

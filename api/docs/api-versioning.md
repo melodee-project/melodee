@@ -19,7 +19,7 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.0.1` |
 | URL major | `1` |
-| SHA-256 | 9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281 |
+| SHA-256 | bb0e2189bf1f26c89a4ce2b0667822a43cd9cdb335bd1dc1a448554ad63f8c09 |
 | Artifact bytes | 440,301 |
 | Paths / operations | 159 / 183 |
 | Administrative operations | 76 |
@@ -76,7 +76,7 @@ authoritative baseline. The reset changes only release metadata:
 - [human-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
 - [machine-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json)
 
-The comparison proves that all 159 paths, 183 operations, 214 schemas, security,
+The comparison proves that all 160 paths, 184 operations, 215 schemas, security,
 pagination, error and streaming behavior are unchanged. Clients pinned to a
 development-era revision must adopt the 1.0.0 artifact explicitly. A client must
 not auto-select the numerically highest version, reject 1.0.0 because
@@ -86,7 +86,12 @@ not auto-select the numerically highest version, reject 1.0.0 because
 
 Clients should fetch `/api/v1/openapi.json` (or consume the pinned artifact) and
 compare the URL major with `/api/v1/capabilities.apiVersion` before using an
-operation. They should pin the release baseline and its SHA-256, and declare the
+operation. `capabilities.authentication` advertises both supported credential
+presentations (`bearer` for native clients and `cookie` for same-origin browsers;
+see [browser and native sessions](browser-sessions.md)). The public Auth UI
+negotiates compatibility from the tiny public `/healthz` release version instead
+of downloading the artifact, and keeps the OpenAPI document available for clients
+that deliberately want it. They should pin the release baseline and its SHA-256, and declare the
 supported API contract range and required capabilities independently of their own
 (application) version.
 

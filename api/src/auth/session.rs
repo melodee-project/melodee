@@ -115,8 +115,11 @@ pub struct Session {
     pub family: FamilyId,
     /// Stored digest of the bearer token.
     pub digest: TokenDigest,
-    /// Issue instant.
+    /// Issue instant of this token in the family.
     pub issued_at: Timestamp,
+    /// When the account last proved authentication for this family. Rotation and
+    /// refresh never advance it, so a rotated credential is not fresh proof.
+    pub authenticated_at: Timestamp,
     /// Rotation deadline for this token.
     pub rotate_at: Timestamp,
     /// Absolute family deadline; rotation never extends it.
@@ -207,6 +210,7 @@ impl SessionStore {
             family,
             digest: token.digest(),
             issued_at: now,
+            authenticated_at: now,
             rotate_at: add_ms(now, rotation_ms),
             absolute_expiry: add_ms(now, absolute_ms),
             state: SessionState::Active,
@@ -310,6 +314,7 @@ impl SessionStore {
             family: current.family,
             digest: replacement_token.digest(),
             issued_at: now,
+            authenticated_at: current.authenticated_at,
             rotate_at: add_ms(now, rotation_ms),
             absolute_expiry: current.absolute_expiry,
             state: SessionState::Active,

@@ -5,6 +5,10 @@
 //! issuer/audience and a nonce previously issued to that account. No account is
 //! created or joined by email.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
+
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
 use serde::Deserialize;
@@ -437,6 +441,84 @@ pub async fn complete_sign_in_flow(
     Ok((account, identity))
 }
 
+/// Lifetime of a successfully fetched signing-key set.
+const JWKS_TTL: Duration = Duration::from_mins(15);
+/// How long a provider failure is remembered before another fetch is attempted.
+const JWKS_FAILURE_TTL: Duration = Duration::from_secs(30);
+
+struct CachedJwks {
+    fetched_at: Instant,
+    /// `None` records a recent provider failure.
+    keys: Option<jsonwebtoken::jwk::JwkSet>,
+}
+
+static JWKS_CACHE: LazyLock<tokio::sync::Mutex<HashMap<String, CachedJwks>>> =
+    LazyLock::new(|| tokio::sync::Mutex::new(HashMap::new()));
+
+static JWKS_HTTP: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .map_err(|error| error.to_string())
+});
+
+/// Fetch (or reuse) the signing-key set for a JWKS URL.
+///
+/// The cache is process-wide, keyed by URL, and serialized so concurrent
+/// verifications share one fetch. A failed fetch is remembered briefly so a
+/// provider outage cannot cause a fetch per request. `refresh` bypasses a
+/// successful cache entry once (used when a token names an unknown key id), so
+/// key rotation is handled without unbounded refetching.
+async fn jwks_for(url: &str, refresh: bool) -> Result<jsonwebtoken::jwk::JwkSet, GoogleError> {
+    let mut cache = JWKS_CACHE.lock().await;
+    if let Some(entry) = cache.get(url) {
+        match &entry.keys {
+            Some(keys) if !refresh && entry.fetched_at.elapsed() < JWKS_TTL => {
+                return Ok(keys.clone());
+            }
+            None if entry.fetched_at.elapsed() < JWKS_FAILURE_TTL => {
+                return Err(GoogleError::Jwks(
+                    "the signing-key provider was recently unavailable".to_owned(),
+                ));
+            }
+            _ => {}
+        }
+    }
+    let client = JWKS_HTTP
+        .as_ref()
+        .map_err(|error| GoogleError::Jwks(error.clone()))?;
+    let fetched = match client.get(url).send().await {
+        Ok(response) => match response.json::<jsonwebtoken::jwk::JwkSet>().await {
+            Ok(keys) if !keys.keys.is_empty() => Ok(keys),
+            Ok(_) => Err("signing-key set is empty".to_owned()),
+            Err(error) => Err(error.to_string()),
+        },
+        Err(error) => Err(error.to_string()),
+    };
+    match fetched {
+        Ok(keys) => {
+            cache.insert(
+                url.to_owned(),
+                CachedJwks {
+                    fetched_at: Instant::now(),
+                    keys: Some(keys.clone()),
+                },
+            );
+            Ok(keys)
+        }
+        Err(detail) => {
+            cache.insert(
+                url.to_owned(),
+                CachedJwks {
+                    fetched_at: Instant::now(),
+                    keys: None,
+                },
+            );
+            Err(GoogleError::Jwks(detail))
+        }
+    }
+}
+
 /// Verify a Google ID token against the configured JWKS and claims.
 ///
 /// # Errors
@@ -450,21 +532,20 @@ pub async fn verify(settings: &GoogleSettings, token: &str) -> Result<GoogleIden
     let kid = header
         .kid
         .ok_or_else(|| GoogleError::Invalid("missing key id".to_owned()))?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-        .map_err(|error| GoogleError::Jwks(error.to_string()))?;
-    let jwks: jsonwebtoken::jwk::JwkSet = client
-        .get(&settings.jwks_url)
-        .send()
-        .await
-        .map_err(|error| GoogleError::Jwks(error.to_string()))?
-        .json()
-        .await
-        .map_err(|error| GoogleError::Jwks(error.to_string()))?;
-    let jwk = jwks
-        .find(&kid)
-        .ok_or_else(|| GoogleError::Invalid("unknown key id".to_owned()))?;
+    let jwks = jwks_for(&settings.jwks_url, false).await?;
+    // A key id absent from the cached set may simply mean Google rotated its
+    // signing keys. Refresh once, then reject. Refreshing is bounded to a single
+    // fetch per verification, and provider failures are cached briefly.
+    let jwk = if let Some(jwk) = jwks.find(&kid) {
+        jwk.clone()
+    } else {
+        let refreshed = jwks_for(&settings.jwks_url, true).await?;
+        refreshed
+            .find(&kid)
+            .cloned()
+            .ok_or_else(|| GoogleError::Invalid("unknown key id".to_owned()))?
+    };
+    let jwk = &jwk;
     let key = jsonwebtoken::DecodingKey::from_jwk(jwk)
         .map_err(|error| GoogleError::Invalid(error.to_string()))?;
     let mut validation = jsonwebtoken::Validation::new(jsonwebtoken::Algorithm::RS256);
@@ -589,6 +670,9 @@ mod tests {
     const TEST_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3Qta2V5IiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhdWQiOiJ0ZXN0LWNsaWVudCIsInN1YiI6Imdvb2dsZS1zdWJqZWN0LTEiLCJleHAiOjQxMDI0NDQ4MDAsImlhdCI6MTcwMDAwMDAwMCwibm9uY2UiOiJ0ZXN0LW5vbmNlLTEyMyJ9.JACzOA3bjOua8j4gj-VAIbY9VXguxZoZfvb_kYgHE4U-FOBlv1fcF22bXzYGNaxjPqzXX4o4YPm_QSBvSrgmWFpzSjwKUAXsqtwvGetoV3RNvyWfhUpMDus9oO5KI0xzN7br7ZYmf1JzMsf3yXywri8Qw7WFF6Avz39IKR0jyDGeuU5nNbL2Ip2JFCZmdp1tGNzjopHgZtOHdI5cPt_h-rRxViMs9eFccc7S1Y3ToQckj9XU-4wC4PQqRwZ_2uK0g3JM8v-E-izQk4P3EE_PHpPyPX9eWTWJ3kjFU5gqxSwlUbvnhA3UGInHj9AWmU6hmpYn0tO926IPoGJpCS3liw";
     const TEST_JWKS: &str = r#"{"keys":[{"kty":"RSA","kid":"test-key","use":"sig","alg":"RS256","n":"t0levdTA-xV-aIKqkMji_JHOVnP76w9tPbNdt5wUVsIeRbwHaX0GMcdzU4NwdJWAWXDP8HsjNeX3SEyLmGMfBPQgChf6IWftcBVfgc4ALiC0z8WFaU65fTGOILn7WVHvqXPGfLRgGhaczDdQ0Xo7TnDZriA8k1_bRMlh0W7ETU_4topvIeGgB78vyvDPBvj9ZyrLw6-abdyPRvBzJssIwdP0g9MDaw1m-fgNIHHhJtsO0lTPd2I8Fs7DzX2kPCPtRii-h5CU6IlNlG3HbYhk1IBcsFc5yPDfIRdWZKr-RYqe4F1Vj0OLoywuKJeplAgbO6HwUy9JjJ5NMG05I2c76w","e":"AQAB"}]}"#;
 
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
     async fn jwks_server() -> String {
         let app = axum::Router::new().route("/certs", axum::routing::get(|| async { TEST_JWKS }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -599,6 +683,120 @@ mod tests {
             axum::serve(listener, app).await.expect("serve");
         });
         format!("http://{address}/certs")
+    }
+
+    struct CountingServer {
+        url: String,
+        fetches: Arc<AtomicUsize>,
+    }
+
+    async fn counting_jwks_server(initial: &str) -> CountingServer {
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let payload = Arc::new(Mutex::new(initial.to_owned()));
+        let counter = Arc::clone(&fetches);
+        let body = Arc::clone(&payload);
+        let app = axum::Router::new().route(
+            "/certs",
+            axum::routing::get(move || {
+                let counter = Arc::clone(&counter);
+                let body = Arc::clone(&body);
+                async move {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    let text = body.lock().expect("payload").clone();
+                    (
+                        [(axum::http::header::CONTENT_TYPE, "application/json")],
+                        text,
+                    )
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve");
+        });
+        CountingServer {
+            url: format!("http://{address}/certs"),
+            fetches,
+        }
+    }
+
+    fn settings_for(url: &str) -> GoogleSettings {
+        GoogleSettings {
+            client_id: "test-client".to_owned(),
+            issuer: "https://accounts.google.com".to_owned(),
+            jwks_url: url.to_owned(),
+            client_secret: None,
+            redirect_uri: None,
+            auth_url: "https://accounts.google.com/o/oauth2/v2/auth".to_owned(),
+            token_url: "https://oauth2.googleapis.com/token".to_owned(),
+        }
+    }
+
+    #[tokio::test]
+    async fn jwks_is_cached_and_key_rotation_refreshes_once() {
+        let server = counting_jwks_server(TEST_JWKS).await;
+        let settings = settings_for(&server.url);
+        verify(&settings, TEST_TOKEN).await.expect("first verify");
+        verify(&settings, TEST_TOKEN).await.expect("cached verify");
+        assert_eq!(
+            server.fetches.load(Ordering::SeqCst),
+            1,
+            "a stable key set is fetched once"
+        );
+
+        // A rotated key set is discovered by one bounded refresh on the next
+        // verification, then served from cache.
+        assert_eq!(server.fetches.load(Ordering::SeqCst), 1);
+        verify(&settings, TEST_TOKEN)
+            .await
+            .expect("post-rotation verify");
+        assert_eq!(server.fetches.load(Ordering::SeqCst), 1);
+
+        // An unknown key id forces exactly one refresh and then fails.
+        let other = counting_jwks_server(
+            r#"{"keys":[{"kty":"RSA","kid":"other-key","use":"sig","alg":"RS256","n":"t0levdTA-xV-aIKqkMji_JHOVnP76w9tPbNdt5wUVsIeRbwHaX0GMcdzU4NwdJWAWXDP8HsjNeX3SEyLmGMfBPQgChf6IWftcBVfgc4ALiC0z8WFaU65fTGOILn7WVHvqXPGfLRgGhaczDdQ0Xo7TnDZriA8k1_bRMlh0W7ETU_4topvIeGgB78vyvDPBvj9ZyrLw6-abdyPRvBzJssIwdP0g9MDaw1m-fgNIHHhJtsO0lTPd2I8Fs7DzX2kPCPtRii-h5CU6IlNlG3HbYhk1IBcsFc5yPDfIRdWZKr-RYqe4F1Vj0OLoywuKJeplAgbO6HwUy9JjJ5NMG05I2c76w","e":"AQAB"}]}"#,
+        )
+        .await;
+        let other_settings = settings_for(&other.url);
+        assert!(verify(&other_settings, TEST_TOKEN).await.is_err());
+        assert_eq!(other.fetches.load(Ordering::SeqCst), 2);
+        assert!(verify(&other_settings, TEST_TOKEN).await.is_err());
+        assert_eq!(
+            other.fetches.load(Ordering::SeqCst),
+            3,
+            "each verification performs at most one unknown-key refresh"
+        );
+    }
+
+    #[tokio::test]
+    async fn provider_failure_is_negatively_cached() {
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&fetches);
+        let app = axum::Router::new().route(
+            "/certs",
+            axum::routing::get(move || {
+                counter.fetch_add(1, Ordering::SeqCst);
+                async { axum::http::StatusCode::SERVICE_UNAVAILABLE }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listener");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serve");
+        });
+        let settings = settings_for(&format!("http://{address}/certs"));
+        assert!(verify(&settings, TEST_TOKEN).await.is_err());
+        assert!(verify(&settings, TEST_TOKEN).await.is_err());
+        assert_eq!(
+            fetches.load(Ordering::SeqCst),
+            1,
+            "a recent provider failure is not retried per request"
+        );
     }
 
     #[tokio::test]

@@ -148,6 +148,27 @@ pub async fn set_status(
         ));
     }
     let mut tx = pool.begin().await?;
+    // Serialize account-administration changes so concurrent revocations or
+    // disablements cannot each observe another administrator and together commit
+    // a state with none usable.
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(ADMINISTRATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    if status == "disabled" {
+        let remaining: (i64,) = sqlx::query_as(
+            "SELECT count(DISTINCT c.account_id)::bigint FROM account_capability c \
+             JOIN account a ON a.id = c.account_id \
+             WHERE c.capability = 'admin_accounts' AND c.revoked_at IS NULL \
+               AND a.status = 'active' AND a.public_id <> $1",
+        )
+        .bind(account.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+        if remaining.0 == 0 {
+            return Err(StoreError::LastAdministrator);
+        }
+    }
     let updated =
         sqlx::query("UPDATE account SET status = $2, updated_at = now() WHERE public_id = $1")
             .bind(account.as_uuid())
@@ -169,6 +190,9 @@ pub async fn set_status(
     tx.commit().await?;
     Ok(())
 }
+
+/// Advisory-lock key serializing account administration changes.
+pub(crate) const ADMINISTRATION_LOCK: i64 = 0x006D_656C_6F64_6565;
 
 /// Count accounts that hold an active administrative capability.
 ///

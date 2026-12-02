@@ -118,6 +118,41 @@ pub fn session_response(
     }
 }
 
+/// Build the response for a completed browser sign-in callback.
+///
+/// With a configured same-origin return target the browser is redirected there;
+/// without one it receives the ordinary session response. Either way the
+/// session/CSRF cookie pair is emitted exactly once, and native callers receive
+/// the bearer body with no cookies.
+///
+/// # Errors
+/// Returns [`ApiError`] if a cookie or redirect header cannot be constructed.
+pub fn browser_callback_response(
+    issued: &IssuedSession,
+    browser: bool,
+    return_url: Option<&str>,
+    secure: bool,
+) -> Result<Response, ApiError> {
+    if !browser {
+        return session_response(issued, false, secure);
+    }
+    match return_url {
+        Some(target) => {
+            let mut response = axum::http::StatusCode::SEE_OTHER.into_response();
+            response.headers_mut().insert(
+                header::LOCATION,
+                header::HeaderValue::from_str(target)
+                    .map_err(|_| ApiError::internal("invalid browser return URL"))?,
+            );
+            let cookies = browser_cookies(issued, secure)?;
+            append_cookie(&mut response, &cookies.session)?;
+            append_cookie(&mut response, &cookies.csrf)?;
+            Ok(response)
+        }
+        None => session_response(issued, true, secure),
+    }
+}
+
 /// Build the browser session/CSRF cookies for an issued session.
 ///
 /// # Errors
@@ -202,6 +237,74 @@ mod tests {
             "authorization",
             "Bearer abc"
         )])));
+    }
+
+    fn issued() -> IssuedSession {
+        let token = crate::auth::SessionToken::generate().expect("token");
+        let now = melodee_domain::reporting::Timestamp::from_millis(1_700_000_000_000);
+        IssuedSession {
+            session: crate::auth::Session {
+                id: crate::auth::SessionId::generate(),
+                account: crate::auth::AccountId::generate(),
+                family: crate::auth::FamilyId::generate(),
+                digest: token.digest(),
+                issued_at: now,
+                authenticated_at: now,
+                rotate_at: melodee_domain::reporting::Timestamp::from_millis(
+                    now.as_millis() + 60_000,
+                ),
+                absolute_expiry: melodee_domain::reporting::Timestamp::from_millis(
+                    now.as_millis() + 86_400_000,
+                ),
+                state: crate::auth::SessionState::Active,
+                generation: 0,
+                method: "google",
+            },
+            token,
+        }
+    }
+
+    #[test]
+    fn browser_callback_emits_one_session_and_csrf_cookie() {
+        for target in [None, Some("https://music.example.test/admin/")] {
+            let response = browser_callback_response(&issued(), true, target, true)
+                .expect("callback response");
+            let cookies: Vec<_> = response
+                .headers()
+                .get_all(header::SET_COOKIE)
+                .iter()
+                .map(|value| value.to_str().expect("cookie").to_owned())
+                .collect();
+            assert_eq!(
+                cookies.len(),
+                2,
+                "one session and one CSRF cookie: {cookies:?}"
+            );
+            assert!(
+                cookies
+                    .iter()
+                    .any(|value| value.contains("melodee_session="))
+            );
+            assert!(cookies.iter().any(|value| value.contains("melodee_csrf=")));
+            if let Some(target) = target {
+                assert_eq!(response.status(), axum::http::StatusCode::SEE_OTHER);
+                assert_eq!(response.headers()[header::LOCATION], target);
+            }
+        }
+    }
+
+    #[test]
+    fn native_callback_never_receives_browser_cookies() {
+        let response = browser_callback_response(&issued(), false, None, true)
+            .expect("native callback response");
+        assert_eq!(
+            response
+                .headers()
+                .get_all(header::SET_COOKIE)
+                .iter()
+                .count(),
+            0
+        );
     }
 
     #[test]

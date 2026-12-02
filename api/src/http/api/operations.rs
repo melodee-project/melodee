@@ -669,16 +669,34 @@ pub async fn job_events(
     let _ = snapshot;
     let pool = api.pool().clone();
     let once = query.once.unwrap_or(false);
-    let stream = stream::unfold((pool, job, true), move |(pool, job, first)| async move {
-        if !first {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-        let snapshot = operations::job_snapshot(&pool, job).await.ok()??;
-        let dto = snapshot_dto(snapshot);
-        let data = serde_json::to_string(&dto).unwrap_or_else(|_| "{}".to_owned());
-        let event = Event::default().event("progress").data(data);
-        Some((Ok::<_, Infallible>(event), (pool, job, false)))
-    });
+    // A terminal snapshot is emitted as the final `terminal` event and the stream
+    // ends: no further database polling occurs, and a client that reconnects
+    // after a missed terminal event receives the final state and closes instead
+    // of entering a retry loop. `progress` remains the transient event name.
+    let stream = stream::unfold(
+        (pool, job, true, false),
+        move |(pool, job, first, done)| async move {
+            if done {
+                return None;
+            }
+            if !first {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            let snapshot = operations::job_snapshot(&pool, job).await.ok()??;
+            let terminal = matches!(
+                snapshot.state.as_str(),
+                "succeeded" | "failed" | "cancelled"
+            );
+            let dto = snapshot_dto(snapshot);
+            let data = serde_json::to_string(&dto).unwrap_or_else(|_| "{}".to_owned());
+            let event = if terminal {
+                Event::default().event("terminal").data(data)
+            } else {
+                Event::default().event("progress").data(data)
+            };
+            Some((Ok::<_, Infallible>(event), (pool, job, false, terminal)))
+        },
+    );
     let stream: BoxStream<'static, Result<Event, Infallible>> = if once {
         stream.take(1).boxed()
     } else {

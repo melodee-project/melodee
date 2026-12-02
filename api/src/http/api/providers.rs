@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use super::{ApiError, Authenticated, require_capability};
 use crate::http::AppState;
 
-const CAPABILITY: &str = "admin_catalog";
+const CAPABILITY: &str = "admin_providers";
 
 /// `GET /api/v1/admin/providers/circuits`
 pub async fn list(

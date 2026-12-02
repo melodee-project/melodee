@@ -346,7 +346,7 @@ where
 {
     let mut command = Command::new("ffmpeg");
     command
-        .args(["-v", "error", "-xerror", "-i"])
+        .args(["-nostdin", "-v", "error", "-xerror", "-i"])
         .arg(path)
         .args(["-f", "null", "-"]);
     let output = run_tool_with_cancel(command, "ffmpeg", "decode", INSPECT_TIMEOUT, cancelled)?;
@@ -374,9 +374,31 @@ pub fn normalize_with_cancel<F>(
 where
     F: Fn() -> bool,
 {
+    let source_facts = inspect(source)?;
+    normalize_verified_with_cancel(source, &source_facts, destination, cancelled)
+}
+
+/// Normalize with already verified source facts.
+///
+/// The caller that already inspected the source (for example an ingestion
+/// pipeline) reuses those facts so the same file is not probed and fully
+/// decoded twice. The produced output is still independently inspected before it
+/// can be published.
+///
+/// # Errors
+/// Returns [`MediaError`] for tool/profile/timeout/cancellation failures.
+pub fn normalize_verified_with_cancel<F>(
+    source: &Path,
+    source_facts: &MediaFacts,
+    destination: &Path,
+    cancelled: &F,
+) -> Result<MediaFacts, MediaError>
+where
+    F: Fn() -> bool,
+{
     let mut command = Command::new("ffmpeg");
     command
-        .args(["-v", "error", "-y", "-i"])
+        .args(["-nostdin", "-v", "error", "-y", "-i"])
         .arg(source)
         .args([
             "-map",
@@ -407,7 +429,6 @@ where
             ),
         });
     }
-    let source_facts = inspect(source)?;
     if source_facts.duration_ms.abs_diff(facts.duration_ms) > DURATION_TOLERANCE_MS {
         return Err(MediaError::OutputInvalid {
             detail: "output duration differs from the source".to_owned(),
@@ -507,32 +528,76 @@ pub fn prepare_and_publish_in(
     source: &Path,
     workspace: &Path,
 ) -> Result<MediaStep, MediaError> {
-    let started = std::time::Instant::now();
     let source_digest = digest_of(source)?;
     let source_facts = inspect(source)?;
-    let (published, digest, published_facts, normalized) = match plan(&source_facts) {
+    prepare_and_publish_verified_in(
+        volume,
+        owner_epoch,
+        source,
+        &source_facts,
+        &source_digest,
+        workspace,
+    )
+}
+
+/// Publish using media facts and a source digest the caller already verified.
+///
+/// This is the single-pass form used by the ingestion pipeline: one digest read
+/// and one probe/decode establish the source facts, and a preserved MP3 reuses
+/// the source digest instead of hashing the same bytes again. Every publication
+/// still verifies the written bytes against the presented digest inside the
+/// storage boundary, so a source that changed after inspection is rejected. The
+/// normalization profile still inspects its new output and revalidates the source
+/// digest after encoding.
+///
+/// # Errors
+/// Same as [`prepare_and_publish_in`].
+pub fn prepare_and_publish_verified_in(
+    volume: &Volume,
+    owner_epoch: u64,
+    source: &Path,
+    source_facts: &MediaFacts,
+    source_digest: &str,
+    workspace: &Path,
+) -> Result<MediaStep, MediaError> {
+    let started = std::time::Instant::now();
+    let (published, digest, published_facts, normalized) = match plan(source_facts) {
         Preparation::Reject => {
             return Err(MediaError::Unsupported {
                 detail: "input is not publishable audio under the policy".to_owned(),
             });
         }
         Preparation::Preserve => {
-            let (published, digest) = publish_file(volume, owner_epoch, source, MediaFormat::Mp3)?;
-            (published, digest, source_facts.clone(), false)
+            let handle = File::open(source)?;
+            let published = volume.publish(owner_epoch, source_digest, MediaFormat::Mp3, handle)?;
+            (
+                published,
+                source_digest.to_owned(),
+                source_facts.clone(),
+                false,
+            )
         }
         Preparation::Normalize => {
             let output = workspace.join("normalized.mp3");
-            let published_facts = normalize(source, &output)?;
+            let published_facts =
+                normalize_verified_with_cancel(source, source_facts, &output, &|| false)?;
             let (published, digest) = publish_file(volume, owner_epoch, &output, MediaFormat::Mp3)?;
+            // The source bytes must not change between discovery and the report
+            // that claims this digest; reject rather than mislabel lineage.
+            if digest_of(source)? != source_digest {
+                return Err(MediaError::Io(std::io::Error::other(
+                    "source changed during normalization",
+                )));
+            }
             (published, digest, published_facts, true)
         }
     };
     Ok(MediaStep {
-        source: source_facts,
+        source: source_facts.clone(),
         published_facts,
         published,
         digest,
-        source_digest,
+        source_digest: source_digest.to_owned(),
         normalized,
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
@@ -583,6 +648,28 @@ pub async fn normalize_task(
     .map_err(|error| join_error("normalization", &error))?
 }
 
+/// Normalize on the blocking pool using already verified source facts.
+///
+/// Avoids a second probe/decode of the same source while still verifying the
+/// produced output.
+///
+/// # Errors
+/// Same as [`normalize_verified_with_cancel`] plus a blocking-task join failure.
+pub async fn normalize_task_verified(
+    source: PathBuf,
+    source_facts: MediaFacts,
+    destination: PathBuf,
+    cancelled: CancellationToken,
+) -> Result<MediaFacts, MediaError> {
+    tokio::task::spawn_blocking(move || {
+        normalize_verified_with_cancel(&source, &source_facts, &destination, &|| {
+            cancelled.is_cancelled()
+        })
+    })
+    .await
+    .map_err(|error| join_error("normalization", &error))?
+}
+
 /// Inspect, plan and publish on the blocking pool.
 ///
 /// The async job task stays free to heartbeat its lease while hashing, probing,
@@ -598,6 +685,33 @@ pub async fn prepare_and_publish_task(
 ) -> Result<MediaStep, MediaError> {
     tokio::task::spawn_blocking(move || {
         prepare_and_publish_in(&volume, owner_epoch, &source, &workspace)
+    })
+    .await
+    .map_err(|error| join_error("media publication", &error))?
+}
+
+/// Publish on the blocking pool using facts and a digest already verified by the
+/// caller (single-pass ingestion).
+///
+/// # Errors
+/// Same as [`prepare_and_publish_verified_in`] plus a blocking-task join failure.
+pub async fn prepare_and_publish_task_verified(
+    volume: Volume,
+    owner_epoch: u64,
+    source: PathBuf,
+    source_facts: MediaFacts,
+    source_digest: String,
+    workspace: PathBuf,
+) -> Result<MediaStep, MediaError> {
+    tokio::task::spawn_blocking(move || {
+        prepare_and_publish_verified_in(
+            &volume,
+            owner_epoch,
+            &source,
+            &source_facts,
+            &source_digest,
+            &workspace,
+        )
     })
     .await
     .map_err(|error| join_error("media publication", &error))?

@@ -21,7 +21,7 @@ use crate::store::StoreError;
 /// Reporting/operations/catalog-admin scopes are separate from mutating
 /// administrative permissions. Every admin route additionally requires the
 /// account capability; a token can never exceed the account's grants.
-pub const SCOPES: [&str; 8] = [
+pub const SCOPES: [&str; 12] = [
     "catalog.read",
     "catalog.favorite.write",
     "playback.report",
@@ -30,6 +30,10 @@ pub const SCOPES: [&str; 8] = [
     "operations.write",
     "catalog.admin.read",
     "catalog.admin.write",
+    "providers.read",
+    "providers.write",
+    "listener.read",
+    "listener.write",
 ];
 /// Maximum credential lifetime accepted by this iteration (366 days).
 pub const MAX_LIFETIME_MS: u64 = 366 * 24 * 60 * 60 * 1_000;
@@ -43,6 +47,8 @@ pub enum AutomationError {
     Invalid(String),
     /// The credential is unknown, revoked or expired.
     Unauthorized,
+    /// The account may not delegate the requested scope.
+    Forbidden(String),
 }
 
 impl AutomationError {
@@ -53,6 +59,7 @@ impl AutomationError {
             Self::Store(error) => error.reason_code(),
             Self::Invalid(_) => "auth.automation.invalid",
             Self::Unauthorized => "auth.automation.unauthorized",
+            Self::Forbidden(_) => "auth.automation.forbidden",
         }
     }
 }
@@ -63,6 +70,9 @@ impl core::fmt::Display for AutomationError {
             Self::Store(error) => write!(formatter, "{error}"),
             Self::Invalid(detail) => write!(formatter, "invalid automation credential: {detail}"),
             Self::Unauthorized => formatter.write_str("automation credential is not valid"),
+            Self::Forbidden(detail) => {
+                write!(formatter, "automation scope is not delegable: {detail}")
+            }
         }
     }
 }
@@ -132,6 +142,53 @@ fn validate_scope(scope: &str) -> Result<(), AutomationError> {
     }
 }
 
+/// Administrative capability an automation scope depends on.
+///
+/// Delegation policy: a credential's scopes are a ceiling granted when it is
+/// issued or when a device grant is approved. A scope that depends on an
+/// administrative capability may only be delegated while the account holds that
+/// capability. Effective authority at request time is the intersection of the
+/// credential's scopes and the account's current capabilities, so a later
+/// capability revocation takes effect immediately while a later grant can never
+/// exceed the scopes already issued.
+#[must_use]
+pub fn required_capability(scope: &str) -> Option<&'static str> {
+    match scope {
+        "operations.read" | "operations.write" => Some("admin_jobs"),
+        "reporting.read" => Some("admin_reports"),
+        "catalog.admin.read" | "catalog.admin.write" => Some("admin_catalog"),
+        "providers.read" | "providers.write" => Some("admin_providers"),
+        _ => None,
+    }
+}
+
+/// Reject scopes the account cannot currently delegate.
+///
+/// # Errors
+/// Returns [`AutomationError::Forbidden`] naming the first undelegable scope and
+/// [`AutomationError`] for database failure.
+pub async fn ensure_delegable(
+    pool: &PgPool,
+    account_key: i64,
+    scopes: &[String],
+) -> Result<(), AutomationError> {
+    for scope in scopes {
+        let Some(capability) = required_capability(scope) else {
+            continue;
+        };
+        match crate::store::operations::has_capability(pool, account_key, capability).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(AutomationError::Forbidden(format!(
+                    "scope {scope} requires the {capability} capability"
+                )));
+            }
+            Err(error) => return Err(AutomationError::from(error)),
+        }
+    }
+    Ok(())
+}
+
 fn millis(at: Timestamp) -> i64 {
     i64::try_from(at.as_millis()).unwrap_or(i64::MAX)
 }
@@ -184,11 +241,16 @@ pub async fn issue(
             "expiry exceeds the accepted lifetime".to_owned(),
         ));
     }
-    let account_key: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
-        .bind(account.public_id().as_uuid())
-        .fetch_optional(pool)
-        .await?;
-    let (account_key,) = account_key.ok_or(AutomationError::Unauthorized)?;
+    let account_row: Option<(i64, String)> =
+        sqlx::query_as("SELECT id, status FROM account WHERE public_id = $1")
+            .bind(account.public_id().as_uuid())
+            .fetch_optional(pool)
+            .await?;
+    let (account_key, status) = account_row.ok_or(AutomationError::Unauthorized)?;
+    if status != "active" {
+        return Err(AutomationError::Unauthorized);
+    }
+    ensure_delegable(pool, account_key, &unique).await?;
     let token =
         SessionToken::generate().map_err(|error| AutomationError::Invalid(error.to_string()))?;
     let public_id = PublicId::<kind::Session>::generate();

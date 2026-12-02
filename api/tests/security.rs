@@ -451,17 +451,45 @@ async fn automation_admin_scopes_are_granular_and_intersect_account_capabilities
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // The same write scope without the account capability is denied.
+    // A scope that depends on an administrative capability cannot be delegated
+    // by an account that does not hold it.
     let other = PublicId::<kind::Account>::generate();
     favorites::ensure_account(&harness.db.pool, other, "No Capabilities")
         .await
         .expect("other account");
-    let no_cap = issue_scoped_token(&harness.db.pool, other, &["operations.write"], now).await;
+    let other_scopes = vec!["operations.write".to_owned()];
+    assert!(matches!(
+        automation::issue(
+            &harness.db.pool,
+            melodee_api::auth::AccountId::from_public(other),
+            "undelegable",
+            "must be refused",
+            &other_scopes,
+            Timestamp::from_millis(now.as_millis().saturating_add(3_600_000)),
+            "security-test",
+            now,
+        )
+        .await,
+        Err(automation::AutomationError::Forbidden(_))
+    ));
+
+    // A credential issued while the account was authorized loses access as soon
+    // as the capability is revoked, even though its own scopes are unchanged.
+    let revocable = issue_scoped_token(
+        &harness.db.pool,
+        harness.account,
+        &["operations.write"],
+        now,
+    )
+    .await;
+    operations::revoke_capability(&harness.db.pool, harness.account, "admin_jobs", "test")
+        .await
+        .expect("revoke");
     let status = harness
         .call_json(
             "POST",
             "/api/v1/admin/job-schedules",
-            Some(&no_cap),
+            Some(&revocable),
             schedule,
         )
         .await;

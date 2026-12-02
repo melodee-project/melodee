@@ -24,6 +24,9 @@ pub struct SessionDto {
     pub rotate_at_millis: i64,
     /// Absolute expiry epoch milliseconds.
     pub absolute_expiry_millis: i64,
+    /// `active` while the access token is current, `awaiting_refresh` once only
+    /// the refresh credential remains valid. Both are live, revocable families.
+    pub state: String,
     /// Whether this is the caller's session.
     pub current: bool,
 }
@@ -71,6 +74,11 @@ pub async fn list(
                 issued_at_millis: session.issued_at_ms,
                 rotate_at_millis: session.rotate_at_ms,
                 absolute_expiry_millis: session.absolute_expiry_ms,
+                state: if session.access_valid {
+                    "active".to_owned()
+                } else {
+                    "awaiting_refresh".to_owned()
+                },
                 current: session.current,
             })
             .collect(),

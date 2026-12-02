@@ -239,7 +239,8 @@ async fn verified_contact(
     let row: Option<(Uuid, i64, String)> = sqlx::query_as(
         "SELECT a.public_id, c.id, c.address \
          FROM auth_contact c JOIN account a ON a.id = c.account_id \
-         WHERE c.kind = 'email' AND c.address = $1 AND c.verified_at IS NOT NULL",
+         WHERE c.kind = 'email' AND c.address = $1 AND c.verified_at IS NOT NULL \
+           AND a.status = 'active'",
     )
     .bind(address)
     .fetch_optional(pool)
@@ -646,7 +647,7 @@ pub async fn confirm_sign_in(
     let row: Option<(Uuid,)> = sqlx::query_as(
         "SELECT a.public_id FROM auth_magic_link l \
          JOIN account a ON a.id = l.account_id \
-         WHERE l.token_digest = $1 AND l.consumed_at IS NULL \
+         WHERE l.token_digest = $1 AND l.purpose = 'sign_in' AND l.consumed_at IS NULL \
            AND l.expires_at > to_timestamp($2::bigint / 1000.0) \
            AND ((l.binding_digest IS NULL AND $3::text IS NULL) \
                 OR l.binding_digest = $3) \

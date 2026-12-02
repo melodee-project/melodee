@@ -649,8 +649,19 @@ pub async fn browse_inbound(
             "path must be a bounded relative directory",
         ));
     }
-    let root = volume
+    // The inbound contract has exactly one root: `<volume root>/inbound`. The
+    // browser must not see the volume root itself (media objects, staging), and
+    // the path it returns is relative to the same inbound root the ingest job
+    // uses, so `Album/...` cannot become `inbound/inbound/...`.
+    let volume_root = volume
         .root()
+        .canonicalize()
+        .map_err(|error| ApiError::internal(error.to_string()))?;
+    let inbound_root = volume_root.join("inbound");
+    if !inbound_root.is_dir() {
+        return Ok(Json(Vec::new()));
+    }
+    let root = inbound_root
         .canonicalize()
         .map_err(|error| ApiError::internal(error.to_string()))?;
     let requested = if relative.is_empty() {
@@ -664,7 +675,7 @@ pub async fn browse_inbound(
     if !requested.starts_with(&root) || !requested.is_dir() {
         return Err(ApiError::bad_request(
             "invalid_path",
-            "path must remain inside the volume",
+            "path must remain inside the inbound area",
         ));
     }
     let entries = tokio::task::spawn_blocking(move || {

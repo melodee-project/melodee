@@ -8,7 +8,10 @@ use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, path_id, require_recent, system_now_ms};
+use super::{
+    ApiError, Authenticated, ClientSource, path_id, require_admission, require_recent,
+    system_now_ms,
+};
 use crate::auth::{linking, passkey};
 use crate::http::AppState;
 
@@ -547,10 +550,14 @@ fn flow_cookie(token: &str, secure: bool) -> String {
 }
 
 /// `GET /api/v1/auth/passkeys/sign-in/start`
-pub async fn sign_in_start(State(state): State<AppState>) -> Result<Response, ApiError> {
+pub async fn sign_in_start(
+    State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
+) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::PASSKEY_START, &source).await?;
     let webauthn = api
         .webauthn()
         .ok_or_else(|| ApiError::unavailable("WebAuthn is not configured"))?;

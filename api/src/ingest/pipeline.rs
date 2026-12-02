@@ -39,6 +39,7 @@ use melodee_domain::text::DisplayText;
 use sqlx::PgPool;
 
 use crate::cancel::CancellationToken;
+use crate::jobs_runtime::EffectFence;
 use crate::media::{self, MediaFacts, MediaStep, WorkDir, fingerprint};
 use crate::metrics::{INGESTION, Stage, StageOutcome, StageTimer};
 use crate::storage::{MediaFormat, Volume};
@@ -191,6 +192,8 @@ pub enum IngestError {
     Media(media::MediaError),
     /// The durable job observed cancellation at a safe boundary.
     Cancelled,
+    /// The attempt no longer owns the job lease; no further effect may commit.
+    Fenced,
     /// An identity scope has multiple evidenced candidates.
     Ambiguous {
         /// What is ambiguous.
@@ -208,6 +211,7 @@ impl IngestError {
             Self::Store(error) => error.reason_code(),
             Self::Media(error) => error.reason_code(),
             Self::Cancelled => "ingest.cancelled",
+            Self::Fenced => "ingest.fenced",
             Self::Ambiguous { .. } => "ingest.identity_ambiguous",
         }
     }
@@ -219,6 +223,7 @@ impl core::fmt::Display for IngestError {
             Self::Store(error) => write!(formatter, "{error}"),
             Self::Media(error) => write!(formatter, "{error}"),
             Self::Cancelled => formatter.write_str("ingestion was cancelled"),
+            Self::Fenced => formatter.write_str("the job lease was lost"),
             Self::Ambiguous { scope, candidates } => {
                 write!(formatter, "{scope} has {candidates} evidenced candidates")
             }
@@ -290,7 +295,7 @@ fn live_identity_title(title: &str, classification: ReleaseClassification) -> St
 }
 
 /// Ingest with a cancellation predicate checked at safe Track boundaries.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // explicit pipeline stages
+#[allow(clippy::too_many_arguments)]
 pub async fn ingest_release_with_cancel(
     pool: &PgPool,
     volume: &Volume,
@@ -301,9 +306,45 @@ pub async fn ingest_release_with_cancel(
     now: Timestamp,
     cancel: CancellationToken,
 ) -> Result<ReleaseReport, IngestError> {
+    ingest_release_fenced(
+        pool,
+        volume,
+        volume_id,
+        owner_epoch,
+        input,
+        workspace,
+        now,
+        cancel,
+        None,
+    )
+    .await
+}
+
+/// Ingest while fencing every protected effect against a stale job attempt.
+///
+/// The fence is checked at Track boundaries and again immediately before
+/// publication and catalog commit. A worker whose lease was retried cannot add
+/// catalog rows or overwrite published state from the stale execution.
+///
+/// # Errors
+/// Same as [`ingest_release_with_cancel`], plus [`IngestError::Fenced`] when the
+/// presented ownership epoch is no longer current.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // explicit pipeline stages
+pub async fn ingest_release_fenced(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    owner_epoch: u64,
+    input: &ReleaseInput,
+    workspace: &WorkDir,
+    now: Timestamp,
+    cancel: CancellationToken,
+    fence: Option<&EffectFence>,
+) -> Result<ReleaseReport, IngestError> {
     if cancel.is_cancelled() {
         return Err(IngestError::Cancelled);
     }
+    ensure_fence(fence).await?;
     let started = std::time::Instant::now();
     let discover = StageTimer::start(Stage::Discover);
     reporting::create_operation(
@@ -339,6 +380,7 @@ pub async fn ingest_release_with_cancel(
         if cancel.is_cancelled() {
             return Err(IngestError::Cancelled);
         }
+        ensure_fence(fence).await?;
         let inspect_timer = StageTimer::start(Stage::Inspect);
         let track_public_id = format!(
             "track {}: {}",
@@ -423,6 +465,9 @@ pub async fn ingest_release_with_cancel(
             continue;
         };
 
+        // Exact-byte identity is one bounded read of the source. It is computed
+        // here and reused by publication instead of hashing the same file again.
+        let source_digest = media::digest_of_task(track.source.clone()).await?;
         // Verified media facts. This runs before any Artist/Release creation, so
         // an unreadable/non-audio source cannot leave canonical rows behind.
         let facts: MediaFacts =
@@ -458,8 +503,8 @@ pub async fn ingest_release_with_cancel(
         mark(pool, input, Milestone::Inspected, now).await?;
         inspect_timer.finish(StageOutcome::Succeeded);
 
-        // Exact byte identity is decided before any conversion work.
-        let source_digest = media::digest_of_task(track.source.clone()).await?;
+        // Exact byte identity is decided before any conversion work, using the
+        // digest already read above.
         let exact = catalog::asset_by_digest(pool, "sha256", &source_digest).await?;
 
         let resolve_timer = StageTimer::start(Stage::Resolve);
@@ -617,10 +662,15 @@ pub async fn ingest_release_with_cancel(
         resolve_timer.finish(StageOutcome::Succeeded);
 
         let publish_timer = StageTimer::start(Stage::Publish);
-        let step: MediaStep = media::prepare_and_publish_task(
+        // Fence immediately before publication: stale bytes must not be placed
+        // into the library after a retry owns the job.
+        ensure_fence(fence).await?;
+        let step: MediaStep = media::prepare_and_publish_task_verified(
             volume.clone(),
             owner_epoch,
             track.source.clone(),
+            facts.clone(),
+            source_digest.clone(),
             workspace.path().to_path_buf(),
         )
         .await?;
@@ -648,6 +698,9 @@ pub async fn ingest_release_with_cancel(
             generation: 1,
             owner_epoch: i64::try_from(owner_epoch).unwrap_or(i64::MAX),
         };
+        // Fence again before the catalog commit boundary. Publication is already
+        // staged/atomic; a reclaimed orphan object is deterministic.
+        ensure_fence(fence).await?;
         let committed = ingest_store::commit_track(
             pool,
             &CommitTrackInput {
@@ -799,6 +852,13 @@ pub async fn ingest_release_with_cancel(
         outcome,
         elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
     })
+}
+
+async fn ensure_fence(fence: Option<&EffectFence>) -> Result<(), IngestError> {
+    match fence {
+        Some(fence) if !fence.is_current().await? => Err(IngestError::Fenced),
+        _ => Ok(()),
+    }
 }
 
 async fn mark(

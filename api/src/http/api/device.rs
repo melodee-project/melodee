@@ -4,7 +4,9 @@ use axum::Json;
 use axum::extract::{Extension, State};
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, require_recent, system_now_ms};
+use super::{
+    ApiError, Authenticated, ClientSource, require_admission, require_recent, system_now_ms,
+};
 use crate::auth::device::{self, Poll};
 use crate::http::AppState;
 
@@ -35,9 +37,25 @@ pub struct StartResponse {
 }
 
 /// Approval request.
+///
+/// The approver submits exactly what the consent screen displayed: the client
+/// and scope set are re-checked against the stored grant so changing either
+/// after review invalidates the approval.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ApproveRequest {
+    /// Human-entered code.
+    pub user_code: String,
+    /// Registered public client id shown to the approver.
+    pub client_id: String,
+    /// Scopes shown to the approver.
+    pub scopes: Vec<String>,
+}
+
+/// Denial request. Denial needs only the code; it grants nothing.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DenyRequest {
     /// Human-entered code.
     pub user_code: String,
 }
@@ -118,14 +136,14 @@ pub async fn approval(
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
-    let info = device::describe(
-        api.pool(),
-        &query.user_code,
-        Timestamp::from_millis(system_now_ms()),
-    )
-    .await
-    .map_err(map_error)?
-    .ok_or_else(|| ApiError::not_found("device code"))?;
+    let now = Timestamp::from_millis(system_now_ms());
+    device::reserve_attempt(api.pool(), authenticated.account, now)
+        .await
+        .map_err(map_error)?;
+    let info = device::describe(api.pool(), &query.user_code, now)
+        .await
+        .map_err(map_error)?
+        .ok_or_else(|| ApiError::not_found("device code"))?;
     Ok(Json(ApprovalDto {
         account_id: authenticated.account_public(),
         client_id: info.client_id,
@@ -137,12 +155,14 @@ pub async fn approval(
 /// `POST /api/v1/auth/device/code`
 pub async fn code(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     Json(body): Json<StartRequest>,
 ) -> Result<Json<StartResponse>, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     check_client(api, &body.client_id)?;
+    require_admission(api.pool(), crate::auth::budget::DEVICE_CODE_START, &source).await?;
     let started = device::start(
         api.pool(),
         &body.client_id,
@@ -177,6 +197,8 @@ pub async fn approve(
     let scopes = device::approve(
         api.pool(),
         &body.user_code,
+        &body.client_id,
+        &body.scopes,
         authenticated.account,
         Timestamp::from_millis(system_now_ms()),
     )
@@ -189,7 +211,7 @@ pub async fn approve(
 pub async fn deny(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
-    Json(body): Json<ApproveRequest>,
+    Json(body): Json<DenyRequest>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     if authenticated.session_id.is_none() {
         return Err(ApiError::forbidden("an interactive session is required"));
@@ -293,6 +315,7 @@ fn map_error(error: device::DeviceError) -> ApiError {
             "too_many_device_attempts",
             "too many device approval attempts; try again later",
         ),
+        device::DeviceError::Forbidden(detail) => ApiError::forbidden(detail),
     }
 }
 

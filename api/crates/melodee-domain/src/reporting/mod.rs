@@ -78,6 +78,15 @@ impl OperationId {
         PublicId::parse(input).map(Self)
     }
 
+    /// Wrap an existing public identifier.
+    ///
+    /// Used when a durable job owns the logical operation, so retries reuse one
+    /// operation identity instead of creating a new one per attempt.
+    #[must_use]
+    pub fn from_public(public_id: PublicId<kind::Operation>) -> Self {
+        Self(public_id)
+    }
+
     /// The underlying public identifier.
     #[must_use]
     pub fn public_id(self) -> PublicId<kind::Operation> {
@@ -110,6 +119,16 @@ impl EffectId {
     #[must_use]
     pub fn generate() -> Self {
         Self(PublicId::generate())
+    }
+
+    /// Wrap an existing public identifier.
+    ///
+    /// A job owns at most one committed effect per operation generation, so a
+    /// deterministic identifier makes a retried commit idempotent instead of
+    /// creating a second effect.
+    #[must_use]
+    pub fn from_public(public_id: PublicId<kind::Effect>) -> Self {
+        Self(public_id)
     }
 
     /// The underlying public identifier.

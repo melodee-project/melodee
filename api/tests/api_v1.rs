@@ -621,7 +621,11 @@ async fn browse_search_detail_and_paging_are_bounded() {
         .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(capabilities["apiVersion"], "v1");
-    assert_eq!(capabilities["authentication"][0], "bearer");
+    assert_eq!(
+        capabilities["authentication"],
+        serde_json::json!(["bearer", "cookie"]),
+        "browser cookie sessions must be advertised next to bearer credentials"
+    );
     assert_eq!(capabilities["rangeStreaming"], true);
     assert_eq!(capabilities["streamValidator"], "sha256");
     assert!(capabilities["playPolicyRevision"].as_u64().unwrap_or(0) > 0);
@@ -2107,6 +2111,479 @@ async fn storage_admin_controls_volumes_and_moves_an_asset_with_owner_fencing() 
 }
 
 #[tokio::test]
+async fn principal_reports_effective_authority_without_resource_probes() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("principal", 1, 1).await;
+    let (status, principal) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/principal",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{principal}");
+    assert_eq!(principal["accountId"], harness.account_a.to_hyphenated());
+    assert_eq!(principal["status"], "active");
+    assert_eq!(principal["capabilities"], json!([]));
+    assert!(principal["automationScopes"].is_null());
+    assert!(principal["authenticatedAtMillis"].as_u64().is_some());
+    assert!(principal["displayName"].as_str().is_some());
+
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_reports", "test")
+        .await
+        .expect("grant");
+    let (status, principal) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/principal",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(principal["capabilities"], json!(["admin_reports"]));
+
+    // An automation credential reports its own scopes and no session freshness.
+    let now: u64 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "reports",
+                "purpose": "read reports",
+                "expiresAtMillis": now + 3_600_000,
+                "scopes": ["reporting.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let token = issued["token"].as_str().expect("token");
+    let (status, principal) = harness
+        .json("GET", "/api/v1/auth/principal", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{principal}");
+    assert_eq!(principal["automationScopes"], json!(["reporting.read"]));
+    assert_eq!(principal["capabilities"], json!(["admin_reports"]));
+    assert!(principal["authenticatedAtMillis"].is_null());
+    // Disabling the account fails closed for the principal too.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(harness.account_a.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable");
+    let (status, _) = harness
+        .json("GET", "/api/v1/auth/principal", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn automation_scopes_reach_jobs_collection_and_listener_state() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("automation-routes", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("grant");
+    let now: u64 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    let (status, ops_token) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "routes",
+                "purpose": "route coverage",
+                "expiresAtMillis": now + 3_600_000,
+                "scopes": ["operations.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{ops_token}");
+    let ops_token = ops_token["token"].as_str().expect("token").to_owned();
+    // The collection route is classified exactly like its child routes.
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/jobs", Some(&ops_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/jobs/ingest",
+            Some(&ops_token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "operations.read cannot mutate"
+    );
+    // An unclassified near-match path is denied by default rather than being
+    // treated as the jobs collection (which would leak route existence).
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/jobs-extra", Some(&ops_token), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, listener_token) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "routes",
+                "purpose": "listener coverage",
+                "expiresAtMillis": now + 3_600_000,
+                "scopes": ["listener.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{listener_token}");
+    let listener_token = listener_token["token"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json("GET", "/api/v1/playlists", Some(&listener_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&listener_token),
+            Some(json!({ "name": "Not allowed" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "listener.read cannot write");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn terminal_job_event_is_emitted_once_and_closes_the_stream() {
+    use melodee_api::store::jobs as jobs_store;
+    use melodee_api::store::operations;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let harness = Harness::create("job-terminal-sse", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("grant");
+    let job = JobId::generate();
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    jobs_store::enqueue(&harness.db.pool, job, JobKind::Cleanup, 0, &[], now)
+        .await
+        .expect("enqueue");
+    sqlx::query("UPDATE job SET state = 'succeeded' WHERE public_id = $1")
+        .bind(job.public_id().as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("finish job");
+
+    let uri = format!(
+        "/api/v1/admin/jobs/{}/events",
+        job.public_id().to_hyphenated()
+    );
+    let (status, _headers, bytes) = tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        harness.call("GET", &uri, Some(&harness.token_a), None, &[]),
+    )
+    .await
+    .expect("terminal stream closed instead of polling forever");
+    assert_eq!(status, StatusCode::OK);
+    let events = String::from_utf8_lossy(&bytes);
+    assert_eq!(events.matches("event: terminal").count(), 1, "{events}");
+    assert!(!events.contains("event: progress"), "{events}");
+    assert!(events.contains("\"state\":\"succeeded\""), "{events}");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn provider_administration_uses_the_provider_capability() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("provider-capability", 1, 1).await;
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/providers/circuits",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_providers",
+        "test",
+    )
+    .await
+    .expect("grant");
+    let (status, circuits) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/providers/circuits",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{circuits}");
+    assert!(circuits.as_array().is_some());
+    // The provider capability grants no catalog administration.
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/reviews", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Scoped automation credentials use the matching provider scopes.
+    let now: u64 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "provider ops",
+                "purpose": "provider circuits",
+                "expiresAtMillis": now + 3_600_000,
+                "scopes": ["providers.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let token = issued["token"].as_str().expect("token");
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/providers/circuits", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/reviews", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn anonymous_magic_link_requests_are_admission_bounded() {
+    use std::sync::Arc;
+    let delivery: melodee_api::auth::magic_link::MagicLinkDelivery =
+        Arc::new(|_email, _token, _purpose, _expires| Box::pin(async { Ok(()) }));
+    let harness = Harness::create_with_delivery("admission", 1, 1, Some(delivery)).await;
+    for attempt in 0..melodee_api::auth::budget::MAGIC_LINK_REQUEST.per_source {
+        let (status, body) = harness
+            .json(
+                "POST",
+                "/api/v1/auth/magic-links",
+                None,
+                Some(json!({ "email": format!("nobody-{attempt}@example.test") })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    }
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "nobody@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{error}");
+    assert_eq!(error["error"]["code"], "auth_requests_limited");
+    // Sign-in and recovery share one mail-request budget, so alternating
+    // endpoints cannot double the outbound-mail capacity.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery",
+            None,
+            Some(json!({ "email": "nobody@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{error}");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn device_lookup_shares_the_approval_attempt_budget() {
+    let harness = Harness::create("device-attempts", 1, 1).await;
+    // Unknown codes consume the same per-account budget as a known code, so the
+    // response boundary cannot be used to enumerate valid user codes.
+    for attempt in 0..10 {
+        let (status, _) = harness
+            .json(
+                "GET",
+                "/api/v1/auth/device/approval?userCode=ZZZZ-ZZZZ",
+                Some(&harness.token_a),
+                None,
+            )
+            .await;
+        assert_ne!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "attempt {attempt} is inside the budget"
+        );
+    }
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/device/approval?userCode=ZZZZ-ZZZZ",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS, "{error}");
+    // Approval and denial cannot bypass the shared budget.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/approve",
+            Some(&harness.token_a),
+            Some(json!({
+                "userCode": "ZZZZ-ZZZZ",
+                "clientId": "melodee-cli",
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn automation_authority_never_exceeds_account_capabilities() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("automation-authority", 1, 1).await;
+    let now: u64 = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    let expires = now + 3_600_000;
+
+    // A capability-free account cannot delegate the operations scope.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "ops",
+                "purpose": "not delegated",
+                "expiresAtMillis": expires,
+                "scopes": ["operations.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/metrics", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Granting the capability makes the same account able to delegate the scope
+    // and read metrics with an interactive session.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("grant");
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "ops",
+                "purpose": "operations",
+                "expiresAtMillis": expires,
+                "scopes": ["operations.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let ops_token = issued["token"].as_str().expect("token").to_owned();
+    let (status, _, body) = harness
+        .call("GET", "/api/v1/admin/metrics", Some(&ops_token), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        String::from_utf8_lossy(&body).contains("melodee_up 1"),
+        "metrics body"
+    );
+
+    // Revoking the account capability immediately denies the already-issued
+    // credential; a later re-grant restores it within the same issued scope.
+    operations::revoke_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("revoke");
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/metrics", Some(&ops_token), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("regrant");
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/metrics", Some(&ops_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A credential issued before the grant but without the scope never gains it.
+    let (status, narrow) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "read only",
+                "purpose": "catalog",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{narrow}");
+    let narrow_token = narrow["token"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/metrics", Some(&narrow_token), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Disabling the account invalidates every credential it issued.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(harness.account_a.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable account");
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/metrics", Some(&ops_token), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
     let harness = Harness::create("automation", 1, 1).await;
@@ -2155,23 +2632,40 @@ async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(error["error"]["code"], "invalid_automation_token");
-    let (status, all_scopes) = harness
+    // An ordinary account cannot delegate administrative scopes.
+    let (status, error) = harness
         .json(
             "POST",
             "/api/v1/auth/automation-tokens",
             Some(&harness.token_a),
             Some(json!({
                 "name": "all scopes",
-                "purpose": "contract coverage",
+                "purpose": "must be refused",
                 "expiresAtMillis": expires,
                 "scopes": melodee_api::auth::automation::SCOPES,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert_eq!(error["error"]["code"], "forbidden");
+    // The ordinary account-scope set is still delegable.
+    let (status, all_scopes) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "account scopes",
+                "purpose": "contract coverage",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read", "catalog.favorite.write", "playback.report"],
             })),
         )
         .await;
     assert_eq!(status, StatusCode::CREATED, "{all_scopes}");
     assert_eq!(
         all_scopes["scopes"].as_array().expect("scopes").len(),
-        8,
+        3,
         "{all_scopes}"
     );
     let (status, _) = harness
@@ -2294,13 +2788,13 @@ async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 
-    // Sensitive actions require a recently-issued interactive session. An old
-    // session authenticates but cannot mint credentials or change contacts.
+    // Sensitive actions require a recent genuine authentication. An old session
+    // still authenticates but cannot mint credentials or change contacts.
     let digest = melodee_api::auth::TokenDigest::of(&harness.token_a).to_hex();
     sqlx::query(
-        "UPDATE auth_session SET issued_at = now() - interval '2 hours', \
-                rotate_at = now() + interval '1 hour', absolute_expiry = now() + interval '1 day' \
-         WHERE token_digest = $1",
+        "UPDATE auth_session_family f SET created_at = now() - interval '2 hours' \
+         FROM auth_session s \
+         WHERE s.family_id = f.id AND s.token_digest = $1",
     )
     .bind(&digest)
     .execute(&harness.db.pool)
@@ -3878,10 +4372,11 @@ async fn passkey_step_up_refreshes_recent_authentication_and_credential_metadata
 
     // A stale session cannot perform a recent-auth operation.
     sqlx::query(
-        "UPDATE auth_session SET issued_at = now() - interval '10 minutes', \
-                rotate_at = now() + interval '5 minutes' \
-         WHERE account_id = (SELECT id FROM account WHERE public_id = $1) \
-           AND state = 'active'",
+        "UPDATE auth_session_family f SET created_at = now() - interval '10 minutes' \
+         FROM auth_session s \
+         WHERE s.family_id = f.id \
+           AND s.account_id = (SELECT id FROM account WHERE public_id = $1) \
+           AND s.state = 'active'",
     )
     .bind(harness.account_a.as_uuid())
     .execute(&harness.db.pool)
@@ -9292,7 +9787,11 @@ async fn device_authorization_issues_one_scoped_cli_credential_after_approval() 
             "POST",
             "/api/v1/auth/device/approve",
             Some(&harness.token_a),
-            Some(serde_json::json!({ "userCode": user_code })),
+            Some(serde_json::json!({
+                "userCode": user_code,
+                "clientId": "melodee-cli",
+                "scopes": ["catalog.read"],
+            })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{approved}");
@@ -9399,7 +9898,11 @@ async fn device_authorization_issues_one_scoped_cli_credential_after_approval() 
             "POST",
             "/api/v1/auth/device/approve",
             Some(&harness.token_a),
-            Some(serde_json::json!({ "userCode": rate_limited_user })),
+            Some(serde_json::json!({
+                "userCode": rate_limited_user,
+                "clientId": "melodee-cli",
+                "scopes": ["catalog.read"],
+            })),
         )
         .await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
@@ -9979,7 +10482,7 @@ async fn provider_circuit_admin_can_list_and_reset_an_open_host() {
     operations::grant_capability(
         &harness.db.pool,
         harness.account_a,
-        "admin_catalog",
+        "admin_providers",
         "test-bootstrap",
     )
     .await
@@ -11230,6 +11733,81 @@ async fn refresh_rotates_credentials_detects_replay_and_honors_account_disableme
 }
 
 #[tokio::test]
+async fn session_refresh_never_restores_step_up_freshness() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::durable;
+
+    let harness = Harness::create("auth-step-up-refresh", 1, 1).await;
+    sqlx::query(
+        "UPDATE auth_session_family f SET created_at = now() - interval '10 minutes' \
+         FROM auth_session s \
+         WHERE s.family_id = f.id AND s.account_id = (SELECT id FROM account WHERE public_id = $1)",
+    )
+    .bind(harness.account_a.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("age authentication");
+    let (status, refreshed) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": harness.token_a })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+    let replacement = refreshed["accessToken"]
+        .as_str()
+        .expect("replacement")
+        .to_owned();
+    // The refreshed credential works for ordinary requests but is not fresh proof.
+    let (status, _) = harness
+        .json("GET", "/api/v1/capabilities", Some(&replacement), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&replacement),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"]["code"], "reauthentication_required");
+
+    // A genuine new authentication opens a fresh step-up window.
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let fresh = durable::issue(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "test",
+        now,
+        3_600_000,
+        86_400_000,
+    )
+    .await
+    .expect("fresh authentication");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(fresh.token.expose()),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 async fn refresh_recovers_after_access_expiry_and_restores_ranged_playback() {
     let harness = Harness::create("auth-refresh-expiry", 1, 1).await;
     sqlx::query(
@@ -11497,8 +12075,13 @@ async fn inbound_browse_is_bounded_relative_and_capability_gated() {
     )
     .await
     .expect("capability");
-    std::fs::write(harness.space.root.join("inbound-test.mp3"), b"bytes").expect("file");
-    std::fs::create_dir(harness.space.root.join("inbound-dir")).expect("dir");
+    // The single inbound root is `<volume root>/inbound`; the volume root itself
+    // (objects, staging) is never browsable.
+    let inbound = harness.space.root.join("inbound");
+    std::fs::create_dir_all(&inbound).expect("inbound");
+    std::fs::write(inbound.join("inbound-test.mp3"), b"bytes").expect("file");
+    std::fs::write(harness.space.root.join("objects-hidden.mp3"), b"bytes").expect("hidden");
+    std::fs::create_dir(inbound.join("inbound-dir")).expect("dir");
     let volume = harness.space.volume.public_id().to_hyphenated();
     let (status, entries) = harness
         .json(
@@ -11516,6 +12099,23 @@ async fn inbound_browse_is_bounded_relative_and_capability_gated() {
             .any(|entry| entry["name"] == "inbound-test.mp3")
     );
     assert!(entries.iter().any(|entry| entry["name"] == "inbound-dir"));
+    assert!(
+        !entries
+            .iter()
+            .any(|entry| entry["name"] == "objects-hidden.mp3"),
+        "the volume root is not an inbound view"
+    );
+    // Browsing a directory relative to the inbound root returns its own contract
+    // path, not a doubled `inbound/inbound` prefix.
+    let (status, nested) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/inbound?volume={volume}&path=inbound-dir"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{nested}");
     let (status, error) = harness
         .json(
             "GET",

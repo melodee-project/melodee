@@ -318,6 +318,21 @@ const MIGRATIONS: &[Migration] = &[
         description: "public_share_playback",
         sql: include_str!("../../migrations/0058_public_share_playback.sql"),
     },
+    Migration {
+        version: 59,
+        description: "automation_provider_scopes",
+        sql: include_str!("../../migrations/0059_automation_provider_scopes.sql"),
+    },
+    Migration {
+        version: 60,
+        description: "listener_automation_scopes",
+        sql: include_str!("../../migrations/0060_listener_automation_scopes.sql"),
+    },
+    Migration {
+        version: 61,
+        description: "family_reauthentication",
+        sql: include_str!("../../migrations/0061_family_reauthentication.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

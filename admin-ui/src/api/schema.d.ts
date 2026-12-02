@@ -1256,6 +1256,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/principal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Effective authority for the signed-in principal
+         * @description Returns the account identity, current administrative capabilities and (for automation credentials) the credential scopes. Clients use this one response to choose navigation and actions instead of probing administrative resource endpoints; the API remains the enforcement point.
+         */
+        get: operations["getAuthPrincipal"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/recovery": {
         parameters: {
             query?: never;
@@ -2922,6 +2942,21 @@ export interface components {
             qualification: string;
             recorded: boolean;
         };
+        Principal: {
+            /** Format: uuid */
+            accountId: string;
+            displayName: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            capabilities: string[];
+            /** @description Scopes of the automation credential in use; null for an interactive session. */
+            automationScopes: components["schemas"]["AutomationScope"][] | null;
+            /**
+             * Format: int64
+             * @description When the account last proved authentication for the session family.
+             */
+            authenticatedAtMillis: number | null;
+        };
         AutomationTokenRequest: {
             name: string;
             purpose: string;
@@ -3496,7 +3531,7 @@ export interface components {
             outputPath: string;
         };
         /** @enum {string} */
-        AutomationScope: "catalog.read" | "catalog.favorite.write" | "playback.report" | "reporting.read" | "operations.read" | "operations.write" | "catalog.admin.read" | "catalog.admin.write";
+        AutomationScope: "catalog.read" | "catalog.favorite.write" | "playback.report" | "reporting.read" | "operations.read" | "operations.write" | "catalog.admin.read" | "catalog.admin.write" | "providers.read" | "providers.write" | "listener.read" | "listener.write";
         ArtworkResponse: {
             /** Format: uuid */
             id: string;
@@ -5453,6 +5488,10 @@ export interface operations {
             content: {
                 "application/json": {
                     userCode: string;
+                    /** @description Registered client id shown on the consent screen */
+                    clientId: string;
+                    /** @description Exact scopes shown on the consent screen */
+                    scopes: components["schemas"]["AutomationScope"][];
                 };
             };
         };
@@ -8814,6 +8853,42 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getAuthPrincipal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective principal authority */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Principal"];
+                };
+            };
+            /** @description Session required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

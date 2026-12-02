@@ -375,9 +375,13 @@ pub async fn complete(
 /// # Errors
 /// Returns [`StoreError`] for database failure.
 pub async fn expire_leases(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    // The stable reason code is what the operator sees for the failed or
+    // retrying attempt; a NULL reason made lease expiry indistinguishable from a
+    // handler that never reported anything.
     let updated = sqlx::query(
         "UPDATE job SET state = CASE WHEN attempts < max_attempts THEN 'queued' ELSE 'failed' END, \
-           failure_class = 'transient', lease_owner = NULL, lease_expires_at = NULL, \
+           failure_class = 'transient', reason_code = 'job.lease_expired', \
+           lease_owner = NULL, lease_expires_at = NULL, \
            owner_epoch = owner_epoch + 1, run_after = now(), updated_at = now() \
          WHERE state = 'running' AND lease_expires_at < to_timestamp($1::bigint / 1000.0)",
     )
@@ -385,6 +389,24 @@ pub async fn expire_leases(pool: &PgPool, now: Timestamp) -> Result<u64, StoreEr
     .execute(pool)
     .await?;
     Ok(updated.rows_affected())
+}
+
+/// Whether a job attempt still owns its lease.
+///
+/// Callers use this immediately before a protected side effect to fence out a
+/// stale execution whose lease expired and was retried.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn owns_attempt(pool: &PgPool, job: i64, owner_epoch: i64) -> Result<bool, StoreError> {
+    let row: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 AND state = 'running'",
+    )
+    .bind(job)
+    .bind(owner_epoch)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
 }
 
 /// Read a job's public identifier.
