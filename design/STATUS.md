@@ -7,10 +7,10 @@ remains `starter`; every image pin in `versions.lock.json` is still `null`.
 ## Current source identity (2026-12-02)
 
 - Branch: `work/audit-remediation-102` (unchanged)
-- HEAD: `b076066369f0b1e8b96271b34c5fd0ea03663d49` (unchanged; not reset, tagged,
-  merged or pushed)
-- Working tree: **dirty and uncommitted**. 105 modified tracked files plus
-  untracked source/test files. The exact component source digests, OpenAPI digest,
+- HEAD: `b8deec93238d9b16d2fa80f4b0ba178700c2b0a2` (advanced externally during the session;
+  this agent did not reset, tag, merge or push it)
+- Working tree: **dirty and uncommitted** against b8deec: 20 modified tracked files
+  plus 12 untracked evidence/source paths. The exact component source digests, OpenAPI digest,
   migrations, lock hashes, toolchain and gate results are recorded in
   [`evidence/independent-audit-remediation/WORKING-TREE-CANDIDATE-MANIFEST.json`](evidence/independent-audit-remediation/WORKING-TREE-CANDIDATE-MANIFEST.json).
 - Product version `1.0.0`; API version `1.1.0`; OpenAPI 1.1.0, SHA-256
@@ -81,6 +81,9 @@ The main corrections are:
 | Real-browser SSE reconnect / refresh replay | **PASS**, 11/11 checks |
 | Real-browser a11y / boundary journeys | **PASS**, 27/27 each |
 | Coherent backup and fresh restore | **PASS**, listener/media/artwork/identity match |
+| Streaming export 200K/550K + disconnect/DB failure | **PASS** |
+| Lost refresh response, Web Locks on/off | **PASS**, 8/8 each |
+| 40K/150K/550K streaming resource probes | **PASS**, 0/7,500 failures, 30/30 exports |
 | Release binary test-credential scan | zero matches |
 
 These are local deterministic gates. They do not qualify a real corpus, NAS,
@@ -95,16 +98,13 @@ production-like run.
   install (PROD-13/PROD-14).
 - Live Google OIDC, physical WebAuthn, Telegram/SMTP provider smokes
   (SEC-32/PROD-15).
-- NAS/root-squash profiles and real-media qualification (DATA-17).
-- 550K synthetic scale: 40K/150K probes passed, but the 550K run returned bounded
-  HTTP 400 refusals (one per whole-state export slot); real-media 550K is
-  unqualified (DATA-27). True streaming export is an owner wire-shape decision
-  (DATA-25).
+- Representative NFS/NAS root-squash, stale-handle and reconnect profiles (DATA-17).
+- Representative real-media 40K/150K/550K and whole-stack worker/container
+  memory (DATA-27). Synthetic 40K/150K/550K probes now pass with streaming export
+  (0/7,500 failures, 30/30 exports, API RSS <=25 MB).
 - The required 24-hour composed-stack endurance run (DATA-28).
 - Off-host encrypted restore, representative RTO/RPO (PROD-19).
 - Human assistive-technology/high-contrast qualification (PROD-10).
-- True streaming whole-state export and cancellation release proof (DATA-25);
-  the current change bounds rows and documents the remaining gap.
 
 ## Historical sections
 

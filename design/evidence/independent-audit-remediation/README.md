@@ -72,6 +72,8 @@ The 39 reopened actions and seven new findings are tracked in
 | Real-browser boundary journeys | **PASS**, 27/27, storage failure and recovery |
 | Real-browser SSE reconnect + refresh replay | **PASS**, 11/11 (composed r8) |
 | Two-app refresh (Admin+Auth), Web Locks on/off | **PASS**, 6/6 each (composed r9) |
+| Streaming export 200K/550K + disconnect/DB failure | **PASS** (see r3-composed/STREAMING-EXPORT-QUALIFICATION.md) |
+| Lost refresh response, Web Locks on/off | **PASS**, 8/8 each |
 | Lost-response replay at persistence layer | **PASS**, family revoked, no second grant |
 | Coherent backup + fresh restore | **PASS**, listener state/media/artwork/identity match |
 | Website production build + output verification | **PASS**, 23 routes, API 1.1.0 |

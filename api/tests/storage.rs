@@ -585,6 +585,30 @@ fn identity_verification_and_readiness_recover_after_marker_loss() {
 
 #[cfg(unix)]
 #[test]
+#[ignore = "requires a 1 MiB tmpfs; set MELODEE_DISK_FULL_TEST=1 and TMPDIR"]
+fn disk_full_publication_fails_without_visible_object() {
+    if std::env::var_os("MELODEE_DISK_FULL_TEST").is_none() {
+        return;
+    }
+    let scratch = Scratch::new("disk-full");
+    let content = vec![0x5a_u8; 2 * 1024 * 1024];
+    let digest = sha256_hex(&content);
+    let error = scratch
+        .volume
+        .publish(
+            scratch.volume.owner_epoch(),
+            &digest,
+            MediaFormat::Flac,
+            content.as_slice(),
+        )
+        .expect_err("full filesystem publication");
+    assert_eq!(error.reason_code(), "storage.io");
+    let relative =
+        Volume::deterministic_relative_path("sha256", &digest, MediaFormat::Flac).expect("path");
+    assert!(!scratch.object_path(&relative).exists());
+}
+
+#[test]
 fn size_limited_write_does_not_publish_a_partial_object() {
     let root = std::env::temp_dir().join(format!(
         "melodee-storage-write-fault-{}-{}",

@@ -17,10 +17,10 @@ ratifications still relevant to the corrected implementation.
    `accounts.*`/`storage.*` scopes. Adding such scopes would expand the published
    `AutomationScope` enum and API surface; that is an owner/contract decision. The
    conservative restriction is recorded here.
-3. **Streaming whole-state export (DATA-25).** The corrective pass bounds export
-   rows but does not redesign the export response into a stream. If true streaming
-   is a release requirement, the owner should approve the wire-shape change
-   (document/payload streaming) and the associated compatibility policy.
+3. **Streaming whole-state export (DATA-25).** The owner authorized streaming and
+   the implementation now streams the unchanged envelope without a row cap. The
+   remaining import plan cap (20,000 items) is a separate import-scaling decision;
+   no owner decision is required for the export itself.
 4. **NAS support scope (DATA-17/DATA-27/DATA-28).** The owner must either provide
    an authorized representative NAS/real-media environment for qualification or
    formally exclude NAS profiles and real-media capacity claims from the release.

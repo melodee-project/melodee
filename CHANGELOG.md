@@ -29,6 +29,12 @@
   on every production route; request-id correlation in API logs; production debug
   prints removed; single mail telemetry; test credentials compiled out of release
   artifacts.
+- Streaming export: whole-state export now streams the unchanged JSON envelope
+  from a repeatable-read snapshot with per-row serialization, bounded memory,
+  backpressure, two-request admission and cancellation/disconnect cleanup. 200K
+  and 550K-row store tests pass; 40K/150K/550K probes complete 0/7,500 failures
+  with 30/30 exports and <=25 MB API RSS. Large import plans remain capped at
+  20,000 items (separate import-scaling limitation).
 - Verification: API gate 35/35, Admin UI gate PASS, Auth UI gate PASS, CLI 17/17,
   root tests 47/47, real-nginx edge 9/9, live `systemd-creds` 2/2, full 45-check
   live CLI matrix against a clean export and real disposable API, packaged CLI

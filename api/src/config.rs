@@ -957,7 +957,7 @@ fn parse_test_credential(
         || scopes.iter().any(|scope| {
             !matches!(
                 scope.as_str(),
-                "catalog.read" | "catalog.favorite.write" | "playback.report"
+                "catalog.read" | "catalog.favorite.write" | "playback.report" | "listener.read"
             )
         })
     {

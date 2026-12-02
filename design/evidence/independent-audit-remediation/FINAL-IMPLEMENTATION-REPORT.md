@@ -3,19 +3,21 @@
 ## Executive summary
 
 - Branch: `work/audit-remediation-102` (unchanged)
-- HEAD: `b076066369f0b1e8b96271b34c5fd0ea03663d49` (unchanged)
-- Initial working tree: clean at HEAD, 0 staged/unstaged/untracked source changes
-- Final working tree: **dirty and uncommitted**, 151 modified tracked files plus
-  untracked source/test files, all listed in
+- HEAD: `b8deec93238d9b16d2fa80f4b0ba178700c2b0a2` (advanced externally during the session; this agent did not create it)
+- Initial working tree: dirty at HEAD with prior corrective changes (not clean)
+- Final working tree: **dirty and uncommitted**, 20 modified tracked files plus
+  12 untracked evidence/source paths, all listed in
   `WORKING-TREE-CANDIDATE-MANIFEST.json`
 - API contract: **1.1.0**, SHA-256
   `f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`
-- Overall result: 30 of 39 reopened actions implemented and verified locally;
-  8 partially qualified by external qualification; 1 owner decision (DATA-25
-  streaming wire shape); all 7 new findings implemented and verified. No known code-level security, containment
+- Overall result: 32 of 39 reopened actions implemented and verified locally;
+  7 partially qualified by external qualification; all 7 new findings
+  implemented and verified. DATA-25 scalable streaming export is implemented;
+  DATA-27 is synthetic-scale verified but real-media/whole-stack memory remains
+  external. No known code-level security, containment
   or canonical-identity defect remains.
 
-**No branch, commit, tag, push, merge, publication or release was performed.**
+**This agent performed no branch, commit, tag, push, merge, publication or release operation.** The HEAD commit `b8deec9` was created externally during the session; it was not created, amended or moved by this agent.
 The only repository operations were non-destructive reads and working-tree edits.
 
 ## Original 102-action accounting
@@ -23,20 +25,18 @@ The only repository operations were non-destructive reads and working-tree edits
 | Category | Count |
 |---|---:|
 | Previously accepted by both reviewers and revalidated | 62 |
-| Reopened actions — corrected and implemented/verified | 30 |
+| Reopened actions — corrected and implemented/verified | 32 |
 | Reopened actions — implemented, external/qualification pending | 0 |
-| Reopened actions — partially qualified | 8 |
-| Reopened actions — owner decision required | 1 |
+| Reopened actions — partially qualified | 7 |
 | Previously external action (PROD-35) now verified | 1 |
 | Reopened findings disproved with evidence | 0 |
-| Remaining incomplete implementation | 1 architectural item (DATA-25 true streaming); no security/data defect |
+| Remaining incomplete implementation | 0 security/data defects; DATA-25 streaming implemented |
 | External blockers | 0 (PROD-35 verified enabled) |
 | Regressions discovered in this pass | 0 (component gates pass) |
 | **Total original actions** | **102** |
 
-Of the 39 reopened: 30 `IMPLEMENTED_VERIFIED`, 0 pending, 8
-`PARTIALLY_QUALIFIED` (DATA-17/27/28, PROD-10/13/15/19, SEC-32), and 1
-`OWNER_DECISION_REQUIRED` (DATA-25 streaming wire shape).
+Of the 39 reopened: 32 `IMPLEMENTED_VERIFIED`, 0 pending, 7
+`PARTIALLY_QUALIFIED` (DATA-27/28, PROD-10/13/15/19, SEC-32).
 PROD-35 was the only externally blocked action and is now verified enabled via
 `gh api`/`scripts/security-route.py check`; `SECURITY.md` was updated.
 
@@ -63,8 +63,10 @@ Additional findings: NEW-01 through NEW-07 are all implemented and verified.
 | `PATH=<wrapper> python3 scripts/do-prechecks.py` (root) | 0 | distribution/static/unit/edge checks PASS |
 | `PATH=<wrapper> python3 scripts/do-static-extras.py` | 0 | Markdown, nginx syntax, Auth UI headers PASS |
 | `npm --prefix website run build` | 0 | 23 routes, 41 component pages, API 1.1.0, output verification PASS |
-| Resource probe 40K / 150K | 0 | 7,500/7,500, p95 107/365 ms, RSS 100/300 MB |
-| Resource probe 550K | 1 | **30 bounded HTTP 400 export refusals** (one per export slot); p95 1,043 ms, RSS 213 MB |
+| Resource probe 40K/150K/550K (streaming) | 0 | 7,500/7,500 each; 30/30 exports; API RSS 22/25/24 MB; export p95 174/580/2,095 ms |
+| Streaming export 200K/550K store tests | 0 | 200,001 and 550,000 rows, envelope/digest verified |
+| Disk-full publication on 1 MiB tmpfs | 0 | `storage.io`, no visible object |
+| Lost-refresh browser matrix, Web Locks on/off | 0 | 8/8 each; upstream commit 200, browser replay 401, reauthentication required |
 | Two-app refresh matrix, Web Locks on/off (Chromium) | 0 | 6/6 each, one refresh, both apps authenticated, old cookie 401 |
 | `durable_sessions_rotate_replay_and_revoke_across_requests` | PASS | lost-response retry: replay revokes family, replacement revoked |
 | `export_bound_tests::over_cap_export_reports_the_truthful_condition` | PASS | bounded refusal message locked |
@@ -77,7 +79,10 @@ Additional findings: NEW-01 through NEW-07 are all implemented and verified.
 
 Not executed: 24-hour endurance, real 40K/150K/550K media corpus, live Google
 OIDC/physical authenticators, NAS/root-squash, off-host restore, published
-multi-arch images/clean-host install, human assistive-technology session. These remain qualification gaps, not
+multi-arch images/clean-host install, human assistive-technology session. The
+45-check live CLI matrix used the compiled CLI binary from the clean export; the
+packaged container was separately verified for status/contract/read/403 and
+automation-only login, not the full installed-command matrix. These remain qualification gaps, not
 implementation claims.
 
 ## Corrective details by area
@@ -116,12 +121,11 @@ implementation claims.
 
 1. Review and commit the working tree on `work/audit-remediation-102`; then run
    the strict clean candidate/provenance verification documented in the handoff.
-2. Decide whether DATA-25 requires a true streaming export (wire-shape change).
-3. Decide whether account/storage automation scopes should be added, or retain
+2. Decide whether account/storage automation scopes should be added, or retain
    the conservative interactive-only classification.
-4. Provide authorized NAS/real-media and 24-hour endurance environments if those
+3. Provide authorized NAS/real-media and 24-hour endurance environments if those
    release claims are required.
-5. Authorize/publish multi-arch artifacts and populate official release locks if
+4. Authorize/publish multi-arch artifacts and populate official release locks if
    a release is intended.
 
 GitHub Private Vulnerability Reporting requires no further owner action; it is
@@ -131,9 +135,8 @@ verified enabled and `SECURITY.md` reflects it.
 
 1. **All independently executable code-level corrections completed?** Yes for
    the reopened security, storage, canonical-identity, authorization, contract and
-   operational defects. DATA-25's bounded safe behavior is implemented and tested;
-   true streaming requires an owner decision on the wire-shape change, recorded in
-   OWNER-DECISIONS.md.
+   operational defects. DATA-25 now streams 550K rows with the unchanged envelope;
+   the remaining DATA-27 gap is real-media/whole-stack measurement, not code.
 2. **Any known security vulnerabilities unresolved?** None known in the corrected
    scope. Residual risk is qualification (live providers, physical authenticators,
    real-media/NAS) rather than a known code defect.

@@ -51,6 +51,10 @@ ARM64 runtime execution was not available. Because the code now uses
   pass.
 - Cookie refresh additionally requires the double-submit CSRF token; missing,
   wrong and valid proofs are tested. The Admin UI sends the header on refresh.
+- SEC-07 lost-response: both applications in one real browser context, browser
+  refresh aborted before the API, upstream transaction committed out-of-band and
+  its response discarded, retry with the consumed cookie rejected as replay and
+  the family revoked. Web Locks enabled/disabled both 8/8; no second grant.
 - One-time recovery, device token, magic link, passkey and invitation
   finalization commit consumption, revocation and issuance in one transaction;
   the old restore helpers are removed. Rollback and concurrent single-redemption

@@ -20,6 +20,7 @@ use melodee_api::store::catalog::{
 use melodee_api::store::favorites as favorites_store;
 use melodee_api::store::fingerprint as fingerprint_store;
 use melodee_api::store::jobs as jobs_store;
+use melodee_api::store::portability;
 use melodee_api::store::reporting::{
     self, NewEffect, NewListeningEvent, NewOperation, RecordOutcome,
 };
@@ -44,6 +45,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::types::Uuid;
 use sqlx::{AssertSqlSafe, PgPool, Row};
 use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::sync::mpsc;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -7912,5 +7914,142 @@ async fn mail_delivery_state_is_bounded_redacted_and_stale_aware() {
     assert_eq!(unconfigured.state, "unconfigured");
     assert!(!unconfigured.configured);
 
+    db.cleanup().await;
+}
+
+async fn seed_export_rows(
+    db: &TestDb,
+    count: i64,
+) -> (PublicId<melodee_domain::kind::Account>, i64) {
+    use melodee_domain::kind::Account;
+    let account = PublicId::<Account>::generate();
+    let account_key = match favorites_store::ensure_account(&db.pool, account, "Stream Export")
+        .await
+        .expect("account")
+    {
+        RecordOutcome::Recorded(id) => id,
+        RecordOutcome::AlreadyRecorded(_) => panic!("new account"),
+    };
+    sqlx::query(
+        "INSERT INTO track (public_id, title, title_key) \
+         SELECT gen_random_uuid(), 'Bulk Track ' || g, 'bulk track ' || g \
+         FROM generate_series(1, $1) g",
+    )
+    .bind(count)
+    .execute(&db.pool)
+    .await
+    .expect("tracks");
+    sqlx::query(
+        "INSERT INTO track_favorite (account_id, track_id, source) \
+         SELECT $1, id, 'stream-test' FROM track ORDER BY id",
+    )
+    .bind(account_key)
+    .execute(&db.pool)
+    .await
+    .expect("favorites");
+    (account, account_key)
+}
+
+async fn collect_export(db: &TestDb, account: PublicId<melodee_domain::kind::Account>) -> Vec<u8> {
+    let (tx, mut rx) = mpsc::channel(4);
+    let pool = db.pool.clone();
+    let handle = tokio::spawn(async move {
+        portability::stream_export(
+            &pool,
+            account.as_uuid(),
+            "stream-test",
+            Timestamp::from_millis(1_700_000_000_000),
+            tx,
+        )
+        .await
+    });
+    let mut body = Vec::new();
+    while let Some(item) = rx.recv().await {
+        body.extend(item.expect("chunk"));
+    }
+    handle.await.expect("task").expect("export");
+    body
+}
+
+fn assert_stream_document(body: &[u8], expected_rows: usize) {
+    use sha2::{Digest, Sha256};
+    let text = std::str::from_utf8(body).expect("utf8");
+    let value: serde_json::Value = serde_json::from_str(text).expect("json");
+    assert_eq!(
+        value["document"]["favorites"]
+            .as_array()
+            .expect("favorites")
+            .len(),
+        expected_rows
+    );
+    let digest = value["digest"].as_str().expect("digest");
+    assert_eq!(digest.len(), 64);
+    let prefix = "{\"document\":";
+    let suffix = ",\"digest\":\"";
+    assert!(text.starts_with(prefix));
+    let end = text.rfind(suffix).expect("digest suffix");
+    let document = &body[prefix.len()..end];
+    let mut hasher = Sha256::new();
+    hasher.update(document);
+    let mut hex = String::new();
+    for byte in hasher.finalize() {
+        use core::fmt::Write;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    assert_eq!(
+        hex, digest,
+        "digest covers exactly the streamed document bytes"
+    );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn streamed_export_supports_more_than_two_hundred_thousand_rows() {
+    let db = TestDb::create().await;
+    let (account, _) = seed_export_rows(&db, 200_001).await;
+    let body = collect_export(&db, account).await;
+    assert_stream_document(&body, 200_001);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore = "550K-row scale qualification; run explicitly"]
+async fn streamed_export_supports_five_hundred_fifty_thousand_rows() {
+    let db = TestDb::create().await;
+    let (account, _) = seed_export_rows(&db, 550_000).await;
+    let body = collect_export(&db, account).await;
+    assert_stream_document(&body, 550_000);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn streamed_export_disconnect_releases_the_transaction_and_connection() {
+    let db = TestDb::create().await;
+    let (account, _) = seed_export_rows(&db, 20_000).await;
+    let (tx, mut rx) = mpsc::channel(1);
+    let pool = db.pool.clone();
+    let handle = tokio::spawn(async move {
+        portability::stream_export(
+            &pool,
+            account.as_uuid(),
+            "stream-test",
+            Timestamp::from_millis(1_700_000_000_000),
+            tx,
+        )
+        .await
+    });
+    let first = rx.recv().await.expect("first chunk");
+    assert!(first.is_ok());
+    drop(rx);
+    let result = handle.await.expect("task");
+    assert!(
+        result.is_err(),
+        "producer must fail when the client goes away"
+    );
+    let one: (i32,) = sqlx::query_as("SELECT 1")
+        .fetch_one(&db.pool)
+        .await
+        .expect("pool usable");
+    assert_eq!(one.0, 1);
     db.cleanup().await;
 }

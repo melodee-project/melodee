@@ -50,6 +50,19 @@ published, tagged or production-qualified. The reason for a bump is recorded in
   `q,type,cursor,limit`), and `src/contract.rs` pins the new version/digest.
 - CLI `server status`, mock transport, contract and fixture tests pass.
 
+## Committed-artifact diff (1.0.1 → 1.1.0)
+
+`cli/scripts/openapi-diff.py` against the old committed artifact and the current
+artifact reports: 176 paths, 201 operations, 0 paths/operations added or removed;
+5 changed operations; 246→247 schemas; 1 added (`SessionDto`); 3 changed
+(`Search`, `TrackDetail`, `SessionDto` addition); no security-scheme change.
+Changed operations are `GET /auth/sessions` (response documented), `GET /search`
+(optional type/cursor, integer limit), `POST /admin/artworks/prune` and
+`prune-cache` (optional body), and `POST /auth/device/approve` (legacy optional
+fields). The one additive-but-breaking schema change is the documented
+`AutomationScope` expansion, which is why the contract is MINOR. Artifact:
+`r3-composed/openapi-diff-1.0.1-to-1.1.0.md`.
+
 ## Baseline fixture and drift checks
 
 - `api_v1::legacy_10x_requests_remain_wire_compatible` exercises the legacy

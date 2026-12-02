@@ -6,14 +6,14 @@ implementation without trusting this report.
 ## Source identity (uncommitted)
 
 - Branch: `work/audit-remediation-102`
-- HEAD: `b076066369f0b1e8b96271b34c5fd0ea03663d49`
-- Working tree: **dirty** (105 modified tracked files plus untracked source/test
-  files; see `WORKING-TREE-CANDIDATE-MANIFEST.json`)
+- HEAD: `b8deec93238d9b16d2fa80f4b0ba178700c2b0a2`
+- Working tree: **dirty** (20 modified tracked files plus 12 untracked
+  evidence/source paths; see `WORKING-TREE-CANDIDATE-MANIFEST.json`)
 - API `VERSION` 1.1.0; product `VERSION` 1.0.0
 - OpenAPI 1.1.0 SHA-256
   `f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`
 - Component build-context SHA-256 at capture:
-  - api `sha256:9453b4b9640948ce348dc07916b365f85a9b0e673933625e173ef87c317aec82`
+  - api `sha256:ca998ffb71f7c66001d823270828eb1749e9e387a0af1082b23a29689003e04b`
   - admin-ui `sha256:8809d7b8c4e57cb951a6f96a6ca872c2e1e6e6e611d62e6a7c24024359cac353`
   - auth-ui `sha256:4a292d3b8d82eba797985f414e5f95a75fe162d049ad8b2766ac4149f7830641`
   - cli `sha256:41de91e73c27ab1c971d0e52c67d68ceff440481f2c3e2ab6748fb8f402c5adb`
@@ -67,6 +67,15 @@ python3 scripts/security-route.py check
 6. **PROD-24/NEW-01** — `python3 -m unittest tests.test_provenance_identity`.
 7. **PROD-05/PROD-07** — `bash api/scripts/dev-db.sh run --test api_v1 legacy_10x`
    and `published_contract_documents`.
+8. **DATA-25** — `bash api/scripts/dev-db.sh run --test database streamed_export_supports_more_than_two_hundred_thousand_rows`
+   and `streamed_export_disconnect_releases_the_transaction_and_connection`;
+   `... --run-ignored only streamed_export_supports_five_hundred_fifty_thousand_rows`.
+   Run `api/scripts/resource_probe.py` with 40K/150K/550K tracks; see
+   `r3-composed/STREAMING-EXPORT-QUALIFICATION.md`.
+9. **SEC-07 lost response** — rebuild the composed candidate and run the isolated
+   lost-refresh harness in `r3-composed/LOST-REFRESH-QUALIFICATION.md` with Web
+   Locks enabled/disabled; expected 8/8 each, no browser 200, old cookie 401,
+   both apps signed out.
 
 ## nginx container wrapper used here
 
@@ -95,5 +104,9 @@ exec docker run --rm --init --network host -v "$prefix:$prefix" nginx:1.29.2-alp
 
 Live Google OIDC, physical WebAuthn, real NAS/NFS profiles, representative
 real-media scale, 24-hour endurance, off-host recovery, published multi-arch
-artifacts/clean-host install, packaged-CLI container matrix, human assistive
-technology. See `EXTERNAL-BLOCKERS.md`.
+artifacts/clean-host install, full packaged-CLI command matrix, and human
+assistive technology. The 45-check live CLI matrix used the compiled CLI binary
+from the clean export; the packaged container was separately verified for
+status/contract/read/403 and automation-only login. A 550K export cannot be
+imported as one plan because of the pre-existing 20,000-item import cap. See
+`EXTERNAL-BLOCKERS.md`.

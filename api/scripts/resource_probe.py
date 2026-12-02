@@ -123,7 +123,13 @@ def request(
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as response:
-            response.read()
+            payload = response.read()
+        if path.endswith("/user-state/export"):
+            document = json.loads(payload)
+            if not isinstance(document.get("document"), dict):
+                raise ValueError("export document missing")
+            if len(document.get("digest", "")) != 64:
+                raise ValueError("export digest invalid")
         ok = True
     except (urllib.error.URLError, TimeoutError, OSError):
         ok = False
@@ -234,6 +240,7 @@ def main() -> None:
             started = time.monotonic()
             samples: list[dict] = []
             outcomes: list[tuple[bool, float]] = []
+            by_path: dict[str, list[float]] = {}
             total_requests = max(DURATION * 250, 100)
             schedule = []
             for index in range(total_requests):
@@ -243,9 +250,17 @@ def main() -> None:
                 else:
                     schedule.append(paths[index % 5])
             with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
-                futures = [pool.submit(request, base, token, *entry) for entry in schedule]
+                futures = {
+                    pool.submit(request, base, token, *entry): entry[1]
+                    for entry in schedule
+                }
                 for future in as_completed(futures):
-                    outcomes.append(future.result())
+                    path = futures[future]
+                    outcome = future.result()
+                    outcomes.append(outcome)
+                    by_path.setdefault(path, []).append(
+                        outcome[1] if outcome[0] else float("inf")
+                    )
                     elapsed_now = time.monotonic() - started
                     if not samples or elapsed_now - samples[-1]["second"] >= 1.0:
                         samples.append(
@@ -280,10 +295,13 @@ def main() -> None:
             pss_values = [s["pssKb"] for s in samples if s["pssKb"]]
             failures = sum(1 for ok, _ in outcomes if not ok)
             latencies = sorted(ms for _, ms in outcomes)
-            def pct(fraction: float) -> float:
-                if not latencies:
+            def pct_of(values: list[float], fraction: float) -> float:
+                finite = sorted(value for value in values if value != float("inf"))
+                if not finite:
                     return 0.0
-                return latencies[round((len(latencies) - 1) * fraction)]
+                return finite[round((len(finite) - 1) * fraction)]
+            def pct(fraction: float) -> float:
+                return pct_of(latencies, fraction)
             report = {
                 "scope": "separate_process_api_resource_probe",
                 "tracks": SEED_TRACKS,
@@ -294,6 +312,16 @@ def main() -> None:
                 "p50Ms": round(pct(0.50), 1),
                 "p95Ms": round(pct(0.95), 1),
                 "p99Ms": round(pct(0.99), 1),
+                "byPath": {
+                    path: {
+                        "requests": len(values),
+                        "failures": sum(1 for value in values if value == float("inf")),
+                        "p50Ms": round(pct_of(values, 0.50), 1),
+                        "p95Ms": round(pct_of(values, 0.95), 1),
+                        "p99Ms": round(pct_of(values, 0.99), 1),
+                    }
+                    for path, values in sorted(by_path.items())
+                },
                 "serverRssStartKb": rss[0] if rss else None,
                 "serverRssMaxKb": max(rss) if rss else None,
                 "serverPssMaxKb": max(pss_values) if pss_values else None,

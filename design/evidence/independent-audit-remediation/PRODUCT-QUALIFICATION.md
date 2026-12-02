@@ -7,7 +7,7 @@
 | API composed behavior | API gate 35/35 on disposable PostgreSQL 17; unit 263, database 84, API 92, ingest 27, security 8, media 6, soak 2, auth-failure-recovery 3, object ownership 3, integration 8, contract 8 | Synthetic media and controlled providers |
 | Admin UI | `npm run gate` PASS: 110 unit/component tests, typecheck, lint, contract/version checks, production build | Browser automation not part of the component gate; a11y/browser runs are separate |
 | Auth UI | `npm run gate` PASS: 239+ unit/component tests, typecheck, lint, cross-app contract, build | Live Google OIDC and physical authenticators unavailable |
-| CLI | `python3 scripts/do-prechecks.py` PASS 17/17; live systemd-creds 2/2; clean-export live harness PASS (45 checks); packaged container exercised against a real disposable API | Hosted images and published digests remain external |
+| CLI | `python3 scripts/do-prechecks.py` PASS 17/17; live systemd-creds 2/2; clean-export live harness PASS (45 checks, compiled CLI binary); packaged container exercised against a real disposable API for status/contract/read/scope-denial and automation-only login | Full packaged-container 45-command matrix and hosted images remain external |
 | Edge | Real nginx 1.29.2 container: 9/9 edge tests (routes, redirects, HSTS, request-id, redaction, rate limits) | Containerized nginx, synthetic upstreams |
 | Distribution tests | 47/47 root tests, including edge and system configuration | No clean-host install from published digests |
 | Backup/restore | Disposable PostgreSQL + storage round-trip PASS (29 rows, matching digests/media) | Same-host; off-host retrieval not exercised |
