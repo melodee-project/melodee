@@ -15,10 +15,10 @@ const generatedPath = path.join(root, "src/api/schema.d.ts");
 const inventoryPath = path.join(root, "design/design-kit/design/screen-inventory.json");
 
 const EXPECTED_SURFACE = {
-  paths: 160,
-  operations: 184,
-  schemas: 215,
-  administrativeOperations: 76,
+  paths: 174,
+  operations: 199,
+  schemas: 245,
+  administrativeOperations: 89,
 };
 
 const REQUIRED_SCHEMAS = [

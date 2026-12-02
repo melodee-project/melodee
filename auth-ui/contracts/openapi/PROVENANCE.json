@@ -12,13 +12,13 @@
   "contractVersion": "1.0.1",
   "contractStatus": "remediation-candidate",
   "apiMajor": "1",
-  "artifactSha256": "bb0e2189bf1f26c89a4ce2b0667822a43cd9cdb335bd1dc1a448554ad63f8c09",
-  "artifactBytes": 443615,
+  "artifactSha256": "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b",
+  "artifactBytes": 505260,
   "surface": {
-    "paths": 160,
-    "operations": 184,
-    "administrativeOperations": 76,
-    "schemas": 215
+    "paths": 174,
+    "operations": 199,
+    "schemas": 245,
+    "administrativeOperations": 89
   },
   "generatedTypes": "src/api/schema.d.ts",
   "generator": "openapi-typescript 7.13.0",
@@ -27,12 +27,15 @@
     "fromSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
     "policy": "One reviewed explicit transition from the never-published 1.0.0 release baseline candidate to the 1.0.1 independent-review remediation candidate. No open-ended version downgrade bypass exists in the application or its checks."
   },
-  "note": "Vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json (contract 1.0.1, SHA-256 9241a9ab\u2026). 1.0.1 is the independent-review remediation candidate for the never-published 1.0.0 baseline and is not published or production-qualified. `make contracts-check` enforces the copy. Do not hand-edit.",
+  "note": "Vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json (contract 1.0.1, SHA-256 9241a9ab…). 1.0.1 is the independent-review remediation candidate for the never-published 1.0.0 baseline and is not published or production-qualified. `make contracts-check` enforces the copy. Do not hand-edit.",
   "consolidation": {
     "consolidated": true,
     "repository": "melodee-project/melodee",
     "componentPath": "auth-ui",
     "baselineTag": "v1.0.0",
     "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
-  }
+  },
+  "notes": [
+    "v1.0.1 remediation candidate extended with the PROD-01..07 administration operations: account provisioning invitations, canonical edit contracts, self-contained Artist/Track detail, full-catalog Track filters, native search continuation, asset/merge-journal/owner-artwork reads, and explicit prune/cache/reassess/correction-import request and response bodies. Still unpublished and unqualified."
+  ]
 }

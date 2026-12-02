@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.0.1 artifact (`9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281`, upstream `0267c45`).
+Generated from the pinned OpenAPI 1.0.1 artifact (`ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b`, upstream `0267c45`).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -147,10 +147,10 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | yes |
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | yes |
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | session | `getArtworkVariant` | GET | `/api/v1/artworks/{artwork_id}/{revision}/{size}` | yes |
-| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | **no** |
-| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | **no** |
-| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | **no** |
-| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | **no** |
+| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
+| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
+| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
+| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
 | report-catalog | `/reports/catalog` | Core | admin_reports | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | yes |
 | report-catalog | `/reports/catalog` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-ingestion | `/reports/ingestion` | Core | admin_reports | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | yes |
@@ -228,7 +228,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 
 ## Operations without documented success bodies
 
-28 of 102 referenced operations publish no 2xx response content.
+26 of 102 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.
@@ -251,8 +251,6 @@ verified by disposable real-stack integration; see `contract-gaps.md`.
 | `adminRunDueJobSchedules` | POST | `/api/v1/admin/job-schedules/run-due` | 200 |
 | `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | 204 |
 | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | 204 |
-| `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | 200 |
-| `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | 200 |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | 204 |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | 204 |
 | `listSessions` | GET | `/api/v1/auth/sessions` | 200 |

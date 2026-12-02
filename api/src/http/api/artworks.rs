@@ -12,6 +12,7 @@ use serde::Serialize;
 use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
 use crate::artwork::{self, ArtworkError, OwnerKind};
 use crate::http::AppState;
+use crate::store::StoreError;
 
 const CAPABILITY: &str = "admin_catalog";
 const MAX_UPLOAD: usize = 10 * 1024 * 1024;
@@ -191,6 +192,7 @@ pub async fn prune(
 /// `GET /api/v1/artworks/{artwork_id}/{revision}/{size}`
 pub async fn variant(
     State(state): State<AppState>,
+    authenticated: Option<Extension<Authenticated>>,
     Path((artwork_id, revision, size)): Path<(String, i32, u32)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
@@ -198,6 +200,29 @@ pub async fn variant(
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     let artwork_id = path_id::<kind::Artwork>(&artwork_id, "artwork")?;
+    // Playlist artwork is owner-private unless the playlist is published or an
+    // explicit share is active. Catalog artwork stays public and cacheable.
+    let owner: Option<(String, sqlx::types::Uuid)> =
+        sqlx::query_as("SELECT owner_kind, owner_public_id FROM artwork WHERE public_id = $1")
+            .bind(artwork_id.as_uuid())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    let mut private = false;
+    if let Some((owner_kind, owner_public)) = owner
+        && owner_kind == "playlist"
+    {
+        let public = playlist_artwork_access(
+            api.pool(),
+            owner_public,
+            authenticated
+                .as_ref()
+                .map(|Extension(authenticated)| authenticated.account_key),
+        )
+        .await?
+        .ok_or_else(|| ApiError::not_found("artwork"))?;
+        private = !public;
+    }
     let record = artwork::variant(api.pool(), artwork_id, revision, size)
         .await
         .map_err(artwork_error)?;
@@ -227,12 +252,54 @@ pub async fn variant(
     );
     response.headers_mut().insert(
         header::CACHE_CONTROL,
-        header::HeaderValue::from_static("public, max-age=31536000, immutable"),
+        header::HeaderValue::from_static(if private {
+            "private, no-store"
+        } else {
+            "public, max-age=31536000, immutable"
+        }),
     );
     if let Ok(value) = header::HeaderValue::from_str(&etag) {
         response.headers_mut().insert(header::ETAG, value);
     }
     Ok(response)
+}
+
+/// Whether an account may read a playlist's artwork.
+///
+/// The owner always can; a published playlist is readable; otherwise an active,
+/// unexpired, unrevoked share of the playlist is the explicit authorization path.
+async fn playlist_artwork_access(
+    pool: &sqlx::PgPool,
+    playlist: sqlx::types::Uuid,
+    account_key: Option<i64>,
+) -> Result<Option<bool>, ApiError> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT account_id, visibility FROM playlist \
+         WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(playlist)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    let Some((owner_key, visibility)) = row else {
+        return Ok(None);
+    };
+    if visibility == "public" {
+        return Ok(Some(true));
+    }
+    if account_key.is_some_and(|key| key == owner_key) {
+        return Ok(Some(false));
+    }
+    let shared: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM public_share WHERE target_kind = 'playlist' AND target_public_id = $1 \
+           AND revoked_at IS NULL AND expires_at > now() \
+           AND (max_uses IS NULL OR use_count < max_uses)",
+    )
+    .bind(playlist)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    Ok(shared.is_some().then_some(false))
 }
 
 fn artwork_error(error: ArtworkError) -> ApiError {
@@ -403,13 +470,13 @@ pub async fn prune_cache(
 ) -> Result<Json<CacheBudgetDto>, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
     let before = artwork::cache_bytes(api.pool()).await.map_err(|error| {
-        eprintln!("cache before error: {error:?}");
+        tracing::warn!("artwork cache budget read failed");
         artwork_error(error)
     })?;
     let rows = artwork::prune_variants_to_budget(api.pool(), body.max_bytes)
         .await
         .map_err(|error| {
-            eprintln!("cache prune error: {error:?}");
+            tracing::warn!("artwork cache prune failed");
             artwork_error(error)
         })?;
     let mut files_removed = 0_u64;

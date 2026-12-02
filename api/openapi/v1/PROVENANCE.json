@@ -5,8 +5,8 @@
   "contractStatus": "remediation-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "bb0e2189bf1f26c89a4ce2b0667822a43cd9cdb335bd1dc1a448554ad63f8c09",
-  "artifactBytes": 443615,
+  "artifactSha256": "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b",
+  "artifactBytes": 505260,
   "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
   "sourceDevelopmentRevisionShort": "f77dba9",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -21,10 +21,10 @@
     "status": "internal development-era pre-release contract revision; never published as a supported public API version"
   },
   "counts": {
-    "paths": 160,
-    "operations": 184,
-    "administrativeOperations": 76,
-    "schemas": 215
+    "paths": 174,
+    "operations": 199,
+    "administrativeOperations": 89,
+    "schemas": 245
   },
   "note": "1.0.1 is the independent-review remediation candidate for the unpublished 1.0.0 baseline. It changes public-share pagination cursors, adds a bounded playback-authorization window, and binds device-grant approval to the reviewed client and exact scope set; see design/evidence/implementation/remediation-1.0.1.md. Publication and production qualification remain separate.",
   "comparison": {

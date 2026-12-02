@@ -18,7 +18,6 @@ use axum::extract::Request;
 use axum::middleware;
 use axum::response::Response;
 use axum::routing::get;
-use tower_http::trace::TraceLayer;
 
 pub use api::{NativeApi, VolumeRegistry};
 
@@ -143,6 +142,32 @@ async fn security_headers(request: Request, next: middleware::Next) -> Response 
     response
 }
 
+/// Credential-safe access log.
+///
+/// Only the method, path (never the query string, which can carry one-time
+/// tokens), response status and elapsed time are recorded. Headers, cookies and
+/// bodies are never logged. Health probes are skipped to keep logs useful.
+pub async fn request_log(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let path = request.uri().path().to_owned();
+    if path == "/healthz" || path == "/readyz" {
+        return next.run(request).await;
+    }
+    let method = request.method().clone();
+    let started = std::time::Instant::now();
+    let response = next.run(request).await;
+    let status = response.status().as_u16();
+    let elapsed_ms = started.elapsed().as_millis();
+    if status >= 500 {
+        tracing::warn!(%method, path = %path, status, elapsed_ms, "request failed");
+    } else {
+        tracing::info!(%method, path = %path, status, elapsed_ms, "request");
+    }
+    response
+}
+
 /// Build the application router with explicit state.
 pub fn router_with_state(state: AppState) -> Router {
     let mut router = Router::new()
@@ -159,7 +184,7 @@ pub fn router_with_state(state: AppState) -> Router {
         router = router.merge(api_routes);
     }
     router
-        .layer(TraceLayer::new_for_http())
+        .layer(middleware::from_fn(request_log))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
 }

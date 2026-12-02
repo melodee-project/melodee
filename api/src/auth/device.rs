@@ -463,6 +463,35 @@ pub async fn deny(
     }
 }
 
+/// Restore a consumed device approval after grant issuance failed.
+///
+/// The device code is consumed before the scoped credential is written. If that
+/// write fails, the approval is restored within a short window so the polling
+/// client can retry instead of losing the grant. No credential was issued, so a
+/// retry cannot duplicate one.
+///
+/// # Errors
+/// Returns [`DeviceError`] for database failure.
+pub async fn restore_approval(
+    pool: &PgPool,
+    device_code: &str,
+    now: Timestamp,
+) -> Result<bool, DeviceError> {
+    let token = SessionToken::parse(device_code)
+        .map_err(|_| DeviceError::Invalid("device code must be 64 hex".to_owned()))?;
+    let digest = sha256_hex(token.expose().as_bytes());
+    let updated = sqlx::query(
+        "UPDATE auth_device_code SET status = 'approved', consumed_at = NULL \
+         WHERE device_code_digest = $1 AND status = 'consumed' \
+           AND consumed_at > to_timestamp($2::bigint / 1000.0) - interval '60 seconds'",
+    )
+    .bind(&digest)
+    .bind(millis(now))
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected() == 1)
+}
+
 /// Delete expired device codes and their scopes after retention.
 ///
 /// # Errors

@@ -720,3 +720,46 @@ pub async fn browse_inbound(
     .map_err(|error| ApiError::internal(error.to_string()))?;
     Ok(Json(entries))
 }
+
+/// `GET /api/v1/admin/storage/assets/{asset_id}`
+pub async fn asset_detail(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(asset_id): Path<String>,
+) -> Result<Json<AssetInventoryDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let asset = path_id::<kind::MediaAsset>(&asset_id, "asset")?;
+    let item = storage_store::asset_detail(api.pool(), asset)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("asset"))?;
+    Ok(Json(asset_inventory_dto(item)))
+}
+
+fn asset_inventory_dto(item: storage_store::AssetInventoryItem) -> AssetInventoryDto {
+    let available = item.location_state.as_deref() == Some("verified");
+    AssetInventoryDto {
+        id: item.public_id.to_hyphenated(),
+        track_id: item.track.to_hyphenated(),
+        media_format: item.media_format,
+        digest_algorithm: item.digest_algorithm,
+        content_digest: item.content_digest,
+        storage_volume_id: item.volume.map(PublicId::to_hyphenated),
+        relative_path: item.relative_path,
+        byte_size: item.byte_size,
+        duration_ms: item.duration_ms,
+        sample_rate_hz: item.sample_rate_hz,
+        channel_count: item.channel_count,
+        bitrate_kbps: item.bitrate_kbps,
+        lifecycle_state: item.lifecycle_state,
+        location_state: item.location_state,
+        preferred: item.preferred,
+        quarantined: item.quarantined,
+        locked: item.locked,
+        available,
+        created_at_ms: item.created_at_ms,
+        location_created_at_ms: item.location_created_at_ms,
+        verified_at_ms: item.verified_at_ms,
+        quarantined_at_ms: item.quarantined_at_ms,
+    }
+}

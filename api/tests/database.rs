@@ -178,8 +178,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        61,
-        "sixty-one forward migrations expected (through 0061 family reauthentication)"
+        64,
+        "sixty-four embedded forward migrations expected (through 0071 canonical edit revision)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -6427,4 +6427,1030 @@ async fn every_session_method_round_trips_through_persisted_state() {
         assert_eq!(authenticated.authenticated_at, now);
     }
     db.cleanup().await;
+}
+
+#[tokio::test]
+async fn disabled_accounts_receive_no_sign_in_or_recovery_link() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link::{self, MagicLinkPolicy};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Disabled User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_600_000_000);
+    let policy = MagicLinkPolicy {
+        link_ttl_ms: 60_000,
+        window_ms: 3_600_000,
+        max_requests: 5,
+    };
+    magic_link::add_contact(&db.pool, account_id, "disabled@example.test", true, now)
+        .await
+        .expect("contact");
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("disable");
+    assert!(
+        magic_link::request_sign_in(&db.pool, "disabled@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .is_none(),
+        "a disabled account receives no sign-in mail"
+    );
+    assert!(
+        magic_link::request_recovery(&db.pool, "disabled@example.test", None, &policy, now)
+            .await
+            .expect("recovery request")
+            .is_none(),
+        "a disabled account receives no recovery mail"
+    );
+
+    // Re-enabling restores the normal path, so the suppression is status-driven,
+    // not a permanent lockout.
+    sqlx::query("UPDATE account SET status = 'active' WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("enable");
+    let (_, token, _) =
+        magic_link::request_sign_in(&db.pool, "disabled@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .expect("active account receives a link");
+    // Disabling after delivery still prevents session issuance in the handler;
+    // the one-time token itself is consumed and yields no usable session.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("disable again");
+    assert!(
+        melodee_api::auth::durable::issue(
+            &db.pool,
+            account_id,
+            "magic_link",
+            now,
+            melodee_api::auth::DEFAULT_SESSION_ROTATION_MS,
+            melodee_api::auth::DEFAULT_SESSION_ABSOLUTE_MS,
+        )
+        .await
+        .is_err(),
+        "a disabled account cannot receive an interactive session"
+    );
+    let _ = token;
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn track_merge_preserves_listener_state_and_split_restores_it() {
+    use melodee_api::store::correction;
+    use melodee_api::store::listener as listener_store;
+
+    let db = TestDb::create().await;
+    let track_a = catalog::create_track(&db.pool, "Source Listener Song")
+        .await
+        .expect("track a");
+    let track_b = catalog::create_track(&db.pool, "Survivor Listener Song")
+        .await
+        .expect("track b");
+
+    let account_one = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_two = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_one_key = match favorites_store::ensure_account(&db.pool, account_one, "One")
+        .await
+        .expect("account one")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let account_two_key = match favorites_store::ensure_account(&db.pool, account_two, "Two")
+        .await
+        .expect("account two")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+
+    // Ratings: one account only rates the source; another rates both with a
+    // survivor conflict that must follow target precedence.
+    listener_store::set_rating(&db.pool, account_one.as_uuid(), track_a.id(), 5, "native")
+        .await
+        .expect("rating one a");
+    listener_store::set_rating(&db.pool, account_two.as_uuid(), track_a.id(), 4, "native")
+        .await
+        .expect("rating two a");
+    listener_store::set_rating(&db.pool, account_two.as_uuid(), track_b.id(), 2, "native")
+        .await
+        .expect("rating two b");
+    // Dislikes: independent facts, preserved per account.
+    listener_store::set_dislike(&db.pool, account_one.as_uuid(), track_a.id(), "native")
+        .await
+        .expect("dislike one a");
+    listener_store::set_dislike(&db.pool, account_two.as_uuid(), track_a.id(), "native")
+        .await
+        .expect("dislike two a");
+    listener_store::set_dislike(&db.pool, account_two.as_uuid(), track_b.id(), "native")
+        .await
+        .expect("dislike two b");
+    // Genres: source has a unique genre and one that overlaps the survivor.
+    listener_store::set_track_genres(
+        &db.pool,
+        track_a.public_id().as_uuid(),
+        &["Rock".to_owned(), "Jazz".to_owned()],
+        "tag",
+    )
+    .await
+    .expect("genres a");
+    listener_store::set_track_genres(
+        &db.pool,
+        track_b.public_id().as_uuid(),
+        &["Jazz".to_owned()],
+        "tag",
+    )
+    .await
+    .expect("genres b");
+
+    // Historical cumulative summaries: a source-only row and a same-source
+    // conflict that must be added, not double counted as events.
+    for (account, track, namespace, instance, plays, played_ms) in [
+        (
+            account_one_key,
+            track_a.id(),
+            "legacy",
+            "instance-a",
+            10_i64,
+            100_i64,
+        ),
+        (account_two_key, track_a.id(), "legacy", "instance-b", 3, 30),
+        (account_two_key, track_b.id(), "legacy", "instance-b", 2, 20),
+    ] {
+        sqlx::query(
+            "INSERT INTO historical_play_summary \
+             (account_id, track_id, source_namespace, source_instance, play_count, played_ms) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(account)
+        .bind(track.raw())
+        .bind(namespace)
+        .bind(instance)
+        .bind(plays)
+        .bind(played_ms)
+        .execute(&db.pool)
+        .await
+        .expect("summary");
+    }
+
+    // Raw dated history is a separate fact from cumulative summaries; a merge
+    // must reattribute it without creating synthetic events.
+    reporting::record_listening_event(
+        &db.pool,
+        &NewListeningEvent {
+            listener_namespace: "account",
+            listener_id: "one",
+            event_namespace: "native",
+            event_value: "merge-history",
+            track: track_a.id(),
+            played_ms: 60_000,
+            source: "native_api",
+            completion: "completed",
+            qualification: "qualified",
+            policy_revision: 1,
+            occurred_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("source listening event");
+
+    // Editorial locks: a conflicting survivor field lock wins; the source asset
+    // lock moves because the survivor holds none.
+    correction::lock_track_field(
+        &db.pool,
+        track_a.public_id(),
+        "title",
+        "Source Locked Title",
+        "editor",
+        "source decision",
+    )
+    .await
+    .expect("source field lock");
+    correction::lock_track_field(
+        &db.pool,
+        track_b.public_id(),
+        "title",
+        "Survivor Locked Title",
+        "editor",
+        "survivor decision",
+    )
+    .await
+    .expect("survivor field lock");
+    correction::lock_track_asset(&db.pool, track_a.public_id(), "editor", "keep source audio")
+        .await
+        .expect("source asset lock");
+
+    let merge = correction::merge_tracks(
+        &db.pool,
+        track_a.public_id(),
+        track_b.public_id(),
+        "editor",
+        "same recording",
+    )
+    .await
+    .expect("merge");
+    assert_eq!(merge.ratings, 2);
+    assert_eq!(merge.dislikes, 2);
+    assert_eq!(merge.genres, 2);
+    assert_eq!(merge.historical_summaries, 2);
+    assert_eq!(merge.field_locks, 1);
+    assert!(merge.asset_lock);
+
+    // A rated source remains rated on the survivor; the conflicting listener
+    // keeps the survivor's value.
+    let ratings: Vec<(i64, i16)> = sqlx::query_as(
+        "SELECT account_id, rating FROM track_rating WHERE track_id = $1 ORDER BY account_id",
+    )
+    .bind(track_b.id().raw())
+    .fetch_all(&db.pool)
+    .await
+    .expect("ratings");
+    assert_eq!(
+        ratings,
+        vec![(account_one_key, 5), (account_two_key, 2)],
+        "source rating moved, survivor conflict wins"
+    );
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_b.id())
+            .await
+            .expect("genres b"),
+        vec!["Jazz", "Rock"]
+    );
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_a.id())
+            .await
+            .expect("genres a"),
+        Vec::<String>::new(),
+        "the retired identity must not keep the moved genres"
+    );
+    let summaries: Vec<(i64, String, i64, i64)> = sqlx::query_as(
+        "SELECT account_id, source_instance, play_count, played_ms \
+         FROM historical_play_summary WHERE track_id = $1 ORDER BY account_id, source_instance",
+    )
+    .bind(track_b.id().raw())
+    .fetch_all(&db.pool)
+    .await
+    .expect("summaries");
+    assert_eq!(
+        summaries,
+        vec![
+            (account_one_key, "instance-a".to_owned(), 10, 100),
+            (account_two_key, "instance-b".to_owned(), 5, 50),
+        ],
+        "conflicting summary counts are added without creating events"
+    );
+    let events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM listening_event WHERE track_id = $1")
+            .bind(track_b.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("events");
+    assert_eq!(
+        events, 1,
+        "raw listening history moves without being synthesized"
+    );
+    let summaries_total: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(sum(play_count), 0)::bigint FROM historical_play_summary WHERE track_id = $1",
+    )
+    .bind(track_b.id().raw())
+    .fetch_one(&db.pool)
+    .await
+    .expect("summary total");
+    assert_eq!(
+        summaries_total, 15,
+        "summaries stay separate from raw event counts"
+    );
+    let survivor_locks = correction::track_field_locks(&db.pool, track_b.public_id())
+        .await
+        .expect("survivor locks");
+    assert_eq!(survivor_locks.len(), 1);
+    assert_eq!(survivor_locks[0].value, "Survivor Locked Title");
+    assert!(
+        correction::track_asset_locked(&db.pool, track_b.public_id())
+            .await
+            .expect("asset locked")
+    );
+
+    let split = correction::split_track_merge(&db.pool, merge.merge, "editor", "merge was wrong")
+        .await
+        .expect("split");
+    assert_eq!(split.ratings, 2);
+    assert_eq!(split.dislikes, 2);
+    assert_eq!(split.genres, 2);
+    assert_eq!(split.historical_summaries, 2);
+    assert_eq!(
+        split.field_locks, 1,
+        "the dropped source field lock is restored"
+    );
+    assert!(split.asset_lock);
+
+    let source_rating: (i16,) =
+        sqlx::query_as("SELECT rating FROM track_rating WHERE account_id = $1 AND track_id = $2")
+            .bind(account_two_key)
+            .bind(track_a.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("restored source rating");
+    assert_eq!(source_rating.0, 4);
+    let survivor_rating: (i16,) =
+        sqlx::query_as("SELECT rating FROM track_rating WHERE account_id = $1 AND track_id = $2")
+            .bind(account_two_key)
+            .bind(track_b.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("survivor rating");
+    assert_eq!(survivor_rating.0, 2, "survivor keeps its pre-merge rating");
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_a.id())
+            .await
+            .expect("genres restored"),
+        vec!["Jazz", "Rock"]
+    );
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_b.id())
+            .await
+            .expect("survivor genres"),
+        vec!["Jazz"]
+    );
+    let source_summary: (i64, i64) = sqlx::query_as(
+        "SELECT play_count, played_ms FROM historical_play_summary \
+         WHERE account_id = $1 AND track_id = $2 AND source_instance = $3",
+    )
+    .bind(account_two_key)
+    .bind(track_a.id().raw())
+    .bind("instance-b")
+    .fetch_one(&db.pool)
+    .await
+    .expect("source summary restored");
+    assert_eq!(source_summary, (3, 30));
+    let survivor_summary: (i64, i64) = sqlx::query_as(
+        "SELECT play_count, played_ms FROM historical_play_summary \
+         WHERE account_id = $1 AND track_id = $2 AND source_instance = $3",
+    )
+    .bind(account_two_key)
+    .bind(track_b.id().raw())
+    .bind("instance-b")
+    .fetch_one(&db.pool)
+    .await
+    .expect("survivor summary rolled back");
+    assert_eq!(survivor_summary, (2, 20));
+    let source_locks = correction::track_field_locks(&db.pool, track_a.public_id())
+        .await
+        .expect("source locks");
+    assert_eq!(source_locks.len(), 1);
+    assert_eq!(source_locks[0].value, "Source Locked Title");
+    assert!(
+        correction::track_asset_locked(&db.pool, track_a.public_id())
+            .await
+            .expect("source asset")
+    );
+    assert!(
+        !correction::track_asset_locked(&db.pool, track_b.public_id())
+            .await
+            .expect("survivor asset")
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_merge_retry_does_not_duplicate_or_discard_rating_state() {
+    use melodee_api::store::correction;
+    use melodee_api::store::listener as listener_store;
+
+    let db = TestDb::create().await;
+    let track_a = catalog::create_track(&db.pool, "Concurrent Source")
+        .await
+        .expect("a");
+    let track_b = catalog::create_track(&db.pool, "Concurrent Survivor")
+        .await
+        .expect("b");
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_key = match favorites_store::ensure_account(&db.pool, account, "Concurrent")
+        .await
+        .expect("account")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    listener_store::set_rating(&db.pool, account.as_uuid(), track_a.id(), 5, "native")
+        .await
+        .expect("rating");
+
+    let first = correction::merge_tracks(
+        &db.pool,
+        track_a.public_id(),
+        track_b.public_id(),
+        "editor",
+        "concurrent merge",
+    );
+    let second = correction::merge_tracks(
+        &db.pool,
+        track_a.public_id(),
+        track_b.public_id(),
+        "editor",
+        "concurrent merge",
+    );
+    let (first, second) = tokio::join!(first, second);
+    let winner = match (first, second) {
+        (Ok(summary), Err(StoreError::MergeNotEligible { .. }))
+        | (Err(StoreError::MergeNotEligible { .. }), Ok(summary)) => summary,
+        other => panic!("expected exactly one merge winner, got {other:?}"),
+    };
+    assert_eq!(winner.ratings, 1);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM track_rating WHERE track_id = $1")
+        .bind(track_b.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("rating count");
+    assert_eq!(count, 1, "a retry must not duplicate the listener rating");
+    let rating: (i16,) = sqlx::query_as("SELECT rating FROM track_rating WHERE track_id = $1")
+        .bind(track_b.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("rating");
+    assert_eq!(rating.0, 5);
+
+    correction::split_track_merge(&db.pool, winner.merge, "editor", "retry reversed")
+        .await
+        .expect("split");
+    let restored: (i16,) =
+        sqlx::query_as("SELECT rating FROM track_rating WHERE account_id = $1 AND track_id = $2")
+            .bind(account_key)
+            .bind(track_a.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("restored rating");
+    assert_eq!(restored.0, 5);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn track_reference_policy_covers_every_live_track_foreign_key() {
+    use melodee_api::store::correction;
+
+    let db = TestDb::create().await;
+    let unclassified = correction::unclassified_track_references(&db.pool)
+        .await
+        .expect("policy coverage");
+    assert!(
+        unclassified.is_empty(),
+        "every Track reference needs a merge disposition, unclassified: {unclassified:?}"
+    );
+
+    // A new relation must fail coverage until it is classified, not silently
+    // inherit an old disposition.
+    sqlx::query(
+        "CREATE TABLE unclassified_track_probe ( \
+             id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, \
+             track_id BIGINT NOT NULL REFERENCES track (id) \
+         )",
+    )
+    .execute(&db.pool)
+    .await
+    .expect("probe table");
+    let detected = correction::unclassified_track_references(&db.pool)
+        .await
+        .expect("policy coverage with probe");
+    assert!(
+        detected
+            .iter()
+            .any(|(table, column)| table == "unclassified_track_probe" && column == "track_id"),
+        "an unclassified relation must be reported: {detected:?}"
+    );
+    sqlx::query("DROP TABLE unclassified_track_probe")
+        .execute(&db.pool)
+        .await
+        .expect("drop probe");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn track_identity_requires_the_exact_primary_artist_set() {
+    let db = TestDb::create().await;
+    let primary_a = create_artist(&db.pool, "Primary A").await;
+    let primary_b = create_artist(&db.pool, "Primary B").await;
+    let featured = create_artist(&db.pool, "Featured Guest").await;
+
+    let track = catalog::create_track(&db.pool, "Shared Title")
+        .await
+        .expect("track");
+    catalog::add_track_credit(
+        &db.pool,
+        track.id(),
+        &TrackCredit::new(
+            primary_a.id(),
+            CreditRole::PrimaryArtist,
+            CreditPosition::new(1).expect("position"),
+            None,
+        ),
+    )
+    .await
+    .expect("primary credit");
+    catalog::add_track_credit(
+        &db.pool,
+        track.id(),
+        &TrackCredit::new(
+            featured.id(),
+            CreditRole::FeaturedArtist,
+            CreditPosition::new(1).expect("position"),
+            None,
+        ),
+    )
+    .await
+    .expect("featured credit");
+
+    // The same primary Artist set converges (a different featured guest does not
+    // create a second canonical Track).
+    let same_primary = catalog::track_candidates(&db.pool, "Shared Title", &[primary_a.id()])
+        .await
+        .expect("same primary");
+    assert_eq!(same_primary.len(), 1);
+    assert_eq!(same_primary[0].id, track.id());
+
+    // A different primary Artist that only shares the featured credit must not
+    // reuse the Track.
+    let different_primary = catalog::track_candidates(&db.pool, "Shared Title", &[primary_b.id()])
+        .await
+        .expect("different primary");
+    assert!(
+        different_primary.is_empty(),
+        "a shared featured credit is not identity evidence"
+    );
+    let combined_primary =
+        catalog::track_candidates(&db.pool, "Shared Title", &[primary_a.id(), primary_b.id()])
+            .await
+            .expect("combined primary");
+    assert!(
+        combined_primary.is_empty(),
+        "a different primary set is a different Track"
+    );
+    let featured_only = catalog::track_candidates(&db.pool, "Shared Title", &[featured.id()])
+        .await
+        .expect("featured only");
+    assert!(
+        featured_only.is_empty(),
+        "featured-only input has no identity candidate"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn exact_byte_identity_never_attaches_one_object_to_two_tracks() {
+    let db = TestDb::create().await;
+    let digest = "c3".repeat(32);
+    let track_a = catalog::create_track(&db.pool, "Byte Source")
+        .await
+        .expect("a");
+    let track_b = catalog::create_track(&db.pool, "Byte Other")
+        .await
+        .expect("b");
+    let asset = catalog::create_media_asset(
+        &db.pool,
+        &NewMediaAsset {
+            track_id: track_a.id(),
+            digest_algorithm: "sha256",
+            content_digest: &digest,
+            byte_size: 1_000,
+            media_format: "mp3",
+            sample_rate_hz: Some(48_000),
+            channel_count: Some(2),
+            duration_ms: Some(100_000),
+        },
+    )
+    .await
+    .expect("asset");
+
+    let found = catalog::asset_by_digest(&db.pool, "sha256", &digest)
+        .await
+        .expect("digest lookup")
+        .expect("asset exists");
+    assert_eq!(found.0, asset);
+    assert_eq!(found.1, track_a.id());
+
+    let duplicate = catalog::create_media_asset(
+        &db.pool,
+        &NewMediaAsset {
+            track_id: track_b.id(),
+            digest_algorithm: "sha256",
+            content_digest: &digest,
+            byte_size: 1_000,
+            media_format: "mp3",
+            sample_rate_hz: Some(48_000),
+            channel_count: Some(2),
+            duration_ms: Some(100_000),
+        },
+    )
+    .await;
+    assert!(
+        duplicate.is_err(),
+        "identical bytes are one immutable asset owned by one canonical Track"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn expired_auth_ceremonies_are_pruned_without_touching_active_state() {
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_key = match favorites_store::ensure_account(&db.pool, account, "Ceremony")
+        .await
+        .expect("account")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let now = Timestamp::from_millis(1_800_000_000_000);
+    let now_ms = i64::try_from(now.as_millis()).expect("epoch");
+    // Expired beyond the review grace, still inside it, and active.
+    for (purpose, expires_offset_hours) in
+        [("register", -48_i64), ("authenticate", -1), ("register", 2)]
+    {
+        sqlx::query(
+            "INSERT INTO auth_passkey_ceremony \
+             (public_id, account_id, purpose, state_json, created_at, expires_at, consumed_at) \
+             VALUES ($1, $2, $3, '{}', \
+                     to_timestamp($4::bigint / 1000.0) + make_interval(hours => $5::int) \
+                         - interval '7 days', \
+                     to_timestamp($4::bigint / 1000.0) + make_interval(hours => $5::int), \
+                     CASE WHEN $5::int < 0 \
+                          THEN to_timestamp($4::bigint / 1000.0) + make_interval(hours => $5::int) \
+                          ELSE NULL END)",
+        )
+        .bind(fresh_uuid())
+        .bind(account_key)
+        .bind(purpose)
+        .bind(now_ms)
+        .bind(i32::try_from(expires_offset_hours).expect("hours"))
+        .execute(&db.pool)
+        .await
+        .expect("ceremony");
+    }
+    sqlx::query(
+        "INSERT INTO auth_passkey_sign_in \
+         (public_id, state_digest, state_json, created_at, expires_at) \
+         VALUES ($1, $2, '{}', to_timestamp($3::bigint / 1000.0) - interval '40 hours', \
+                 to_timestamp($3::bigint / 1000.0) - interval '30 hours')",
+    )
+    .bind(fresh_uuid())
+    .bind("a".repeat(64))
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("sign-in ceremony");
+
+    let first = operations::prune_expired_auth_ceremonies(&db.pool, now)
+        .await
+        .expect("prune");
+    assert_eq!(first.passkey_ceremonies, 1);
+    assert_eq!(first.passkey_sign_ins, 1);
+    let remaining: Vec<String> =
+        sqlx::query_scalar("SELECT purpose FROM auth_passkey_ceremony ORDER BY purpose")
+            .fetch_all(&db.pool)
+            .await
+            .expect("remaining ceremonies");
+    assert_eq!(
+        remaining,
+        vec!["authenticate".to_owned(), "register".to_owned()],
+        "the in-grace and active ceremonies must remain usable"
+    );
+    let active: (bool,) = sqlx::query_as(
+        "SELECT consumed_at IS NULL FROM auth_passkey_ceremony WHERE purpose = 'register'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("active ceremony");
+    assert!(active.0, "an active registration ceremony is untouched");
+    let again = operations::prune_expired_auth_ceremonies(&db.pool, now)
+        .await
+        .expect("idempotent prune");
+    assert_eq!(again.total(), 0);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn operational_retention_prunes_transient_rows_and_preserves_listener_history() {
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_800_000_000_000);
+    let now_ms = i64::try_from(now.as_millis()).expect("epoch");
+    let track = catalog::create_track(&db.pool, "Retained Listening Track")
+        .await
+        .expect("track");
+
+    // Jobs: old terminal (pruned), recent terminal (kept), running (kept).
+    let terminal_old = fresh_uuid();
+    let terminal_recent = fresh_uuid();
+    let running = fresh_uuid();
+    for (public_id, state, age_days, owner) in [
+        (terminal_old, "succeeded", 60_i32, None),
+        (terminal_recent, "failed", 2, None),
+        (running, "running", 0, Some("worker-1")),
+    ] {
+        sqlx::query(
+            "INSERT INTO job (public_id, kind, state, lease_owner, lease_expires_at, updated_at) \
+             VALUES ($1, 'cleanup', $2, $3, \
+                     CASE WHEN $3::text IS NULL THEN NULL ELSE to_timestamp($4::bigint / 1000.0) END, \
+                     to_timestamp($4::bigint / 1000.0) - make_interval(days => $5::int))",
+        )
+        .bind(public_id)
+        .bind(state)
+        .bind(owner)
+        .bind(now_ms)
+        .bind(age_days)
+        .execute(&db.pool)
+        .await
+        .expect("job");
+    }
+    let (terminal_old_key,): (i64,) = sqlx::query_as("SELECT id FROM job WHERE public_id = $1")
+        .bind(terminal_old)
+        .fetch_one(&db.pool)
+        .await
+        .expect("old job key");
+    sqlx::query(
+        "INSERT INTO job_attempt (public_id, job_id, attempt_number, started_at, finished_at, outcome) \
+         VALUES ($1, $2, 1, to_timestamp($3::bigint / 1000.0) - interval '60 days', \
+                 to_timestamp($3::bigint / 1000.0) - interval '60 days', 'succeeded')",
+    )
+    .bind(fresh_uuid())
+    .bind(terminal_old_key)
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("attempt");
+    sqlx::query("INSERT INTO job_argument (job_id, payload_json) VALUES ($1, '{}')")
+        .bind(terminal_old_key)
+        .execute(&db.pool)
+        .await
+        .expect("argument");
+    let schedule = fresh_uuid();
+    let (schedule_key,): (i64,) = sqlx::query_as(
+        "INSERT INTO job_schedule (public_id, kind, interval_ms, next_run_at, updated_by) \
+         VALUES ($1, 'cleanup', 86400000, to_timestamp($2::bigint / 1000.0), 'system') RETURNING id",
+    )
+    .bind(schedule)
+    .bind(now_ms)
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule");
+    sqlx::query(
+        "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+         VALUES ($1, to_timestamp($2::bigint / 1000.0) - interval '60 days', $3)",
+    )
+    .bind(schedule_key)
+    .bind(now_ms)
+    .bind(terminal_old_key)
+    .execute(&db.pool)
+    .await
+    .expect("occurrence");
+
+    // Notifications: old unlinked event, recent event with delivery.
+    sqlx::query(
+        "INSERT INTO notification_event (public_id, event_kind, severity, summary, created_at) \
+         VALUES ($1, 'storage.warning', 'warning', 'old event', \
+                 to_timestamp($2::bigint / 1000.0) - interval '200 days')",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("old event");
+    let (recent_event,): (i64,) = sqlx::query_as(
+        "INSERT INTO notification_event (public_id, event_kind, severity, summary, created_at) \
+         VALUES ($1, 'storage.warning', 'warning', 'recent event', \
+                 to_timestamp($2::bigint / 1000.0)) RETURNING id",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .fetch_one(&db.pool)
+    .await
+    .expect("recent event");
+    sqlx::query(
+        "INSERT INTO notification_delivery \
+         (public_id, event_kind, severity, summary, state, created_at, event_id) \
+         VALUES ($1, 'storage.warning', 'warning', 'old delivery', 'sent', \
+                 to_timestamp($2::bigint / 1000.0) - interval '60 days', $3)",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .bind(recent_event)
+    .execute(&db.pool)
+    .await
+    .expect("old delivery");
+
+    // Ingestion: an old stage milestone is pruned; the attempt/effect reporting
+    // facts and an old listening event are durable.
+    let (operation_key,): (i64,) = sqlx::query_as(
+        "INSERT INTO ingestion_operation \
+         (public_id, operation_kind, source_namespace, source_generation, discovered_at) \
+         VALUES ($1, 'ingest', 'retention', 1, to_timestamp($2::bigint / 1000.0) \
+                 - interval '400 days') RETURNING id",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .fetch_one(&db.pool)
+    .await
+    .expect("operation");
+    sqlx::query(
+        "INSERT INTO ingestion_milestone \
+         (operation_id, source_generation, milestone, occurred_at) \
+         VALUES ($1, 1, 'discovered', to_timestamp($2::bigint / 1000.0) - interval '400 days')",
+    )
+    .bind(operation_key)
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("milestone");
+    sqlx::query(
+        "INSERT INTO ingestion_attempt \
+         (public_id, operation_id, started_at, finished_at, terminal_outcome) \
+         VALUES ($1, $2, to_timestamp($3::bigint / 1000.0) - interval '400 days', \
+                 to_timestamp($3::bigint / 1000.0) - interval '400 days', 'new_publication')",
+    )
+    .bind(fresh_uuid())
+    .bind(operation_key)
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("attempt fact");
+    reporting::record_listening_event(
+        &db.pool,
+        &NewListeningEvent {
+            listener_namespace: "account",
+            listener_id: "retention",
+            event_namespace: "native",
+            event_value: "old-play",
+            track: track.id(),
+            played_ms: 30_000,
+            source: "native_api",
+            completion: "completed",
+            qualification: "qualified",
+            policy_revision: 1,
+            occurred_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("durable listening event");
+    sqlx::query(
+        "INSERT INTO report_rollup \
+         (metric_id, bucket_start, scope, value, sample_count, dictionary_version, coverage) \
+         VALUES ('plays', (to_timestamp($1::bigint / 1000.0) - interval '400 days')::date, \
+                 'all', 1, 1, 1, 'complete')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("rollup");
+
+    // Audit history: security events and administrative audit follow distinct
+    // windows.
+    sqlx::query(
+        "INSERT INTO auth_event (actor, kind, outcome, created_at) \
+         VALUES ('system', 'retention.old', 'success', \
+                 to_timestamp($1::bigint / 1000.0) - interval '800 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("old auth event");
+    sqlx::query(
+        "INSERT INTO auth_event (actor, kind, outcome, created_at) \
+         VALUES ('system', 'retention.recent', 'success', \
+                 to_timestamp($1::bigint / 1000.0) - interval '10 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("recent auth event");
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail, created_at) \
+         VALUES ('system', 'retention.old', 't', 'old', \
+                 to_timestamp($1::bigint / 1000.0) - interval '400 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("old audit");
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail, created_at) \
+         VALUES ('system', 'retention.recent', 't', 'recent', \
+                 to_timestamp($1::bigint / 1000.0) - interval '10 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("recent audit");
+
+    let report = operations::prune_operational_history(&db.pool, now)
+        .await
+        .expect("retention");
+    assert_eq!(report.jobs, 1);
+    assert_eq!(report.job_attempts, 1);
+    assert_eq!(report.schedule_occurrences, 1);
+    assert_eq!(report.notification_deliveries, 1);
+    assert_eq!(report.notification_events, 1);
+    assert_eq!(report.ingestion_milestones, 1);
+    assert_eq!(report.auth_events, 1);
+    assert_eq!(report.operations_audit, 1);
+
+    // Recent terminal and running jobs survive.
+    let states: Vec<(String,)> = sqlx::query_as("SELECT state FROM job ORDER BY state")
+        .fetch_all(&db.pool)
+        .await
+        .expect("jobs");
+    assert_eq!(
+        states,
+        vec![("failed".to_owned(),), ("running".to_owned(),)],
+        "running and recent terminal jobs remain"
+    );
+    let attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM job_attempt")
+        .fetch_one(&db.pool)
+        .await
+        .expect("attempts");
+    assert_eq!(attempts, 0, "the pruned job's attempts went with it");
+    // Durable listener/report facts survive.
+    let listening: i64 = sqlx::query_scalar("SELECT count(*) FROM listening_event")
+        .fetch_one(&db.pool)
+        .await
+        .expect("listening");
+    assert_eq!(listening, 1);
+    let ingestion_attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_attempt")
+        .fetch_one(&db.pool)
+        .await
+        .expect("ingestion attempts");
+    assert_eq!(ingestion_attempts, 1);
+    let rollups: i64 = sqlx::query_scalar("SELECT count(*) FROM report_rollup")
+        .fetch_one(&db.pool)
+        .await
+        .expect("rollups");
+    assert_eq!(rollups, 1);
+    let milestones: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_milestone")
+        .fetch_one(&db.pool)
+        .await
+        .expect("milestones");
+    assert_eq!(milestones, 0);
+    let audit_actions: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM operations_audit ORDER BY action")
+            .fetch_all(&db.pool)
+            .await
+            .expect("audit");
+    assert_eq!(audit_actions, vec!["retention.recent".to_owned()]);
+    let auth_kinds: Vec<String> = sqlx::query_scalar("SELECT kind FROM auth_event ORDER BY kind")
+        .fetch_all(&db.pool)
+        .await
+        .expect("auth events");
+    assert_eq!(auth_kinds, vec!["retention.recent".to_owned()]);
+    let deliveries: i64 = sqlx::query_scalar("SELECT count(*) FROM notification_delivery")
+        .fetch_one(&db.pool)
+        .await
+        .expect("deliveries");
+    assert_eq!(deliveries, 0);
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM notification_event")
+        .fetch_one(&db.pool)
+        .await
+        .expect("events");
+    assert_eq!(
+        events, 1,
+        "the event linked to a surviving delivery must remain"
+    );
+
+    // A cleanup retry is a no-op and an invalid policy is rejected before any
+    // mutation.
+    let again = operations::prune_operational_history(&db.pool, now)
+        .await
+        .expect("idempotent retention");
+    assert_eq!(again.total(), 0);
+    let invalid = operations::RetentionPolicy {
+        terminal_job_days: 0,
+        ..operations::RetentionPolicy::default()
+    };
+    assert!(matches!(
+        operations::prune_operational_history_with(&db.pool, now, invalid).await,
+        Err(StoreError::InvalidInput(_))
+    ));
+
+    db.cleanup().await;
+}
+
+/// Generate a fresh non-typed public identifier for test-only rows whose kind is
+/// not part of the domain surface.
+fn fresh_uuid() -> Uuid {
+    PublicId::<melodee_domain::kind::Job>::generate().as_uuid()
 }

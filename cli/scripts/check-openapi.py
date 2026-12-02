@@ -7,12 +7,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACT = ROOT / "contracts/openapi/v1/openapi.json"
-EXPECTED_SHA256 = "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+EXPECTED_SHA256 = "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b"
 EXPECTED_VERSION = "1.0.1"
-EXPECTED_PATHS = 159
-EXPECTED_OPERATIONS = 183
-EXPECTED_ADMIN_OPERATIONS = 76
-EXPECTED_SCHEMAS = 214
+EXPECTED_PATHS = 174
+EXPECTED_OPERATIONS = 199
+EXPECTED_ADMIN_OPERATIONS = 89
+EXPECTED_SCHEMAS = 245
 EXPECTED_MAJOR = 1
 REQUIRED_OPERATIONS = {
     "healthz",
@@ -226,6 +226,10 @@ def main():
         "operations.write",
         "catalog.admin.read",
         "catalog.admin.write",
+        "providers.read",
+        "providers.write",
+        "listener.read",
+        "listener.write",
     ]:
         fail(f"automation scope enum drifted: {scopes!r}")
     ingestion_report = document["paths"]["/api/v1/admin/reports/ingestion"]["get"]

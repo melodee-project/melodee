@@ -360,9 +360,11 @@ fn administrative_inventory_is_complete_and_scope_classified() {
         "administrative operations must not shrink without an explicit contract change: {admin_count}"
     );
     assert_eq!(inventory["totalAdminOperations"], admin_count);
-    assert_eq!(inventory["byScope"]["operations.write"], 21);
-    assert_eq!(inventory["byScope"]["operations.read"], 13);
+    assert_eq!(inventory["byScope"]["operations.write"], 23);
+    assert_eq!(inventory["byScope"]["operations.read"], 14);
     assert_eq!(inventory["byScope"]["reporting.read"], 8);
+    assert_eq!(inventory["byScope"]["providers.read"], 1);
+    assert_eq!(inventory["byScope"]["providers.write"], 1);
     for (path, method, operation) in admin {
         assert!(
             operation.get("security").is_some(),
@@ -377,6 +379,25 @@ fn administrative_inventory_is_complete_and_scope_classified() {
     assert_eq!(
         document["paths"]["/api/v1/admin/accounts/{account_id}/status"]["put"]["operationId"],
         "setAdminAccountStatus"
+    );
+
+    // The runtime route policy and the reviewed inventory are one contract:
+    // adding or reclassifying an administrative operation on only one side
+    // fails here instead of silently diverging.
+    for row in inventory["operations"].as_array().expect("operations") {
+        let method = row["method"].as_str().expect("method");
+        let path = row["path"].as_str().expect("path");
+        let scope = row["scope"].as_str().expect("scope");
+        assert_eq!(
+            melodee_api::http::api::automation_scope_for(method, path),
+            Some(scope),
+            "runtime scope differs from the inventory for {method} {path}"
+        );
+    }
+    assert_eq!(
+        melodee_api::http::api::automation_scope_for("GET", "/api/v1/admin/unclassified"),
+        None,
+        "unclassified administrative routes stay denied by default"
     );
     assert_eq!(
         document["paths"]["/api/v1/admin/jobs/ingest"]["post"]["operationId"],

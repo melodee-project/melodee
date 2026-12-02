@@ -930,16 +930,23 @@ pub struct TrackRef {
     pub title: String,
 }
 
-/// Candidates for a title + performance Artist scope, bounded for review.
+/// Candidates for a title + **primary** Artist scope, bounded for review.
+///
+/// Canonical identity requires the primary Artist set to agree exactly. A shared
+/// *featured* credit is not semantic identity evidence: two different primary
+/// Artists with the same title and a common guest must remain distinct Tracks
+/// (architecture 01 §3.1). An input with no primary credit never reuses an
+/// existing identity; it resolves as a new candidate and admission decides
+/// whether the credit can be published.
 ///
 /// # Errors
 /// Returns [`StoreError`] for an unusable title or database failure.
 pub async fn track_candidates(
     pool: &PgPool,
     title: &str,
-    performance_artist_ids: &[ArtistId],
+    primary_artist_ids: &[ArtistId],
 ) -> Result<Vec<TrackRef>, StoreError> {
-    if performance_artist_ids.is_empty() {
+    if primary_artist_ids.is_empty() {
         return Ok(Vec::new());
     }
     let display = DisplayText::parse(title)
@@ -947,18 +954,21 @@ pub async fn track_candidates(
     let key = search_key(display.as_str()).ok_or_else(|| {
         StoreError::InvalidInput("track title has no usable search key".to_owned())
     })?;
-    let artist_ids: Vec<i64> = performance_artist_ids
+    let mut artist_ids: Vec<i64> = primary_artist_ids
         .iter()
         .map(|artist| artist.raw())
         .collect();
+    artist_ids.sort_unstable();
+    artist_ids.dedup();
     let rows: Vec<(i64, Uuid, String)> = sqlx::query_as(
         "SELECT t.id, t.public_id, t.title FROM track t \
          WHERE t.title_key = $1 AND t.retired_at IS NULL \
-           AND EXISTS ( \
-             SELECT 1 FROM track_artist_credit c \
-             WHERE c.track_id = t.id AND c.artist_id = ANY($2) \
-               AND c.role IN ('primary_artist', 'featured_artist') \
-           ) \
+           AND ( \
+             SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
+                             ARRAY[]::bigint[]) \
+             FROM track_artist_credit c \
+             WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+           ) = $2::bigint[] \
          ORDER BY t.id LIMIT $3",
     )
     .bind(key.as_str())

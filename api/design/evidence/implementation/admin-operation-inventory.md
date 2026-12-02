@@ -1,34 +1,43 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.0.0** by `scripts/admin_inventory.py`.
-Total: **76** administrative operations.
+Generated from OpenAPI **1.0.1** by `scripts/admin_inventory.py`.
+Total: **89** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 9 |
-| `catalog.admin.write` | 25 |
-| `operations.read` | 13 |
-| `operations.write` | 21 |
+| `catalog.admin.read` | 14 |
+| `catalog.admin.write` | 28 |
+| `operations.read` | 14 |
+| `operations.write` | 23 |
+| `providers.read` | 1 |
+| `providers.write` | 1 |
 | `reporting.read` | 8 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
 | `listAdminAccounts` | GET | `/api/v1/admin/accounts` | `operations.read` | `admin_accounts` |
+| `listAdminAccountInvitations` | GET | `/api/v1/admin/accounts/invitations` | `operations.read` | `admin_accounts` |
+| `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | `operations.write` | `admin_accounts` |
+| `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | `operations.write` | `admin_accounts` |
 | `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | `operations.read` | `admin_accounts` |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `operations.write` | `admin_accounts` |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `operations.write` | `admin_accounts` |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `operations.write` | `admin_accounts` |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `operations.write` | `admin_accounts` |
+| `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
+| `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | `catalog.admin.read` | `admin_catalog` |
 | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | `catalog.admin.write` | `admin_catalog` |
 | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | `catalog.admin.write` | `admin_catalog` |
+| `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin_catalog` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
+| `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin_catalog` |
 | `adminListJobControls` | GET | `/api/v1/admin/job-controls` | `operations.read` | `admin_jobs` |
 | `adminUpdateJobControl` | PUT | `/api/v1/admin/job-controls/{kind}` | `operations.write` | `admin_jobs` |
 | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | `operations.read` | `admin_jobs` |
@@ -48,14 +57,17 @@ Total: **76** administrative operations.
 | `adminLegacyReconcile` | POST | `/api/v1/admin/legacy/reconcile` | `catalog.admin.write` | `admin_catalog` |
 | `adminLegacyTrackFields` | GET | `/api/v1/admin/legacy/track-fields` | `catalog.admin.read` | `admin_catalog` |
 | `adminRecordMatchDecision` | POST | `/api/v1/admin/match-decisions` | `catalog.admin.write` | `admin_catalog` |
+| `adminListMerges` | GET | `/api/v1/admin/merges` | `catalog.admin.read` | `admin_catalog` |
+| `adminGetMerge` | GET | `/api/v1/admin/merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminSplitMerge` | POST | `/api/v1/admin/merges/{merge_id}/split` | `catalog.admin.write` | `admin_catalog` |
 | `getMetrics` | GET | `/api/v1/admin/metrics` | `operations.read` | `admin_jobs` |
 | `adminListNotifications` | GET | `/api/v1/admin/notifications` | `operations.read` | `admin_jobs` |
-| `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `catalog.admin.write` | `admin_catalog` |
-| `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | `operations.read` | `admin_catalog` |
-| `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `operations.write` | `admin_catalog` |
+| `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `operations.write` | `admin_jobs` |
+| `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | `providers.read` | `admin_providers` |
+| `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `providers.write` | `admin_providers` |
 | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | `catalog.admin.read` | `admin_catalog` |
 | `adminReassessQuality` | POST | `/api/v1/admin/quality/reassess` | `catalog.admin.write` | `admin_catalog` |
+| `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
@@ -73,6 +85,7 @@ Total: **76** administrative operations.
 | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | `catalog.admin.write` | `admin_catalog` |
 | `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | `operations.read` | `admin_storage` |
+| `adminGetStorageAsset` | GET | `/api/v1/admin/storage/assets/{asset_id}` | `operations.read` | `admin_storage` |
 | `adminMoveAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/move` | `operations.write` | `admin_storage` |
 | `adminEnqueueStorageMove` | POST | `/api/v1/admin/storage/assets/{asset_id}/move-jobs` | `operations.write` | `admin_storage` |
 | `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | `operations.write` | `admin_storage` |
@@ -80,8 +93,10 @@ Total: **76** administrative operations.
 | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `operations.read` | `admin_storage` |
 | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `operations.read` | `admin_storage` |
 | `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `operations.write` | `admin_storage` |
+| `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseTrackAsset` | DELETE | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin_catalog` |
 | `adminLockTrackAsset` | PUT | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin_catalog` |
+| `adminReplaceTrackCredits` | PUT | `/api/v1/admin/tracks/{track_id}/credits` | `catalog.admin.write` | `admin_catalog` |
 | `setTrackGenres` | PUT | `/api/v1/admin/tracks/{track_id}/genres` | `catalog.admin.write` | `admin_catalog` |
 | `adminTrackLocks` | GET | `/api/v1/admin/tracks/{track_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseTrackLock` | DELETE | `/api/v1/admin/tracks/{track_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |

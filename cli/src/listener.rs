@@ -2,10 +2,11 @@
 //! preferences (including genre exclusions), the closed genre registry and
 //! automatic-playback selection.
 //!
-//! These operations are published for interactive sessions. The 1.0.1 device
-//! grant issues an automation credential, which the API deliberately does not
-//! authorize for this listener-state surface; use a native interactive session
-//! (`auth login --method magic-link`) and never synthesize one fact from another.
+//! These operations accept either a device credential carrying
+//! `listener.read`/`listener.write` (the scopes are bound to the owning account)
+//! or a native interactive session. Account-security and credential-management
+//! routes remain interactive-session-only (`auth login --method magic-link`);
+//! never synthesize one listener fact from another.
 
 use crate::{
     client::ApiClient,

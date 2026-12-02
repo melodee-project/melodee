@@ -55,24 +55,60 @@ fn loopback(host: &str) -> bool {
     matches!(host, "127.0.0.1" | "::1" | "[::1]" | "localhost")
 }
 
+fn public_v4(address: std::net::Ipv4Addr) -> bool {
+    let octets = address.octets();
+    !(address.is_private()
+        || address.is_loopback()
+        || address.is_link_local()
+        || address.is_broadcast()
+        || address.is_unspecified()
+        || address.is_multicast()
+        // "This network", carrier-grade NAT, IETF protocol assignments,
+        // benchmarking and reserved space are not public destinations.
+        || octets[0] == 0
+        || (octets[0] == 100 && (64..=127).contains(&octets[1]))
+        || (octets[0] == 192 && octets[1] == 0 && octets[2] == 0)
+        || (octets[0] == 198 && matches!(octets[1], 18 | 19))
+        || octets[0] >= 240)
+}
+
+#[allow(clippy::cast_possible_truncation)] // low byte of a segment is intentional
+fn public_v6(address: std::net::Ipv6Addr) -> bool {
+    // IPv4-mapped, NAT64 and 6to4 addresses can reach IPv4 destinations; judge
+    // the embedded address rather than the wrapper.
+    if let Some(mapped) = address.to_ipv4_mapped() {
+        return public_v4(mapped);
+    }
+    let segments = address.segments();
+    if segments[0] == 0x0064 && segments[1] == 0xff9b && segments[2..6] == [0, 0, 0, 0] {
+        let embedded = std::net::Ipv4Addr::new(
+            (segments[6] >> 8) as u8,
+            segments[6] as u8,
+            (segments[7] >> 8) as u8,
+            segments[7] as u8,
+        );
+        return public_v4(embedded);
+    }
+    if segments[0] == 0x2002 {
+        let embedded = std::net::Ipv4Addr::new(
+            (segments[1] >> 8) as u8,
+            segments[1] as u8,
+            (segments[2] >> 8) as u8,
+            segments[2] as u8,
+        );
+        return public_v4(embedded);
+    }
+    !(address.is_loopback()
+        || address.is_unspecified()
+        || address.is_multicast()
+        || (segments[0] & 0xfe00) == 0xfc00
+        || (segments[0] & 0xffc0) == 0xfe80)
+}
+
 fn public_address(address: std::net::IpAddr) -> bool {
     match address {
-        std::net::IpAddr::V4(address) => {
-            !(address.is_private()
-                || address.is_loopback()
-                || address.is_link_local()
-                || address.is_broadcast()
-                || address.is_unspecified()
-                || address.is_multicast())
-        }
-        std::net::IpAddr::V6(address) => {
-            let segments = address.segments();
-            !(address.is_loopback()
-                || address.is_unspecified()
-                || address.is_multicast()
-                || (segments[0] & 0xfe00) == 0xfc00
-                || (segments[0] & 0xffc0) == 0xfe80)
-        }
+        std::net::IpAddr::V4(address) => public_v4(address),
+        std::net::IpAddr::V6(address) => public_v6(address),
     }
 }
 
@@ -296,6 +332,14 @@ mod address_tests {
             "::1",
             "fc00::1",
             "fe80::1",
+            "::ffff:127.0.0.1",
+            "::ffff:10.0.0.1",
+            "64:ff9b::7f00:1",
+            "2002:7f00:1::",
+            "100.64.0.1",
+            "198.18.0.1",
+            "192.0.0.1",
+            "240.0.0.1",
         ] {
             assert!(
                 !public_address(address.parse().expect("address")),
@@ -303,6 +347,9 @@ mod address_tests {
             );
         }
         assert!(public_address("1.1.1.1".parse().expect("public")));
+        assert!(public_address(
+            "::ffff:8.8.8.8".parse().expect("mapped public")
+        ));
         assert!(public_address(
             "2606:4700:4700::1111".parse().expect("public")
         ));

@@ -188,6 +188,28 @@ pub async fn store_object(
     })
 }
 
+/// Retire a protected object that was published for a registration which then
+/// failed. The row is retired so no credential can reference it; storage garbage
+/// collection reclaims the unreferenced auxiliary file.
+///
+/// # Errors
+/// Returns [`PasskeyError`] for database failure.
+pub async fn retire_object(
+    pool: &PgPool,
+    public_id: PublicId<kind::AuthObject>,
+    now: Timestamp,
+) -> Result<bool, PasskeyError> {
+    let updated = sqlx::query(
+        "UPDATE auth_protected_object SET retired_at = to_timestamp($2::bigint / 1000.0) \
+         WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(public_id.as_uuid())
+    .bind(millis(now))
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected() == 1)
+}
+
 /// Register a credential pointing at a protected public-key object.
 ///
 /// # Errors

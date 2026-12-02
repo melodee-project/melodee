@@ -96,6 +96,8 @@ pub struct TrackDetailRow {
     pub preferred_digest: Option<String>,
     /// Whether at least one published/verified location exists.
     pub playable: bool,
+    /// Optimistic revision for conditional editorial updates.
+    pub revision: i64,
 }
 
 /// A playable preferred asset location.
@@ -131,8 +133,11 @@ type RawTrackDetail = (
     Option<String>,
     Option<String>,
     bool,
+    i64,
 );
 type RawLocation = (Uuid, String, String, i64, Option<i64>, i64, String, String);
+type RawArtistDetail = (Uuid, String, String, Option<String>, i64, i64, i64);
+type RawTrackMembership = (Uuid, Uuid, String, String, i16, i16, bool, Option<String>);
 
 /// Search rows for all three Catalog types.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,7 +352,8 @@ pub async fn track_detail(
                 a.public_id, a.media_format, a.content_digest, \
                 EXISTS (SELECT 1 FROM asset_location l \
                         WHERE l.asset_id = a.id AND l.state IN ('published', 'verified') \
-                          AND a.lifecycle_state = 'available') \
+                          AND a.lifecycle_state = 'available'), \
+                t.revision \
          FROM track t \
          LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
          WHERE t.public_id = $1 AND t.retired_at IS NULL",
@@ -357,7 +363,7 @@ pub async fn track_detail(
     .fetch_optional(pool)
     .await?;
     Ok(row.map(
-        |(public_id, title, duration_ms, favorite, asset, format, digest, playable)| {
+        |(public_id, title, duration_ms, favorite, asset, format, digest, playable, revision)| {
             TrackDetailRow {
                 track: TrackRow {
                     public_id: PublicId::from_uuid(public_id),
@@ -369,6 +375,7 @@ pub async fn track_detail(
                 preferred_format: format,
                 preferred_digest: digest,
                 playable,
+                revision,
             }
         },
     ))
@@ -801,4 +808,809 @@ fn location_from_row(
         relative_path,
         volume_status: status,
     }
+}
+
+// ------------------------------------------------------------------------- //
+// PROD-03 — self-contained Artist and Track relationship read models
+// ------------------------------------------------------------------------- //
+
+/// One Artist alias projection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistAliasRow {
+    /// Alias display text.
+    pub name: String,
+    /// Scope namespace.
+    pub scope: String,
+}
+
+/// Self-contained Artist detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArtistDetailRow {
+    /// Public identifier.
+    pub public_id: PublicId<kind::Artist>,
+    /// Display name.
+    pub display_name: String,
+    /// Artist kind.
+    pub kind: String,
+    /// Optional sort name.
+    pub sort_name: Option<String>,
+    /// Optimistic revision for conditional editorial updates.
+    pub revision: i64,
+    /// Active aliases, bounded.
+    pub aliases: Vec<ArtistAliasRow>,
+    /// Number of Releases where the Artist is main or credited.
+    pub release_count: i64,
+    /// Number of Track credit rows for the Artist.
+    pub track_credit_count: i64,
+}
+
+/// Read one Artist with bounded relationship inventory.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn artist_detail(
+    pool: &PgPool,
+    public_id: Uuid,
+) -> Result<Option<ArtistDetailRow>, StoreError> {
+    let row: Option<RawArtistDetail> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name, a.kind, a.sort_name, a.revision, \
+                (SELECT count(*) FROM release r \
+                   WHERE r.retired_at IS NULL AND (r.main_artist_id = a.id \
+                     OR EXISTS (SELECT 1 FROM release_credit c WHERE c.release_id = r.id \
+                                  AND c.artist_id = a.id)))::bigint, \
+                (SELECT count(*) FROM track_artist_credit c JOIN track t ON t.id = c.track_id \
+                   WHERE c.artist_id = a.id AND t.retired_at IS NULL)::bigint \
+         FROM artist a WHERE a.public_id = $1 AND a.retired_at IS NULL",
+    )
+    .bind(public_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some((public_id, display_name, kind, sort_name, revision, release_count, track_count)) =
+        row
+    else {
+        return Ok(None);
+    };
+    let artist_key: (i64,) = sqlx::query_as("SELECT id FROM artist WHERE public_id = $1")
+        .bind(public_id)
+        .fetch_one(pool)
+        .await?;
+    let aliases: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, scope FROM artist_alias WHERE artist_id = $1 \
+         ORDER BY scope, name_key, id LIMIT 100",
+    )
+    .bind(artist_key.0)
+    .fetch_all(pool)
+    .await?;
+    Ok(Some(ArtistDetailRow {
+        public_id: PublicId::from_uuid(public_id),
+        display_name,
+        kind,
+        sort_name,
+        revision,
+        aliases: aliases
+            .into_iter()
+            .map(|(name, scope)| ArtistAliasRow { name, scope })
+            .collect(),
+        release_count,
+        track_credit_count: track_count,
+    }))
+}
+
+/// Releases where an Artist is the main Artist or an additional credit.
+///
+/// Ordering is stable identity order with a public-id cursor so a cold Artist
+/// link can page large discographies without relying on earlier navigation.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn artist_releases(
+    pool: &PgPool,
+    artist_public: Uuid,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ReleaseRow>, StoreError> {
+    let rows: Vec<RawRelease> = sqlx::query_as(
+        "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
+                a.public_id, a.display_name, r.revision \
+         FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.retired_at IS NULL AND (r.main_artist_id = (SELECT id FROM artist \
+                WHERE public_id = $1) \
+           OR EXISTS (SELECT 1 FROM release_credit c WHERE c.release_id = r.id \
+                        AND c.artist_id = (SELECT id FROM artist WHERE public_id = $1))) \
+           AND ($2::uuid IS NULL OR r.id > (SELECT id FROM release WHERE public_id = $2)) \
+         ORDER BY r.id LIMIT $3",
+    )
+    .bind(artist_public)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(release_row_from).collect())
+}
+
+fn release_row_from(
+    (public_id, title, kind, classification, original_year, main_artist_id, main_artist, revision): RawRelease,
+) -> ReleaseRow {
+    ReleaseRow {
+        public_id: PublicId::from_uuid(public_id),
+        title,
+        kind,
+        classification,
+        original_year,
+        main_artist_id: PublicId::from_uuid(main_artist_id),
+        main_artist,
+        revision,
+    }
+}
+
+/// One Track credit projection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackCreditRow {
+    /// Credited Artist public id.
+    pub artist_id: PublicId<kind::Artist>,
+    /// Credited Artist display name.
+    pub artist_name: String,
+    /// Credit role.
+    pub role: String,
+    /// Position within the role.
+    pub position: i16,
+    /// Retained source billing text.
+    pub billing_text: Option<String>,
+}
+
+/// One Release membership projection for a Track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackMembershipRow {
+    /// Membership public id.
+    pub public_id: PublicId<kind::Membership>,
+    /// Owning Release public id.
+    pub release_id: PublicId<kind::Release>,
+    /// Owning Release title.
+    pub release_title: String,
+    /// Release kind.
+    pub release_kind: String,
+    /// Disc number.
+    pub disc_number: i16,
+    /// Position.
+    pub position: i16,
+    /// Whether this is an accepted addition.
+    pub is_addition: bool,
+    /// Contextual display-title override.
+    pub display_title: Option<String>,
+}
+
+/// Credits for one Track, ordered by role then position.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_credits(
+    pool: &PgPool,
+    track_public: Uuid,
+    limit: i64,
+) -> Result<Vec<TrackCreditRow>, StoreError> {
+    let rows: Vec<(Uuid, String, String, i16, Option<String>)> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name, c.role, c.position, c.billing_text \
+         FROM track_artist_credit c JOIN artist a ON a.id = c.artist_id \
+         JOIN track t ON t.id = c.track_id \
+         WHERE t.public_id = $1 AND t.retired_at IS NULL \
+         ORDER BY c.role, c.position, c.id LIMIT $2",
+    )
+    .bind(track_public)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(artist_id, artist_name, role, position, billing_text)| TrackCreditRow {
+                artist_id: PublicId::from_uuid(artist_id),
+                artist_name,
+                role,
+                position,
+                billing_text,
+            },
+        )
+        .collect())
+}
+
+/// Release memberships for one Track, ordered by Release then position.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_memberships(
+    pool: &PgPool,
+    track_public: Uuid,
+    limit: i64,
+) -> Result<Vec<TrackMembershipRow>, StoreError> {
+    let rows: Vec<RawTrackMembership> = sqlx::query_as(
+        "SELECT m.public_id, r.public_id, r.title, r.release_kind, m.disc_number, m.position, \
+                m.is_addition, m.display_title \
+         FROM release_membership m JOIN release r ON r.id = m.release_id \
+         JOIN track t ON t.id = m.track_id \
+         WHERE t.public_id = $1 AND t.retired_at IS NULL AND r.retired_at IS NULL \
+         ORDER BY r.id, m.disc_number, m.position, m.id LIMIT $2",
+    )
+    .bind(track_public)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                public_id,
+                release_id,
+                release_title,
+                release_kind,
+                disc_number,
+                position,
+                is_addition,
+                display_title,
+            )| TrackMembershipRow {
+                public_id: PublicId::from_uuid(public_id),
+                release_id: PublicId::from_uuid(release_id),
+                release_title,
+                release_kind,
+                disc_number,
+                position,
+                is_addition,
+                display_title,
+            },
+        )
+        .collect())
+}
+
+/// Total Release memberships for a Track (bounded detail is a separate page).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_membership_count(pool: &PgPool, track_public: Uuid) -> Result<i64, StoreError> {
+    let (count,): (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM release_membership m JOIN track t ON t.id = m.track_id \
+         WHERE t.public_id = $1 AND t.retired_at IS NULL",
+    )
+    .bind(track_public)
+    .fetch_one(pool)
+    .await?;
+    Ok(count)
+}
+
+// ------------------------------------------------------------------------- //
+// PROD-04 — bounded server-side Track filtering and stable sorting
+// ------------------------------------------------------------------------- //
+
+/// Supported Track browse sort keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackSort {
+    /// Canonical title key.
+    Title,
+    /// First credited performance Artist name key.
+    Artist,
+    /// First Release title key.
+    Release,
+    /// First Release original year.
+    Year,
+}
+
+impl TrackSort {
+    /// Parse a published sort token.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "title" => Some(Self::Title),
+            "artist" => Some(Self::Artist),
+            "release" => Some(Self::Release),
+            "year" => Some(Self::Year),
+            _ => None,
+        }
+    }
+
+    /// Stable token used by the cursor and the contract.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Title => "title",
+            Self::Artist => "artist",
+            Self::Release => "release",
+            Self::Year => "year",
+        }
+    }
+}
+
+/// One validated Track browse query.
+#[derive(Debug, Clone)]
+pub struct TrackBrowse<'a> {
+    /// Title substring.
+    pub title: Option<&'a str>,
+    /// Credited Artist substring.
+    pub artist: Option<&'a str>,
+    /// Release title substring.
+    pub release: Option<&'a str>,
+    /// Canonical genre substring.
+    pub genre: Option<&'a str>,
+    /// Release original year.
+    pub year: Option<i16>,
+    /// Sort key.
+    pub sort: TrackSort,
+    /// Descending order.
+    pub descending: bool,
+    /// Cursor sort key from the previous page.
+    pub after_key: Option<String>,
+    /// Internal cursor Track key from the previous page.
+    pub after_id: Option<i64>,
+    /// Page size (1..=100).
+    pub limit: i64,
+}
+
+/// One Track browse row plus its sort key for the next cursor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackBrowseRow {
+    /// Summary fields.
+    pub track: TrackRow,
+    /// Value of the selected sort expression.
+    pub sort_key: String,
+}
+
+fn like_pattern(value: &str) -> Result<String, StoreError> {
+    let key = melodee_domain::text::search_key(value).ok_or_else(|| {
+        StoreError::InvalidInput("a filter value has no usable search key".to_owned())
+    })?;
+    Ok(format!(
+        "%{}%",
+        key.as_str()
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    ))
+}
+
+fn track_sort_expression(sort: TrackSort) -> &'static str {
+    match sort {
+        TrackSort::Title => "t.title_key",
+        TrackSort::Artist => {
+            "COALESCE((SELECT ar.name_key FROM track_artist_credit c \
+               JOIN artist ar ON ar.id = c.artist_id WHERE c.track_id = t.id \
+               ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id LIMIT 1), '')"
+        }
+        TrackSort::Release => {
+            "COALESCE((SELECT r.title_key FROM release_membership m \
+               JOIN release r ON r.id = m.release_id WHERE m.track_id = t.id \
+               AND r.retired_at IS NULL \
+               ORDER BY m.disc_number, m.position, m.id LIMIT 1), '')"
+        }
+        TrackSort::Year => {
+            "COALESCE((SELECT r.original_year::text FROM release_membership m \
+               JOIN release r ON r.id = m.release_id WHERE m.track_id = t.id \
+               AND r.retired_at IS NULL \
+               ORDER BY m.disc_number, m.position, m.id LIMIT 1), '')"
+        }
+    }
+}
+
+/// List Tracks against the full catalog with server-side filters, a stable sort
+/// and a keyset cursor.
+///
+/// Every supported sort has the internal Track key as a deterministic
+/// tie-breaker, so equal titles/Artists/Releases/years cannot duplicate or omit
+/// a row across pages.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an unusable filter and
+/// [`StoreError`] for database failure.
+pub async fn list_tracks_filtered(
+    pool: &PgPool,
+    account: i64,
+    browse: &TrackBrowse<'_>,
+) -> Result<Vec<TrackBrowseRow>, StoreError> {
+    let title = browse.title.map(like_pattern).transpose()?;
+    let artist = browse.artist.map(like_pattern).transpose()?;
+    let release = browse.release.map(like_pattern).transpose()?;
+    let genre = browse.genre.map(like_pattern).transpose()?;
+    let expression = track_sort_expression(browse.sort);
+    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+        "SELECT t.public_id, t.title, a.duration_ms, EXISTS (SELECT 1 FROM track_favorite f \
+           WHERE f.track_id = t.id AND f.account_id = ",
+    );
+    qb.push_bind(account);
+    qb.push(") AS favorite, (");
+    qb.push(expression);
+    qb.push(
+        ") AS sort_key FROM track t \
+             LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
+             WHERE t.retired_at IS NULL",
+    );
+    if let Some(pattern) = title {
+        qb.push(" AND t.title_key LIKE ");
+        qb.push_bind(pattern);
+        qb.push(" ESCAPE '\\'");
+    }
+    if let Some(pattern) = artist {
+        qb.push(
+            " AND EXISTS (SELECT 1 FROM track_artist_credit c2 \
+               JOIN artist ar2 ON ar2.id = c2.artist_id \
+               WHERE c2.track_id = t.id AND ar2.retired_at IS NULL \
+                 AND ar2.name_key LIKE ",
+        );
+        qb.push_bind(pattern);
+        qb.push(" ESCAPE '\\')");
+    }
+    if let Some(pattern) = release {
+        qb.push(
+            " AND EXISTS (SELECT 1 FROM release_membership m2 \
+               JOIN release r2 ON r2.id = m2.release_id \
+               WHERE m2.track_id = t.id AND r2.retired_at IS NULL AND r2.title_key LIKE ",
+        );
+        qb.push_bind(pattern);
+        qb.push(" ESCAPE '\\')");
+    }
+    if let Some(pattern) = genre {
+        qb.push(
+            " AND EXISTS (SELECT 1 FROM track_genre g2 JOIN genre ge ON ge.id = g2.genre_id \
+               WHERE g2.track_id = t.id AND ge.name_key LIKE ",
+        );
+        qb.push_bind(pattern);
+        qb.push(" ESCAPE '\\')");
+    }
+    if let Some(year) = browse.year {
+        qb.push(
+            " AND EXISTS (SELECT 1 FROM release_membership m3 \
+               JOIN release r3 ON r3.id = m3.release_id WHERE m3.track_id = t.id \
+                 AND r3.retired_at IS NULL AND r3.original_year = ",
+        );
+        qb.push_bind(year);
+        qb.push(")");
+    }
+    if let (Some(key), Some(id)) = (browse.after_key.as_ref(), browse.after_id) {
+        let comparator = if browse.descending { "<" } else { ">" };
+        qb.push(" AND ((");
+        qb.push(expression);
+        qb.push(") COLLATE \"C\", t.id) ");
+        qb.push(comparator);
+        qb.push(" (");
+        qb.push_bind(key.clone());
+        qb.push("::text COLLATE \"C\", ");
+        qb.push_bind(id);
+        qb.push("::bigint)");
+    }
+    let direction = if browse.descending { "DESC" } else { "ASC" };
+    qb.push(" ORDER BY (");
+    qb.push(expression);
+    qb.push(") COLLATE \"C\" ");
+    qb.push(direction);
+    qb.push(", t.id ");
+    qb.push(direction);
+    qb.push(" LIMIT ");
+    qb.push_bind(browse.limit);
+    let rows: Vec<(Uuid, String, Option<i64>, bool, String)> =
+        qb.build_query_as().fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, title, duration_ms, favorite, sort_key)| TrackBrowseRow {
+                track: TrackRow {
+                    public_id: PublicId::from_uuid(public_id),
+                    title,
+                    duration_ms,
+                    favorite,
+                },
+                sort_key,
+            },
+        )
+        .collect())
+}
+
+// ------------------------------------------------------------------------- //
+// PROD-05 — native search continuation
+// ------------------------------------------------------------------------- //
+
+/// One per-type search continuation position.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchCursor {
+    /// Relevance rank (0 exact, 1 prefix, 2 substring).
+    pub rank: i32,
+    /// Normalized sort key of the last row.
+    pub key: String,
+    /// Public id of the last row.
+    pub id: Uuid,
+}
+
+/// One search page with an optional continuation per type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchPage {
+    /// Matching Artists.
+    pub artists: Vec<ArtistRow>,
+    /// Matching Releases.
+    pub releases: Vec<ReleaseRow>,
+    /// Matching Tracks.
+    pub tracks: Vec<TrackRow>,
+    /// Continuation for Artists when more matches exist.
+    pub next_artists: Option<SearchCursor>,
+    /// Continuation for Releases when more matches exist.
+    pub next_releases: Option<SearchCursor>,
+    /// Continuation for Tracks when more matches exist.
+    pub next_tracks: Option<SearchCursor>,
+}
+
+fn search_patterns(key: &str) -> (String, String, String) {
+    let escaped = key
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    (
+        format!("%{escaped}%"),
+        format!("{escaped}%"),
+        format!("%{escaped}%"),
+    )
+}
+
+type RawSearchArtist = (Uuid, String, String, i32);
+type RawSearchRelease = (
+    Uuid,
+    String,
+    String,
+    String,
+    i16,
+    Uuid,
+    String,
+    i64,
+    String,
+    i32,
+);
+type RawSearchTrack = (Uuid, String, Option<i64>, bool, String, i32);
+
+async fn search_artists_page(
+    pool: &PgPool,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+    limit: i64,
+    cursor: Option<&SearchCursor>,
+) -> Result<(Vec<ArtistRow>, Option<SearchCursor>), StoreError> {
+    let rows: Vec<RawSearchArtist> = sqlx::query_as(
+        "SELECT public_id, display_name, name_key, rank FROM ( \
+           SELECT a.public_id, a.display_name, a.name_key, a.id, \
+                  CASE WHEN a.name_key = $1 THEN 0 \
+                       WHEN a.name_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
+           FROM artist a WHERE a.retired_at IS NULL \
+             AND (a.name_key = $1 OR a.name_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND a.name_key LIKE $4 ESCAPE '\\')) \
+         ) x \
+         WHERE ($5::int IS NULL OR (rank, name_key COLLATE \"C\", public_id) > ($5, $6::text COLLATE \"C\", $7::uuid)) \
+         ORDER BY rank, name_key COLLATE \"C\", public_id LIMIT $8",
+    )
+    .bind(key)
+    .bind(prefix)
+    .bind(allow_substring)
+    .bind(pattern)
+    .bind(cursor.map(|cursor| cursor.rank))
+    .bind(cursor.map(|cursor| cursor.key.clone()))
+    .bind(cursor.map(|cursor| cursor.id))
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    let next = rows.last().map(|(_, _, key, rank)| SearchCursor {
+        rank: *rank,
+        key: key.clone(),
+        id: rows.last().map_or_default(|row| row.0),
+    });
+    let items: Vec<ArtistRow> = rows
+        .into_iter()
+        .map(|(public_id, display_name, _, _)| ArtistRow {
+            public_id: PublicId::from_uuid(public_id),
+            display_name,
+        })
+        .collect();
+    let next = (i64::try_from(items.len()).unwrap_or(i64::MAX) >= limit)
+        .then_some(next)
+        .flatten();
+    Ok((items, next))
+}
+
+async fn search_releases_page(
+    pool: &PgPool,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+    limit: i64,
+    cursor: Option<&SearchCursor>,
+) -> Result<(Vec<ReleaseRow>, Option<SearchCursor>), StoreError> {
+    let rows: Vec<RawSearchRelease> = sqlx::query_as(
+        "SELECT public_id, title, release_kind, classification, original_year, \
+                main_artist_id, main_artist, revision, title_key, rank FROM ( \
+           SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
+                  a.public_id AS main_artist_id, a.display_name AS main_artist, r.revision, \
+                  r.title_key, r.id, \
+                  CASE WHEN r.title_key = $1 THEN 0 \
+                       WHEN r.title_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
+           FROM release r JOIN artist a ON a.id = r.main_artist_id \
+           WHERE r.retired_at IS NULL \
+             AND (r.title_key = $1 OR r.title_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND r.title_key LIKE $4 ESCAPE '\\')) \
+         ) x \
+         WHERE ($5::int IS NULL OR (rank, title_key COLLATE \"C\", public_id) > ($5, $6::text COLLATE \"C\", $7::uuid)) \
+         ORDER BY rank, title_key COLLATE \"C\", public_id LIMIT $8",
+    )
+    .bind(key)
+    .bind(prefix)
+    .bind(allow_substring)
+    .bind(pattern)
+    .bind(cursor.map(|cursor| cursor.rank))
+    .bind(cursor.map(|cursor| cursor.key.clone()))
+    .bind(cursor.map(|cursor| cursor.id))
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    let next = rows.last().map(|row| SearchCursor {
+        rank: row.9,
+        key: row.8.clone(),
+        id: row.0,
+    });
+    let count = rows.len();
+    let items: Vec<ReleaseRow> = rows
+        .into_iter()
+        .map(
+            |(
+                public_id,
+                title,
+                kind,
+                classification,
+                original_year,
+                main_artist_id,
+                main_artist,
+                revision,
+                _,
+                _,
+            )| ReleaseRow {
+                public_id: PublicId::from_uuid(public_id),
+                title,
+                kind,
+                classification,
+                original_year,
+                main_artist_id: PublicId::from_uuid(main_artist_id),
+                main_artist,
+                revision,
+            },
+        )
+        .collect();
+    let next = (i64::try_from(count).unwrap_or(i64::MAX) >= limit)
+        .then_some(next)
+        .flatten();
+    Ok((items, next))
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn search_tracks_page(
+    pool: &PgPool,
+    account: i64,
+    key: &str,
+    prefix: &str,
+    pattern: &str,
+    allow_substring: bool,
+    limit: i64,
+    cursor: Option<&SearchCursor>,
+) -> Result<(Vec<TrackRow>, Option<SearchCursor>), StoreError> {
+    let rows: Vec<RawSearchTrack> = sqlx::query_as(
+        "SELECT public_id, title, duration_ms, favorite, title_key, rank FROM ( \
+           SELECT t.public_id, t.title, a.duration_ms, \
+                  EXISTS (SELECT 1 FROM track_favorite f \
+                          WHERE f.track_id = t.id AND f.account_id = $9) AS favorite, \
+                  t.title_key, t.id, \
+                  CASE WHEN t.title_key = $1 THEN 0 \
+                       WHEN t.title_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
+           FROM track t LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
+           WHERE t.retired_at IS NULL \
+             AND (t.title_key = $1 OR t.title_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND t.title_key LIKE $4 ESCAPE '\\')) \
+         ) x \
+         WHERE ($5::int IS NULL OR (rank, title_key COLLATE \"C\", public_id) > ($5, $6::text COLLATE \"C\", $7::uuid)) \
+         ORDER BY rank, title_key COLLATE \"C\", public_id LIMIT $8",
+    )
+    .bind(key)
+    .bind(prefix)
+    .bind(allow_substring)
+    .bind(pattern)
+    .bind(cursor.map(|cursor| cursor.rank))
+    .bind(cursor.map(|cursor| cursor.key.clone()))
+    .bind(cursor.map(|cursor| cursor.id))
+    .bind(limit)
+    .bind(account)
+    .fetch_all(pool)
+    .await?;
+    let next = rows.last().map(|row| SearchCursor {
+        rank: row.5,
+        key: row.4.clone(),
+        id: row.0,
+    });
+    let count = rows.len();
+    let items: Vec<TrackRow> = rows
+        .into_iter()
+        .map(|(public_id, title, duration_ms, favorite, _, _)| TrackRow {
+            public_id: PublicId::from_uuid(public_id),
+            title,
+            duration_ms,
+            favorite,
+        })
+        .collect();
+    let next = (i64::try_from(count).unwrap_or(i64::MAX) >= limit)
+        .then_some(next)
+        .flatten();
+    Ok((items, next))
+}
+
+/// Search Artists, Releases and Tracks with per-type continuation.
+///
+/// Ordering is deterministic: exact normalized match first, then prefix, then
+/// (for short queries) substring; each rank is ordered by normalized key and
+/// public identity. A continuation cursor resumes one type at its last rank/key.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::too_many_arguments)]
+pub async fn search_page(
+    pool: &PgPool,
+    account: i64,
+    key: &str,
+    limit: i64,
+    include_artists: bool,
+    include_releases: bool,
+    include_tracks: bool,
+    artists_cursor: Option<&SearchCursor>,
+    releases_cursor: Option<&SearchCursor>,
+    tracks_cursor: Option<&SearchCursor>,
+) -> Result<SearchPage, StoreError> {
+    let (pattern, prefix, _) = search_patterns(key);
+    let allow_substring = key.split_whitespace().count() < 3;
+    let (artists, next_artists) = if include_artists {
+        search_artists_page(
+            pool,
+            key,
+            &prefix,
+            &pattern,
+            allow_substring,
+            limit,
+            artists_cursor,
+        )
+        .await?
+    } else {
+        (Vec::new(), None)
+    };
+    let (releases, next_releases) = if include_releases {
+        search_releases_page(
+            pool,
+            key,
+            &prefix,
+            &pattern,
+            allow_substring,
+            limit,
+            releases_cursor,
+        )
+        .await?
+    } else {
+        (Vec::new(), None)
+    };
+    let (tracks, next_tracks) = if include_tracks {
+        search_tracks_page(
+            pool,
+            account,
+            key,
+            &prefix,
+            &pattern,
+            allow_substring,
+            limit,
+            tracks_cursor,
+        )
+        .await?
+    } else {
+        (Vec::new(), None)
+    };
+    Ok(SearchPage {
+        artists,
+        releases,
+        tracks,
+        next_artists,
+        next_releases,
+        next_tracks,
+    })
 }

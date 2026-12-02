@@ -451,8 +451,8 @@ pub async fn callback_sign_in(
         account,
         "google",
         now,
-        15 * 60 * 1_000,
-        30 * 24 * 60 * 60 * 1_000,
+        crate::auth::DEFAULT_SESSION_ROTATION_MS,
+        crate::auth::DEFAULT_SESSION_ABSOLUTE_MS,
     )
     .await
     .map_err(|error| match error {

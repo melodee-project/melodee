@@ -76,9 +76,10 @@ const REQUIRED_SCHEMAS = [
 ];
 
 const EXPECTED_SURFACE = {
-  paths: 160,
-  operations: 184,
-  schemas: 215,
+  paths: 174,
+  operations: 199,
+  schemas: 245,
+  administrativeOperations: 89,
 };
 
 const GENERATED_HEADER = `/**
@@ -164,6 +165,7 @@ const actualSurface = {
   paths: Object.keys(document.paths ?? {}).length,
   operations: operationIds.size,
   schemas: schemaNames.size,
+  administrativeOperations,
 };
 for (const [key, expected] of Object.entries(EXPECTED_SURFACE)) {
   if (actualSurface[key] !== expected) {

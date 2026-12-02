@@ -38,7 +38,29 @@ pub use session::{
 };
 pub use token::{SessionToken, TokenDigest, TokenError};
 
-/// Default absolute lifetime of one session family in milliseconds (90 days).
-pub const DEFAULT_SESSION_ABSOLUTE_MS: u64 = 90 * 24 * 60 * 60 * 1_000;
-/// Default rotation interval in milliseconds (15 minutes).
+/// Absolute lifetime of one interactive session family: 30 days.
+///
+/// One approved policy applies to every interactive sign-in method (bootstrap,
+/// magic link, passkey, Google, recovery). Thirty days keeps unattended
+/// listening/device use practical while bounding the life of a stolen cookie;
+/// rotation every 15 minutes limits an access-token exposure to one window
+/// without requiring interactive re-authentication for ordinary refreshes.
+/// Device grants issue a separate automation credential, not this family.
+pub const DEFAULT_SESSION_ABSOLUTE_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
+/// Rotation interval for an interactive session token (15 minutes).
 pub const DEFAULT_SESSION_ROTATION_MS: u64 = 15 * 60 * 1_000;
+/// Lifetime of a credential issued by an approved device grant (30 days).
+pub const DEVICE_CREDENTIAL_LIFETIME_MS: u64 = 30 * 24 * 60 * 60 * 1_000;
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+
+    #[test]
+    fn one_interactive_session_policy_applies_to_every_method() {
+        assert_eq!(DEFAULT_SESSION_ROTATION_MS, 15 * 60 * 1_000);
+        assert_eq!(DEFAULT_SESSION_ABSOLUTE_MS, 30 * 24 * 60 * 60 * 1_000);
+        const { assert!(DEFAULT_SESSION_ROTATION_MS < DEFAULT_SESSION_ABSOLUTE_MS) };
+        assert_eq!(DEVICE_CREDENTIAL_LIFETIME_MS, DEFAULT_SESSION_ABSOLUTE_MS);
+    }
+}

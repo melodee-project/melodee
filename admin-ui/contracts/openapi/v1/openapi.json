@@ -254,10 +254,38 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "revision": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "credits": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackCredit"
+                }
+              },
+              "memberships": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/TrackMembershipRef"
+                }
+              },
+              "membershipTotal": {
+                "type": "integer",
+                "format": "int64"
+              },
+              "membershipsTruncated": {
+                "type": "boolean"
               }
             },
             "required": [
-              "genres"
+              "credits",
+              "genres",
+              "membershipTotal",
+              "memberships",
+              "membershipsTruncated",
+              "revision"
             ]
           }
         ]
@@ -334,6 +362,7 @@
         "type": "object",
         "required": [
           "artists",
+          "nextCursors",
           "releases",
           "tracks"
         ],
@@ -355,6 +384,9 @@
             "items": {
               "$ref": "#/components/schemas/Track"
             }
+          },
+          "nextCursors": {
+            "$ref": "#/components/schemas/SearchCursors"
           }
         }
       },
@@ -6341,6 +6373,975 @@
             }
           }
         }
+      },
+      "TrackCredit": {
+        "type": "object",
+        "required": [
+          "artistId",
+          "artistName",
+          "role",
+          "position"
+        ],
+        "properties": {
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artistName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "billingText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TrackMembershipRef": {
+        "type": "object",
+        "required": [
+          "id",
+          "releaseId",
+          "releaseTitle",
+          "releaseKind",
+          "discNumber",
+          "position",
+          "isAddition"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseTitle": {
+            "type": "string"
+          },
+          "releaseKind": {
+            "type": "string"
+          },
+          "discNumber": {
+            "type": "integer"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "isAddition": {
+            "type": "boolean"
+          },
+          "displayTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SearchCursors": {
+        "type": "object",
+        "properties": {
+          "artists": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releases": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tracks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ArtistAlias": {
+        "type": "object",
+        "required": [
+          "name",
+          "scope"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtistDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "revision",
+          "aliases",
+          "releases",
+          "releaseCount",
+          "trackCreditCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "group",
+              "ensemble",
+              "orchestra",
+              "choir",
+              "organization",
+              "system"
+            ]
+          },
+          "sortName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistAlias"
+            }
+          },
+          "releases": {
+            "$ref": "#/components/schemas/PageRelease"
+          },
+          "releaseCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trackCreditCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtistEditRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "sortName": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "person",
+              "group",
+              "ensemble",
+              "orchestra",
+              "choir",
+              "organization",
+              "system"
+            ]
+          }
+        }
+      },
+      "ReleaseEditRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "originalYear": {
+            "type": "integer",
+            "minimum": 1877,
+            "maximum": 2200
+          },
+          "mainArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "live",
+              "compilation",
+              "soundtrack",
+              "original_cast",
+              "classical",
+              "spoken_word",
+              "other"
+            ]
+          }
+        }
+      },
+      "TrackEditRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "title"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "TrackCreditInput": {
+        "type": "object",
+        "required": [
+          "artistId",
+          "role",
+          "position"
+        ],
+        "properties": {
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "primary_artist",
+              "featured_artist",
+              "composer",
+              "lyricist",
+              "arranger",
+              "conductor",
+              "orchestra",
+              "ensemble",
+              "soloist",
+              "narrator",
+              "producer",
+              "remixer",
+              "other"
+            ]
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "billingText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "TrackCreditsRequest": {
+        "type": "object",
+        "required": [
+          "revision",
+          "credits"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "credits": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/TrackCreditInput"
+            }
+          }
+        }
+      },
+      "EditResult": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AdminEditingVocabulary": {
+        "type": "object",
+        "required": [
+          "artistKinds",
+          "releaseClassifications",
+          "creditRoles"
+        ],
+        "properties": {
+          "artistKinds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "releaseClassifications": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "creditRoles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AdminInvitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "accountId",
+          "displayName",
+          "accountStatus",
+          "capabilities",
+          "invitedBy",
+          "createdAtMillis",
+          "expiresAtMillis",
+          "status",
+          "signInReady"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "accountStatus": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountCapability"
+            }
+          },
+          "invitedBy": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "expired",
+              "consumed",
+              "cancelled"
+            ]
+          },
+          "signInReady": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdminInvitationPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminInvitation"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AdminInvitationCreated": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/AdminInvitation"
+          },
+          {
+            "type": "object",
+            "required": [
+              "enrollmentToken",
+              "enrollmentPath"
+            ],
+            "properties": {
+              "enrollmentToken": {
+                "type": "string"
+              },
+              "enrollmentPath": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "AdminInvitationCreateRequest": {
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountCapability"
+            }
+          },
+          "expiresInHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 720,
+            "default": 168
+          }
+        }
+      },
+      "InvitationAcceptRequest": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "ReferenceKindCount": {
+        "type": "object",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DroppedCredit": {
+        "type": "object",
+        "required": [
+          "artistId",
+          "role",
+          "position"
+        ],
+        "properties": {
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer"
+          },
+          "billingText": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MergeJournalEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "fromTrackId",
+          "fromTrackTitle",
+          "toTrackId",
+          "toTrackTitle",
+          "actor",
+          "reason",
+          "mergedAtMillis",
+          "reversedAtMillis",
+          "reversedBy",
+          "reversedReason",
+          "movedReferences",
+          "droppedCredits",
+          "favoriteRecords",
+          "historySummaryRecords",
+          "reversible",
+          "reversalWindowDays"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromTrackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fromTrackTitle": {
+            "type": "string"
+          },
+          "toTrackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "toTrackTitle": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mergedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reversedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "reversedBy": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reversedReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "movedReferences": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "droppedCredits": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "favoriteRecords": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "historySummaryRecords": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reversible": {
+            "type": "boolean"
+          },
+          "reversalWindowDays": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "MergeJournalPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeJournalEntry"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "MergeJournalDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/MergeJournalEntry"
+          },
+          {
+            "type": "object",
+            "required": [
+              "referencesByKind",
+              "droppedCreditRows",
+              "droppedAssetLock",
+              "droppedFieldLocks"
+            ],
+            "properties": {
+              "referencesByKind": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceKindCount"
+                }
+              },
+              "droppedCreditRows": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DroppedCredit"
+                }
+              },
+              "droppedAssetLock": {
+                "type": "boolean"
+              },
+              "droppedFieldLocks": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "OwnerArtwork": {
+        "type": "object",
+        "required": [
+          "id",
+          "ownerKind",
+          "ownerId",
+          "revision",
+          "sourceKind",
+          "contentDigest",
+          "width",
+          "height",
+          "mediaType",
+          "byteSize",
+          "storageVolumeId",
+          "relativePath",
+          "createdAtMillis",
+          "retiredAtMillis",
+          "current",
+          "original",
+          "derivativeCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerKind": {
+            "type": "string",
+            "enum": [
+              "artist",
+              "release",
+              "track"
+            ]
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "sourceKind": {
+            "type": "string",
+            "enum": [
+              "upload",
+              "provider"
+            ]
+          },
+          "contentDigest": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "storageVolumeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "retiredAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "current": {
+            "type": "boolean"
+          },
+          "original": {
+            "type": "boolean"
+          },
+          "derivativeCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OwnerArtworkPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnerArtwork"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ArtworkDerivative": {
+        "type": "object",
+        "required": [
+          "recipe",
+          "width",
+          "height",
+          "format",
+          "contentDigest",
+          "byteSize",
+          "storageVolumeId",
+          "relativePath",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "recipe": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "format": {
+            "type": "string"
+          },
+          "contentDigest": {
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "storageVolumeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "relativePath": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OwnerArtworkDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OwnerArtwork"
+          },
+          {
+            "type": "object",
+            "required": [
+              "derivatives"
+            ],
+            "properties": {
+              "derivatives": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ArtworkDerivative"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "ArtworkPruneRequest": {
+        "type": "object",
+        "properties": {
+          "keepRevisions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 2
+          }
+        }
+      },
+      "ArtworkPruneResult": {
+        "type": "object",
+        "required": [
+          "keepRevisions",
+          "removed",
+          "filesRemoved"
+        ],
+        "properties": {
+          "keepRevisions": {
+            "type": "integer"
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "filesRemoved": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtworkCachePruneRequest": {
+        "type": "object",
+        "required": [
+          "maxBytes"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "ArtworkCachePruneResult": {
+        "type": "object",
+        "required": [
+          "maxBytes",
+          "beforeBytes",
+          "afterBytes",
+          "removedVariants",
+          "filesRemoved"
+        ],
+        "properties": {
+          "maxBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "beforeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "afterBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "removedVariants": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "filesRemoved": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     }
   },
@@ -6727,7 +7728,10 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
             }
           },
           {
@@ -6736,7 +7740,86 @@
             "required": false,
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "description": "Opaque cursor from the previous page; must match the current filters and sort."
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Canonical title substring."
+            }
+          },
+          {
+            "name": "artist",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Credited Artist substring."
+            }
+          },
+          {
+            "name": "release",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Release title substring."
+            }
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "Canonical genre substring."
+            }
+          },
+          {
+            "name": "year",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1877,
+              "maximum": 2200,
+              "description": "Release original year."
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "title",
+                "artist",
+                "release",
+                "year"
+              ],
+              "default": "title"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "default": "asc"
             }
           }
         ]
@@ -9967,7 +11050,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Response",
+            "description": "Reassessment report",
             "content": {
               "application/json": {
                 "schema": {
@@ -9996,16 +11079,19 @@
             }
           }
         },
-        "requestBody": {
-          "required": false,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object"
-              }
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
             }
           }
-        }
+        ]
       }
     },
     "/api/v1/admin/quality/calibration": {
@@ -10856,7 +11942,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Prune applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkPruneResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -10879,11 +11972,11 @@
           }
         },
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/ArtworkPruneRequest"
               }
             }
           }
@@ -10907,7 +12000,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Success"
+            "description": "Cache pruned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtworkCachePruneResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Invalid request"
@@ -10930,11 +12030,11 @@
           }
         },
         "requestBody": {
-          "required": false,
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object"
+                "$ref": "#/components/schemas/ArtworkCachePruneRequest"
               }
             }
           }
@@ -11218,7 +12318,18 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "dryRun",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ]
       }
     },
     "/api/v1/artworks/{artwork_id}/{revision}/{size}": {
@@ -18168,6 +19279,1367 @@
           },
           "404": {
             "description": "Unknown or unowned credential"
+          }
+        }
+      }
+    },
+    "/api/v1/artists/{artist_id}": {
+      "get": {
+        "operationId": "getArtist",
+        "summary": "Get Artist detail",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artist detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/accounts/invitations": {
+      "get": {
+        "operationId": "listAdminAccountInvitations",
+        "summary": "List account invitations",
+        "description": "Bounded invitation lifecycle inventory. Never returns the one-time token or its digest.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invitation page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInvitationPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAdminAccountInvitation",
+        "summary": "Provision an account with a one-time invitation",
+        "description": "Creates the account, its initial capability grants and a one-time enrollment token in one transaction. The raw token is returned once and never stored or logged.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminInvitationCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created invitation with the one-time enrollment token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminInvitationCreated"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/accounts/invitations/{invitation_id}": {
+      "delete": {
+        "operationId": "cancelAdminAccountInvitation",
+        "summary": "Cancel a pending invitation",
+        "description": "Cancels the pending invitation and disables the never-onboarded account. A terminal invitation is not changed twice.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invitation cancelled"
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/invitations/accept": {
+      "post": {
+        "operationId": "acceptAccountInvitation",
+        "summary": "Accept a one-time invitation",
+        "description": "Consumes the one-time token exactly once and returns one ordinary interactive session. Unknown, expired, consumed and cancelled tokens are indistinguishable.",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationAcceptRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Issued session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/NativeSession"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BrowserSession"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/editing/vocabulary": {
+      "get": {
+        "operationId": "getAdminEditingVocabulary",
+        "summary": "Get canonical edit vocabularies",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Edit vocabulary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEditingVocabulary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artists/{artist_id}": {
+      "put": {
+        "operationId": "adminUpdateArtist",
+        "summary": "Correct an Artist under optimistic revision",
+        "description": "Conditional canonical correction. A stale revision or a conflicting editorial lock is a conflict and never overwrites another edit.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/releases/{release_id}": {
+      "put": {
+        "operationId": "adminUpdateRelease",
+        "summary": "Correct a Release under optimistic revision",
+        "description": "Conditional canonical correction of title, original year, main Artist and classification.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tracks/{track_id}": {
+      "put": {
+        "operationId": "adminUpdateTrack",
+        "summary": "Correct a Track title under optimistic revision",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tracks/{track_id}/credits": {
+      "put": {
+        "operationId": "adminReplaceTrackCredits",
+        "summary": "Replace a Track credit set under optimistic revision",
+        "description": "Validates and writes the complete bounded credit set in one transaction.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackCreditsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "New revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/merges": {
+      "get": {
+        "operationId": "adminListMerges",
+        "summary": "List the merge journal",
+        "description": "Bounded reverse-chronological merge history with explicit reversibility.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Merge journal page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeJournalPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/merges/{merge_id}": {
+      "get": {
+        "operationId": "adminGetMerge",
+        "summary": "Get one merge-journal entry",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "merge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Merge journal detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeJournalDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artworks": {
+      "get": {
+        "operationId": "adminListOwnerArtworks",
+        "summary": "List owner artwork revisions",
+        "description": "Bounded, owner-scoped artwork inventory. Returns metadata and a volume-relative path only.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "ownerKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release",
+                "track"
+              ]
+            }
+          },
+          {
+            "name": "ownerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner artwork page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerArtworkPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artworks/{artwork_id}": {
+      "get": {
+        "operationId": "adminGetOwnerArtwork",
+        "summary": "Get one owner artwork revision",
+        "description": "Distinguishes the authoritative original from generated derivatives. No absolute filesystem path is returned.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artwork_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Owner artwork detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerArtworkDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/storage/assets/{asset_id}": {
+      "get": {
+        "operationId": "adminGetStorageAsset",
+        "summary": "Get one Storage Asset",
+        "description": "Self-contained asset metadata with a volume-relative path only.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Storage asset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageAssetInventoryItem"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

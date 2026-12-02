@@ -14,7 +14,7 @@ pub const CONTRACT_VERSION: &str = "1.0.1";
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact.
 pub const CONTRACT_SHA256: &str =
-    "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281";
+    "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b";
 /// Path serving the contract.
 pub const OPENAPI_PATH: &str = "api/v1/openapi.json";
 /// Path serving capabilities.
@@ -216,9 +216,9 @@ mod tests {
             .map(|value| value.as_str().expect("scope string"))
             .collect();
         assert_eq!(published, crate::generated::operations::AUTOMATION_SCOPES);
-        assert_eq!(published.len(), 8);
+        assert_eq!(published.len(), 12);
         let unique: std::collections::HashSet<&str> = published.iter().copied().collect();
-        assert_eq!(unique.len(), 8);
+        assert_eq!(unique.len(), 12);
         assert_eq!(crate::device::SCOPES, published.as_slice());
     }
 
@@ -248,24 +248,20 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 183);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 199);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 76);
-        // The 1.0.1 authorization table permits automation credentials for all
-        // administrative routes except delivery-notification inspection/testing,
-        // which the API restricts to an interactive session (documented gap).
+        assert_eq!(admin.len(), 89);
+        // The 1.0.1 authorization table permits scoped automation credentials for
+        // every administrative route except delivery-notification inspection and
+        // testing, which the API restricts to an interactive session.
         let unscoped: Vec<_> = admin
             .iter()
             .filter(|operation| operation.scope.is_none())
             .map(|operation| operation.id)
             .collect();
-        assert_eq!(
-            unscoped,
-            [
-                "adminListJobs",
-                "adminListNotifications",
-                "adminTestNotification"
-            ]
+        assert!(
+            unscoped.is_empty(),
+            "every admin operation declares a scope: {unscoped:?}"
         );
         for required in [
             "adminReportCatalog",
@@ -289,6 +285,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 183);
+        assert_eq!(ids.len(), 199);
     }
 }

@@ -1,17 +1,26 @@
 # Changelog
 
-## Unreleased — native API 1.0.0, C5 and distribution readiness (2026-11-30)
+## Unreleased — compatibility/CLI remediation (2026-12-02)
 
-- Re-pinned the vendored contract from the never-published `1.0.0` baseline to
-  the `1.0.1` remediation candidate (upstream commit
-  `0267c458207082337d9baf1130deeb65f43c9d4a`, no tag yet; OpenAPI 3.1.0,
-  contract `1.0.1`, URL major 1, SHA-256
-  `9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281`,
-  440,301 bytes; surface unchanged at 159/183/76/214). Adopted the contract's
-  opaque composite public-share cursors and the bounded playback-authorization
-  window (`playbackExpiresAtMillis`); the operation catalog was regenerated.
-  Re-qualification against the `1.0.1` candidate is pending; the recorded 45/45
-  live run used the `1.0.0` baseline.
+- Re-pinned the vendored contract to the current consolidated `1.0.1` artifact
+  (no release tag; OpenAPI 3.1.0, contract `1.0.1`, URL major 1, SHA-256
+  `ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b`,
+  505,260 bytes; 174 paths / 199 operations / 89 administrative operations /
+  245 schemas). The operation catalog was regenerated. Thirteen newly published
+  administrative operations (account invitations, catalog editing and credits,
+  merge journal, owner artworks, storage asset detail) still need CLI command
+  coverage and are tracked as follow-up work.
+- Aligned generated automation scopes with the API authorization table:
+  `providers.read|write` for provider circuits, `operations.read|write` for the
+  job collection and delivery-notification administration, and
+  `listener.read|write` for playlists, MQL, history, notifications, shares and
+  user-state. Added credential-store preflight (native `systemd-creds 256+`
+  round trip; the packaged Debian layer rejects interactive login before any
+  network request) and launcher private-CA support
+  (`MELODEE_CA_FILE`/`MELODEE_CA_BUNDLE`, read-only mount, verification always
+  on). See `design/evidence/PROD-CLI-QUALIFICATION.md`.
+- The previous `1.0.1` pin below remains historical evidence for the earlier
+  artifact; the recorded 45/45 live run used the `1.0.0` baseline.
 - Verified and adopted the official upstream release tag `v1.0.0` (annotated tag
   object `ab66dfc2…`, commit `f77dba9ea1b85bece26cb72b19088f3f41087371`,
   source development revision `99148fd3…`) and vendored the exact committed

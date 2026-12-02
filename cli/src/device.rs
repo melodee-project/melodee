@@ -107,6 +107,10 @@ pub fn login(
             "auth login requires HTTPS on a non-loopback server; the issued credential must not cross plaintext HTTP",
         ));
     }
+    // A missing or unusable credential backend must be diagnosed before the
+    // operator approves a one-time device code; otherwise the grant is consumed
+    // and the credential can never be stored.
+    persistence.preflight()?;
     let scopes = validate_scopes(&options.scopes)?;
     let started = api.start_device(&options.client_id, &scopes)?;
     eprintln!(
@@ -455,6 +459,82 @@ mod tests {
         let stored = persistence.credential.lock().unwrap().clone().unwrap();
         assert_eq!(stored.scopes, ["catalog.read"]);
         assert_eq!(stored.profile.as_deref(), Some("home"));
+    }
+
+    struct PreflightFailure;
+
+    impl Persistence for PreflightFailure {
+        fn preflight(&self) -> Result<()> {
+            Err(CliError::config(
+                "interactive credential storage requires Linux systemd-creds 256+",
+            ))
+        }
+        fn save(
+            &self,
+            _profile: Option<&str>,
+            _server_url: &str,
+            _credential: &StoredCredential,
+        ) -> Result<()> {
+            panic!("save must not be reached after a failed preflight");
+        }
+        fn load(
+            &self,
+            _profile: Option<&str>,
+            _server_url: &str,
+        ) -> Result<Option<StoredCredential>> {
+            Ok(None)
+        }
+        fn delete(&self, _profile: Option<&str>, _server_url: &str) -> Result<bool> {
+            Ok(false)
+        }
+        fn label(&self) -> &'static str {
+            "unavailable"
+        }
+    }
+
+    struct UnstartedApi {
+        start_calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl DeviceApi for UnstartedApi {
+        fn start_device(&self, _client_id: &str, _scopes: &[String]) -> Result<DeviceStart> {
+            self.start_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(DeviceStart {
+                device_code: "d".repeat(64),
+                user_code: "ABCD-EFGH".to_owned(),
+                verification_uri: "/api/v1/auth/device/approve".to_owned(),
+                expires_in: 30,
+                interval: 1,
+            })
+        }
+        fn poll_device(&self, _client_id: &str, _device_code: &str) -> Result<DevicePoll> {
+            Ok(DevicePoll::Expired)
+        }
+    }
+
+    #[test]
+    fn missing_credential_backend_is_diagnosed_before_collecting_a_device_code() {
+        let api = UnstartedApi {
+            start_calls: std::sync::atomic::AtomicUsize::new(0),
+        };
+        let error = login(
+            &target("https://music.example.test/"),
+            &api,
+            &PreflightFailure,
+            &options(vec!["catalog.read"]),
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "CONFIG_ERROR");
+        assert!(
+            error.message.contains("credential storage"),
+            "the error must name the real cause, not a transport failure: {error:?}"
+        );
+        assert_eq!(
+            api.start_calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "no one-time device code may be requested when the store is unusable"
+        );
     }
 
     #[test]

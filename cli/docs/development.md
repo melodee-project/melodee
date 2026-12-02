@@ -30,8 +30,8 @@ tests require no PostgreSQL, production API, real export or credential material.
 
 The authoritative OpenAPI 3.1 artifact is vendored at
 `contracts/openapi/v1/openapi.json`, pinned to the `1.0.1` remediation candidate
-at upstream commit `0267c458…` (no tag yet), contract `1.0.1`, SHA-256
-`9241a9ab…5281`. The previous `v1.0.0` baseline (`f77dba9e…`, SHA-256
+from the consolidated candidate (no release tag), contract `1.0.1`, SHA-256
+`ac886a26…a8b`. The previous `v1.0.0` baseline (`f77dba9e…`, SHA-256
 `98abbf13…2f34`) is history and was never published. Do not hand-edit it.
 The generated operation catalog is checked by
 `python3 scripts/generate-openapi-client.py --check`.

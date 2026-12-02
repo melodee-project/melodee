@@ -18,14 +18,21 @@ OUTPUT = ROOT / "src/generated/operations.rs"
 
 
 def scope_for(path: str, method: str):
+    """Required automation scope, mirroring the API's deny-by-default route table.
+
+    This must stay aligned with the API authorization policy: an advertised
+    scope that the server does not accept would make a documented command fail
+    with 403 after the operator granted the scope the CLI asked for.
+    """
     if path.startswith("/api/v1/auth/"):
         return None
     if path.startswith("/api/v1/admin/reports/"):
         return "reporting.read" if method == "GET" else "operations.write"
     if path == "/api/v1/admin/providers/circuits" or path.startswith("/api/v1/admin/providers/circuits/"):
-        return "operations.read" if method == "GET" else "operations.write"
-    if path.startswith(
+        return "providers.read" if method == "GET" else "providers.write"
+    if path == "/api/v1/admin/jobs" or path.startswith(
         (
+            "/api/v1/admin/notifications",
             "/api/v1/admin/job-controls",
             "/api/v1/admin/job-schedules",
             "/api/v1/admin/jobs/",
@@ -38,13 +45,23 @@ def scope_for(path: str, method: str):
         return "operations.read" if method == "GET" else "operations.write"
     if path.startswith("/api/v1/admin/storage/"):
         return "operations.read" if method == "GET" else "operations.write"
-    if path.startswith((
+    if path == "/api/v1/admin/artworks" or path.startswith((
         "/api/v1/admin/artworks/", "/api/v1/admin/corrections/", "/api/v1/admin/reviews",
         "/api/v1/admin/tracks/", "/api/v1/admin/releases/", "/api/v1/admin/artists/",
-        "/api/v1/admin/match-decisions", "/api/v1/admin/merges/",
-        "/api/v1/admin/legacy/", "/api/v1/admin/quality/",
+        "/api/v1/admin/match-decisions", "/api/v1/admin/merges",
+        "/api/v1/admin/editing", "/api/v1/admin/legacy/", "/api/v1/admin/quality/",
     )):
         return "catalog.admin.read" if method == "GET" else "catalog.admin.write"
+    # Listener-owned state uses the dedicated listener scopes so a device
+    # credential never needs an administrative scope for its own playlists,
+    # history, notifications, shares or user-state import/export.
+    if path == "/api/v1/playlists" or path.startswith("/api/v1/playlists/") \
+            or path.startswith("/api/v1/mql/") \
+            or path == "/api/v1/history" or path.startswith("/api/v1/history/") \
+            or path == "/api/v1/notifications" or path.startswith("/api/v1/notifications/") \
+            or path == "/api/v1/shares" or path.startswith("/api/v1/shares/") \
+            or path.startswith("/api/v1/user-state/"):
+        return "listener.read" if method == "GET" else "listener.write"
     if method == "GET" and path in ("/api/v1/capabilities", "/api/v1/artists", "/api/v1/releases", "/api/v1/tracks", "/api/v1/favorites", "/api/v1/search"):
         return "catalog.read"
     if path.startswith(("/api/v1/artists/", "/api/v1/releases/", "/api/v1/tracks/")):

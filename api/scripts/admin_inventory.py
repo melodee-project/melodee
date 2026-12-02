@@ -24,12 +24,18 @@ def classify(path: str, method: str) -> tuple[str, str]:
         )
     if path.startswith("/api/v1/admin/providers/circuits"):
         return (
-            ("operations.read", "admin_catalog")
+            ("providers.read", "admin_providers")
             if method == "GET"
-            else ("operations.write", "admin_catalog")
+            else ("providers.write", "admin_providers")
         )
-    if path == "/api/v1/admin/notifications":
-        return ("operations.read", "admin_jobs")
+    if path == "/api/v1/admin/notifications" or path.startswith(
+        "/api/v1/admin/notifications/"
+    ):
+        return (
+            ("operations.read", "admin_jobs")
+            if method == "GET"
+            else ("operations.write", "admin_jobs")
+        )
     if path == "/api/v1/admin/metrics":
         return ("operations.read", "admin_jobs")
     if path == "/api/v1/admin/jobs" or path.startswith(

@@ -54,14 +54,21 @@ pub async fn request(
     require_admission(api.pool(), crate::auth::budget::MAGIC_LINK_REQUEST, &source).await?;
     let delivery = api
         .magic_link_delivery()
+        .cloned()
         .ok_or_else(|| ApiError::unavailable("email delivery is not configured"))?;
     let now = Timestamp::from_millis(system_now_ms());
     let policy = MagicLinkPolicy::reference();
     match magic_link::request_recovery(api.pool(), &body.email, None, &policy, now).await {
         Ok(Some((email, token, expires))) => {
-            if let Err(error) = delivery(email, token, MagicLinkPurpose::Recovery, expires).await {
-                tracing::warn!(%error, "recovery delivery failed");
-            }
+            // See magic-links: delivery is off the request path so SMTP latency
+            // cannot reveal whether an account exists.
+            tokio::spawn(async move {
+                if let Err(error) =
+                    delivery(email, token, MagicLinkPurpose::Recovery, expires).await
+                {
+                    tracing::warn!(%error, "recovery delivery failed");
+                }
+            });
         }
         Ok(None) => {}
         Err(magic_link::MagicLinkError::Invalid(detail)) => {
@@ -101,24 +108,41 @@ pub async fn confirm(
                     ApiError::unauthenticated("the recovery link is not valid")
                 }
             })?;
-    management::revoke_all(api.pool(), account, now)
-        .await
-        .map_err(ApiError::from_store)?;
+    if let Err(error) = management::revoke_all(api.pool(), account, now).await {
+        // The link was consumed but revocation failed; restore it so the user is
+        // not locked out by a transient failure.
+        let _ = magic_link::restore_recovery(api.pool(), &body.token, now).await;
+        return Err(ApiError::from_store(error));
+    }
     let issued = durable::issue(
         api.pool(),
         account,
         "recovery",
         now,
-        15 * 60 * 1_000,
-        30 * 24 * 60 * 60 * 1_000,
+        crate::auth::DEFAULT_SESSION_ROTATION_MS,
+        crate::auth::DEFAULT_SESSION_ABSOLUTE_MS,
     )
     .await
     .map_err(|error| match error {
         durable::DurableAuthError::Store(store) => ApiError::from_store(store),
         durable::DurableAuthError::Auth(_) => {
+            // Issuance failed after consumption: restore the link for a safe
+            // retry. No session exists, so nothing is duplicated.
             ApiError::unauthenticated("the account is not available")
         }
-    })?;
+    });
+    let issued = match issued {
+        Ok(issued) => issued,
+        Err(error) => {
+            let _ = magic_link::restore_recovery(
+                api.pool(),
+                &body.token,
+                Timestamp::from_millis(system_now_ms()),
+            )
+            .await;
+            return Err(error);
+        }
+    };
     let _ = crate::auth::management::record_event(
         api.pool(),
         Some(account),

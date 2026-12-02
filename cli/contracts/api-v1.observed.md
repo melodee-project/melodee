@@ -12,16 +12,16 @@ a substitute for the artifact.
 | Upstream repository | `melodee-project/melodee` |
 | Contract status | remediation candidate; not published, not production-qualified |
 | Upstream release tag | none yet for `1.0.1`; previous baseline `v1.0.0` (annotated tag `ab66dfc2…`) |
-| Upstream commit | `0267c458207082337d9baf1130deeb65f43c9d4a` |
+| Upstream commit | none; current consolidated working-tree candidate (no release tag) |
 | Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
 | Artifact path | `openapi/v1/openapi.json` |
 | Vendored path | `contracts/openapi/v1/openapi.json` |
 | OpenAPI | 3.1.0 |
 | Contract version | `1.0.1` |
 | URL major | `1` |
-| SHA-256 | `9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281` |
-| Artifact bytes | 440,301 |
-| Surface | 159 paths / 183 operations / 76 administrative operations / 214 schemas |
+| SHA-256 | `ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b` |
+| Artifact bytes | 505,260 |
+| Surface | 174 paths / 199 operations / 89 administrative operations / 245 schemas |
 | Served at | `GET /api/v1/openapi.json` (public, `X-Melodee-API-Version: 1.0.1`, `ETag: "openapi-1.0.1"`) |
 
 `scripts/check-openapi.py` validates the digest, version, major, bearer scheme,
@@ -34,7 +34,7 @@ ETag.
 
 Catalog, system, artwork, search, favorites, playlists, MQL, listener
 preferences, history/statistics, user-state portability, shares, notifications,
-account security and all 76 administrative operations are exposed through the
+account security and all 89 administrative operations are exposed through the
 generated operation catalog and reviewed command hierarchy. The CLI never calls
 a route absent from the pinned artifact and never invents a server route.
 

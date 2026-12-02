@@ -626,8 +626,8 @@ pub async fn ingest_release_fenced(
 
         // Resolve the canonical Track before publication so an ambiguous case does
         // not leave an orphan object behind.
-        let performance_ids = resolved.performance_ids();
-        let candidates = catalog::track_candidates(pool, &identity_title, &performance_ids).await?;
+        let primary_ids = resolved.primary_artist_ids();
+        let candidates = catalog::track_candidates(pool, &identity_title, &primary_ids).await?;
         let target = match candidates.as_slice() {
             [] => Some(TrackTarget::New {
                 title: &title_display,
@@ -971,8 +971,17 @@ struct ResolvedRow {
 }
 
 impl ResolvedCredits {
-    fn performance_ids(&self) -> Vec<ArtistId> {
-        self.track_credits.performance_artist_ids()
+    /// Primary Artists only: canonical Track identity is a title + exact primary
+    /// Artist set. A shared featured credit is not identity evidence.
+    fn primary_artist_ids(&self) -> Vec<ArtistId> {
+        let mut seen = std::collections::HashSet::new();
+        let mut artists = Vec::new();
+        for row in &self.rows {
+            if row.role == CreditRole::PrimaryArtist && seen.insert(row.artist_id) {
+                artists.push(row.artist_id);
+            }
+        }
+        artists
     }
 
     fn new_credits(&self) -> Vec<NewTrackCredit<'_>> {

@@ -108,6 +108,28 @@ impl JobHandler for CleanupHandler {
             Ok(count) => count,
             Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
         };
+        // DATA-13: passkey ceremony state had expiry indexes but no prune path.
+        let ceremonies = match crate::store::operations::prune_expired_auth_ceremonies(
+            context.pool(),
+            now,
+        )
+        .await
+        {
+            Ok(report) => report.total(),
+            Err(error) => {
+                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+            }
+        };
+        // DATA-14: bounded retention for transient operational bookkeeping. Durable
+        // listener history and ingestion attempt/effect reporting facts are not
+        // touched by this policy.
+        let retention =
+            match crate::store::operations::prune_operational_history(context.pool(), now).await {
+                Ok(report) => report.total(),
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
         let removed = auth
             .sessions
             .saturating_add(auth.links)
@@ -119,7 +141,9 @@ impl JobHandler for CleanupHandler {
             .saturating_add(device_codes)
             .saturating_add(share_access)
             .saturating_add(share_rows)
-            .saturating_add(import_plans);
+            .saturating_add(import_plans)
+            .saturating_add(ceremonies)
+            .saturating_add(retention);
         let _ = context
             .progress("retention_cleanup", Some(100), Some(removed))
             .await;

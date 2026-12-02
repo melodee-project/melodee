@@ -262,6 +262,24 @@ pub async fn register_finish(
         .map_err(|error| {
             ApiError::unprocessable("passkey_verification_failed", error.to_string())
         })?;
+    // Reject a disallowed authenticator before any protected object is written.
+    let mut aaguid = String::with_capacity(32);
+    for byte in credential.aaguid {
+        use std::fmt::Write;
+        let _ = write!(aaguid, "{byte:02x}");
+    }
+    if !api.webauthn_allows_aaguid(&aaguid) {
+        return Err(ApiError::unprocessable(
+            "passkey_attestation_not_allowed",
+            "the authenticator AAGUID is not in the configured allowlist",
+        ));
+    }
+    let credential_id = credential.id.to_b64url();
+    let transports = (!credential.transports.is_empty()).then(|| credential.transports.join(","));
+    let backed_up = credential
+        .backup_state
+        .or(credential.backup_eligible)
+        .unwrap_or(false);
     let (volume_id, volume) = api
         .volumes()
         .writable()
@@ -276,24 +294,7 @@ pub async fn register_finish(
     )
     .await
     .map_err(map_error)?;
-    let credential_id = credential.id.to_b64url();
-    let transports = (!credential.transports.is_empty()).then(|| credential.transports.join(","));
-    let mut aaguid = String::with_capacity(32);
-    for byte in credential.aaguid {
-        use std::fmt::Write;
-        let _ = write!(aaguid, "{byte:02x}");
-    }
-    let backed_up = credential
-        .backup_state
-        .or(credential.backup_eligible)
-        .unwrap_or(false);
-    if !api.webauthn_allows_aaguid(&aaguid) {
-        return Err(ApiError::unprocessable(
-            "passkey_attestation_not_allowed",
-            "the authenticator AAGUID is not in the configured allowlist",
-        ));
-    }
-    let info = passkey::register(
+    let info = match passkey::register(
         api.pool(),
         authenticated.account,
         &credential_id,
@@ -305,7 +306,15 @@ pub async fn register_finish(
         now,
     )
     .await
-    .map_err(map_error)?;
+    {
+        Ok(info) => info,
+        Err(error) => {
+            // The object was already published; retire its reference so a
+            // failed registration cannot leave a usable orphan.
+            let _ = passkey::retire_object(api.pool(), object.public_id, now).await;
+            return Err(map_error(error));
+        }
+    };
     Ok(Json(RegistrationResult {
         id: info.public_id.to_hyphenated(),
         credential_id: info.credential_id,
@@ -654,8 +663,8 @@ pub async fn sign_in_finish(
         account,
         "passkey",
         now,
-        15 * 60 * 1_000,
-        30 * 24 * 60 * 60 * 1_000,
+        crate::auth::DEFAULT_SESSION_ROTATION_MS,
+        crate::auth::DEFAULT_SESSION_ABSOLUTE_MS,
     )
     .await
     .map_err(|error| match error {

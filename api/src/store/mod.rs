@@ -12,17 +12,21 @@
 //! S1-05 work, once there is an authorized contract to serve.
 
 pub mod accounts;
+pub mod artworks;
 pub mod bootstrap;
 pub mod catalog;
 pub mod compat;
 pub mod correction;
+pub mod editing;
 pub mod favorites;
 pub mod fingerprint;
 pub mod history;
 pub mod ingest;
+pub mod invitations;
 pub mod jobs;
 pub mod legacy;
 pub mod listener;
+pub mod merge_history;
 pub mod migrate;
 pub mod operations;
 pub mod playlists;
@@ -141,6 +145,11 @@ pub enum StoreError {
     },
     /// The change would leave no usable account administrator.
     LastAdministrator,
+    /// An active account already uses the proposed normalized display name.
+    AccountExists {
+        /// The normalized display name that is already in use.
+        display_name: String,
+    },
     /// The referenced canonical row does not exist.
     NotFound,
 }
@@ -172,6 +181,7 @@ impl StoreError {
             Self::FingerprintConflict { .. } => "store.fingerprint.conflict",
             Self::LocationConflict { .. } => "store.location.conflict",
             Self::LastAdministrator => "store.account.last_administrator",
+            Self::AccountExists { .. } => "store.account.exists",
             Self::NotFound => "store.not_found",
         }
     }
@@ -272,6 +282,9 @@ impl core::fmt::Display for StoreError {
             ),
             Self::LastAdministrator => {
                 formatter.write_str("the change would leave no usable account administrator")
+            }
+            Self::AccountExists { display_name } => {
+                write!(formatter, "an active account already uses {display_name:?}")
             }
             Self::NotFound => formatter.write_str("referenced canonical row does not exist"),
         }

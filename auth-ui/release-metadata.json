@@ -10,7 +10,7 @@
     "version": "1.0.1",
     "tag": null,
     "commit": "0267c458207082337d9baf1130deeb65f43c9d4a",
-    "artifactSha256": "bb0e2189bf1f26c89a4ce2b0667822a43cd9cdb335bd1dc1a448554ad63f8c09"
+    "artifactSha256": "ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b"
   },
   "requiredCapabilities": [
     "auth.capabilities",

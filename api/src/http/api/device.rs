@@ -252,17 +252,28 @@ pub async fn token(
                 "cli-device",
                 "device authorization grant",
                 &scopes,
-                Timestamp::from_millis(now.as_millis().saturating_add(30 * 24 * 60 * 60 * 1_000)),
+                Timestamp::from_millis(
+                    now.as_millis()
+                        .saturating_add(crate::auth::DEVICE_CREDENTIAL_LIFETIME_MS),
+                ),
                 "device-grant",
                 now,
             )
-            .await
-            .map_err(|error| match error {
-                crate::auth::automation::AutomationError::Store(store) => {
-                    ApiError::from_store(store)
+            .await;
+            let issued = match issued {
+                Ok(issued) => issued,
+                Err(error) => {
+                    // The approval was consumed but no credential exists. Restore
+                    // it so the client can retry instead of losing the grant.
+                    let _ = device::restore_approval(api.pool(), &body.device_code, now).await;
+                    return Err(match error {
+                        crate::auth::automation::AutomationError::Store(store) => {
+                            ApiError::from_store(store)
+                        }
+                        other => ApiError::unprocessable("device_token_failed", other.to_string()),
+                    });
                 }
-                other => ApiError::unprocessable("device_token_failed", other.to_string()),
-            })?;
+            };
             let _ = crate::auth::management::record_event(
                 api.pool(),
                 Some(account),
@@ -276,7 +287,7 @@ pub async fn token(
             Ok(Json(TokenResponse {
                 access_token: issued.token.expose().to_owned(),
                 token_type: "Bearer".to_owned(),
-                expires_in: 30 * 24 * 60 * 60,
+                expires_in: crate::auth::DEVICE_CREDENTIAL_LIFETIME_MS / 1_000,
                 scopes: issued.scopes,
             }))
         }

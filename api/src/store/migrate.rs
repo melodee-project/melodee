@@ -333,6 +333,21 @@ const MIGRATIONS: &[Migration] = &[
         description: "family_reauthentication",
         sql: include_str!("../../migrations/0061_family_reauthentication.sql"),
     },
+    Migration {
+        version: 62,
+        description: "merge_listener_state",
+        sql: include_str!("../../migrations/0062_merge_listener_state.sql"),
+    },
+    Migration {
+        version: 70,
+        description: "account_invitation",
+        sql: include_str!("../../migrations/0070_account_invitation.sql"),
+    },
+    Migration {
+        version: 71,
+        description: "canonical_edit_revision",
+        sql: include_str!("../../migrations/0071_canonical_edit_revision.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

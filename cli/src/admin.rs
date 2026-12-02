@@ -361,6 +361,8 @@ pub enum StorageCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Show one storage asset by public id.
+    Asset { id: String },
     /// Quarantine an asset.
     Quarantine {
         asset_id: String,
@@ -442,6 +444,17 @@ pub enum CatalogCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Show the server-owned Artist/Release/credit edit vocabulary.
+    Vocabulary,
+    /// List the Track merge journal.
+    Merges {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one Track merge journal entry.
+    MergeShow { id: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -467,6 +480,20 @@ pub enum ArtistCommand {
     },
     /// Release a metadata field lock.
     Unlock { id: String, field: String },
+    /// Edit Artist metadata with an expected revision.
+    Update {
+        id: String,
+        #[arg(long)]
+        revision: i64,
+        #[arg(long)]
+        display_name: Option<String>,
+        #[arg(long)]
+        sort_name: Option<String>,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -496,6 +523,22 @@ pub enum ReleaseCommand {
     },
     /// Release a metadata field lock.
     Unlock { id: String, field: String },
+    /// Edit Release metadata with an expected revision.
+    Update {
+        id: String,
+        #[arg(long)]
+        revision: i64,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        original_year: Option<i32>,
+        #[arg(long)]
+        main_artist_id: Option<String>,
+        #[arg(long)]
+        classification: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -550,6 +593,27 @@ pub enum TrackCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Edit Track title with an expected revision.
+    Update {
+        id: String,
+        #[arg(long)]
+        revision: i64,
+        #[arg(long)]
+        title: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Replace the Track's structured credits from a JSON array.
+    Credits {
+        id: String,
+        #[arg(long)]
+        revision: i64,
+        /// JSON file containing the credit array (artistId, role, position, billingText).
+        #[arg(long)]
+        credits_file: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -591,6 +655,34 @@ pub enum AccountsCommand {
     },
     /// Revoke every session for an account.
     RevokeSessions {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List account invitations.
+    Invitations {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Create an account invitation; the enrollment token is written to --out.
+    Invite {
+        #[arg(long)]
+        display_name: String,
+        /// Capability to grant; repeat or comma-separate.
+        #[arg(long = "capability", value_delimiter = ',')]
+        capabilities: Vec<String>,
+        #[arg(long)]
+        expires_in_hours: Option<u32>,
+        /// Private file that receives the one-time enrollment response.
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Cancel a pending account invitation.
+    CancelInvitation {
         id: String,
         #[arg(long)]
         yes: bool,
@@ -696,6 +788,19 @@ pub enum ArtworkCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// List owner artwork records with optional owner filters.
+    Owners {
+        #[arg(long, value_parser = ["artist", "release", "track"])]
+        owner_kind: Option<String>,
+        #[arg(long)]
+        owner_id: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one owner artwork record and its derivatives.
+    OwnerShow { id: String },
 }
 
 #[derive(Subcommand, Debug)]
@@ -765,6 +870,32 @@ impl ErrorContext for CliError {
         self.request_id = request_id;
         self
     }
+}
+
+/// Validate a bounded keyset page and return its query pairs.
+fn page_query(limit: Option<u32>, cursor: Option<&str>) -> Result<Vec<(String, String)>> {
+    let mut query = Vec::new();
+    if let Some(limit) = limit {
+        if !(1..=100).contains(&limit) {
+            return Err(CliError::input("limit must be between 1 and 100"));
+        }
+        query.push(("limit".to_owned(), limit.to_string()));
+    }
+    if let Some(cursor) = cursor {
+        query.push(("cursor".to_owned(), cursor.to_owned()));
+    }
+    Ok(query)
+}
+
+/// Build an edit body from an expected revision and optional scalar fields.
+fn edit_body<const N: usize>(revision: i64, fields: [(&str, Option<String>); N]) -> Value {
+    let mut body = json!({"revision": revision});
+    for (name, value) in fields {
+        if let Some(value) = value {
+            body[name] = json!(value);
+        }
+    }
+    body
 }
 
 fn call(
@@ -1295,6 +1426,13 @@ fn run_storage(command: &StorageCommand, client: &ApiClient) -> Result<Outcome> 
             &[],
             None,
         )?)),
+        StorageCommand::Asset { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/storage/assets/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
         StorageCommand::Assets(args) => {
             let mut query = Vec::new();
             if let Some(limit) = args.limit {
@@ -1594,6 +1732,31 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     value
                 }))
             }
+            ArtistCommand::Update {
+                id: artist,
+                revision,
+                display_name,
+                sort_name,
+                kind,
+                yes,
+            } => {
+                confirm("edit artist", artist, *yes)?;
+                let body = edit_body(
+                    *revision,
+                    [
+                        ("displayName", display_name.clone()),
+                        ("sortName", sort_name.clone()),
+                        ("kind", kind.clone()),
+                    ],
+                );
+                Ok(Outcome::Report(call(
+                    client,
+                    "PUT",
+                    &format!("api/v1/admin/artists/{}", public_id(artist)?),
+                    &[],
+                    Some(&body),
+                )?))
+            }
         },
         CatalogCommand::Release { command } => match command {
             ReleaseCommand::Classify {
@@ -1659,6 +1822,37 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 } else {
                     value
                 }))
+            }
+            ReleaseCommand::Update {
+                id: release,
+                revision,
+                title,
+                original_year,
+                main_artist_id,
+                classification,
+                yes,
+            } => {
+                confirm("edit release", release, *yes)?;
+                let mut body = json!({"revision": revision});
+                if let Some(title) = title {
+                    body["title"] = json!(title);
+                }
+                if let Some(year) = original_year {
+                    body["originalYear"] = json!(year);
+                }
+                if let Some(artist) = main_artist_id {
+                    body["mainArtistId"] = json!(public_id(artist)?);
+                }
+                if let Some(classification) = classification {
+                    body["classification"] = json!(classification);
+                }
+                Ok(Outcome::Report(call(
+                    client,
+                    "PUT",
+                    &format!("api/v1/admin/releases/{}", public_id(release)?),
+                    &[],
+                    Some(&body),
+                )?))
             }
         },
         CatalogCommand::Track { command } => match command {
@@ -1791,6 +1985,42 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 } else {
                     value
                 }))
+            }
+            TrackCommand::Update {
+                id: track,
+                revision,
+                title,
+                yes,
+            } => {
+                confirm("edit Track", track, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "PUT",
+                    &format!("api/v1/admin/tracks/{}", public_id(track)?),
+                    &[],
+                    Some(&json!({"revision": revision, "title": title})),
+                )?))
+            }
+            TrackCommand::Credits {
+                id: track,
+                revision,
+                credits_file,
+                yes,
+            } => {
+                confirm("replace Track credits", track, *yes)?;
+                let credits = read_json_file(credits_file, 256 * 1024)?;
+                if !credits.is_array() {
+                    return Err(CliError::input(
+                        "credits file must contain a JSON array of credit objects",
+                    ));
+                }
+                Ok(Outcome::Report(call(
+                    client,
+                    "PUT",
+                    &format!("api/v1/admin/tracks/{}/credits", public_id(track)?),
+                    &[],
+                    Some(&json!({"revision": revision, "credits": credits})),
+                )?))
             }
         },
         CatalogCommand::Reviews => Ok(Outcome::Report(call(
@@ -1937,6 +2167,30 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 value
             }))
         }
+        CatalogCommand::Vocabulary => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/editing/vocabulary",
+            &[],
+            None,
+        )?)),
+        CatalogCommand::Merges { limit, cursor } => {
+            let query = page_query(*limit, cursor.as_deref())?;
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/merges",
+                &query,
+                None,
+            )?))
+        }
+        CatalogCommand::MergeShow { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/merges/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
     }
 }
 
@@ -2029,6 +2283,34 @@ fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> 
                 Some(&json!({"maxBytes": max_bytes})),
             )?))
         }
+        ArtworkCommand::Owners {
+            owner_kind,
+            owner_id,
+            limit,
+            cursor,
+        } => {
+            let mut query = page_query(*limit, cursor.as_deref())?;
+            if let Some(kind) = owner_kind {
+                query.push(("ownerKind".to_owned(), kind.clone()));
+            }
+            if let Some(id) = owner_id {
+                query.push(("ownerId".to_owned(), public_id(id)?.to_owned()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/artworks",
+                &query,
+                None,
+            )?))
+        }
+        ArtworkCommand::OwnerShow { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/artworks/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
     }
 }
 
@@ -2155,6 +2437,86 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                 &[],
                 None,
             )?))
+        }
+        AccountsCommand::Invitations { limit, cursor } => {
+            let query = page_query(*limit, cursor.as_deref())?;
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/accounts/invitations",
+                &query,
+                None,
+            )?))
+        }
+        AccountsCommand::Invite {
+            display_name,
+            capabilities,
+            expires_in_hours,
+            out,
+            yes,
+        } => {
+            if display_name.trim().is_empty() || display_name.chars().count() > 200 {
+                return Err(CliError::input(
+                    "invitation display name must be 1-200 characters",
+                ));
+            }
+            for capability in capabilities {
+                if !CAPABILITIES.contains(&capability.as_str()) {
+                    return Err(CliError::input(format!(
+                        "unsupported capability {capability:?}; allowed: {}",
+                        CAPABILITIES.join(", ")
+                    )));
+                }
+            }
+            if let Some(hours) = expires_in_hours
+                && !(1..=720).contains(hours)
+            {
+                return Err(CliError::input(
+                    "invitation expiry must be between 1 and 720 hours",
+                ));
+            }
+            confirm("create account invitation", display_name, *yes)?;
+            let mut body = json!({"displayName": display_name});
+            if !capabilities.is_empty() {
+                body["capabilities"] = json!(capabilities);
+            }
+            if let Some(hours) = expires_in_hours {
+                body["expiresInHours"] = json!(hours);
+            }
+            let mut value = call(
+                client,
+                "POST",
+                "api/v1/admin/accounts/invitations",
+                &[],
+                Some(&body),
+            )?;
+            // The enrollment token is a one-time credential: it goes to a
+            // private file, never to stdout or an argument.
+            write_value_file(out, &value, Output::Json)?;
+            if let Some(object) = value.as_object_mut() {
+                object.remove("enrollmentToken");
+                object.remove("enrollmentPath");
+                object.insert(
+                    "enrollment_token_file".to_owned(),
+                    json!(out.display().to_string()),
+                );
+            }
+            Ok(Outcome::Report(value))
+        }
+        AccountsCommand::CancelInvitation { id, yes } => {
+            confirm("cancel account invitation", id, *yes)?;
+            let value = call(
+                client,
+                "DELETE",
+                &format!("api/v1/admin/accounts/invitations/{}", public_id(id)?),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"cancelled": true, "invitation_id": id})
+            } else {
+                value
+            }))
         }
     }
 }
@@ -2339,6 +2701,23 @@ fn coverage_command(id: &str) -> &'static str {
         "adminPruneArtworkCache" => "admin artwork prune-cache --max-bytes ... --yes",
         "adminUploadArtwork" => "admin artwork upload KIND ID --file ... --yes",
         "adminFetchProviderArtwork" => "admin artwork fetch KIND ID --url ... --yes",
+        "adminUpdateArtist" => "admin catalog artist update ID --revision N ... --yes",
+        "adminUpdateRelease" => "admin catalog release update ID --revision N ... --yes",
+        "adminUpdateTrack" => "admin catalog track update ID --revision N --title ... --yes",
+        "adminReplaceTrackCredits" => {
+            "admin catalog track credits ID --revision N --credits-file FILE --yes"
+        }
+        "getAdminEditingVocabulary" => "admin catalog vocabulary",
+        "adminListMerges" => "admin catalog merges ...",
+        "adminGetMerge" => "admin catalog merge-show ID",
+        "adminListOwnerArtworks" => "admin artwork owners ...",
+        "adminGetOwnerArtwork" => "admin artwork owner-show ID",
+        "adminGetStorageAsset" => "admin storage asset ID",
+        "listAdminAccountInvitations" => "admin accounts invitations ...",
+        "createAdminAccountInvitation" => {
+            "admin accounts invite --display-name NAME --out FILE --yes"
+        }
+        "cancelAdminAccountInvitation" => "admin accounts cancel-invitation ID --yes",
         _ => "admin api OPERATION_ID ...",
     }
 }
@@ -2435,7 +2814,7 @@ fn coverage_limitation(id: &str) -> &'static str {
             "job ids come from schedules/worker state; no job-list endpoint is published"
         }
         "adminListNotifications" | "adminTestNotification" => {
-            "1.0.1 restricts delivery-notification administration to an interactive session; the automation credential required by scripts is refused"
+            "requires operations.read/write plus the admin_jobs capability"
         }
         "adminDeleteJobSchedule" => {
             "retirement is idempotent, hides the schedule from active listings and retains occurrence/job history"

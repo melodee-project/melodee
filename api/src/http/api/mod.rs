@@ -35,6 +35,7 @@ mod contacts;
 mod cookies;
 mod corrections;
 mod device;
+mod editing;
 mod favorites;
 mod google;
 mod history;
@@ -42,15 +43,18 @@ mod identities;
 mod listener;
 mod logout;
 mod magic_links;
+mod merges;
 mod mql;
 mod notifications;
 pub mod openapi;
 mod operations;
+mod owner_artworks;
 mod passkeys;
 mod playlists;
 mod plays;
 mod portability;
 mod providers;
+mod provisioning;
 mod quality;
 mod recovery;
 mod refresh;
@@ -585,6 +589,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/artists", get(catalog::list_artists))
+        .route("/api/v1/artists/{artist_id}", get(catalog::artist_detail))
         .route("/api/v1/releases", get(catalog::list_releases))
         .route(
             "/api/v1/releases/{release_id}",
@@ -791,6 +796,15 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/accounts/{account_id}/sessions",
             axum::routing::delete(admin_accounts::revoke_sessions),
         )
+        .route(
+            "/api/v1/admin/accounts/invitations",
+            get(provisioning::list_invitations).post(provisioning::create_invitation),
+        )
+        .route(
+            "/api/v1/admin/accounts/invitations/{invitation_id}",
+            axum::routing::delete(provisioning::cancel_invitation),
+        )
+        .route("/api/v1/admin/editing/vocabulary", get(editing::vocabulary))
         .route("/api/v1/admin/job-controls", get(operations::list_controls))
         .route(
             "/api/v1/admin/job-controls/{kind}",
@@ -852,6 +866,14 @@ pub fn router() -> Router<AppState> {
             post(admin_catalog::resolve_review),
         )
         .route(
+            "/api/v1/admin/tracks/{track_id}",
+            put(editing::update_track),
+        )
+        .route(
+            "/api/v1/admin/tracks/{track_id}/credits",
+            put(editing::replace_track_credits),
+        )
+        .route(
             "/api/v1/admin/tracks/{track_id}/locks",
             get(admin_catalog::track_locks),
         )
@@ -868,12 +890,20 @@ pub fn router() -> Router<AppState> {
             post(admin_catalog::set_preferred_asset),
         )
         .route(
+            "/api/v1/admin/releases/{release_id}",
+            put(editing::update_release),
+        )
+        .route(
             "/api/v1/admin/releases/{release_id}/locks",
             get(admin_catalog::release_locks),
         )
         .route(
             "/api/v1/admin/releases/{release_id}/locks/{field}",
             put(admin_catalog::set_release_lock).delete(admin_catalog::release_release_lock),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}",
+            put(editing::update_artist),
         )
         .route(
             "/api/v1/admin/artists/{artist_id}/locks",
@@ -895,6 +925,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/tracks/{track_id}/merge",
             post(admin_catalog::merge_track),
         )
+        .route("/api/v1/admin/merges", get(merges::list))
+        .route("/api/v1/admin/merges/{merge_id}", get(merges::detail))
         .route(
             "/api/v1/admin/merges/{merge_id}/split",
             post(admin_catalog::split_merge),
@@ -905,6 +937,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/admin/storage/volumes", get(storage::list_volumes))
         .route("/api/v1/admin/storage/assets", get(storage::list_assets))
+        .route(
+            "/api/v1/admin/storage/assets/{asset_id}",
+            get(storage::asset_detail),
+        )
         .route(
             "/api/v1/admin/storage/inbound",
             get(storage::browse_inbound),
@@ -1005,6 +1041,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/auth/capabilities", get(bootstrap::capabilities))
         .route("/api/v1/auth/principal", get(principal))
         .route("/api/v1/auth/bootstrap", post(bootstrap::complete))
+        .route(
+            "/api/v1/auth/invitations/accept",
+            post(provisioning::accept_invitation),
+        )
         .route("/api/v1/auth/refresh", post(refresh::refresh))
         .route("/api/v1/auth/logout", post(logout::logout))
         .route(
@@ -1014,6 +1054,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/auth/sessions/{session_id}",
             axum::routing::delete(sessions::revoke),
+        )
+        .route("/api/v1/admin/artworks", get(owner_artworks::list))
+        .route(
+            "/api/v1/admin/artworks/{artwork_id}",
+            get(owner_artworks::detail),
         )
         .route("/api/v1/admin/artworks/prune", post(artworks::prune))
         .route(
@@ -1152,7 +1197,6 @@ pub async fn require_auth(
     }
     if request.method() == axum::http::Method::GET
         && (request.uri().path() == "/api/v1/openapi.json"
-            || request.uri().path().starts_with("/api/v1/artworks/")
             || request.uri().path().starts_with("/api/v1/public/")
             || matches!(
                 request.uri().path(),
@@ -1180,6 +1224,7 @@ pub async fn require_auth(
                 | "/api/v1/auth/google/sign-in/nonce"
                 | "/api/v1/auth/google/sign-in/token"
                 | "/api/v1/auth/refresh"
+                | "/api/v1/auth/invitations/accept"
         )
     {
         return next.run(request).await;
@@ -1200,6 +1245,16 @@ pub async fn require_auth(
             )
             .into_response();
         }
+    }
+    // Artwork delivery is public for catalog artwork but may carry credentials
+    // to authorize owner-private playlist artwork. Without credentials the
+    // handler decides; with credentials authentication is strict.
+    if bearer.is_none()
+        && cookie_session.is_none()
+        && request.method() == axum::http::Method::GET
+        && request.uri().path().starts_with("/api/v1/artworks/")
+    {
+        return next.run(request).await;
     }
     let Some(token) = bearer.or(cookie_session.as_deref()) else {
         return ApiError::unauthenticated("a bearer token or session cookie is required")
@@ -1281,8 +1336,7 @@ pub async fn require_auth(
             });
             return next.run(request).await;
         }
-        let Some(required) =
-            required_automation_scope(request.method().as_str(), request.uri().path())
+        let Some(required) = automation_scope_for(request.method().as_str(), request.uri().path())
         else {
             return ApiError::forbidden(
                 "this credential type is not permitted for the requested route",
@@ -1328,8 +1382,14 @@ fn auth_failure(error: &durable::DurableAuthError) -> Response {
     }
 }
 
+/// The automation scope an operation requires, or `None` (deny by default).
+///
+/// This is the single runtime route policy: every administrative operation in
+/// the published contract must have an entry, and the contract test proves the
+/// inventory and this table cannot drift apart.
 #[allow(clippy::too_many_lines)] // one explicit deny-by-default route classification
-fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
+#[must_use]
+pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/auth/") {
         return None;
     }
@@ -1350,6 +1410,7 @@ fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
         };
     }
     if path == "/api/v1/admin/jobs"
+        || path.starts_with("/api/v1/admin/notifications")
         || path.starts_with("/api/v1/admin/job-controls")
         || path.starts_with("/api/v1/admin/job-schedules")
         || path.starts_with("/api/v1/admin/jobs/")
@@ -1377,14 +1438,17 @@ fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
             _ => None,
         };
     }
-    if path.starts_with("/api/v1/admin/artworks/")
+    if path == "/api/v1/admin/artworks"
+        || path.starts_with("/api/v1/admin/artworks/")
         || path.starts_with("/api/v1/admin/corrections/")
         || path.starts_with("/api/v1/admin/reviews")
         || path.starts_with("/api/v1/admin/tracks/")
         || path.starts_with("/api/v1/admin/releases/")
         || path.starts_with("/api/v1/admin/artists/")
         || path.starts_with("/api/v1/admin/match-decisions")
+        || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
+        || path.starts_with("/api/v1/admin/editing")
         || path.starts_with("/api/v1/admin/legacy/")
         || path.starts_with("/api/v1/admin/quality/")
     {
@@ -1647,6 +1711,10 @@ impl ApiError {
                 "the change would leave no usable account administrator",
             ),
             StoreError::InvalidInput(detail) => Self::unprocessable("invalid_input", detail),
+            StoreError::AccountExists { display_name } => Self::conflict(
+                "account_exists",
+                format!("an active account already uses the name {display_name:?}"),
+            ),
             StoreError::RevisionConflict { scope } => Self::conflict(
                 "revision_conflict",
                 format!("{scope} was changed by another request; refresh and retry"),

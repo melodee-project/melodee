@@ -1228,3 +1228,93 @@ pub async fn list_assets(
         .flatten();
     Ok(AssetInventoryPage { items, next_cursor })
 }
+
+// ------------------------------------------------------------------------- //
+// PROD-06 — self-contained single-asset read
+// ------------------------------------------------------------------------- //
+
+/// Read one Storage Asset by public id for an authorized operator.
+///
+/// The projection is identical to the bounded inventory row: scalar metadata and
+/// a volume-relative path only, never an absolute filesystem path.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn asset_detail(
+    pool: &PgPool,
+    asset: PublicId<kind::MediaAsset>,
+) -> Result<Option<AssetInventoryItem>, StoreError> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT json_build_object( \
+                'assetId', a.public_id::text, 'trackId', t.public_id::text, \
+                'format', a.media_format, 'digestAlgorithm', a.digest_algorithm, \
+                'contentDigest', a.content_digest, \
+                'volumeId', v.public_id::text, 'relativePath', l.relative_path, \
+                'byteSize', a.byte_size, 'durationMs', a.duration_ms, \
+                'sampleRateHz', a.sample_rate_hz, 'channelCount', a.channel_count, \
+                'bitrateKbps', a.bitrate_kbps, 'lifecycleState', a.lifecycle_state, \
+                'locationState', l.state, \
+                'preferred', (t.preferred_asset_id = a.id), \
+                'quarantined', (a.lifecycle_state = 'quarantined'), \
+                'locked', EXISTS (SELECT 1 FROM track_asset_lock k \
+                   WHERE k.track_id = t.id AND k.released_at IS NULL), \
+                'createdAtMs', (EXTRACT(EPOCH FROM a.created_at) * 1000)::bigint, \
+                'locationCreatedAtMs', (EXTRACT(EPOCH FROM l.created_at) * 1000)::bigint, \
+                'verifiedAtMs', (EXTRACT(EPOCH FROM l.verified_at) * 1000)::bigint, \
+                'quarantinedAtMs', (EXTRACT(EPOCH FROM a.quarantined_at) * 1000)::bigint)::text \
+           FROM media_asset a \
+           JOIN track t ON t.id = a.track_id \
+           LEFT JOIN LATERAL ( \
+                SELECT x.volume_id, x.relative_path, x.state, x.created_at, x.verified_at \
+                  FROM asset_location x WHERE x.asset_id = a.id \
+                 ORDER BY x.generation DESC LIMIT 1) l ON TRUE \
+           LEFT JOIN storage_volume v ON v.id = l.volume_id \
+          WHERE a.public_id = $1",
+    )
+    .bind(asset.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    let Some((raw,)) = row else {
+        return Ok(None);
+    };
+    let row: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|error| StoreError::InvalidInput(format!("invalid asset detail row: {error}")))?;
+    let text = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
+    let number = |key: &str| row.get(key).and_then(serde_json::Value::as_i64);
+    let boolean = |key: &str| {
+        row.get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let public_id = text("assetId")
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or_else(|| StoreError::InvalidInput("asset detail missing id".to_owned()))?;
+    let track = text("trackId")
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or_else(|| StoreError::InvalidInput("asset detail missing track".to_owned()))?;
+    Ok(Some(AssetInventoryItem {
+        public_id: PublicId::<kind::MediaAsset>::from_uuid(public_id),
+        track: PublicId::<kind::Track>::from_uuid(track),
+        media_format: text("format").unwrap_or_default().to_owned(),
+        digest_algorithm: text("digestAlgorithm").unwrap_or_default().to_owned(),
+        content_digest: text("contentDigest").unwrap_or_default().to_owned(),
+        volume: text("volumeId")
+            .and_then(|value| Uuid::parse_str(value).ok())
+            .map(PublicId::<kind::StorageVolume>::from_uuid),
+        relative_path: text("relativePath").map(ToOwned::to_owned),
+        byte_size: number("byteSize").unwrap_or(0),
+        duration_ms: number("durationMs"),
+        sample_rate_hz: number("sampleRateHz").and_then(|value| i32::try_from(value).ok()),
+        channel_count: number("channelCount").and_then(|value| i16::try_from(value).ok()),
+        bitrate_kbps: number("bitrateKbps").and_then(|value| i32::try_from(value).ok()),
+        lifecycle_state: text("lifecycleState").unwrap_or_default().to_owned(),
+        location_state: text("locationState").map(ToOwned::to_owned),
+        preferred: boolean("preferred"),
+        quarantined: boolean("quarantined"),
+        locked: boolean("locked"),
+        created_at_ms: number("createdAtMs").unwrap_or(0),
+        location_created_at_ms: number("locationCreatedAtMs"),
+        verified_at_ms: number("verifiedAtMs"),
+        quarantined_at_ms: number("quarantinedAtMs"),
+    }))
+}

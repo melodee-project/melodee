@@ -2844,6 +2844,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/artists/{artist_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Artist detail */
+        get: operations["getArtist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List account invitations
+         * @description Bounded invitation lifecycle inventory. Never returns the one-time token or its digest.
+         */
+        get: operations["listAdminAccountInvitations"];
+        put?: never;
+        /**
+         * Provision an account with a one-time invitation
+         * @description Creates the account, its initial capability grants and a one-time enrollment token in one transaction. The raw token is returned once and never stored or logged.
+         */
+        post: operations["createAdminAccountInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/invitations/{invitation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel a pending invitation
+         * @description Cancels the pending invitation and disables the never-onboarded account. A terminal invitation is not changed twice.
+         */
+        delete: operations["cancelAdminAccountInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept a one-time invitation
+         * @description Consumes the one-time token exactly once and returns one ordinary interactive session. Unknown, expired, consumed and cancelled tokens are indistinguishable.
+         */
+        post: operations["acceptAccountInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/editing/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get canonical edit vocabularies */
+        get: operations["getAdminEditingVocabulary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artists/{artist_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct an Artist under optimistic revision
+         * @description Conditional canonical correction. A stale revision or a conflicting editorial lock is a conflict and never overwrites another edit.
+         */
+        put: operations["adminUpdateArtist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/releases/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Correct a Release under optimistic revision
+         * @description Conditional canonical correction of title, original year, main Artist and classification.
+         */
+        put: operations["adminUpdateRelease"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tracks/{track_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct a Track title under optimistic revision */
+        put: operations["adminUpdateTrack"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tracks/{track_id}/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a Track credit set under optimistic revision
+         * @description Validates and writes the complete bounded credit set in one transaction.
+         */
+        put: operations["adminReplaceTrackCredits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the merge journal
+         * @description Bounded reverse-chronological merge history with explicit reversibility.
+         */
+        get: operations["adminListMerges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/merges/{merge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get one merge-journal entry */
+        get: operations["adminGetMerge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List owner artwork revisions
+         * @description Bounded, owner-scoped artwork inventory. Returns metadata and a volume-relative path only.
+         */
+        get: operations["adminListOwnerArtworks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artworks/{artwork_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one owner artwork revision
+         * @description Distinguishes the authoritative original from generated derivatives. No absolute filesystem path is returned.
+         */
+        get: operations["adminGetOwnerArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/storage/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get one Storage Asset
+         * @description Self-contained asset metadata with a volume-relative path only.
+         */
+        get: operations["adminGetStorageAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2905,6 +3177,13 @@ export interface components {
         TrackDetail: components["schemas"]["Track"] & {
             preferredAsset?: components["schemas"]["PreferredAsset"];
             genres: string[];
+            /** Format: int64 */
+            revision: number;
+            credits: components["schemas"]["TrackCredit"][];
+            memberships: components["schemas"]["TrackMembershipRef"][];
+            /** Format: int64 */
+            membershipTotal: number;
+            membershipsTruncated: boolean;
         };
         Membership: {
             /** Format: uuid */
@@ -2927,6 +3206,7 @@ export interface components {
             artists: components["schemas"]["Artist"][];
             releases: components["schemas"]["Release"][];
             tracks: components["schemas"]["Track"][];
+            nextCursors: components["schemas"]["SearchCursors"];
         };
         PlayRequest: {
             eventId: string;
@@ -4529,6 +4809,258 @@ export interface components {
         CompatibilityCredentialList: {
             items: components["schemas"]["CompatibilityCredential"][];
         };
+        TrackCredit: {
+            /** Format: uuid */
+            artistId: string;
+            artistName: string;
+            role: string;
+            position: number;
+            billingText?: string | null;
+        };
+        TrackMembershipRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            releaseId: string;
+            releaseTitle: string;
+            releaseKind: string;
+            discNumber: number;
+            position: number;
+            isAddition: boolean;
+            displayTitle?: string | null;
+        };
+        SearchCursors: {
+            artists?: string | null;
+            releases?: string | null;
+            tracks?: string | null;
+        };
+        ArtistAlias: {
+            name: string;
+            scope: string;
+        };
+        ArtistDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "person" | "group" | "ensemble" | "orchestra" | "choir" | "organization" | "system";
+            sortName?: string | null;
+            /** Format: int64 */
+            revision: number;
+            aliases: components["schemas"]["ArtistAlias"][];
+            releases: components["schemas"]["PageRelease"];
+            /** Format: int64 */
+            releaseCount: number;
+            /** Format: int64 */
+            trackCreditCount: number;
+        };
+        ArtistEditRequest: {
+            /** Format: int64 */
+            revision: number;
+            displayName?: string;
+            sortName?: string;
+            /** @enum {string} */
+            kind?: "person" | "group" | "ensemble" | "orchestra" | "choir" | "organization" | "system";
+        };
+        ReleaseEditRequest: {
+            /** Format: int64 */
+            revision: number;
+            title?: string;
+            originalYear?: number;
+            /** Format: uuid */
+            mainArtistId?: string;
+            /** @enum {string} */
+            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+        };
+        TrackEditRequest: {
+            /** Format: int64 */
+            revision: number;
+            title: string;
+        };
+        TrackCreditInput: {
+            /** Format: uuid */
+            artistId: string;
+            /** @enum {string} */
+            role: "primary_artist" | "featured_artist" | "composer" | "lyricist" | "arranger" | "conductor" | "orchestra" | "ensemble" | "soloist" | "narrator" | "producer" | "remixer" | "other";
+            position: number;
+            billingText?: string;
+        };
+        TrackCreditsRequest: {
+            /** Format: int64 */
+            revision: number;
+            credits: components["schemas"]["TrackCreditInput"][];
+        };
+        EditResult: {
+            /** Format: int64 */
+            revision: number;
+        };
+        AdminEditingVocabulary: {
+            artistKinds: string[];
+            releaseClassifications: string[];
+            creditRoles: string[];
+        };
+        AdminInvitation: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            accountId: string;
+            displayName: string;
+            /** @enum {string} */
+            accountStatus: "active" | "disabled";
+            capabilities: components["schemas"]["AccountCapability"][];
+            invitedBy: string;
+            /** Format: int64 */
+            createdAtMillis: number;
+            /** Format: int64 */
+            expiresAtMillis: number;
+            /** @enum {string} */
+            status: "pending" | "expired" | "consumed" | "cancelled";
+            signInReady: boolean;
+        };
+        AdminInvitationPage: {
+            items: components["schemas"]["AdminInvitation"][];
+            nextCursor?: string | null;
+        };
+        AdminInvitationCreated: components["schemas"]["AdminInvitation"] & {
+            enrollmentToken: string;
+            enrollmentPath: string;
+        };
+        AdminInvitationCreateRequest: {
+            displayName: string;
+            capabilities?: components["schemas"]["AccountCapability"][];
+            /** @default 168 */
+            expiresInHours: number;
+        };
+        InvitationAcceptRequest: {
+            token: string;
+        };
+        ReferenceKindCount: {
+            kind: string;
+            /** Format: int64 */
+            count: number;
+        };
+        DroppedCredit: {
+            /** Format: uuid */
+            artistId: string;
+            role: string;
+            position: number;
+            billingText?: string | null;
+        };
+        MergeJournalEntry: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            fromTrackId: string;
+            fromTrackTitle: string;
+            /** Format: uuid */
+            toTrackId: string;
+            toTrackTitle: string;
+            actor: string;
+            reason: string;
+            /** Format: int64 */
+            mergedAtMillis: number;
+            /** Format: int64 */
+            reversedAtMillis: number | null;
+            reversedBy: string | null;
+            reversedReason: string | null;
+            /** Format: int64 */
+            movedReferences: number;
+            /** Format: int64 */
+            droppedCredits: number;
+            /** Format: int64 */
+            favoriteRecords: number;
+            /** Format: int64 */
+            historySummaryRecords: number;
+            reversible: boolean;
+            /** Format: int64 */
+            reversalWindowDays: number;
+        };
+        MergeJournalPage: {
+            items: components["schemas"]["MergeJournalEntry"][];
+            nextCursor?: string | null;
+        };
+        MergeJournalDetail: components["schemas"]["MergeJournalEntry"] & {
+            referencesByKind: components["schemas"]["ReferenceKindCount"][];
+            droppedCreditRows: components["schemas"]["DroppedCredit"][];
+            droppedAssetLock: boolean;
+            droppedFieldLocks: string[];
+        };
+        OwnerArtwork: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            ownerKind: "artist" | "release" | "track";
+            /** Format: uuid */
+            ownerId: string;
+            revision: number;
+            /** @enum {string} */
+            sourceKind: "upload" | "provider";
+            contentDigest: string;
+            width: number;
+            height: number;
+            mediaType: string;
+            /** Format: int64 */
+            byteSize: number;
+            /** Format: uuid */
+            storageVolumeId: string | null;
+            relativePath: string;
+            /** Format: int64 */
+            createdAtMillis: number;
+            /** Format: int64 */
+            retiredAtMillis: number | null;
+            current: boolean;
+            original: boolean;
+            /** Format: int64 */
+            derivativeCount: number;
+        };
+        OwnerArtworkPage: {
+            items: components["schemas"]["OwnerArtwork"][];
+            nextCursor?: string | null;
+        };
+        ArtworkDerivative: {
+            recipe: string;
+            width: number;
+            height: number;
+            format: string;
+            contentDigest: string;
+            /** Format: int64 */
+            byteSize: number;
+            /** Format: uuid */
+            storageVolumeId: string | null;
+            relativePath: string;
+            /** Format: int64 */
+            createdAtMillis: number;
+        };
+        OwnerArtworkDetail: components["schemas"]["OwnerArtwork"] & {
+            derivatives: components["schemas"]["ArtworkDerivative"][];
+        };
+        ArtworkPruneRequest: {
+            /** @default 2 */
+            keepRevisions: number;
+        };
+        ArtworkPruneResult: {
+            keepRevisions: number;
+            /** Format: int64 */
+            removed: number;
+            /** Format: int64 */
+            filesRemoved: number;
+        };
+        ArtworkCachePruneRequest: {
+            /** Format: int64 */
+            maxBytes: number;
+        };
+        ArtworkCachePruneResult: {
+            /** Format: int64 */
+            maxBytes: number;
+            /** Format: int64 */
+            beforeBytes: number;
+            /** Format: int64 */
+            afterBytes: number;
+            /** Format: int64 */
+            removedVariants: number;
+            /** Format: int64 */
+            filesRemoved: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -4768,8 +5300,15 @@ export interface operations {
     listTracks: {
         parameters: {
             query?: {
-                limit?: string;
+                limit?: number;
                 cursor?: string;
+                q?: string;
+                artist?: string;
+                release?: string;
+                genre?: string;
+                year?: number;
+                sort?: "title" | "artist" | "release" | "year";
+                direction?: "asc" | "desc";
             };
             header?: never;
             path?: never;
@@ -7459,18 +7998,16 @@ export interface operations {
     };
     adminReassessQuality: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": Record<string, never>;
-            };
-        };
+        requestBody?: never;
         responses: {
-            /** @description Response */
+            /** @description Reassessment report */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8226,18 +8763,20 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["ArtworkPruneRequest"];
             };
         };
         responses: {
-            /** @description Success */
+            /** @description Prune applied */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ArtworkPruneResult"];
+                };
             };
             /** @description Invalid request */
             400: {
@@ -8278,18 +8817,20 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["ArtworkCachePruneRequest"];
             };
         };
         responses: {
-            /** @description Success */
+            /** @description Cache pruned */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ArtworkCachePruneResult"];
+                };
             };
             /** @description Invalid request */
             400: {
@@ -8519,7 +9060,9 @@ export interface operations {
     };
     adminImportCorrections: {
         parameters: {
-            query?: never;
+            query?: {
+                dryRun?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -14000,6 +14543,945 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getArtist: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listAdminAccountInvitations: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createAdminAccountInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Created invitation with the one-time enrollment token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationCreated"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelAdminAccountInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitation cancelled */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    acceptAccountInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationAcceptRequest"];
+            };
+        };
+        responses: {
+            /** @description Issued session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NativeSession"] | components["schemas"]["BrowserSession"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAdminEditingVocabulary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Edit vocabulary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminEditingVocabulary"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUpdateArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistEditRequest"];
+            };
+        };
+        responses: {
+            /** @description New revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUpdateRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseEditRequest"];
+            };
+        };
+        responses: {
+            /** @description New revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminUpdateTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackEditRequest"];
+            };
+        };
+        responses: {
+            /** @description New revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminReplaceTrackCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackCreditsRequest"];
+            };
+        };
+        responses: {
+            /** @description New revision */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListMerges: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Merge journal page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeJournalPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                merge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Merge journal detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeJournalDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListOwnerArtworks: {
+        parameters: {
+            query?: {
+                ownerKind?: "artist" | "release" | "track";
+                ownerId?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner artwork page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerArtworkPage"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetOwnerArtwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artwork_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Owner artwork detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerArtworkDetail"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetStorageAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Storage asset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageAssetInventoryItem"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

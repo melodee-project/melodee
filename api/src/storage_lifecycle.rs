@@ -12,8 +12,6 @@
 //! * reclaim claimed but unlink failed → asset stays `reclaiming` and is retried,
 //!   never silently returned to service.
 
-use std::fs::File;
-
 use melodee_domain::ids::MediaAssetId;
 use melodee_domain::reporting::Timestamp;
 use sqlx::PgPool;
@@ -207,15 +205,14 @@ pub async fn move_asset(
         return Err(LifecycleError::InsufficientCapacity { needed, available });
     }
 
-    let source_path = source.object_path(&facts.relative_path)?;
+    // Open the source through the no-follow containment boundary so a replaced
+    // object parent cannot make the move read outside its volume.
+    let source_volume = source.clone();
+    let source_relative = facts.relative_path.clone();
     let publish_target = target.clone();
     let content_digest = facts.content_digest.clone();
     let published = tokio::task::spawn_blocking(move || {
-        let handle = File::open(&source_path).map_err(|error| StorageError::Io {
-            operation: "open source object for move",
-            path: Some(source_path.clone()),
-            source: error,
-        })?;
+        let handle = source_volume.open_object(&source_relative)?;
         publish_target.publish(target_owner_epoch, &content_digest, format, handle)
     })
     .await

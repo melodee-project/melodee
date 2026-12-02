@@ -8,7 +8,7 @@
 //!
 //! Race handling:
 //!
-//! * a Track-identity advisory lock covers `(title_key, performance Artists)`;
+//! * a Track-identity advisory lock covers `(title_key, primary Artists)`;
 //!   competing workers that both believed a Track was new re-check inside the lock
 //!   and converge on one identity;
 //! * the asset digest unique constraint decides exact-byte reuse;
@@ -176,13 +176,21 @@ pub async fn commit_track(
             let key = search_key(title.as_str()).ok_or_else(|| {
                 StoreError::InvalidInput("track title has no usable search key".to_owned())
             })?;
-            let artist_ids: Vec<i64> = credits
+            // Canonical identity is a title + exact primary-Artist set. Featured
+            // credits are performance evidence, not identity evidence, so they
+            // must not make two different primary Artists share a Track.
+            let mut sorted: Vec<i64> = credits
                 .iter()
+                .filter(|credit| credit.role == CreditRole::PrimaryArtist)
                 .map(|credit| credit.artist_id.raw())
                 .collect();
-            let mut sorted = artist_ids.clone();
             sorted.sort_unstable();
             sorted.dedup();
+            if sorted.is_empty() {
+                return Err(StoreError::InvalidInput(
+                    "a new canonical Track requires a primary Artist credit".to_owned(),
+                ));
+            }
             let scope = format!(
                 "{key}|{}",
                 sorted
@@ -202,15 +210,16 @@ pub async fn commit_track(
             let existing: Vec<(i64, Uuid)> = sqlx::query_as(
                 "SELECT t.id, t.public_id FROM track t \
                  WHERE t.title_key = $1 AND t.retired_at IS NULL \
-                   AND EXISTS ( \
-                     SELECT 1 FROM track_artist_credit c \
-                     WHERE c.track_id = t.id AND c.artist_id = ANY($2) \
-                       AND c.role IN ('primary_artist', 'featured_artist') \
-                   ) \
+                   AND ( \
+                     SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
+                                     ARRAY[]::bigint[]) \
+                     FROM track_artist_credit c \
+                     WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+                   ) = $2::bigint[] \
                  ORDER BY t.id LIMIT 2",
             )
             .bind(key.as_str())
-            .bind(&artist_ids)
+            .bind(&sorted)
             .fetch_all(&mut *transaction)
             .await?;
             match existing.as_slice() {

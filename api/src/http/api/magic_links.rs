@@ -54,14 +54,21 @@ pub async fn request(
     require_admission(api.pool(), crate::auth::budget::MAGIC_LINK_REQUEST, &source).await?;
     let delivery = api
         .magic_link_delivery()
+        .cloned()
         .ok_or_else(|| ApiError::unavailable("email delivery is not configured"))?;
     let now = Timestamp::from_millis(system_now_ms());
     let policy = MagicLinkPolicy::reference();
     match magic_link::request_sign_in(api.pool(), &body.email, None, &policy, now).await {
         Ok(Some((email, token, expires))) => {
-            if let Err(error) = delivery(email, token, MagicLinkPurpose::SignIn, expires).await {
-                tracing::warn!(%error, "magic-link delivery failed");
-            }
+            // Delivery happens after the response decision and off the request
+            // path, so a slow or failed SMTP transaction cannot become an
+            // account-existence timing signal.
+            tokio::spawn(async move {
+                if let Err(error) = delivery(email, token, MagicLinkPurpose::SignIn, expires).await
+                {
+                    tracing::warn!(%error, "magic-link delivery failed");
+                }
+            });
         }
         Ok(None) => {}
         Err(magic_link::MagicLinkError::Invalid(detail)) => {

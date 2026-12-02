@@ -630,6 +630,35 @@ pub async fn confirm_recovery(
     Ok(AccountId::from_public(PublicId::from_uuid(account)))
 }
 
+/// Restore a recovery link after a post-consumption failure.
+///
+/// Consumption, revocation and grant issuance are separate steps. If the grant
+/// cannot be issued after the link was consumed, restoring the link within a
+/// short window gives the user a safe retry instead of a permanent lockout. No
+/// session was created, so at-most-once issuance is preserved; a later
+/// successful retry still revokes the prior families again.
+///
+/// # Errors
+/// Returns [`MagicLinkError`] for database failure.
+pub async fn restore_recovery(
+    pool: &PgPool,
+    token: &str,
+    now: Timestamp,
+) -> Result<bool, MagicLinkError> {
+    let digest = TokenDigest::of(token).to_hex();
+    let updated = sqlx::query(
+        "UPDATE auth_magic_link SET consumed_at = NULL \
+         WHERE token_digest = $1 AND purpose = 'recovery' \
+           AND consumed_at IS NOT NULL \
+           AND consumed_at > to_timestamp($2::bigint / 1000.0) - interval '60 seconds'",
+    )
+    .bind(&digest)
+    .bind(millis(now))
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected() == 1)
+}
+
 /// Consume a sign-in link and return its account.
 ///
 /// # Errors

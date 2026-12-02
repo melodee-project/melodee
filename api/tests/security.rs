@@ -497,3 +497,54 @@ async fn automation_admin_scopes_are_granular_and_intersect_account_capabilities
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+async fn limited_capability_accounts_only_reach_their_administration() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create().await;
+    operations::grant_capability(&harness.db.pool, harness.account, "admin_reports", "test")
+        .await
+        .expect("grant");
+    let surfaces = [
+        ("/api/v1/admin/reports/catalog", StatusCode::OK),
+        ("/api/v1/admin/jobs", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/storage/volumes", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/accounts", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/providers/circuits", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/reviews", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/metrics", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/job-schedules", StatusCode::FORBIDDEN),
+    ];
+    for (path, expected) in surfaces {
+        let (status, _, body) = harness.call("GET", path, Some(&harness.token)).await;
+        assert_eq!(
+            status,
+            expected,
+            "{path} returned {} ({})",
+            status.as_u16(),
+            String::from_utf8_lossy(&body)
+        );
+    }
+
+    // Revoking the capability takes effect on the next request.
+    operations::revoke_capability(&harness.db.pool, harness.account, "admin_reports", "test")
+        .await
+        .expect("revoke");
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/admin/reports/catalog", Some(&harness.token))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Disabling the account invalidates the session entirely.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(harness.account.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable");
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/admin/jobs", Some(&harness.token))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    harness.cleanup().await;
+}

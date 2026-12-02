@@ -448,3 +448,146 @@ fn unrelated_profile_override_for_local_command_is_rejected() {
     assert_eq!(out.status.code(), Some(3));
     let _ = json!({});
 }
+
+#[test]
+fn auth_login_diagnoses_a_missing_credential_backend_before_network_or_approval() {
+    let state = tempfile::tempdir().unwrap();
+    // An empty PATH makes systemd-creds unavailable; the CLI must report that
+    // real cause before requesting a one-time device code.
+    let out = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:9",
+            "-o",
+            "json",
+            "auth",
+            "login",
+        ],
+        &[
+            ("PATH", "/nonexistent"),
+            ("XDG_STATE_HOME", state.path().to_str().unwrap()),
+        ],
+        &[
+            "MELODEE_AUTOMATION_TOKEN",
+            "MELODEE_CA_FILE",
+            "MELODEE_CA_BUNDLE",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(3), "{}", stderr(&out));
+    let error: serde_json::Value =
+        serde_json::from_slice(&out.stderr).expect("structured JSON error on stderr");
+    assert_eq!(error["code"], "CONFIG_ERROR");
+    let message = error["message"].as_str().unwrap_or_default();
+    assert!(
+        message.contains("systemd-creds") && message.contains("not installed"),
+        "the preflight must name the missing credential backend: {message}"
+    );
+    assert!(!message.contains("transport"), "{message}");
+    assert!(
+        !state.path().join("melodee").exists(),
+        "no credential directory may be created when the backend is unusable"
+    );
+}
+
+#[test]
+fn doctor_reports_an_unavailable_credential_store_without_a_token() {
+    let mock = serve_one(Response::json(
+        r#"{"status":"ok","service":"melodee-api","version":"1"}"#,
+    ));
+    let state = tempfile::tempdir().unwrap();
+    let out = run_with_env(
+        &["--server", &mock.url, "-o", "json", "doctor"],
+        &[
+            ("PATH", "/nonexistent"),
+            ("XDG_STATE_HOME", state.path().to_str().unwrap()),
+        ],
+        &[
+            "MELODEE_AUTOMATION_TOKEN",
+            "MELODEE_CA_FILE",
+            "MELODEE_CA_BUNDLE",
+        ],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["credential_store"]["available"], false);
+    assert_eq!(value["credential_store"]["plaintext_fallback"], false);
+    assert!(
+        value["credential_store"]["detail"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("systemd-creds"),
+        "{value}"
+    );
+    assert!(!value.to_string().contains("0123456789abcdef"));
+}
+
+#[cfg(unix)]
+#[test]
+fn invitation_acceptance_stores_a_rotating_session_without_printing_the_bearer() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    let fake = bin.join("systemd-creds");
+    std::fs::write(
+        &fake,
+        r#"#!/bin/sh
+case "$1" in
+  --version) printf 'systemd 262 (262.2-1)\n' ;;
+  encrypt) payload=$(cat); printf '%s' "$payload" | tr 'A-Za-z' 'N-ZA-Mn-za-m' > "$6" ;;
+  decrypt) tr 'A-Za-z' 'N-ZA-Mn-za-m' < "$5" ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = format!("{}:/usr/bin:/bin", bin.display());
+    let state = dir.path().join("state");
+    let token_file = dir.path().join("invitation.token");
+    std::fs::write(&token_file, format!("{}\n", "a".repeat(64))).unwrap();
+    std::fs::set_permissions(&token_file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let bearer = "b".repeat(64);
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"token":"{bearer}","tokenType":"Bearer","expiresAtMillis":4102444800000,"rotateAtMillis":4102444700000,"sessionExpiresAtMillis":4102444800000,"accountId":"11111111-1111-4111-8111-111111111111"}}"#
+    )));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "auth",
+            "accept-invitation",
+            "--invitation-token-file",
+            token_file.to_str().unwrap(),
+        ],
+        &[("PATH", &path), ("XDG_STATE_HOME", state.to_str().unwrap())],
+        &["MELODEE_AUTOMATION_TOKEN", "MELODEE_CA_FILE"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["authenticated"], true);
+    assert_eq!(value["credential_type"], "session");
+    assert_eq!(value["method"], "invitation");
+    assert_eq!(value["account_id"], "11111111-1111-4111-8111-111111111111");
+    assert!(
+        !stdout(&out).contains(&bearer),
+        "the bearer must not be printed"
+    );
+    assert!(!stderr(&out).contains(&bearer));
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 1);
+    let request = String::from_utf8_lossy(&requests[0]);
+    assert!(request.starts_with("POST /api/v1/auth/invitations/accept HTTP/1.1"));
+    assert!(request.contains(&format!("\"token\":\"{}\"", "a".repeat(64))));
+    let credential_dir = state.join("melodee/cli-credentials");
+    let entry = std::fs::read_dir(&credential_dir)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    let ciphertext = std::fs::read_to_string(entry.path()).unwrap();
+    assert!(
+        !ciphertext.contains(&bearer),
+        "the bearer must be encrypted"
+    );
+}
