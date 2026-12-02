@@ -12,9 +12,8 @@ pub const API_MAJOR: u32 = 1;
 pub const CONTRACT_VERSION: &str = "1.1.0";
 /// Supported API contract range, declared independently of the CLI CalVer.
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
-/// SHA-256 of the vendored OpenAPI artifact.
-pub const CONTRACT_SHA256: &str =
-    "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d";
+/// SHA-256 of the vendored OpenAPI artifact (generated with the operation catalog).
+pub const CONTRACT_SHA256: &str = crate::generated::operations::CONTRACT_SHA256;
 /// Path serving the contract.
 pub const OPENAPI_PATH: &str = "api/v1/openapi.json";
 /// Path serving capabilities.

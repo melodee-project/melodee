@@ -6,6 +6,7 @@ command names and authorization policy live in reviewed Rust; generated code is
 never hand-edited. Run with --check in the gate.
 """
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -163,6 +164,7 @@ def render():
         "}",
         "",
         f"pub const CONTRACT_VERSION: &str = {json.dumps(doc['info']['version'])};",
+        f"pub const CONTRACT_SHA256: &str = {json.dumps(hashlib.sha256(ARTIFACT.read_bytes()).hexdigest())};",
         f"pub const OPERATION_COUNT: usize = {len(rows)};",
         "",
         "/// Published automation/device scope vocabulary.",
