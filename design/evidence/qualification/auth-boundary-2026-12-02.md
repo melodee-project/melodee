@@ -32,7 +32,7 @@ Known limits: virtual authenticator rather than a physical security key; one
 Chromium engine; the edge is a disposable local topology. Off-host/production
 network conditions remain external qualification.
 
-## Clean assembled candidate (audit-final-2)
+## Clean assembled candidate (audit-final-3)
 
-Rerun against the clean candidate built from `ff09561` (immutable snapshots,
+Rerun against the clean candidate built from `32d28ae` (immutable snapshots,
 `releaseCandidate=true`, not published): **100/100 checks passed**.

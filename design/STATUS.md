@@ -13,21 +13,21 @@ qualification.
 
 ## Remediation branch qualification (2026-12-02)
 
-**Identified assembled candidate:** `audit-final-2`, built with
-`python3 scripts/qualification.py prepare --run audit-final-2 --require-clean`
-from source revision `ff09561ef7bc2c3cbf324ff0d08e776ae7be8ead`. All four
+**Identified assembled candidate:** `audit-final-3`, built with
+`python3 scripts/qualification.py prepare --run audit-final-3 --require-clean`
+from source revision `32d28aefc1ed19adde7a2203cddb92e34e79aa26`. All four
 component snapshots are `dirty=false`; image IDs are api
-`sha256:216176a5efb8afdc12c4190fc8d86d11a0a9df421552f43a7636017252e83837`,
-admin-ui `sha256:b3b25b431b9b25915e389795ae958b9d97b3f1ae5183444969a157e54e1e5fa2`,
-auth-ui `sha256:b4191ad65389b593ba36bddd8ef4718e8b6c351854518600f3de7849d51de219`,
-cli `sha256:cfdbbe85a0526537a4bdeb01aced1f4a699978b5d4ae30edb3d013e54b1c6b36`.
+`sha256:c93ccd22f6e3b3a696c9f2fc0c380c76a928152038367a1e1d28727df58c0114`,
+admin-ui `sha256:e70f5c033c0da825bd13cd472310e99e6a988fe44d8ce0b3d2cd93c38cf3df35`,
+auth-ui `sha256:0da9ec04bf5dc566193f2266861304440dbf8bec61ad95a0a78eb3803a5f7b47`,
+cli `sha256:74fd9b3f9f3a3c53563635d0f56d8bfa8d01a76baa24a52f9ea140f145bf3a91`.
 The images are local only (`releaseCandidate=true`, `published=false`).
 First-run/product verification passed 39/39, the real-browser auth boundary
 100/100, browser boundaries 27/27 and the accessibility audit 27/27 on this
-candidate. It remains running at `https://audit-final-2.localhost:18444`
-(Mailpit `http://127.0.0.1:18026`, CA `dev/qualification/audit-final-2/secrets/ca/dev-ca.crt`)
+candidate. It remains running at `https://audit-final-3.localhost:18445`
+(Mailpit `http://127.0.0.1:18027`, CA `dev/qualification/audit-final-3/secrets/ca/dev-ca.crt`)
 for owner inspection; stop/remove it with
-`python3 scripts/qualification.py teardown --run audit-final-2`.
+`python3 scripts/qualification.py teardown --run audit-final-3`.
 
 
 Branch `work/audit-remediation-102`; the first candidate was built from
@@ -42,7 +42,7 @@ sizes and limits: [`evidence/qualification/`](evidence/qualification/README.md).
 | Immutable local candidate build and identity verification | **Verified locally** (4/4 image IDs and labels match; `candidate.py verify` PASS) | Dirty-source local candidate (`releaseCandidate=false`); not published, not a release candidate. Reproduce clean with `--require-clean`. |
 | First-run storage registration, permissions and first-admin setup | **Verified locally on the disposable dev topology; production-topology install blocked by unpublished images** | Empty PostgreSQL 17 + empty storage → migrate → idempotent `storage init` → readiness → bootstrap → browser. `install` runs a non-root container-identity write probe, registers `/media/library`, restarts and waits for `/readyz`; mismatched marker is refused. Production `compose.yaml` renders and its `melodee_app` role applied the full schema, but a full production-topology install from published digests was not run (D-01). |
 | Supported provider configuration reaches the API | **Verified locally** | Artwork allowlist and browser return URL observed in the running API container; malformed/forbidden values fail closed in tests. Telegram/SMTP delivery is configured but not qualified against real providers. |
-| Whole-system backup + restore into a fresh environment | **Verified locally** | 21-artifact complete recovery point (DB, API identity volume, library/artwork/protected objects, marker, config/TLS, checksums); restore into a new project/containers/volumes/PG instance; account token, favorites, 5-star rating, playlist, history, media/artwork hashes and ranged playback matched; corrupt/incomplete points refused before target creation. Small synthetic library; independent copy was same-host. |
+| Whole-system backup + restore into a fresh environment | **Verified locally on the final candidate; off-host transfer external** | 21-artifact complete recovery point (DB, API identity volume, library/artwork/protected objects, marker, config/TLS, checksums); restore into a new project/containers/volumes/PG instance on `audit-final-3`; 3 Artists/2 Releases/6 Tracks, favorite, rating, playlist entry, listening event, storage marker, media/artwork hashes and ranged playback matched; corrupt/incomplete points refused before target creation. Small synthetic library; independent copy was same-host, so off-host retrievability remains operator qualification. |
 | Qualified upgrade and schema-aware recovery | **Verified locally with a stated limitation** | `migrate --check` rejects a newer applied version and an edited migration; an interrupted index migration (SIGKILL at a forced lock wait, 1.16 s) rolled back with no ledger row/partial index and resumed cleanly. No published prior candidate exists, so the pending-migration path re-applied embedded `0057`; not a previous-to-next release upgrade. |
 | Large-table migration locking/interruption | **Verified locally at a stated synthetic size** | 200,002 `listening_event` rows; index migration 2.58 s; DB 120 MB → 140 MB; forced lock wait and interruption recovery observed on disposable PostgreSQL 17.6. Not a production-scale estimate. |
 | Performance and resource efficiency | **Measured at 40K/150K/550K synthetic scale** | Random song selection 550K p95 9,984 ms → 148 ms; native search p95 309 ms → 1.9 ms; ingestion-report repeat reads 2.4 s → 33 ms with source-change invalidation; chart/export/auth-overhead budgets recorded; 300-cycle mixed load + restart with 0 errors. Real-media library, NAS, cgroup/swap and 24-hour endurance remain unqualified. See [`performance remediation evidence`](../api/design/evidence/implementation/performance-remediation-2026-12-02.md). |

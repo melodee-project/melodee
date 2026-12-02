@@ -35,10 +35,10 @@ on the host but no isolated AT/speech desktop harness is available without using
 the owner's session), 400% zoom on a non-headless desktop browser, and
 high-contrast OS settings.
 
-## Clean assembled candidate (audit-final-2)
+## Clean assembled candidate (audit-final-3)
 
-The audit was rerun against the clean candidate built from `ff09561` with
+The audit was rerun against the clean candidate built from `32d28ae` with
 immutable source snapshots (`--require-clean`, all four components
-`dirty=false`) and deployed by image ID (api `sha256:216176a5…`, admin-ui
-`sha256:b3b25b43…`, auth-ui `sha256:b4191ad6…`, cli `sha256:cfdbbe85…`;
+`dirty=false`) and deployed by image ID (api `sha256:c93ccd22…`, admin-ui
+`sha256:e70f5c03…`, auth-ui `sha256:0da9ec04…`, cli `sha256:74fd9b3f…`;
 never published). Result: **27/27 checks, zero serious/critical axe results**.
