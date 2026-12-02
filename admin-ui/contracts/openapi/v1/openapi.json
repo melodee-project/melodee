@@ -280,7 +280,12 @@
               }
             },
             "required": [
-              "genres"
+              "credits",
+              "genres",
+              "membershipTotal",
+              "memberships",
+              "membershipsTruncated",
+              "revision"
             ]
           }
         ]
@@ -358,7 +363,8 @@
         "required": [
           "artists",
           "releases",
-          "tracks"
+          "tracks",
+          "nextCursors"
         ],
         "properties": {
           "artists": {

@@ -27,15 +27,23 @@ const contentRoot = path.join(site, 'components/content');
 const manifestPath = path.join(site, 'components/manifest.json');
 const repositoryRoot = path.dirname(site);
 const REPOSITORY = 'melodee-project/melodee';
+// Current API and component versions are derived from the authoritative inputs,
+// never hand-maintained here: the OpenAPI artifact owns the contract version and
+// versions.lock.json owns the component source versions.
+const contract = readJson(path.join(repositoryRoot, 'api/openapi/v1/openapi.json'));
+const contractVersion = contract.info.version;
+const apiMajor = String(contract['x-melodee-api-major'] ?? '1');
+const lock = readJson(path.join(repositoryRoot, 'versions.lock.json'));
+const componentVersion = (id) => lock.components[id].source_version;
 
 const COMPONENTS = [
   {
     id: 'melodee-api',
     sourcePath: 'api',
-    version: '1.0.1',
+    version: componentVersion('api'),
     license: 'MIT',
     status: 'implemented-and-automatically-verified candidate; not published, deployed or production-qualified',
-    compatibility: 'Native contract 1.0.1 (URL major /api/v1). CLI and browser clients in this distribution still declare the 1.0.0 candidate; cross-version compatibility is not qualified.',
+    compatibility: `Native contract ${contractVersion} (URL major /api/v${apiMajor}). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.`,
     docs: [
       ['docs/api-versioning.md', 'versioning', 'Versioning'],
       ['docs/browser-sessions.md', 'browser-sessions', 'Browser & native sessions'],
@@ -52,10 +60,10 @@ const COMPONENTS = [
   {
     id: 'melodee-cli',
     sourcePath: 'cli',
-    version: '2026.11.0-rc.1',
+    version: componentVersion('cli'),
     license: 'MIT',
     status: 'source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified',
-    compatibility: 'Implements the native API 1.0.0 client surface. It is not distributed as a stable package and is not verified against API 1.0.1.',
+    compatibility: `Implements the native API ${contractVersion} client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.`,
     docs: [
       ['README.md', 'overview', 'Overview'],
       ['docs/installation.md', 'installation', 'Installation'],
@@ -68,10 +76,10 @@ const COMPONENTS = [
   {
     id: 'melodee-admin-ui',
     sourcePath: 'admin-ui',
-    version: '2026.11.0-rc.0',
+    version: componentVersion('admin-ui'),
     license: 'MIT',
     status: 'release candidate; not published, deployed, production-qualified or security-reviewed',
-    compatibility: 'Generated against native API 1.0.0 at melodee-api commit f77dba9ea1b85bece26cb72b19088f3f41087371. Compatibility with API 1.0.1 is not qualified.',
+    compatibility: `Generated against native API ${contractVersion} from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.`,
     docs: [
       ['README.md', 'overview', 'Overview'],
       ['docs/authentication.md', 'authentication', 'Authentication'],
@@ -85,10 +93,10 @@ const COMPONENTS = [
   {
     id: 'melodee-auth-ui',
     sourcePath: 'auth-ui',
-    version: '2026.11.0-rc.0',
+    version: componentVersion('auth-ui'),
     license: 'MIT',
-    status: 'A0–A10 implemented and verified on a disposable real API 1.0.0 stack; not published, tagged or deployed',
-    compatibility: 'Verified against API 1.0.0 candidate in a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.',
+    status: 'A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed',
+    compatibility: `Vendors native API ${contractVersion} and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.`,
     docs: [
       ['README.md', 'overview', 'Overview'],
       ['docs/getting-started.md', 'getting-started', 'Getting started'],

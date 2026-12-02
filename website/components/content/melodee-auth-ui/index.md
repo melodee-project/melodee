@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.11.0-rc.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API 1.0.0 stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.11.0-rc.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 <div class="component-summary">
@@ -14,8 +14,8 @@ custom_edit_url: null
 <dt>Source version</dt><dd><code>2026.11.0-rc.0</code></dd>
 <dt>Source path</dt><dd><code>auth-ui/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
-<dt>Status</dt><dd>A0–A10 implemented and verified on a disposable real API 1.0.0 stack; not published, tagged or deployed</dd>
-<dt>Compatibility</dt><dd>Verified against API 1.0.0 candidate in a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.</dd>
+<dt>Status</dt><dd>A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed</dd>
+<dt>Compatibility</dt><dd>Vendors native API 1.1.0 and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.</dd>
 </dl>
 </div>
 

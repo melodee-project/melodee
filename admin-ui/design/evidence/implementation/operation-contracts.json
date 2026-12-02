@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.0.1",
-    "artifactSha256": "78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac",
+    "contractVersion": "1.1.0",
+    "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
     "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a"
   },
   "capabilityRegistry": [
@@ -1002,11 +1002,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -1064,9 +1086,9 @@
                   },
                   "required": [
                     "artists",
-                    "nextCursors",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -1429,11 +1451,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -1491,9 +1535,9 @@
                   },
                   "required": [
                     "artists",
-                    "nextCursors",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -2462,11 +2506,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -2524,9 +2590,9 @@
                   },
                   "required": [
                     "artists",
-                    "nextCursors",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -2851,11 +2917,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -2913,9 +3001,9 @@
                   },
                   "required": [
                     "artists",
-                    "nextCursors",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -3355,11 +3443,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -3417,9 +3527,9 @@
                   },
                   "required": [
                     "artists",
-                    "nextCursors",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -4224,11 +4334,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -4286,9 +4418,9 @@
                   },
                   "required": [
                     "artists",
-                    "nextCursors",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -14498,10 +14630,57 @@
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "SessionDto",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "method": {
+                        "type": "string"
+                      },
+                      "issuedAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "rotateAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "absoluteExpiryMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "awaiting_refresh"
+                        ]
+                      },
+                      "current": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "method",
+                      "issuedAtMillis",
+                      "rotateAtMillis",
+                      "absoluteExpiryMillis",
+                      "state",
+                      "current"
+                    ]
+                  }
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         },
         {
           "operationId": "revokeOtherSessions",
@@ -14879,10 +15058,57 @@
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "SessionDto",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "method": {
+                        "type": "string"
+                      },
+                      "issuedAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "rotateAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "absoluteExpiryMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "awaiting_refresh"
+                        ]
+                      },
+                      "current": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "method",
+                      "issuedAtMillis",
+                      "rotateAtMillis",
+                      "absoluteExpiryMillis",
+                      "state",
+                      "current"
+                    ]
+                  }
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         }
       ]
     },

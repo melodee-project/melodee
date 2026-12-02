@@ -3218,12 +3218,12 @@ export interface components {
             preferredAsset?: components["schemas"]["PreferredAsset"];
             genres: string[];
             /** Format: int64 */
-            revision?: number;
-            credits?: components["schemas"]["TrackCredit"][];
-            memberships?: components["schemas"]["TrackMembershipRef"][];
+            revision: number;
+            credits: components["schemas"]["TrackCredit"][];
+            memberships: components["schemas"]["TrackMembershipRef"][];
             /** Format: int64 */
-            membershipTotal?: number;
-            membershipsTruncated?: boolean;
+            membershipTotal: number;
+            membershipsTruncated: boolean;
         };
         Membership: {
             /** Format: uuid */
@@ -3246,7 +3246,7 @@ export interface components {
             artists: components["schemas"]["Artist"][];
             releases: components["schemas"]["Release"][];
             tracks: components["schemas"]["Track"][];
-            nextCursors?: components["schemas"]["SearchCursors"];
+            nextCursors: components["schemas"]["SearchCursors"];
         };
         PlayRequest: {
             eventId: string;

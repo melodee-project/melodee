@@ -5,7 +5,10 @@ import path from 'node:path';
 import {validateComponents} from './checks/components.mjs';
 
 const website = path.join(import.meta.dirname, '..');
+const repository = path.dirname(website);
 const manifest = JSON.parse(fs.readFileSync(path.join(website, 'components/manifest.json'), 'utf8'));
+const contract = JSON.parse(fs.readFileSync(path.join(repository, 'api/openapi/v1/openapi.json'), 'utf8'));
+const lock = JSON.parse(fs.readFileSync(path.join(repository, 'versions.lock.json'), 'utf8'));
 
 test('reviewed component provenance validates offline', () => {
   const report = validateComponents();
@@ -16,10 +19,10 @@ test('reviewed component provenance validates offline', () => {
 
 test('component sources and versions are exact and explicit', () => {
   const bundled = {
-    'melodee-api': ['api', '1.0.1'],
-    'melodee-cli': ['cli', '2026.11.0-rc.1'],
-    'melodee-admin-ui': ['admin-ui', '2026.11.0-rc.0'],
-    'melodee-auth-ui': ['auth-ui', '2026.11.0-rc.0'],
+    'melodee-api': ['api', lock.components.api.source_version],
+    'melodee-cli': ['cli', lock.components.cli.source_version],
+    'melodee-admin-ui': ['admin-ui', lock.components['admin-ui'].source_version],
+    'melodee-auth-ui': ['auth-ui', lock.components['auth-ui'].source_version],
   };
   const external = {
     'melodee-android-app': ['cb66e26b08441a8e80688f72b3720bb5e30ea6fc', '0.1.0-starter'],
@@ -83,5 +86,5 @@ test('component sidebar is generated from the manifest', async () => {
   const sidebar = (await import(path.join(website, 'components/sidebar.js'))).default;
   const categories = Object.values(sidebar).flat();
   assert.equal(categories.flatMap(category => category.items).length, 41);
-  assert.ok(categories.some(category => category.label.startsWith('API · 1.0.1')));
+  assert.ok(categories.some(category => category.label.startsWith(`API · ${contract.info.version}`)));
 });

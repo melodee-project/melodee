@@ -12,8 +12,8 @@
   "contractVersion": "1.1.0",
   "contractStatus": "remediation-candidate",
   "apiMajor": "1",
-  "artifactSha256": "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d",
-  "artifactBytes": 512724,
+  "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
+  "artifactBytes": 512900,
   "surface": {
     "paths": 176,
     "operations": 201,
