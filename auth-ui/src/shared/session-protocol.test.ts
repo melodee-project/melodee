@@ -252,6 +252,51 @@ describe("shared cross-application refresh protocol", () => {
     second.close();
   });
 
+  it("does not record a rotation that completed after an invalidation", async () => {
+    const harness = createHarness({ locks: true });
+    const admin = createSessionProtocol(harness.environment);
+    const auth = createSessionProtocol(harness.environment);
+    const gate = deferred();
+    const invalidated: string[] = [];
+    admin.subscribe((signal) => invalidated.push(signal.reason));
+
+    const pending = admin.coordinateRefresh(async () => {
+      await gate.promise;
+      return "stale-rotation";
+    });
+    // Let the lock holder start its request, then sign out from the other
+    // application while the refresh response is delayed.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    auth.invalidate("signed-out");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    gate.release();
+    const outcome = await pending;
+
+    expect(outcome.performed).toBe(false);
+    expect(harness.storage.getItem(REFRESHED_AT_KEY)).toBeNull();
+    expect(invalidated).toContain("signed-out");
+
+    // The next refresh is not skipped by a stale timestamp.
+    const next = await admin.coordinateRefresh(async () => "fresh-rotation");
+    expect(next.performed).toBe(true);
+    admin.close();
+    auth.close();
+  });
+
+  it("a rejected refresh clears coordination so a later valid refresh works", async () => {
+    const harness = createHarness({ locks: true });
+    const protocol = createSessionProtocol(harness.environment);
+    await expect(
+      protocol.coordinateRefresh(async () => {
+        throw new Error("401");
+      }),
+    ).rejects.toThrow("401");
+    expect(harness.storage.getItem(REFRESHED_AT_KEY)).toBeNull();
+    const recovered = await protocol.coordinateRefresh(async () => "rotated");
+    expect(recovered.performed).toBe(true);
+    protocol.close();
+  });
+
   it("releases coordination after a lost refresh response and can retry", async () => {
     const harness = createHarness({ locks: false });
     const protocol = createSessionProtocol(harness.environment);

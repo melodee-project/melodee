@@ -391,7 +391,19 @@ export function createSessionProtocol(
           metadata: parseRefreshMetadata(readValue(REFRESHED_METADATA_KEY)),
         };
       }
+      const invalidationBefore = readInvalidatedAt();
       const value = await operation();
+      // A logout, revocation or expiry that landed while the refresh response
+      // was in flight must not be recorded as a successful rotation. The cookie
+      // may already be revoked by the API; treating this response as fresh would
+      // make the next tab skip a legitimate refresh and could resurrect local
+      // state from a stale server response.
+      if (readInvalidatedAt() > invalidationBefore) {
+        return {
+          performed: false,
+          metadata: parseRefreshMetadata(readValue(REFRESHED_METADATA_KEY)),
+        };
+      }
       writeValue(REFRESHED_AT_KEY, String(environment.now()));
       const metadata = describe ? describe(value) : null;
       if (metadata) {
