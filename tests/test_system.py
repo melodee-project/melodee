@@ -240,8 +240,10 @@ class SystemTests(unittest.TestCase):
         compatibility = [spec for spec in locations if spec.startswith('~')]
         self.assertEqual(len(compatibility), 1)
         self.assertIn('proxy_pass $api;', locations[compatibility[0]])
-        self.assertIn('access_log off;', edge)
+        self.assertIn('access_log /dev/stdout melodee_safe if=$melodee_loggable;', edge)
+        self.assertNotIn('access_log off;', edge)
         self.assertNotIn('proxy_buffering', edge)
+        self.assertIn('limit_req zone=melodee_auth', locations['^~ /api/v1/auth/'])
 
     def test_proxy_and_streaming_includes_are_split(self):
         proxy = (system.ROOT/'config/nginx/proxy.inc').read_text()
@@ -251,6 +253,9 @@ class SystemTests(unittest.TestCase):
         self.assertIn('proxy_read_timeout 3600s;', streaming)
         self.assertIn('proxy_set_header Origin $http_origin;', proxy)
         self.assertIn('proxy_set_header Sec-Fetch-Site $http_sec_fetch_site;', proxy)
+        self.assertIn('proxy_set_header X-Forwarded-Port $server_port;', proxy)
+        self.assertNotIn('X-Forwarded-Port 443', proxy)
+        self.assertIn('proxy_set_header X-Request-Id $request_id;', proxy)
 
     def test_auth_ui_uses_vendored_security_headers(self):
         auth = (system.ROOT/'config/auth-ui/default.conf.template').read_text()

@@ -95,3 +95,6 @@ and should never be executed in CI logs or with output redirected to a file.
 Use [operations](operations.md), [backup and recovery](backup-restore.md) and
 [upgrades](upgrades.md). Keep `.env`, the exact pinned release manifest, every
 registered volume and the database backed up and protected.
+
+
+See [supply chain and container hardening](supply-chain.md) for image provenance, digest pinning and edge logging.

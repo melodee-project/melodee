@@ -49,6 +49,8 @@ jobs:
       - run: python3 ../scripts/contracts.py check
       - name: Install from the committed lockfile
         run: npm ci
+      - name: Lockfile dependency advisory scan
+        run: python3 ../scripts/node-audit.py auth-ui
       - name: Run format, lint, strict types, contract, secrets, deps, tests and build
         run: npm run gate
       - name: Upload production bundle
@@ -71,6 +73,8 @@ jobs:
           cache: npm
           cache-dependency-path: auth-ui/package-lock.json
       - run: npm ci
+      - name: Lockfile dependency advisory scan
+        run: python3 ../scripts/node-audit.py auth-ui
       - name: Run the complete ordinary gate
         run: npm run gate
       - name: Build and verify the static OCI image

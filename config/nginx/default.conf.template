@@ -1,15 +1,60 @@
-# TLS-only single public origin. Keep access logging OFF: compatibility
-# credentials and share tokens may appear in URLs, including path segments.
+# TLS-only single public origin.
 limit_req_zone $binary_remote_addr zone=melodee_shares:10m rate=30r/m;
+# Defence in depth for credential-bearing sign-in/device/passkey endpoints. The
+# API enforces its own global/per-source admission budgets; this edge ceiling is
+# deliberately generous so ordinary sign-in and passkey/Google flows are not
+# throttled, while a single source cannot hammer the auth surface.
+limit_req_zone $binary_remote_addr zone=melodee_auth:10m rate=120r/m;
+
+# Edge logging is bounded and credential-safe: the access log records only the
+# request method, a route class (never the path or query string), status, timing,
+# upstream result and nginx's per-request id. Credentials, share tokens, magic
+# links, device codes and personal media identifiers therefore never reach the
+# log. Error/warn entries are kept because a silent edge is not diagnosable.
+map $status $melodee_loggable {
+    ~^[45] 1;
+    default 0;
+}
+# Collapse every path to a route class. Share tokens live in the path, so they
+# must never be logged even when the query string is excluded.
+map $uri $melodee_route {
+    default "other";
+    / "root";
+    /admin "admin-redirect";
+    /auth "auth-redirect";
+    ~^/admin/ "admin";
+    ~^/auth/ "auth";
+    ~^/assets/ "ui-assets";
+    /version.json "version";
+    /healthz "healthz";
+    /readyz "readyz";
+    ~^/api/v1/public/shares "share";
+    ~^/api/v1/auth/ "auth-api";
+    ~^/api/ "api";
+    ~^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) "compat-api";
+}
+log_format melodee_safe '$remote_addr [$time_iso8601] "$request_method $melodee_route" '
+                        '$status $body_bytes_sent rt=$request_time '
+                        'urt=$upstream_response_time ustatus=$upstream_status '
+                        'request_id=$request_id';
+
 server {
     listen 443 ssl;
     server_name ${MELODEE_HOSTNAME};
     server_tokens off;
+    # Emit relative redirects so a published host port (development 8443/8543)
+    # cannot leak an internal container port into Location.
+    absolute_redirect off;
     ssl_certificate /etc/nginx/tls/fullchain.pem;
     ssl_certificate_key /etc/nginx/tls/privkey.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_session_tickets off;
-    access_log off;
+    # Only 4xx/5xx are logged, with a route class and timing (never the raw
+    # path or query string). ERROR-level nginx messages embed the full request
+    # line (including share tokens and query credentials), so the error log
+    # stays at crit; 4xx/5xx and upstream timeouts are covered by the redacted
+    # access log above.
+    access_log /dev/stdout melodee_safe if=$melodee_loggable;
     error_log /var/log/nginx/error.log crit;
     add_header Strict-Transport-Security "max-age=31536000" always;
     gzip on;
@@ -27,7 +72,12 @@ server {
 
     location = / { return 302 /admin/; }
     location = /admin { return 308 /admin/; }
-    location = /auth { return 308 /auth/login; }
+    location = /auth {
+        # The redirect carries the reviewed Auth policy too, so a client that
+        # inspects the redirect cannot see a header-less origin response.
+        include /etc/nginx/melodee-auth-security-headers.conf;
+        return 308 /auth/login;
+    }
     location ^~ /admin/ {
         include /etc/nginx/conf.d/melodee-proxy.inc;
         proxy_pass $admin;
@@ -57,6 +107,13 @@ server {
         limit_req_status 429;
         include /etc/nginx/conf.d/melodee-proxy.inc;
         include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    # Credential-bearing auth surface: per-source edge limit (defence in depth).
+    location ^~ /api/v1/auth/ {
+        limit_req zone=melodee_auth burst=60 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
         proxy_pass $api;
     }
     location ^~ /api/ {

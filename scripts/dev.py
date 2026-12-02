@@ -22,6 +22,9 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import provenance  # noqa: E402  (repository-local build provenance helper)
+
 ROOT = Path(__file__).resolve().parent.parent
 DEV = ROOT / "dev"
 ENV_FILE = DEV / "dev.env"
@@ -97,7 +100,8 @@ def run(
         fail(f"command failed ({error.returncode}): {' '.join(command)}")
 
 
-def compose(*args: str, capture: bool = False, check: bool = True) -> subprocess.CompletedProcess[str]:
+def compose(*args: str, capture: bool = False, check: bool = True,
+            env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return run(
         [
             "docker",
@@ -112,15 +116,12 @@ def compose(*args: str, capture: bool = False, check: bool = True) -> subprocess
         ],
         capture=capture,
         check=check,
+        env=env,
     )
 
 
-def git_revision(repo: Path | None = None) -> str:
-    """Revision of the single consolidated repository (component paths share it)."""
-    result = run(["git", "-C", str(repo or ROOT), "rev-parse", "HEAD"], capture=True, check=False)
-    if result.returncode != 0:
-        return "unknown"
-    return result.stdout.strip()
+def image_tag(component: str) -> str:
+    return f"{IMAGE_PREFIX}/{component}:local"
 
 
 def read_env() -> dict[str, str]:
@@ -233,10 +234,6 @@ def configure(force: bool = False) -> None:
             "MELODEE_ADMIN_UI_SRC": str(COMPONENTS["admin-ui"].resolve()),
             "MELODEE_AUTH_UI_SRC": str(COMPONENTS["auth-ui"].resolve()),
             "MELODEE_CLI_SRC": str(COMPONENTS["cli"].resolve()),
-            "MELODEE_API_REVISION": git_revision(),
-            "MELODEE_ADMIN_UI_REVISION": git_revision(),
-            "MELODEE_AUTH_UI_REVISION": git_revision(),
-            "MELODEE_CLI_REVISION": git_revision(),
         }
         write_private(ENV_FILE, "".join(f"{key}={value}\n" for key, value in values.items()))
         out(f"wrote {ENV_FILE.relative_to(ROOT)} (mode 0600)")
@@ -304,44 +301,55 @@ def trust_ca() -> None:
     out("installed the development CA in the browser NSS store (~/.pki/nssdb)")
 
 
-def build_manifest() -> dict:
-    contract_hashes = {}
-    for name, path in COMPONENTS.items():
-        # The API owns the artifact at openapi/v1; the consumers vendor it under
-        # contracts/openapi/v1.
-        artifact = path / "contracts/openapi/v1/openapi.json"
-        if not artifact.exists():
-            artifact = path / "openapi/v1/openapi.json"
-        if artifact.exists():
-            digest = run(["sha256sum", str(artifact)], capture=True).stdout.split()[0]
-            contract_hashes[name] = digest
-    images = {}
-    for service in ("api", "admin-ui", "auth-ui", "cli"):
-        tag = f"{IMAGE_PREFIX}/{service}:local"
-        result = run(["docker", "image", "inspect", tag, "--format", "{{.Id}}"], capture=True, check=False)
-        images[service] = result.stdout.strip() if result.returncode == 0 else None
-    return {
-        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "project": PROJECT,
-        "sources": {
-            name: {"path": f"{name}/", "revision": git_revision(), "version": COMPONENT_VERSIONS[name],
-                   "contractSha256": contract_hashes.get(name)}
-            for name, path in COMPONENTS.items()
-        },
-        "thirdParty": {
-            "postgres": "postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3",
-            "nginx": "nginx:1.29.2-alpine@sha256:61e01287e546aac28a3f56839c136b31f590273f3b41187a36f46f6a03bbfe22",
-            "mailpit": "axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707",
-        },
-        "images": images,
-    }
+def pinned_services() -> list[str]:
+    """Third-party images pinned by digest in the development topology."""
+    import re
+
+    text = COMPOSE_FILE.read_text(encoding="utf-8")
+    return sorted(set(re.findall(r"image:\s+([^\s]+@sha256:[a-f0-9]{64})", text)))
 
 
-def record_manifest() -> None:
-    manifest = build_manifest()
-    DEV.mkdir(parents=True, exist_ok=True)
-    (DEV / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    out(f"recorded image and source identities in {(DEV / 'build-manifest.json').relative_to(ROOT)}")
+def read_manifest() -> dict | None:
+    path = DEV / "build-manifest.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def warn_if_manifest_is_stale() -> None:
+    """Never let present-but-old images look like the current source contents."""
+    recorded = read_manifest()
+    current = provenance.source_identity()
+    if recorded is None:
+        out("WARNING: no development build manifest; rebuild before trusting the running image identity.")
+        return
+    components = recorded.get("components")
+    if not components:
+        # Older manifests recorded a single revision for every component.
+        source = recorded.get("source") or {}
+        if source.get("sha256") != current["sha256"] or source.get("revision") != current["revision"]:
+            out("")
+            out("WARNING: the development build manifest predates per-component provenance; "
+                "rebuild before trusting the running image identity.")
+            out("")
+        return
+    stale = []
+    for component, entry in sorted(components.items()):
+        source = entry.get("source") or {}
+        current_component = provenance.source_identity(component)
+        if source.get("sha256") != current_component["sha256"] or \
+                source.get("revision") != current_component["revision"]:
+            stale.append((component, source.get("sha256"), current_component["sha256"]))
+    if stale:
+        out("")
+        out("WARNING: these development images were built from different source contents:")
+        for component, recorded_sha, current_sha in stale:
+            out(f"         {component:9} recorded {recorded_sha}  current {current_sha}")
+        out("         Rebuild each affected component with `./scripts/dev rebuild <component>`.")
+        out("")
 
 
 def existing_images() -> set[str]:
@@ -357,11 +365,48 @@ def existing_images() -> set[str]:
 def build(components: list[str] | None = None) -> None:
     step("Building first-party images from repository-local component sources")
     targets = components or list(SERVICES)
-    args = ["build"]
+    entries = {}
     for component in targets:
-        args.append(SERVICES[component])
-    compose(*args)
-    record_manifest()
+        identity = provenance.source_identity(component)
+        if identity["dirty"]:
+            out(f"NOTE: development build of {component} from {identity['state']} sources; "
+                f"recording dirty=true, {identity['dirtyFileCount']} changed path(s), "
+                f"source {identity['sha256']}")
+        env = os.environ.copy()
+        env.update(
+            MELODEE_SOURCE_REVISION=identity["revision"],
+            MELODEE_SOURCE_DIRTY="true" if identity["dirty"] else "false",
+            MELODEE_SOURCE_SHA256=identity["sha256"],
+        )
+        compose("build", SERVICES[component], env=env)
+        after = provenance.source_identity(component)
+        changed = after["sha256"] != identity["sha256"]
+        if changed:
+            out(f"WARNING: {component} sources changed during the build; recording the "
+                f"build-time identity {identity['sha256']} (current {after['sha256']}).")
+        try:
+            entry = provenance.build_manifest(component, image_tag(component), identity=identity)
+        except provenance.ProvenanceError as error:
+            fail(f"{component}: {error}", "the image was built but its provenance could not be verified")
+        entry["source"]["changedDuringBuild"] = changed
+        if changed:
+            entry["source"]["sha256AfterBuild"] = after["sha256"]
+        entries[component] = entry
+    manifest = {
+        "schema": "melodee-dev-build-manifest/3",
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "project": PROJECT,
+        "mode": "development",
+        "sources": {component: entry["source"] for component, entry in entries.items()},
+        "components": entries,
+        "pinnedServices": pinned_services(),
+    }
+    DEV.mkdir(parents=True, exist_ok=True)
+    (DEV / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    out(f"recorded exact source content identity and image labels in "
+        f"{(DEV / 'build-manifest.json').relative_to(ROOT)}")
+    if any(entry["source"]["dirty"] for entry in entries.values()):
+        out("development image is explicitly marked dirty; candidate builds reject these inputs")
 
 
 def migrate() -> None:
@@ -408,6 +453,7 @@ def up(no_build: bool = False) -> None:
             build(missing)
         else:
             out("all first-party images are present; use `./scripts/dev build <component>` to rebuild")
+            warn_if_manifest_is_stale()
     migrate()
     register_volume()
     step("Starting services")
@@ -436,6 +482,7 @@ def out_status() -> None:
 
 def status() -> None:
     compose("ps")
+    warn_if_manifest_is_stale()
     host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
     ca = DEV / "secrets/ca/dev-ca.crt"
     if not ca.exists():

@@ -22,6 +22,10 @@ x-api-common: &api-common
     MELODEE_LOG_FORMAT: json
     MELODEE_LOG_FILTER: info
   security_opt: [no-new-privileges:true]
+  read_only: true
+  cap_drop: [ALL]
+  tmpfs:
+    - /tmp
   logging: *logging
   stop_grace_period: 45s
 
@@ -74,7 +78,9 @@ services:
           create_host_path: false
       - type: bind
         source: ${MELODEE_INBOUND_PATH:?configure inbound path}
-        target: /media/inbound
+        # The ingest contract roots at <volume root>/inbound; keep the bind inside
+        # the library mount so the browser and worker share one root.
+        target: /media/library/inbound
         bind:
           create_host_path: false
     depends_on:
@@ -83,9 +89,12 @@ services:
       schema-check:
         condition: service_completed_successfully
     healthcheck:
+      # Process liveness only. `/readyz` is dependency/storage readiness and is
+      # reported by the API and metrics; using it here would turn a missing
+      # volume or database outage into an unhealthy/restart signal.
       # The published image may expose curl or wget; verify against the real
       # image during D-01/D-02 qualification.
-      test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:8080/readyz >/dev/null 2>&1 || wget -q -O /dev/null http://127.0.0.1:8080/readyz']
+      test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 || wget -q -O /dev/null http://127.0.0.1:8080/healthz']
       interval: 15s
       timeout: 5s
       start_period: 30s
@@ -95,6 +104,16 @@ services:
     image: ${MELODEE_AUTH_UI_IMAGE:?populate verified Auth UI image pin}
     restart: unless-stopped
     init: true
+    # Static UI listener: unprivileged nginx, immutable image, no capabilities.
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:rw,mode=1777
+      - /var/cache/nginx:rw,mode=1777
+      - /run:rw,mode=1777
     # Adapts the CURRENT documented upstream nginx template to internal HTTP.
     # Release qualification must verify these image paths and static assets.
     environment:
@@ -104,22 +123,41 @@ services:
       - ./config/auth-ui/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./config/auth-ui/security-headers.conf:/etc/nginx/melodee-security-headers.conf:ro
     networks: [front]
-    security_opt: [no-new-privileges:true]
     logging: *logging
 
   admin-ui:
     image: ${MELODEE_ADMIN_UI_IMAGE:?populate verified Admin UI image pin}
     restart: unless-stopped
     init: true
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:rw,mode=1777
+      - /var/cache/nginx:rw,mode=1777
+      - /run:rw,mode=1777
     # Proposed image contract: HTTP 8080; serve /admin/ and its own hashed assets.
     networks: [front]
-    security_opt: [no-new-privileges:true]
     logging: *logging
 
   proxy:
     image: ${MELODEE_PROXY_IMAGE:?populate verified nginx image pin}
     restart: unless-stopped
     init: true
+    # The edge master runs as root only to bind 443 and read the operator's
+    # 0600 TLS key; nginx workers run as `nginx`. Capabilities are reduced to
+    # exactly those two operations plus the setuid/setgid worker switch.
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, NET_BIND_SERVICE, SETGID, SETUID]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:rw,mode=1777
+      - /var/cache/nginx:rw,mode=1777
+      - /run:rw,mode=1777
     depends_on:
       api:
         condition: service_started
@@ -136,6 +174,7 @@ services:
       - ./config/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./config/nginx/proxy.inc:/etc/nginx/conf.d/melodee-proxy.inc:ro
       - ./config/nginx/streaming.inc:/etc/nginx/conf.d/melodee-streaming.inc:ro
+      - ./config/auth-ui/security-headers.conf:/etc/nginx/melodee-auth-security-headers.conf:ro
       - type: bind
         source: ${MELODEE_TLS_PATH:?configure TLS path}
         target: /etc/nginx/tls
@@ -145,7 +184,6 @@ services:
     networks:
       front:
         aliases: ['${MELODEE_HOSTNAME:?configure hostname}']
-    security_opt: [no-new-privileges:true]
     logging: *logging
 
   cli:
@@ -169,6 +207,9 @@ services:
     networks: [front]
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+      - /tmp
     logging: *logging
 
 networks:

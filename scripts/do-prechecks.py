@@ -44,6 +44,14 @@ def root_checks(args: argparse.Namespace) -> int:
         command = [sys.executable, str(ROOT / tool)] + (["check"] if tool.endswith("contracts.py") else [])
         if subprocess.run(command, cwd=ROOT).returncode != 0:
             return 1
+    # Supply-chain gates: immutable first-party base images and pinned,
+    # least-privilege GitHub Actions (PROD-25, PROD-26, PROD-27).
+    if subprocess.run([sys.executable, str(ROOT / "scripts/base-images.py"), "--check"],
+                      cwd=ROOT).returncode != 0:
+        return 1
+    if subprocess.run([sys.executable, str(ROOT / "scripts/ci-hardening.py")],
+                      cwd=ROOT).returncode != 0:
+        return 1
     if subprocess.run(["sh", "-n", str(ROOT / "melodee")]).returncode != 0:
         return 1
     if shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0:

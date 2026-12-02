@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "note": "Reviewed dependency-advisory policy. `failAt` is the lowest severity that fails the gate for that target. Exceptions must name the target, package, GHSA advisory, an ISO expiry date and a justification; expired or stale exceptions fail scripts/node-audit.py. Never add an exception without a remediation owner and plan.",
+  "policy": {
+    "admin-ui": {"failAt": "high"},
+    "auth-ui": {"failAt": "high"},
+    "website": {"failAt": "low"}
+  },
+  "exceptions": []
+}

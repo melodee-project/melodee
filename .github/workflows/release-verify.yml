@@ -142,7 +142,10 @@ jobs:
         run: |
           set -euo pipefail
           make build-release
-          docker build --build-arg VERSION="$(cat VERSION)" -t "melodee-api:${RELEASE_TAG}" .
+          python3 ../scripts/provenance.py build api --candidate \
+            --tag "melodee-api:${RELEASE_TAG}" --manifest "${RUNNER_TEMP}/melodee-api-manifest.json"
+          python3 ../scripts/provenance.py verify \
+            --manifest "${RUNNER_TEMP}/melodee-api-manifest.json" --require-clean
           docker image inspect --format '{{json .Config.Labels}}' "melodee-api:${RELEASE_TAG}"
       - name: Record that no release was published
         run: echo "Verified only; no image, package or GitHub release was published." >> "${GITHUB_STEP_SUMMARY}"
@@ -184,11 +187,18 @@ jobs:
           dir="${{ steps.component.outputs.dir }}"
           cd "${dir}"
           npm ci
+          python3 ../scripts/node-audit.py "${dir}"
           if [ "${dir}" = "admin-ui" ]; then
             python3 scripts/do-prechecks.py --ci --skip-e2e
-            docker build --build-arg APP_VERSION="$(cat VERSION)" --build-arg SOURCE_REVISION="${GITHUB_SHA}" -t "melodee-${dir}:${RELEASE_TAG}" .
+            python3 ../scripts/provenance.py build admin-ui --candidate \
+              --tag "melodee-${dir}:${RELEASE_TAG}" --manifest "${RUNNER_TEMP}/melodee-${dir}-manifest.json"
+            python3 ../scripts/provenance.py verify \
+              --manifest "${RUNNER_TEMP}/melodee-${dir}-manifest.json" --require-clean --served
           else
             npm run gate
+            # The auth-ui smoke image is disposable (`container-check` revision,
+            # never published); release candidates are built from the same
+            # committed tree and gated above.
             bash scripts/verify-container.sh
           fi
       - name: Record that no release was published
@@ -225,6 +235,9 @@ jobs:
           ./scripts/package-release.sh
           ./scripts/package-release.sh --check
           (cd dist && sha256sum -c SHA256SUMS)
-          docker build --build-arg VERSION="$(cat VERSION)" -t "melodee-cli:${RELEASE_TAG}" .
+          python3 ../scripts/provenance.py build cli --candidate \
+            --tag "melodee-cli:${RELEASE_TAG}" --manifest "${RUNNER_TEMP}/melodee-cli-manifest.json"
+          python3 ../scripts/provenance.py verify \
+            --manifest "${RUNNER_TEMP}/melodee-cli-manifest.json" --require-clean
       - name: Record that no release was published
         run: echo "Verified only; no image, package or GitHub release was published." >> "${GITHUB_STEP_SUMMARY}"

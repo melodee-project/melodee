@@ -47,6 +47,8 @@ jobs:
           cache-dependency-path: admin-ui/package-lock.json
       - run: python3 ../scripts/contracts.py check
       - run: npm ci
+      - name: Lockfile dependency advisory scan
+        run: python3 ../scripts/node-audit.py admin-ui
       - name: Pre-commit quality gate (without browser suite)
         run: python3 scripts/do-prechecks.py --ci --skip-e2e
 
@@ -73,14 +75,13 @@ jobs:
           name: playwright-report
           path: admin-ui/playwright-report
           retention-days: 7
-      - name: Build and verify the component image
+      - name: Build and verify the component image provenance
         run: |
           set -euo pipefail
-          docker build \
-            --build-arg APP_VERSION="$(cat VERSION)" \
-            --build-arg SOURCE_REVISION="${GITHUB_SHA}" \
-            -t melodee-admin-ui:ci .
-          docker image inspect --format '{{json .Config.Labels}}' melodee-admin-ui:ci
+          python3 ../scripts/provenance.py build admin-ui --candidate --tag melodee-admin-ui:ci \
+            --manifest "${RUNNER_TEMP}/melodee-admin-ui-manifest.json"
+          python3 ../scripts/provenance.py verify \
+            --manifest "${RUNNER_TEMP}/melodee-admin-ui-manifest.json" --require-clean --served
 
   secrets-and-licences:
     runs-on: ubuntu-24.04

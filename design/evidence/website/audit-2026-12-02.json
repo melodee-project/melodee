@@ -1,0 +1,63 @@
+{
+  "schema": "melodee-node-audit/1",
+  "generatedAt": "2026-12-02T04:35:37Z",
+  "tool": {
+    "node": "22.23.1",
+    "npm": "10.9.8"
+  },
+  "policyFile": "config/node-audit-policy.json",
+  "reports": [
+    {
+      "target": "website",
+      "directory": "website",
+      "failAt": "low",
+      "exitCode": 0,
+      "node": "22.23.1",
+      "npm": "10.9.8",
+      "packageSha256": "0bdbd587675d962491fcb7a891801e98535275d2e8b64b4cdbfc1724b6fcc3b6",
+      "lockSha256": "627034652900c7f2ebfc79b8c7d63b0864dfa7abafa335b8244c590848785fd9",
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 1409,
+        "dev": 2,
+        "optional": 22,
+        "peer": 1,
+        "peerOptional": 0,
+        "total": 1433
+      },
+      "findings": [],
+      "raw": {
+        "auditReportVersion": 2,
+        "vulnerabilities": {},
+        "metadata": {
+          "vulnerabilities": {
+            "info": 0,
+            "low": 0,
+            "moderate": 0,
+            "high": 0,
+            "critical": 0,
+            "total": 0
+          },
+          "dependencies": {
+            "prod": 1409,
+            "dev": 2,
+            "optional": 22,
+            "peer": 1,
+            "peerOptional": 0,
+            "total": 1433
+          }
+        }
+      },
+      "problems": [],
+      "result": "PASS"
+    }
+  ],
+  "result": "PASS"
+}
