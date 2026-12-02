@@ -1,0 +1,79 @@
+# Auth UI quality gate for the consolidated Melodee repository.
+#
+# Runs the locked component gate from `auth-ui/` and verifies the static OCI
+# image. Contract drift is checked against the authoritative artifact in `api/`
+# first. This workflow never publishes.
+
+name: auth-ui
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'auth-ui/**'
+      - 'api/openapi/**'
+      - 'scripts/contracts.py'
+      - '.github/workflows/auth-ui.yml'
+  pull_request:
+    paths:
+      - 'auth-ui/**'
+      - 'api/openapi/**'
+      - 'scripts/contracts.py'
+      - '.github/workflows/auth-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: auth-ui
+
+jobs:
+  gate:
+    name: Locked fast gate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.1"
+          cache: npm
+          cache-dependency-path: auth-ui/package-lock.json
+      - run: python3 ../scripts/contracts.py check
+      - name: Install from the committed lockfile
+        run: npm ci
+      - name: Run format, lint, strict types, contract, secrets, deps, tests and build
+        run: npm run gate
+      - name: Upload production bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: melodee-auth-ui-dist
+          path: auth-ui/dist
+          if-no-files-found: error
+
+  container:
+    name: CalVer candidate gate and container smoke
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22.23.1"
+          cache: npm
+          cache-dependency-path: auth-ui/package-lock.json
+      - run: npm ci
+      - name: Run the complete ordinary gate
+        run: npm run gate
+      - name: Build and verify the static OCI image
+        run: bash scripts/verify-container.sh
+      - name: Record that no release was published
+        run: echo "This workflow builds and verifies a candidate only; it does not tag, push, publish or deploy."

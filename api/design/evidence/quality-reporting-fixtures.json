@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 1,
+  "baseline": "0.2.0",
+  "status": "Synthetic design vectors; not executable fixtures or evidence of implementation. Scoring weights and exact wire formats are provisional.",
+  "cases": [
+    {
+      "id": "MQS-VALID-01",
+      "acceptance": [
+        "A55"
+      ],
+      "input": {
+        "fileSizeBytes": 0,
+        "declaredExtension": "mp3",
+        "tagsComplete": true
+      },
+      "expect": {
+        "eligible": false,
+        "publish": false,
+        "retainForReviewOrQuarantine": true
+      }
+    },
+    {
+      "id": "MQS-VALID-02",
+      "acceptance": [
+        "A55"
+      ],
+      "input": {
+        "fileSizeBytes": 100,
+        "declaredExtension": "mp3",
+        "actualContent": "non_audio"
+      },
+      "expect": {
+        "eligible": false,
+        "publish": false
+      }
+    },
+    {
+      "id": "MQS-TEXT-01",
+      "acceptance": [
+        "A56"
+      ],
+      "input": {
+        "trackTitle": "This is \"SPECIAL\" 🎵",
+        "releaseTitle": "界"
+      },
+      "expect": {
+        "displayPreserved": true,
+        "validTitles": true
+      }
+    },
+    {
+      "id": "MQS-TEXT-02",
+      "acceptance": [
+        "A56"
+      ],
+      "input": {
+        "trackTitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "releaseTitle": "R"
+      },
+      "expect": {
+        "validTitles": true
+      }
+    },
+    {
+      "id": "MQS-TEXT-03",
+      "acceptance": [
+        "A56"
+      ],
+      "input": {
+        "trackTitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "releaseTitle": "R"
+      },
+      "expect": {
+        "validTitles": false,
+        "silentTruncation": false
+      }
+    },
+    {
+      "id": "MQS-POS-01",
+      "acceptance": [
+        "A57"
+      ],
+      "input": {
+        "positions": [
+          0,
+          -1,
+          1,
+          5000,
+          5001
+        ]
+      },
+      "expect": {
+        "valid": [
+          false,
+          false,
+          true,
+          true,
+          false
+        ]
+      }
+    },
+    {
+      "id": "MQS-YEAR-01",
+      "acceptance": [
+        "A58"
+      ],
+      "input": {
+        "observedYears": [
+          null,
+          0,
+          3934
+        ]
+      },
+      "expect": {
+        "eligibleWithoutResolution": [
+          false,
+          false,
+          false
+        ],
+        "inventYear": false
+      }
+    },
+    {
+      "id": "MQS-CREDIT-01",
+      "acceptance": [
+        "A58",
+        "A59"
+      ],
+      "input": {
+        "releaseArtist": "VA",
+        "confirmedCompilation": true,
+        "trackArtist": "Example Artist ft. Guest Artist"
+      },
+      "expect": {
+        "mainReleaseArtist": "Various Artists",
+        "trackCreditArtists": [
+          "Example Artist",
+          "Guest Artist"
+        ],
+        "systemArtistAsTrackCredit": false
+      }
+    },
+    {
+      "id": "MQS-MASK-01",
+      "acceptance": [
+        "A60"
+      ],
+      "input": {
+        "registry": "proposed-1",
+        "presentMask": 511,
+        "requiredMask": 511,
+        "blockingConcern": true
+      },
+      "expect": {
+        "requiredFactsComplete": true,
+        "eligible": false
+      }
+    },
+    {
+      "id": "MQS-MASK-02",
+      "acceptance": [
+        "A60"
+      ],
+      "input": {
+        "registry": "proposed-1",
+        "presentMask": 255,
+        "requiredMask": 511,
+        "blockingConcern": false
+      },
+      "expect": {
+        "requiredFactsComplete": false,
+        "eligible": false
+      }
+    },
+    {
+      "id": "MQS-ID-01",
+      "acceptance": [
+        "A61"
+      ],
+      "input": {
+        "first": {
+          "title": "Example",
+          "quality": 97,
+          "kind": "studio"
+        },
+        "second": {
+          "title": "Example (LIVE)",
+          "quality": 97,
+          "kind": "live"
+        },
+        "cmaDecision": "distinct"
+      },
+      "expect": {
+        "merge": false,
+        "qualityCanOverrideIdentity": false
+      }
+    },
+    {
+      "id": "MQS-UPSCALE-01",
+      "acceptance": [
+        "A62"
+      ],
+      "input": {
+        "sourceBitrateKbps": 96,
+        "outputBitrateKbps": 320,
+        "knownLossyReencode": true
+      },
+      "expect": {
+        "qualityImprovementFromBitrateAlone": false
+      }
+    },
+    {
+      "id": "MQS-SELECT-01",
+      "acceptance": [
+        "A63"
+      ],
+      "input": {
+        "cmaDecision": "equivalent",
+        "existingMetadataScore": 98,
+        "incomingMetadataScore": 64,
+        "existingAudioScore": 76,
+        "incomingAudioScore": 96,
+        "verifiedImprovementUnderApprovedPolicy": true,
+        "outputValid": true,
+        "locked": false
+      },
+      "expect": {
+        "preserveMetadata": true,
+        "preferredAudioUpgrade": true,
+        "canonicalTrackUnchanged": true,
+        "listenerStateUnchanged": true
+      }
+    },
+    {
+      "id": "MQS-SELECT-02",
+      "acceptance": [
+        "A63"
+      ],
+      "input": {
+        "cmaDecision": "equivalent",
+        "qualityTie": true,
+        "newMembership": true
+      },
+      "expect": {
+        "retainIncumbent": true,
+        "addMembership": true,
+        "newAudio": false
+      }
+    },
+    {
+      "id": "MQS-SELECT-03",
+      "acceptance": [
+        "A63"
+      ],
+      "input": {
+        "cmaDecision": "equivalent",
+        "candidateImprovement": true,
+        "outputValid": false
+      },
+      "expect": {
+        "preferredAudioUpgrade": false,
+        "sourceCleanupAuthorizedByScore": false
+      }
+    },
+    {
+      "id": "STAT-COMP-01",
+      "acceptance": [
+        "A67",
+        "A68"
+      ],
+      "input": {
+        "distinctInputs": 18,
+        "existingEquivalentNonMp3": 15,
+        "uniqueNonMp3": 3,
+        "newMemberships": 18,
+        "repeatSameLogicalEffect": true
+      },
+      "expect": {
+        "newTracks": 3,
+        "reuseOutcomes": 15,
+        "newMemberships": 18,
+        "conversionsAvoided": 15,
+        "additionalCommittedEffectsOnRetry": 0
+      }
+    },
+    {
+      "id": "STAT-PLAY-01",
+      "acceptance": [
+        "A71"
+      ],
+      "input": {
+        "prefetchRequests": 5,
+        "acceptedEventIds": [
+          "play-1",
+          "play-1",
+          "play-2"
+        ],
+        "sameCanonicalTrack": true
+      },
+      "expect": {
+        "qualifiedPlays": 2,
+        "distinctTracksPlayed": 1,
+        "prefetchPlayCount": 0
+      }
+    },
+    {
+      "id": "STAT-HISTORY-01",
+      "acceptance": [
+        "A72"
+      ],
+      "input": {
+        "cumulativeCount": 10,
+        "datedEvents": 4,
+        "confirmedEventsIncludedInCumulativeCount": true
+      },
+      "expect": {
+        "totalCount": 10,
+        "datedCount": 4,
+        "undatedResidualCount": 6,
+        "residualMonthlyAllocation": null
+      }
+    },
+    {
+      "id": "STAT-VERSION-01",
+      "acceptance": [
+        "A70"
+      ],
+      "input": {
+        "oldScore": 76,
+        "oldPolicy": "v1",
+        "newScore": 90,
+        "newPolicy": "v2",
+        "mediaChanged": false
+      },
+      "expect": {
+        "physicalAudioUpgradeCount": 0,
+        "directScoreComparison": false
+      }
+    },
+    {
+      "id": "STAT-BYTES-01",
+      "acceptance": [
+        "A73"
+      ],
+      "input": {
+        "uniqueAssetBytes": 10000000,
+        "releaseMemberships": 6,
+        "rawDuplicateInputBytes": 50000000,
+        "verifiedPhysicalReclaim": false
+      },
+      "expect": {
+        "referencedUniqueAssetBytes": 10000000,
+        "actualReclaimedBytes": 0,
+        "rawInputBytesAreActualSavings": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "policy": "Dependencies must be permissively licensed or weak-copyleft with an explicit notice. GPL/AGPL-only and unknown licenses are refused unless the owner reviews an exception.",
+  "allowedSpdx": [
+    "0BSD",
+    "MIT",
+    "MIT-0",
+    "ISC",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Apache-2.0",
+    "CC0-1.0",
+    "Unlicense",
+    "WTFPL",
+    "BlueOak-1.0.0",
+    "Python-2.0",
+    "CC-BY-4.0",
+    "MPL-1.1",
+    "MPL-2.0",
+    "EPL-2.0"
+  ],
+  "exceptions": {
+    "eval": {"license": "MIT", "evidence": "node_modules/eval/LICENSE", "contains": "Permission is hereby granted"},
+    "format": {"license": "MIT", "evidence": "node_modules/format/Readme.md", "contains": "MIT license"},
+    "khroma": {"license": "MIT", "evidence": "node_modules/khroma/license", "contains": "MIT License"},
+    "require-like": {"license": "MIT", "evidence": "node_modules/require-like/License", "contains": "Permission is hereby granted"}
+  },
+  "notices": {
+    "caniuse-lite": {"license": "CC-BY-4.0", "reason": "Browser compatibility data requires attribution; not modified."},
+    "elkjs": {"license": "EPL-2.0", "reason": "EPL-2.0 branch selected from EPL-2.0 OR GPL-3.0-or-later; unmodified Mermaid dependency."},
+    "lunr-languages": {"license": "MPL-1.1", "reason": "Local-search language support; unmodified dependency."},
+    "dompurify": {"license": "Apache-2.0", "reason": "Apache-2.0 branch selected from MPL-2.0 OR Apache-2.0; unmodified dependency."},
+    "argparse": {"license": "Python-2.0", "reason": "Python Software Foundation license; unmodified dependency."}
+  }
+}

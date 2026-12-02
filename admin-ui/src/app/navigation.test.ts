@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { activeGroup, activeLeaf, TOP_TABS } from "./navigation";
+
+describe("navigation", () => {
+  it("marks the longest matching group, including corrections under Library", () => {
+    expect(activeGroup("/")?.key).toBe("overview");
+    expect(activeGroup("/library/tracks")?.key).toBe("library");
+    expect(activeGroup("/corrections/reviews/abc")?.key).toBe("library");
+    expect(activeGroup("/operations/schedules/new")?.key).toBe("ingest");
+    expect(activeGroup("/access/accounts")?.key).toBe("access");
+    expect(activeGroup("/integrations/providers")?.key).toBe("integrations");
+    expect(activeGroup("/storage/assets")?.key).toBe("storage");
+    expect(activeGroup("/reports/ingestion")?.key).toBe("reports");
+    expect(activeGroup("/settings/notifications")?.key).toBe("system");
+  });
+
+  it("selects the most specific nested link", () => {
+    expect(activeLeaf("/library/releases/virtual")?.label).toBe("Virtual Releases");
+    expect(activeLeaf("/library/releases/123")?.label).toBe("Releases");
+    expect(activeLeaf("/library/artwork/maintenance")).toBeNull();
+    expect(activeLeaf("/integrations/credentials/abc")?.label).toBe(
+      "Automation Credentials",
+    );
+  });
+
+  it("does not treat a prefix fragment as a route match", () => {
+    expect(activeGroup("/reportsx")).toBeNull();
+    expect(activeGroup("/libraryx")).toBeNull();
+  });
+
+  it("has one top tab per declared group family", () => {
+    expect(TOP_TABS.map((tab) => tab.key)).toEqual([
+      "dashboard",
+      "library",
+      "ingest",
+      "devices",
+      "access-api",
+      "storage",
+      "reports",
+      "system",
+    ]);
+  });
+});

@@ -1,0 +1,207 @@
+{
+  "mode": "preview",
+  "origin": "https://melodee-project.github.io",
+  "baseUrl": "/melodee/",
+  "checkedAt": "2026-12-01T15:39:37.695Z",
+  "durationMs": 7392,
+  "passed": 38,
+  "failed": 0,
+  "results": [
+    {
+      "name": "homepage status",
+      "ok": true,
+      "detail": "HTTP 200 for https://melodee-project.github.io/melodee/"
+    },
+    {
+      "name": "preview homepage is noindex",
+      "ok": true,
+      "detail": "found <meta data-rh=\"true\" name=\"robots\" content=\"noindex, nofollow\">"
+    },
+    {
+      "name": "social preview image",
+      "ok": true,
+      "detail": "og:image is https://melodee-project.github.io/melodee/img/social-preview.png, expected https://melodee-project.github.io/melodee/img/social-preview.png"
+    },
+    {
+      "name": "favicon declared",
+      "ok": true,
+      "detail": "icon href /melodee/img/favicon-32x32.png"
+    },
+    {
+      "name": "robots.txt status",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "preview robots.txt blocks indexing",
+      "ok": true,
+      "detail": "User-agent: * Disallow: /"
+    },
+    {
+      "name": "route /docs/site/intro/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /docs/installation/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /docs/site/components/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /api-reference/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /legacy/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /legacy/archive/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /legacy/archive/installing/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "route /releases/",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "archive identifies the original .NET implementation",
+      "ok": true,
+      "detail": "archive banner text"
+    },
+    {
+      "name": "archived installation warning",
+      "ok": true,
+      "detail": "legacy-only install warning"
+    },
+    {
+      "name": "historical asset preserved at its old path",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "historical /about/ redirects into the archive",
+      "ok": true,
+      "detail": "redirect target /melodee/legacy/archive/about/"
+    },
+    {
+      "name": "historical inventory preserved",
+      "ok": true,
+      "detail": "128 entries (62 redirects, 66 copies); 0 mismatches"
+    },
+    {
+      "name": "exception /404.html still served",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "browser homepage",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "homepage heading and title",
+      "ok": true,
+      "detail": "Self-hosted music management | Melodee / Your music.\nYour library.\nYour rules."
+    },
+    {
+      "name": "official logo renders",
+      "ok": true,
+      "detail": "alt=\"Official Melodee Spectrum circular badge\""
+    },
+    {
+      "name": "dark theme is the default",
+      "ok": true,
+      "detail": "theme=dark"
+    },
+    {
+      "name": "light/dark toggle works",
+      "ok": true,
+      "detail": "switched to light"
+    },
+    {
+      "name": "mobile layout has no horizontal overflow",
+      "ok": true,
+      "detail": "overflow 0px at 390x844"
+    },
+    {
+      "name": "browser route /docs/site/intro/",
+      "ok": true,
+      "detail": "HTTP 200 h1=true"
+    },
+    {
+      "name": "browser route /docs/site/components/",
+      "ok": true,
+      "detail": "HTTP 200 h1=true"
+    },
+    {
+      "name": "browser route /components/melodee-api/",
+      "ok": true,
+      "detail": "HTTP 200 h1=true"
+    },
+    {
+      "name": "browser route /releases/",
+      "ok": true,
+      "detail": "HTTP 200 h1=true"
+    },
+    {
+      "name": "browser route /legacy/",
+      "ok": true,
+      "detail": "HTTP 200 h1=true"
+    },
+    {
+      "name": "API reference operations render",
+      "ok": true,
+      "detail": "183 operations"
+    },
+    {
+      "name": "legacy archive banner in browser",
+      "ok": true,
+      "detail": "Archived documentation \u2014 original C#/.NET Melodee. This page is preserved from the melodee-net documentation at commit 8"
+    },
+    {
+      "name": "Mermaid renders as SVG",
+      "ok": true,
+      "detail": "diagram found"
+    },
+    {
+      "name": "local search returns results",
+      "ok": true,
+      "detail": "48 results for \"installation\""
+    },
+    {
+      "name": "historical /about/ reaches the archive in the browser",
+      "ok": true,
+      "detail": "https://melodee-project.github.io/melodee/legacy/archive/about/"
+    },
+    {
+      "name": "no browser console errors",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "no same-origin 4xx/5xx responses",
+      "ok": true,
+      "detail": "0"
+    }
+  ],
+  "notes": [
+    "documented exceptions are not redirect targets: /, /404.html, /assets/favicons/android-icon-96x196.png, /assets/favicons/apple-touch-icon-180x180.png, /robots.txt, /search/, /sitemap.xml"
+  ],
+  "commit": "0c624c375ef2dc0c8453848dfeac72b5fd969a81",
+  "workflowRun": "https://github.com/melodee-project/melodee/actions/runs/46678734195",
+  "deploymentId": 8200115934
+}

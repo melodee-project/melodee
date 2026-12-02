@@ -1,0 +1,69 @@
+{
+  "schema": "melodee-cli-release-metadata/1",
+  "application": "melodee-cli",
+  "binary": "melodee",
+  "version": "2026.11.0-rc.1",
+  "versioning": "CalVer YYYY.M.PATCH",
+  "releaseChannel": "release-candidate",
+  "published": false,
+  "supportedApiContract": ">=1.0.0 <2.0.0",
+  "apiUrlMajor": 1,
+  "pinnedApiContract": "1.0.1",
+  "pinnedApiContractSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281",
+  "requiredCapabilities": {
+    "base": [
+      "catalog.read",
+      "catalog.favorite.write",
+      "playback.report"
+    ],
+    "reporting": [
+      "reporting.read",
+      "admin_reports"
+    ],
+    "operations": [
+      "operations.read",
+      "operations.write"
+    ],
+    "catalogAdministration": [
+      "catalog.admin.read",
+      "catalog.admin.write"
+    ],
+    "accountAdministration": [
+      "operations.read",
+      "operations.write",
+      "admin_accounts"
+    ],
+    "interactiveSession": [
+      "magic_link or bootstrap native session",
+      "OS credential store"
+    ]
+  },
+  "platforms": {
+    "releaseTargets": [
+      "linux-x86_64-gnu",
+      "linux-aarch64-gnu"
+    ],
+    "runtimeQualified": [
+      "linux-x86_64-gnu"
+    ],
+    "preparedNotRuntimeQualified": [
+      "linux-aarch64-gnu"
+    ],
+    "unqualified": [
+      "macos",
+      "windows",
+      "linux-musl"
+    ],
+    "credentialStore": "Linux systemd-creds --user (systemd 256+)"
+  },
+  "signing": {
+    "status": "prepared-not-signed",
+    "checksums": "SHA256SUMS",
+    "procedure": "release/README.md"
+  },
+  "publication": {
+    "status": "not-published",
+    "channels": [],
+    "note": "No crates.io, GitHub release, container image or package publication has been performed."
+  }
+}

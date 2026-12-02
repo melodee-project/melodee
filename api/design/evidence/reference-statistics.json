@@ -1,0 +1,143 @@
+{
+  "baseline_version": "0.1.0",
+  "interpretation": "Aggregated reference evidence only; name groups are candidates, not confirmed identity merges. Raw user and credential data are excluded.",
+  "source_files": [
+    {
+      "filename": "duplicate-artist-report.md",
+      "size_bytes": 9486,
+      "sha256": "b0db4cce1b0dbe8d02c6fb1eb1880d0e7f875aa160448b2d1f48a0cbe951016f"
+    },
+    {
+      "filename": "duplicate-artists-full.csv",
+      "size_bytes": 157101,
+      "sha256": "2773b09e13679bb34c2327d14a3840008115f8d20ed8a35269b93ce22905aded"
+    },
+    {
+      "filename": "legacy-user-state.zip",
+      "size_bytes": 306730,
+      "sha256": "ff009fb23f0cc7dfdb7f95d822ea07418b28205d234044e1e27057a7bcaa4d80"
+    },
+    {
+      "filename": "libraries.md",
+      "size_bytes": 8604,
+      "sha256": "a4061501c7ad935571acec42c50c6b1399fb6abd5363bb854bb2655d57efe966"
+    },
+    {
+      "filename": "mql-rated-songs.json",
+      "size_bytes": 298,
+      "sha256": "959be8fd9b38b1c362a3785fc7eb9b94254801527d2c4cd770a5a50cb5b70a5d"
+    },
+    {
+      "filename": "mql-users-rated-songs.json",
+      "size_bytes": 298,
+      "sha256": "2d8932a3d94bf39bdbb8efd09965bb46bb8bf5ca4a89b88b6ea4ab44768f2a0d"
+    },
+    {
+      "filename": "mql-users-starred-songs.json",
+      "size_bytes": 318,
+      "sha256": "2c25c2172080f98259032e1c98baa2c46e8649fb86f84d0a9858804b2ca4096b"
+    }
+  ],
+  "duplicate_artist_csv": {
+    "rows": 547,
+    "distinct_artist_ids": 547,
+    "normalized_name_candidate_groups": 140,
+    "excess_rows_if_one_per_group": 407,
+    "rows_with_one_track_no_release": 521,
+    "groups_all_one_track_no_release": 128,
+    "groups_with_identical_canonical_names": 134,
+    "groups_with_identical_creation_timestamp": 119,
+    "group_size_distribution": {
+      "2": 76,
+      "3": 24,
+      "4": 13,
+      "5": 7,
+      "6": 2,
+      "8": 2,
+      "9": 4,
+      "10": 2,
+      "11": 2,
+      "12": 1,
+      "14": 1,
+      "15": 1,
+      "16": 2,
+      "17": 2,
+      "23": 1
+    }
+  },
+  "legacy_user_state": {
+    "export_schema_version": 1,
+    "export_generated_at": "2026-11-24T21:01:57.081161Z",
+    "counts": {
+      "bookmarks.ndjson": 0,
+      "catalog-evidence.ndjson": 1919,
+      "entity-states.ndjson": 2290,
+      "equalizer-presets.ndjson": 0,
+      "group-members.ndjson": 0,
+      "groups.ndjson": 1,
+      "playback-settings.ndjson": 0,
+      "playlist-items.ndjson": 0,
+      "playlists.ndjson": 0,
+      "smart-playlists.ndjson": 0,
+      "track-plays.ndjson": 1587,
+      "users.ndjson": 3
+    },
+    "all_12_checksums_match": true,
+    "all_manifest_counts_match": true,
+    "evidence_by_entity": {
+      "artist": 9,
+      "release": 6,
+      "track": 1904
+    },
+    "state_rows_by_entity": {
+      "track": 2275,
+      "release": 6,
+      "artist": 9
+    },
+    "positive_flags_by_entity": {
+      "artist": {
+        "starred": 6,
+        "hated": 0,
+        "pinned": 0
+      },
+      "release": {
+        "starred": 1,
+        "hated": 0,
+        "pinned": 1
+      },
+      "track": {
+        "starred": 1185,
+        "hated": 0,
+        "pinned": 0
+      }
+    },
+    "positive_ratings_by_entity": {
+      "artist": 1,
+      "release": 1,
+      "track": 1180
+    },
+    "track_favorite_rows": 1185,
+    "distinct_legacy_track_ids_in_favorites": 1183,
+    "users_with_track_favorites": 2,
+    "cumulative_track_play_count_sum": 2232,
+    "individual_play_event_rows": 1587,
+    "populated_track_evidence_fields": {
+      "artist": 1904,
+      "artistMbid": 1523,
+      "durationMs": 1904,
+      "fileSize": 1904,
+      "kind": 1904,
+      "legacyFileHash": 1904,
+      "publicId": 1904,
+      "release": 1904,
+      "releaseDate": 1904,
+      "releaseMbid": 930,
+      "title": 1904,
+      "trackMbid": 0,
+      "trackNumber": 1904
+    },
+    "all_state_references_have_catalog_evidence": true,
+    "all_play_references_have_catalog_evidence": true,
+    "users_file_contains_credentials": true
+  }
+}

@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-12-01T17:35:57.346563Z",
+  "outcome": "COMPLETE",
+  "production": {
+    "apex": "https://melodee.org",
+    "www": "https://www.melodee.org",
+    "canonicalMetadata": true,
+    "httpsEnforced": true
+  },
+  "pages": {
+    "melodee": {
+      "cname": "melodee.org",
+      "build_type": "workflow",
+      "status": null,
+      "html_url": "https://melodee.org/",
+      "https_enforced": true,
+      "protected_domain_state": "verified",
+      "pending_domain_unverified_at": null,
+      "https_certificate": {
+        "state": "approved",
+        "description": "The certificate has been approved.",
+        "domains": [
+          "melodee.org",
+          "www.melodee.org"
+        ],
+        "expires_at": "2027-01-01"
+      }
+    },
+    "melodee_net": {
+      "cname": null,
+      "build_type": "legacy",
+      "status": "built",
+      "source": {
+        "branch": "main",
+        "path": "/docs"
+      },
+      "https_enforced": true,
+      "protected_domain_state": null,
+      "docsCNAME": null
+    }
+  },
+  "variables": {
+    "MELODEE_WEBSITE_DEPLOY": "true",
+    "MELODEE_WEBSITE_MODE": "preview"
+  },
+  "cutover": {
+    "runId": 46702782916,
+    "runUrl": "https://github.com/melodee-project/melodee/actions/runs/46702782916",
+    "deploymentId": 8203325509,
+    "deployedSha": "4cceec8f2b8c2cfa16871262b9dc7e4cd3529ec7",
+    "detachedAt": "2026-12-01T17:30:03Z",
+    "assignedAt": "2026-12-01T17:30:07Z",
+    "servingCanonicalAt": "2026-12-01T17:33:11Z",
+    "verifiedAt": "2026-12-01T17:34:36Z"
+  },
+  "recentRuns": [
+    {
+      "id": 46702782916,
+      "event": "workflow_dispatch",
+      "conclusion": "success",
+      "headSha": "4cceec8f2b8c2cfa16871262b9dc7e4cd3529ec7",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46702782916"
+    },
+    {
+      "id": 46701592929,
+      "event": "push",
+      "conclusion": "success",
+      "headSha": "4cceec8f2b8c2cfa16871262b9dc7e4cd3529ec7",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46701592929"
+    },
+    {
+      "id": 46697504031,
+      "event": "workflow_dispatch",
+      "conclusion": "success",
+      "headSha": "93c9b233ae838b78dd541b3875fcf3fd7e378fee",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46697504031"
+    },
+    {
+      "id": 46695716123,
+      "event": "push",
+      "conclusion": "success",
+      "headSha": "93c9b233ae838b78dd541b3875fcf3fd7e378fee",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46695716123"
+    }
+  ],
+  "verification": {
+    "hostedChecks": 46,
+    "failed": 0,
+    "historicalUrls": 128,
+    "historicalMismatches": 0,
+    "apiOperations": 183,
+    "browserConsoleErrors": 0,
+    "sameOriginErrors": 0
+  },
+  "failedAttempt": {
+    "attempt": 1,
+    "cause": "verification ran ~2s after the domain move while the edge still served the legacy site; hydration timed out",
+    "rollback": "automatic; legacy site verified back at https://melodee.org/ within seconds",
+    "followUp": "edge readiness wait, verification retry, legacy Pages rebuild check, preview redeploy on rollback"
+  },
+  "repository": {
+    "homepage": "https://melodee.org",
+    "description": "Self-hosted music management \u2014 official distribution, documentation and component contracts."
+  }
+}

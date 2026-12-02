@@ -1,0 +1,38 @@
+{
+  "schema": "melodee-auth-ui-openapi-pin/1",
+  "source": "melodee-api",
+  "upstreamRepository": "melodee-project/melodee",
+  "upstreamTag": null,
+  "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a",
+  "upstreamCommitDate": "2026-12-01T05:58:37-06:00",
+  "upstreamDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "upstreamPath": "api/openapi/v1/openapi.json",
+  "artifact": "contracts/openapi/v1/openapi.json",
+  "openapi": "3.1.0",
+  "contractVersion": "1.0.1",
+  "contractStatus": "remediation-candidate",
+  "apiMajor": "1",
+  "artifactSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281",
+  "artifactBytes": 440301,
+  "surface": {
+    "paths": 159,
+    "operations": 183,
+    "administrativeOperations": 76,
+    "schemas": 214
+  },
+  "generatedTypes": "src/api/schema.d.ts",
+  "generator": "openapi-typescript 7.13.0",
+  "transition": {
+    "fromContractVersion": "1.0.0",
+    "fromSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+    "policy": "One reviewed explicit transition from the never-published 1.0.0 release baseline candidate to the 1.0.1 independent-review remediation candidate. No open-ended version downgrade bypass exists in the application or its checks."
+  },
+  "note": "Vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json (contract 1.0.1, SHA-256 9241a9ab\u2026). 1.0.1 is the independent-review remediation candidate for the never-published 1.0.0 baseline and is not published or production-qualified. `make contracts-check` enforces the copy. Do not hand-edit.",
+  "consolidation": {
+    "consolidated": true,
+    "repository": "melodee-project/melodee",
+    "componentPath": "auth-ui",
+    "baselineTag": "v1.0.0",
+    "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
+  }
+}

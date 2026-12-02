@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom" ><generator uri="https://jekyllrb.com/" version="3.10.0">Jekyll</generator><link href="https://melodee.org/legacy/archive/feed.xml" rel="self" type="application/atom+xml" /><link href="https://melodee.org/legacy/archive/" rel="alternate" type="text/html" /><updated>2026-12-01T14:26:05+00:00</updated><id>https://melodee.org/legacy/archive/feed.xml</id><title type="html">Melodee</title><subtitle>Self-hosted music management, curation, and streaming with OpenSubsonic, Jellyfin-compatible, and native APIs.</subtitle><author><name>Steven Hildreth</name></author><entry><title type="html">Melodee 2.2.0 Released</title><link href="https://melodee.org/legacy/archive/2026/melodee-2-2-0-released/" rel="alternate" type="text/html" title="Melodee 2.2.0 Released" /><published>2026-07-11T00:00:00+00:00</published><updated>2026-07-11T00:00:00+00:00</updated><id>https://melodee.org/legacy/archive/2026/melodee-2-2-0-released</id><content type="html" xml:base="https://melodee.org/legacy/archive/2026/melodee-2-2-0-released/"><![CDATA[<p>Melodee 2.2.0 improves DecentDB compatibility and recovery, media-artist data portability, image-processing stability, API-key routing, build quality, and public documentation.</p>
+
+<!--more-->
+
+<h2 id="guided-decentdb-migration">Guided DecentDB migration</h2>
+
+<p>Doctor now recognizes DecentDB error 8, <strong>Unsupported database format</strong>, and opens a migration dialog tailored to the affected MusicBrainz or Artist Search file. It shows:</p>
+
+<ul>
+  <li>the detected and required DecentDB versions;</li>
+  <li>the configured source and safe destination paths;</li>
+  <li>a copyable <code class="language-plaintext highlighter-rouge">decentdb-migrate</code> command;</li>
+  <li>verification and replacement steps;</li>
+  <li>links to matching prebuilt DecentDB releases and the official migration guide.</li>
+</ul>
+
+<p>The primary application database remains PostgreSQL. The migration applies only to generated DecentDB search files. See <a href="/decentdb/">DecentDB Usage &amp; Migration</a>.</p>
+
+<h2 id="search-data-and-migration-reliability">Search data and migration reliability</h2>
+
+<ul>
+  <li>Artist Search can initialize a missing database through the correct EF Core migration/schema path.</li>
+  <li>Artist Search migrations now match the current model and avoid DecentDB’s unsupported UUID column-type alteration.</li>
+  <li>A compatibility no-op keeps the migration chain stable for existing files.</li>
+  <li>Paged Artist Search reads avoid carrying positional parameters between the page query and result count.</li>
+  <li>MusicBrainz and Artist Search startup checks provide clearer recovery guidance.</li>
+</ul>
+
+<h2 id="media-artist-import-and-export">Media-artist import and export</h2>
+
+<p>Administrators can export artist, album, and alias search-engine data as JSON and preview/import it with optional overwrite behavior from the Media Artists administration page.</p>
+
+<h2 id="runtime-and-build-quality">Runtime and build quality</h2>
+
+<ul>
+  <li>DecentDB providers were updated to 2.16.1.</li>
+  <li>Managed and Linux-native SkiaSharp packages were aligned at 4.150.0, fixing native 119.0 versus managed 150.0 startup failures.</li>
+  <li>Radzen and related dependencies were updated.</li>
+  <li>Chart, user, user-group, and podcast routes now bind public GUID API keys consistently.</li>
+  <li>Remote <code class="language-plaintext highlighter-rouge">mcli</code> commands no longer duplicate <code class="language-plaintext highlighter-rouge">/api/v1</code> in request URLs.</li>
+  <li>Solution-wide documentation/analyzer builds complete without warnings.</li>
+  <li><code class="language-plaintext highlighter-rouge">Microsoft.OpenApi</code> is pinned to a patched release.</li>
+  <li>Password-reset and adjacent SMTP/authentication logs no longer contain user
+identifiers, reset configuration, tokens, or raw exception payloads. Both
+unattended setup paths create generated deployment secrets atomically with
+owner-only <code class="language-plaintext highlighter-rouge">0600</code> permissions on POSIX (or the containing directory’s ACL on
+Windows).</li>
+  <li>Startup diagnostics now redact connection strings, passwords, tokens, API
+keys, credential-bearing URLs, and unknown environment values by default.</li>
+  <li>Python maintenance utilities now use bounded Link-header parsing and omit
+demo credentials, generated key material, and sensitive exception payloads.
+The GitHub code-scanning exporter also allows requests, pagination,
+redirects, and downloads only over HTTPS to the exact configured API origin.</li>
+  <li>Incoming cleanup now enforces canonical trusted-root containment, symlink and
+Zip Slip defenses, and traversal-safe SFV processing before destructive work.
+Live mutation uses pinned no-follow descriptors and atomic no-replace moves
+on Linux, fails closed when the required primitives are unavailable, and
+creates extracted directories and files with private <code class="language-plaintext highlighter-rouge">0700</code> and <code class="language-plaintext highlighter-rouge">0600</code>
+permissions.</li>
+  <li>The production runtime now uses the official .NET 10 Ubuntu 26.04 base with
+FFmpeg 8, removes unused vulnerable inherited tools, and runs the application
+as the unprivileged PID 1 process.</li>
+  <li>CodeQL now covers GitHub Actions, C#, JavaScript/TypeScript, and Python
+through one hardened advanced workflow. Trivy uploads only critical/high
+SARIF findings while retaining its complete report as a CI artifact.</li>
+  <li>All external actions in the six CI workflows are pinned to verified commits;
+the Gitleaks container is pinned to an immutable digest.</li>
+</ul>
+
+<h2 id="security-verification">Security verification</h2>
+
+<p>The remediation started from 423 open code-scanning alerts: 416 Trivy image
+findings and seven CodeQL source findings. Source changes fix the six original
+C# findings; the Python setup finding is handled by a hardened necessary
+persistence boundary and narrow documented suppression. Fresh local analysis
+reduced C# from eight additional findings to zero, while GitHub Actions and
+JavaScript/TypeScript each report zero.</p>
+
+<p>Trivy 0.72.0 reduced the production-image inventory from 416 to 140 findings,
+removing 276 (66.3%). The remainder represents 41 CVEs: 124 medium and 16 low,
+with no critical, high, currently fixable, .NET-package, or application-package
+findings. GitHub receives the intended critical/high SARIF policy, while CI
+retains the complete all-severity JSON inventory.</p>
+
+<p>The solution builds with zero warnings, 5,885 .NET tests pass with 34 skipped,
+and NuGet reports no vulnerable dependencies. Jekyll, GitHub Actions, YAML, and
+shell checks pass. A real PostgreSQL integration reaches healthy status with
+the application running unprivileged as PID 1 and confirms that configured
+secret values do not appear in container logs.</p>
+
+<p>Fresh local-threat-model Python analysis reports zero findings and no SARIF
+warning/error notifications across the workflow-equivalent 45-query default
+suite. The 52-query security-extended suite also reports zero findings. All 109
+Python script tests pass with resource warnings treated as errors, including 57
+focused filesystem, ZIP, SFV, shutdown, and race regressions for incoming
+cleanup.</p>
+
+<h2 id="documentation-and-release-automation">Documentation and release automation</h2>
+
+<p>The public documentation now defaults to the 2.2.0 release. The version-bump script also updates the documentation release menu, search scope, and current release marker for future releases.</p>
+
+<p>The full documentation corpus was reviewed against the 2.2.0 source. Preview boundaries, API routes, CLI commands, container paths, job schedules, settings, and backup/upgrade procedures now distinguish implemented behavior from planned or partially wired features.</p>
+
+<h2 id="upgrade">Upgrade</h2>
+
+<p>Back up PostgreSQL and persistent files, pin the <code class="language-plaintext highlighter-rouge">2.2.0</code> image, and follow the <a href="/upgrade/">Upgrade Guide</a>. If Doctor reports DecentDB error 8 after startup, follow its generated dialog before replacing any search database.</p>
+
+<p>Questions or feedback are welcome on <a href="https://github.com/melodee-project/melodee/issues">GitHub</a> and <a href="https://discord.gg/bfMnEUrvbp">Discord</a>.</p>]]></content><author><name>Steven Hildreth</name></author><category term="release" /><category term="2.2.0" /><summary type="html"><![CDATA[Melodee 2.2.0 adds guided DecentDB migration, media-artist data transfer, dependency alignment, and release-quality fixes.]]></summary></entry><entry><title type="html">Melodee 2.1.0 Released</title><link href="https://melodee.org/legacy/archive/2026/melodee-2-1-0-released/" rel="alternate" type="text/html" title="Melodee 2.1.0 Released" /><published>2026-05-24T00:00:00+00:00</published><updated>2026-05-24T00:00:00+00:00</updated><id>https://melodee.org/legacy/archive/2026/melodee-2-1-0-released</id><content type="html" xml:base="https://melodee.org/legacy/archive/2026/melodee-2-1-0-released/"><![CDATA[<p>Melodee 2.1.0 focused on image processing, page and bulk-operation performance, migration maintenance, and security.</p>
+
+<!--more-->
+
+<h2 id="highlights">Highlights</h2>
+
+<h3 id="skiasharp-image-processing">SkiaSharp image processing</h3>
+
+<p>Image decoding, resizing, encoding, format detection, and hashing moved behind the <code class="language-plaintext highlighter-rouge">IImageProcessor</code> abstraction and SkiaSharp.</p>
+
+<h3 id="faster-web-and-bulk-operations">Faster web and bulk operations</h3>
+
+<ul>
+  <li>Dashboard loading moved noncritical work after the initial render.</li>
+  <li>Doctor’s attention check gained a lightweight fast path.</li>
+  <li>Bulk artist, album, and song deletion replaced per-item database lookups with bounded batch queries.</li>
+  <li>Party Mode’s Blazor service stopped making loopback HTTP calls and invoked domain services directly.</li>
+</ul>
+
+<h3 id="developer-and-migration-maintenance">Developer and migration maintenance</h3>
+
+<ul>
+  <li>EF Core history was consolidated into an InitialBaseline migration.</li>
+  <li>Quartz scheduling moved into a reusable registration helper.</li>
+  <li>CI and CodeQL scope were reduced where the removed language analysis was not used.</li>
+  <li>Package updates and analyzer cleanup improved repeatability.</li>
+</ul>
+
+<h3 id="security">Security</h3>
+
+<p>Production password-reset responses stopped returning reset tokens and use the configured email delivery path.</p>
+
+<h2 id="upgrade">Upgrade</h2>
+
+<p>Follow the <a href="/upgrade/">Upgrade Guide</a>. Existing PostgreSQL databases at the expected 2.0 migration state treat the consolidated baseline as already satisfied.</p>
+
+<h2 id="documentation">Documentation</h2>
+
+<ul>
+  <li><a href="/installing/">Installation</a></li>
+  <li><a href="/upgrade/">Upgrade</a></li>
+  <li><a href="/configuration/">Configuration</a></li>
+  <li><a href="/scripting/">Event Scripting</a></li>
+</ul>
+
+<p>Questions or feedback are welcome on <a href="https://github.com/melodee-project/melodee/issues">GitHub</a> and <a href="https://discord.gg/bfMnEUrvbp">Discord</a>.</p>]]></content><author><name>Steven Hildreth</name></author><category term="release" /><category term="2.1.0" /><summary type="html"><![CDATA[Historical release notes for Melodee 2.1.0 performance, image-processing, migration, and security changes.]]></summary></entry><entry><title type="html">Melodee 2.0.0 Released</title><link href="https://melodee.org/legacy/archive/2026/melodee-2-0-0-released/" rel="alternate" type="text/html" title="Melodee 2.0.0 Released" /><published>2026-05-01T00:00:00+00:00</published><updated>2026-05-01T00:00:00+00:00</updated><id>https://melodee.org/legacy/archive/2026/melodee-2-0-0-released</id><content type="html" xml:base="https://melodee.org/legacy/archive/2026/melodee-2-0-0-released/"><![CDATA[<p>Melodee 2.0.0 moved the server to .NET 10 and established the current Blazor, PostgreSQL, container, API, and operational baseline.</p>
+
+<!--more-->
+
+<h2 id="highlights">Highlights</h2>
+
+<h3 id="event-scripting">Event scripting</h3>
+
+<p>Administrators gained Jint-based JavaScript settings, an editor and test surface, an Inbound directory-processing hook, and selected Blazor page gates. Current scripts fail open; review the <a href="/scripting/">Event Scripting</a> guide for the exact enforcement boundary.</p>
+
+<h3 id="onboarding-and-doctor">Onboarding and Doctor</h3>
+
+<p>New installations gained a guided administrator, path, security, branding, and verification workflow plus Doctor checks for missing or invalid setup.</p>
+
+<h3 id="net-10-and-generated-search-stores">.NET 10 and generated search stores</h3>
+
+<p>The application moved to .NET 10. PostgreSQL remained the primary application database. DecentDB providers were introduced for generated MusicBrainz and artist-search data; they did not replace PostgreSQL.</p>
+
+<h3 id="playlist-portability">Playlist portability</h3>
+
+<p>Regular playlists gained M3U/M3U8 import and M3U export, including retention of unmatched import references.</p>
+
+<h3 id="security-and-operations">Security and operations</h3>
+
+<ul>
+  <li>API and authentication rate limiting</li>
+  <li>Explicit CORS configuration</li>
+  <li>Filesystem path guards around destructive operations</li>
+  <li>SSRF and response-size protections for external fetches</li>
+  <li>Correlation IDs and safer secret handling</li>
+  <li>Published multi-architecture container images</li>
+</ul>
+
+<h2 id="upgrade">Upgrade</h2>
+
+<p>Follow the <a href="/upgrade/">Upgrade Guide</a>. PostgreSQL migrations run during startup; generated DecentDB files have a separate compatibility and <a href="/decentdb/">migration procedure</a>.</p>
+
+<h2 id="documentation">Documentation</h2>
+
+<ul>
+  <li><a href="/quickstart/">Quick Start</a></li>
+  <li><a href="/installing/">Installation</a></li>
+  <li><a href="/configuration/">Configuration</a></li>
+  <li><a href="/scripting/">Event Scripting</a></li>
+  <li><a href="/backup/">Backup &amp; Recovery</a></li>
+</ul>
+
+<p>Questions or feedback are welcome on <a href="https://github.com/melodee-project/melodee/issues">GitHub</a> and <a href="https://discord.gg/bfMnEUrvbp">Discord</a>.</p>]]></content><author><name>Steven Hildreth</name></author><category term="release" /><category term="2.0.0" /><summary type="html"><![CDATA[Historical release notes for Melodee 2.0.0 and its .NET 10, onboarding, automation, and security work.]]></summary></entry><entry><title type="html">Melodee 1.8.0 Released</title><link href="https://melodee.org/legacy/archive/2026/melodee-1-8-0-released/" rel="alternate" type="text/html" title="Melodee 1.8.0 Released" /><published>2026-01-12T00:00:00+00:00</published><updated>2026-01-12T00:00:00+00:00</updated><id>https://melodee.org/legacy/archive/2026/melodee-1-8-0-released</id><content type="html" xml:base="https://melodee.org/legacy/archive/2026/melodee-1-8-0-released/"><![CDATA[<p>Melodee 1.8.0 expanded playback, podcast, customization, and chart capabilities.</p>
+
+<!--more-->
+
+<h2 id="highlights">Highlights</h2>
+
+<ul>
+  <li><strong>Party Mode preview</strong> added collaborative session, participant, queue, moderation, and playback-control foundations.</li>
+  <li><strong>Jukebox</strong> added server-side playback adapters for separately installed MPV and MPD backends.</li>
+  <li><strong>Podcasts</strong> added per-user RSS subscriptions, downloads, playback tracking, and OpenSubsonic podcast routes.</li>
+  <li><strong>Themes</strong> added installable color, font, branding, and navigation customization.</li>
+  <li><strong>Charts</strong> added curated ranked-list import, automatic local-album linking, reports, and optional generated playlists.</li>
+  <li><strong>API compatibility</strong> expanded the OpenSubsonic, native, and Jellyfin-compatible music surfaces.</li>
+  <li><strong>Metadata and scrobbling</strong> received additional search-provider and Last.fm improvements.</li>
+</ul>
+
+<p>Current behavior and limitations have evolved since this historical release. Use the current <a href="/party-mode/">Party Mode</a>, <a href="/jukebox/">Jukebox</a>, <a href="/podcasts/">Podcasts</a>, <a href="/theming/">Theming</a>, and <a href="/charts/">Charts</a> guides when operating a recent server.</p>
+
+<h2 id="upgrade">Upgrade</h2>
+
+<p>Follow the <a href="/upgrade/">Upgrade Guide</a> and read every intervening changelog entry before upgrading an older installation.</p>
+
+<p>Questions or feedback are welcome on <a href="https://github.com/melodee-project/melodee/issues">GitHub</a> and <a href="https://discord.gg/bfMnEUrvbp">Discord</a>.</p>]]></content><author><name>Steven Hildreth</name></author><category term="release" /><category term="1.8.0" /><summary type="html"><![CDATA[Historical release notes for Melodee 1.8.0.]]></summary></entry></feed>

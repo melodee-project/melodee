@@ -1,0 +1,1865 @@
+{
+  "schema": "melodee-contract-audit/1",
+  "revision": "480eb9e0082e0fde6e2a4a0942cca86600f2905e",
+  "contract": "1.6.2",
+  "digest": "78db671ecada66155acf852872eedf872b0985bb7681ebab0d0c4edfb9d5bea1",
+  "audit": {
+    "operations": 114,
+    "admin_operations": 62,
+    "error_responses": 402,
+    "error_responses_without_schema": 272,
+    "operations_with_error_schema_gap": 93,
+    "gap": [
+      {
+        "operationId": "finishPasskeySignIn",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/sign-in/finish",
+        "missing_schema_responses": [
+          "409",
+          "422"
+        ]
+      },
+      {
+        "operationId": "startDeviceAuthorization",
+        "method": "POST",
+        "path": "/api/v1/auth/device/code",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "approveDeviceAuthorization",
+        "method": "POST",
+        "path": "/api/v1/auth/device/approve",
+        "missing_schema_responses": [
+          "401",
+          "429"
+        ]
+      },
+      {
+        "operationId": "pollDeviceToken",
+        "method": "POST",
+        "path": "/api/v1/auth/device/token",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "denyDeviceAuthorization",
+        "method": "POST",
+        "path": "/api/v1/auth/device/deny",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "429"
+        ]
+      },
+      {
+        "operationId": "adminListJobControls",
+        "method": "GET",
+        "path": "/api/v1/admin/job-controls",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateJobControl",
+        "method": "PUT",
+        "path": "/api/v1/admin/job-controls/{kind}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListJobSchedules",
+        "method": "GET",
+        "path": "/api/v1/admin/job-schedules",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCreateJobSchedule",
+        "method": "POST",
+        "path": "/api/v1/admin/job-schedules",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminRunDueJobSchedules",
+        "method": "POST",
+        "path": "/api/v1/admin/job-schedules/run-due",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateJobSchedule",
+        "method": "PUT",
+        "path": "/api/v1/admin/job-schedules/{schedule_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminDeleteJobSchedule",
+        "method": "DELETE",
+        "path": "/api/v1/admin/job-schedules/{schedule_id}",
+        "missing_schema_responses": [
+          "400",
+          "403"
+        ]
+      },
+      {
+        "operationId": "adminGetJob",
+        "method": "GET",
+        "path": "/api/v1/admin/jobs/{job_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCancelJob",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/{job_id}/cancel",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminRetryJob",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/{job_id}/retry",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateJobProgress",
+        "method": "PUT",
+        "path": "/api/v1/admin/jobs/{job_id}/progress",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminJobEvents",
+        "method": "GET",
+        "path": "/api/v1/admin/jobs/{job_id}/events",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListReviews",
+        "method": "GET",
+        "path": "/api/v1/admin/reviews",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminResolveReview",
+        "method": "POST",
+        "path": "/api/v1/admin/reviews/{review_id}/resolve",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminTrackLocks",
+        "method": "GET",
+        "path": "/api/v1/admin/tracks/{track_id}/locks",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetTrackLock",
+        "method": "PUT",
+        "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseTrackLock",
+        "method": "DELETE",
+        "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLockTrackAsset",
+        "method": "PUT",
+        "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseTrackAsset",
+        "method": "DELETE",
+        "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseLocks",
+        "method": "GET",
+        "path": "/api/v1/admin/releases/{release_id}/locks",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetReleaseLock",
+        "method": "PUT",
+        "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseReleaseLock",
+        "method": "DELETE",
+        "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminArtistLocks",
+        "method": "GET",
+        "path": "/api/v1/admin/artists/{artist_id}/locks",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetArtistLock",
+        "method": "PUT",
+        "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseArtistLock",
+        "method": "DELETE",
+        "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCreateArtistAlias",
+        "method": "POST",
+        "path": "/api/v1/admin/artists/{artist_id}/aliases",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminRecordMatchDecision",
+        "method": "POST",
+        "path": "/api/v1/admin/match-decisions",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminMergeTrack",
+        "method": "POST",
+        "path": "/api/v1/admin/tracks/{track_id}/merge",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSplitMerge",
+        "method": "POST",
+        "path": "/api/v1/admin/merges/{merge_id}/split",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetReleaseClassification",
+        "method": "PUT",
+        "path": "/api/v1/admin/releases/{release_id}/classification",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListStorageVolumes",
+        "method": "GET",
+        "path": "/api/v1/admin/storage/volumes",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateStorageVolume",
+        "method": "PUT",
+        "path": "/api/v1/admin/storage/volumes/{volume_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminMoveAsset",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/move",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminTrackQuality",
+        "method": "GET",
+        "path": "/api/v1/admin/tracks/{track_id}/quality",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReassessQuality",
+        "method": "POST",
+        "path": "/api/v1/admin/quality/reassess",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminQualityCalibration",
+        "method": "GET",
+        "path": "/api/v1/admin/quality/calibration",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLegacyTrackFields",
+        "method": "GET",
+        "path": "/api/v1/admin/legacy/track-fields",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLegacyPreview",
+        "method": "POST",
+        "path": "/api/v1/admin/legacy/preview",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLegacyReconcile",
+        "method": "POST",
+        "path": "/api/v1/admin/legacy/reconcile",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportCatalog",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/catalog",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportStorage",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/storage",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportProviders",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/providers",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportJobs",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/jobs",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportQuality",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/quality",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListReportSnapshots",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/snapshots",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCaptureReportSnapshot",
+        "method": "POST",
+        "path": "/api/v1/admin/reports/snapshots",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminGetReportSnapshot",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/snapshots/{snapshot_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportIngestion",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/ingestion",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminPruneArtwork",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/prune",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminPruneArtworkCache",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/prune-cache",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUploadArtwork",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404",
+          "413",
+          "503"
+        ]
+      },
+      {
+        "operationId": "adminFetchProviderArtwork",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminExportCorrections",
+        "method": "GET",
+        "path": "/api/v1/admin/corrections/export",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminImportCorrections",
+        "method": "POST",
+        "path": "/api/v1/admin/corrections/import",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "getArtworkVariant",
+        "method": "GET",
+        "path": "/api/v1/artworks/{artwork_id}/{revision}/{size}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "requestMagicLink",
+        "method": "POST",
+        "path": "/api/v1/auth/magic-links",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "confirmMagicLink",
+        "method": "POST",
+        "path": "/api/v1/auth/magic-links/confirm",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listContacts",
+        "method": "GET",
+        "path": "/api/v1/auth/contacts",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "enrollContact",
+        "method": "POST",
+        "path": "/api/v1/auth/contacts",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "verifyContact",
+        "method": "POST",
+        "path": "/api/v1/auth/contacts/verify",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "requestRecovery",
+        "method": "POST",
+        "path": "/api/v1/auth/recovery",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "confirmRecovery",
+        "method": "POST",
+        "path": "/api/v1/auth/recovery/confirm",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listSessions",
+        "method": "GET",
+        "path": "/api/v1/auth/sessions",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "revokeOtherSessions",
+        "method": "DELETE",
+        "path": "/api/v1/auth/sessions",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "revokeSession",
+        "method": "DELETE",
+        "path": "/api/v1/auth/sessions/{session_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listIdentities",
+        "method": "GET",
+        "path": "/api/v1/auth/identities",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "unlinkIdentity",
+        "method": "DELETE",
+        "path": "/api/v1/auth/identities/{identity_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listPasskeys",
+        "method": "GET",
+        "path": "/api/v1/auth/passkeys",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "revokePasskey",
+        "method": "DELETE",
+        "path": "/api/v1/auth/passkeys/{passkey_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startPasskeyRegistration",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/register/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishPasskeyRegistration",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/register/finish",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startPasskeyAssertion",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/authenticate/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishPasskeyAssertion",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/authenticate/finish",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "createGoogleNonce",
+        "method": "POST",
+        "path": "/api/v1/auth/google/nonce",
+        "missing_schema_responses": [
+          "400",
+          "403"
+        ]
+      },
+      {
+        "operationId": "linkGoogleIdentity",
+        "method": "POST",
+        "path": "/api/v1/auth/google/link",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startGoogleLink",
+        "method": "GET",
+        "path": "/api/v1/auth/google/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishGoogleLink",
+        "method": "GET",
+        "path": "/api/v1/auth/google/callback",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startGoogleSignIn",
+        "method": "GET",
+        "path": "/api/v1/auth/google/sign-in/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishGoogleSignIn",
+        "method": "GET",
+        "path": "/api/v1/auth/google/sign-in/callback",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetPreferredAsset",
+        "method": "POST",
+        "path": "/api/v1/admin/tracks/{track_id}/preferred",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403",
+          "404",
+          "409"
+        ]
+      },
+      {
+        "operationId": "adminEnqueueStorageMove",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/move-jobs",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403",
+          "404",
+          "409"
+        ]
+      },
+      {
+        "operationId": "selfRevokeAutomationToken",
+        "method": "DELETE",
+        "path": "/api/v1/auth/automation-tokens/self",
+        "missing_schema_responses": [
+          "401",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminQuarantineAsset",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/quarantine",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "adminReleaseAssetQuarantine",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/release-quarantine",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "describeDeviceAuthorization",
+        "method": "GET",
+        "path": "/api/v1/auth/device/approval",
+        "missing_schema_responses": [
+          "401",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "logoutSession",
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "missing_schema_responses": [
+          "401",
+          "403"
+        ]
+      },
+      {
+        "operationId": "enqueueIngest",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/ingest",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403"
+        ]
+      },
+      {
+        "operationId": "enqueueNormalize",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/normalize",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403"
+        ]
+      }
+    ]
+  },
+  "previous_160": {
+    "operations_with_error_schema_gap": 93,
+    "gap": [
+      {
+        "operationId": "finishPasskeySignIn",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/sign-in/finish",
+        "missing_schema_responses": [
+          "409",
+          "422"
+        ]
+      },
+      {
+        "operationId": "startDeviceAuthorization",
+        "method": "POST",
+        "path": "/api/v1/auth/device/code",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "approveDeviceAuthorization",
+        "method": "POST",
+        "path": "/api/v1/auth/device/approve",
+        "missing_schema_responses": [
+          "401",
+          "429"
+        ]
+      },
+      {
+        "operationId": "pollDeviceToken",
+        "method": "POST",
+        "path": "/api/v1/auth/device/token",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "denyDeviceAuthorization",
+        "method": "POST",
+        "path": "/api/v1/auth/device/deny",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "429"
+        ]
+      },
+      {
+        "operationId": "adminListJobControls",
+        "method": "GET",
+        "path": "/api/v1/admin/job-controls",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateJobControl",
+        "method": "PUT",
+        "path": "/api/v1/admin/job-controls/{kind}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListJobSchedules",
+        "method": "GET",
+        "path": "/api/v1/admin/job-schedules",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCreateJobSchedule",
+        "method": "POST",
+        "path": "/api/v1/admin/job-schedules",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminRunDueJobSchedules",
+        "method": "POST",
+        "path": "/api/v1/admin/job-schedules/run-due",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateJobSchedule",
+        "method": "PUT",
+        "path": "/api/v1/admin/job-schedules/{schedule_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminDeleteJobSchedule",
+        "method": "DELETE",
+        "path": "/api/v1/admin/job-schedules/{schedule_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminGetJob",
+        "method": "GET",
+        "path": "/api/v1/admin/jobs/{job_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCancelJob",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/{job_id}/cancel",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminRetryJob",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/{job_id}/retry",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateJobProgress",
+        "method": "PUT",
+        "path": "/api/v1/admin/jobs/{job_id}/progress",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminJobEvents",
+        "method": "GET",
+        "path": "/api/v1/admin/jobs/{job_id}/events",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListReviews",
+        "method": "GET",
+        "path": "/api/v1/admin/reviews",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminResolveReview",
+        "method": "POST",
+        "path": "/api/v1/admin/reviews/{review_id}/resolve",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminTrackLocks",
+        "method": "GET",
+        "path": "/api/v1/admin/tracks/{track_id}/locks",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetTrackLock",
+        "method": "PUT",
+        "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseTrackLock",
+        "method": "DELETE",
+        "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLockTrackAsset",
+        "method": "PUT",
+        "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseTrackAsset",
+        "method": "DELETE",
+        "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseLocks",
+        "method": "GET",
+        "path": "/api/v1/admin/releases/{release_id}/locks",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetReleaseLock",
+        "method": "PUT",
+        "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseReleaseLock",
+        "method": "DELETE",
+        "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminArtistLocks",
+        "method": "GET",
+        "path": "/api/v1/admin/artists/{artist_id}/locks",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetArtistLock",
+        "method": "PUT",
+        "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReleaseArtistLock",
+        "method": "DELETE",
+        "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCreateArtistAlias",
+        "method": "POST",
+        "path": "/api/v1/admin/artists/{artist_id}/aliases",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminRecordMatchDecision",
+        "method": "POST",
+        "path": "/api/v1/admin/match-decisions",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminMergeTrack",
+        "method": "POST",
+        "path": "/api/v1/admin/tracks/{track_id}/merge",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSplitMerge",
+        "method": "POST",
+        "path": "/api/v1/admin/merges/{merge_id}/split",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetReleaseClassification",
+        "method": "PUT",
+        "path": "/api/v1/admin/releases/{release_id}/classification",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListStorageVolumes",
+        "method": "GET",
+        "path": "/api/v1/admin/storage/volumes",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUpdateStorageVolume",
+        "method": "PUT",
+        "path": "/api/v1/admin/storage/volumes/{volume_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminMoveAsset",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/move",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminTrackQuality",
+        "method": "GET",
+        "path": "/api/v1/admin/tracks/{track_id}/quality",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReassessQuality",
+        "method": "POST",
+        "path": "/api/v1/admin/quality/reassess",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminQualityCalibration",
+        "method": "GET",
+        "path": "/api/v1/admin/quality/calibration",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLegacyTrackFields",
+        "method": "GET",
+        "path": "/api/v1/admin/legacy/track-fields",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLegacyPreview",
+        "method": "POST",
+        "path": "/api/v1/admin/legacy/preview",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminLegacyReconcile",
+        "method": "POST",
+        "path": "/api/v1/admin/legacy/reconcile",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportCatalog",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/catalog",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportStorage",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/storage",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportProviders",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/providers",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportJobs",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/jobs",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportQuality",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/quality",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminListReportSnapshots",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/snapshots",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminCaptureReportSnapshot",
+        "method": "POST",
+        "path": "/api/v1/admin/reports/snapshots",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminGetReportSnapshot",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/snapshots/{snapshot_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminReportIngestion",
+        "method": "GET",
+        "path": "/api/v1/admin/reports/ingestion",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminPruneArtwork",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/prune",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminPruneArtworkCache",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/prune-cache",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminUploadArtwork",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminFetchProviderArtwork",
+        "method": "POST",
+        "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminExportCorrections",
+        "method": "GET",
+        "path": "/api/v1/admin/corrections/export",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminImportCorrections",
+        "method": "POST",
+        "path": "/api/v1/admin/corrections/import",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "getArtworkVariant",
+        "method": "GET",
+        "path": "/api/v1/artworks/{artwork_id}/{revision}/{size}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "requestMagicLink",
+        "method": "POST",
+        "path": "/api/v1/auth/magic-links",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "confirmMagicLink",
+        "method": "POST",
+        "path": "/api/v1/auth/magic-links/confirm",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listContacts",
+        "method": "GET",
+        "path": "/api/v1/auth/contacts",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "enrollContact",
+        "method": "POST",
+        "path": "/api/v1/auth/contacts",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "verifyContact",
+        "method": "POST",
+        "path": "/api/v1/auth/contacts/verify",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "requestRecovery",
+        "method": "POST",
+        "path": "/api/v1/auth/recovery",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "confirmRecovery",
+        "method": "POST",
+        "path": "/api/v1/auth/recovery/confirm",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listSessions",
+        "method": "GET",
+        "path": "/api/v1/auth/sessions",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "revokeOtherSessions",
+        "method": "DELETE",
+        "path": "/api/v1/auth/sessions",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "revokeSession",
+        "method": "DELETE",
+        "path": "/api/v1/auth/sessions/{session_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listIdentities",
+        "method": "GET",
+        "path": "/api/v1/auth/identities",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "unlinkIdentity",
+        "method": "DELETE",
+        "path": "/api/v1/auth/identities/{identity_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "listPasskeys",
+        "method": "GET",
+        "path": "/api/v1/auth/passkeys",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "revokePasskey",
+        "method": "DELETE",
+        "path": "/api/v1/auth/passkeys/{passkey_id}",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startPasskeyRegistration",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/register/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishPasskeyRegistration",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/register/finish",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startPasskeyAssertion",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/authenticate/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishPasskeyAssertion",
+        "method": "POST",
+        "path": "/api/v1/auth/passkeys/authenticate/finish",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "createGoogleNonce",
+        "method": "POST",
+        "path": "/api/v1/auth/google/nonce",
+        "missing_schema_responses": [
+          "400",
+          "403"
+        ]
+      },
+      {
+        "operationId": "linkGoogleIdentity",
+        "method": "POST",
+        "path": "/api/v1/auth/google/link",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startGoogleLink",
+        "method": "GET",
+        "path": "/api/v1/auth/google/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishGoogleLink",
+        "method": "GET",
+        "path": "/api/v1/auth/google/callback",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "startGoogleSignIn",
+        "method": "GET",
+        "path": "/api/v1/auth/google/sign-in/start",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "finishGoogleSignIn",
+        "method": "GET",
+        "path": "/api/v1/auth/google/sign-in/callback",
+        "missing_schema_responses": [
+          "400",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminSetPreferredAsset",
+        "method": "POST",
+        "path": "/api/v1/admin/tracks/{track_id}/preferred",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403",
+          "404",
+          "409"
+        ]
+      },
+      {
+        "operationId": "adminEnqueueStorageMove",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/move-jobs",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403",
+          "404",
+          "409"
+        ]
+      },
+      {
+        "operationId": "selfRevokeAutomationToken",
+        "method": "DELETE",
+        "path": "/api/v1/auth/automation-tokens/self",
+        "missing_schema_responses": [
+          "401",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "adminQuarantineAsset",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/quarantine",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "adminReleaseAssetQuarantine",
+        "method": "POST",
+        "path": "/api/v1/admin/storage/assets/{asset_id}/release-quarantine",
+        "missing_schema_responses": [
+          "400"
+        ]
+      },
+      {
+        "operationId": "describeDeviceAuthorization",
+        "method": "GET",
+        "path": "/api/v1/auth/device/approval",
+        "missing_schema_responses": [
+          "401",
+          "403",
+          "404"
+        ]
+      },
+      {
+        "operationId": "logoutSession",
+        "method": "POST",
+        "path": "/api/v1/auth/logout",
+        "missing_schema_responses": [
+          "401",
+          "403"
+        ]
+      },
+      {
+        "operationId": "enqueueIngest",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/ingest",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403"
+        ]
+      },
+      {
+        "operationId": "enqueueNormalize",
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/normalize",
+        "missing_schema_responses": [
+          "400",
+          "401",
+          "403"
+        ]
+      }
+    ]
+  }
+}

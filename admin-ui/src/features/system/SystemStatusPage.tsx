@@ -1,0 +1,355 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  IconActivity,
+  IconAlertTriangle,
+  IconDownload,
+  IconRefresh,
+  IconServer,
+  IconShieldCheck,
+} from "@tabler/icons-react";
+import { getHealth, getMetrics, getServedOpenApi } from "../../api/endpoints";
+import { useApiResource } from "../../shared/useApiResource";
+import { useSession } from "../session/SessionProvider";
+import { usePageTitle } from "../../shared/usePageTitle";
+import { downloadText } from "../../shared/download";
+import {
+  PageHeader,
+  Panel,
+  Notice,
+  StatusPill,
+  KeyValueList,
+} from "../../design-system/layout";
+import { AsyncBoundary } from "../../design-system/AsyncBoundary";
+import { Button, LinkButton } from "../../design-system/Button";
+import { formatDateTime, formatTime } from "../../shared/format";
+
+function toHex(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export function SystemStatusPage() {
+  usePageTitle("System Status");
+  const session = useSession();
+  const health = useApiResource((signal) => getHealth(signal), "system-health");
+  const metrics = useApiResource((signal) => getMetrics(signal), "system-metrics");
+  const served = useApiResource(
+    (signal) => getServedOpenApi(signal),
+    "system-served-contract",
+  );
+  const [servedHash, setServedHash] = useState<string | null>(null);
+  const [hashError, setHashError] = useState<string | null>(null);
+  const canHash = typeof crypto !== "undefined" && Boolean(crypto.subtle);
+
+  useEffect(() => {
+    if (!served.data || !canHash) return;
+    let cancelled = false;
+    crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode(served.data))
+      .then((buffer) => {
+        if (!cancelled) {
+          setServedHash(toHex(buffer));
+          setHashError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setHashError("The served contract hash could not be computed.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [served.data, canHash]);
+
+  const servedInfo = useMemo(() => {
+    if (!served.data) return null;
+    try {
+      const parsed = JSON.parse(served.data) as {
+        info?: { version?: unknown; title?: unknown };
+        paths?: unknown;
+      };
+      return {
+        version: typeof parsed.info?.version === "string" ? parsed.info.version : null,
+        title: typeof parsed.info?.title === "string" ? parsed.info.title : null,
+        paths: parsed.paths ? Object.keys(parsed.paths).length : null,
+      };
+    } catch {
+      return null;
+    }
+  }, [served.data, canHash]);
+
+  const hashMatches = servedHash !== null && servedHash === __CONTRACT_SHA256__;
+  const versionMatches = servedInfo?.version === __CONTRACT_VERSION__;
+  const auth = session.authCapabilities;
+
+  return (
+    <>
+      <PageHeader
+        title="System Status"
+        description="Verified liveness, service capabilities and bounded metrics. Liveness is not readiness, and no uptime or audit claim is inferred."
+        actions={
+          <>
+            <Button
+              icon={<IconRefresh size={15} />}
+              onClick={() => {
+                health.reload();
+                metrics.reload();
+                served.reload();
+              }}
+              pending={health.refreshing}
+            >
+              Refresh
+            </Button>
+            <LinkButton to="/reports/catalog">Reports</LinkButton>
+          </>
+        }
+      />
+      <Notice
+        tone="warning"
+        icon={<IconAlertTriangle size={16} />}
+        title="No restart, update or log tail"
+      >
+        The pinned contract publishes no server restart, update, log-tail, audit-feed,
+        backup or configuration-mutation operation. Those controls are intentionally
+        absent rather than stubbed.
+      </Notice>
+      <div className="grid2">
+        <Panel title="Liveness" icon={<IconActivity size={17} />}>
+          <AsyncBoundary
+            status={health.status}
+            error={health.error}
+            data={health.data}
+            onRetry={health.reload}
+            stale={health.stale}
+            updatedAt={health.updatedAt}
+          >
+            {health.data ? (
+              <KeyValueList
+                items={[
+                  {
+                    term: "Status",
+                    value: (
+                      <StatusPill
+                        tone={health.data.status === "ok" ? "success" : "neutral"}
+                        label={
+                          health.data.status === "ok" ? "Healthy" : health.data.status
+                        }
+                        tooltip="Liveness only; not a readiness or audit signal"
+                      />
+                    ),
+                  },
+                  { term: "Service", value: health.data.service },
+                  { term: "Server version", value: health.data.version },
+                  {
+                    term: "Last checked",
+                    value: health.updatedAt ? formatDateTime(health.updatedAt) : "—",
+                  },
+                  {
+                    term: "Readiness",
+                    value: "Not exposed by this screen; liveness ≠ readiness",
+                  },
+                  { term: "Uptime", value: "Not reported" },
+                ]}
+              />
+            ) : null}
+          </AsyncBoundary>
+        </Panel>
+
+        <Panel title="Service capabilities" icon={<IconServer size={17} />}>
+          {session.capabilities ? (
+            <KeyValueList
+              items={[
+                { term: "API version", value: session.capabilities.apiVersion },
+                { term: "Server version", value: session.capabilities.serverVersion },
+                {
+                  term: "Authentication",
+                  value: session.capabilities.authentication.join(", "),
+                },
+                { term: "Max page size", value: session.capabilities.maxPageSize },
+                {
+                  term: "Range streaming",
+                  value: session.capabilities.rangeStreaming ? "Yes" : "No",
+                },
+                {
+                  term: "Stream validator",
+                  value: session.capabilities.streamValidator,
+                },
+                {
+                  term: "Play policy revision",
+                  value: session.capabilities.playPolicyRevision,
+                },
+                {
+                  term: "Minimum played",
+                  value: `${session.capabilities.playMinimumPlayedMs} ms`,
+                },
+                {
+                  term: "Minimum fraction",
+                  value: `${session.capabilities.playMinimumFractionBasisPoints} basis points`,
+                },
+              ]}
+            />
+          ) : (
+            <p className="muted-block">
+              Capabilities are unavailable because the session could not be verified.
+            </p>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid2" style={{ marginTop: 14 }}>
+        <Panel title="Authentication methods" icon={<IconShieldCheck size={17} />}>
+          {auth ? (
+            <>
+              <KeyValueList
+                items={[
+                  {
+                    term: "Magic link",
+                    value: auth.magicLink.enabled ? "Enabled" : "Disabled",
+                  },
+                  {
+                    term: "Recovery",
+                    value: auth.recovery.enabled ? "Enabled" : "Disabled",
+                  },
+                  {
+                    term: "Passkey",
+                    value: auth.passkey.enabled ? "Enabled" : "Disabled",
+                  },
+                  {
+                    term: "Google",
+                    value: auth.google.enabled ? "Enabled" : "Disabled",
+                  },
+                  {
+                    term: "Browser sessions",
+                    value: auth.browserSessions ? "Enabled" : "Disabled",
+                  },
+                  { term: "Bootstrap", value: auth.bootstrap },
+                ]}
+              />
+              <p className="muted-block">
+                Sign-in, device consent and recent-auth step-up are handled by the
+                separately served Melodee Auth UI. The admin application never renders a
+                credential form.
+              </p>
+            </>
+          ) : (
+            <p className="muted-block">
+              Authentication capability discovery was unavailable.
+            </p>
+          )}
+        </Panel>
+
+        <Panel title="Served contract drift" icon={<IconServer size={17} />}>
+          <AsyncBoundary
+            status={served.status}
+            error={served.error}
+            data={served.data}
+            onRetry={served.reload}
+          >
+            <KeyValueList
+              items={[
+                { term: "Pinned contract version", value: __CONTRACT_VERSION__ },
+                {
+                  term: "Pinned SHA-256",
+                  value: <span className="mono-block">{__CONTRACT_SHA256__}</span>,
+                },
+                { term: "Served title", value: servedInfo?.title ?? "Unavailable" },
+                { term: "Served version", value: servedInfo?.version ?? "Unavailable" },
+                {
+                  term: "Served path count",
+                  value: servedInfo?.paths ?? "Unavailable",
+                },
+                {
+                  term: "Served SHA-256",
+                  value: hashError ? (
+                    hashError
+                  ) : servedHash ? (
+                    <span className="mono-block">{servedHash}</span>
+                  ) : (
+                    "Computing…"
+                  ),
+                },
+                {
+                  term: "Drift",
+                  value:
+                    !served.data || servedHash === null ? (
+                      <StatusPill tone="neutral" label="Not determined" />
+                    ) : hashMatches && versionMatches ? (
+                      <StatusPill tone="success" label="Served contract matches pin" />
+                    ) : (
+                      <StatusPill tone="danger" label="Drift detected" />
+                    ),
+                },
+              ]}
+            />
+            <p className="muted-block">
+              The comparison fetches the served OpenAPI document and hashes it in the
+              browser. A mismatch is a contract-drift warning, not an automatic
+              compatibility claim.
+            </p>
+          </AsyncBoundary>
+        </Panel>
+      </div>
+
+      <Panel
+        title="Bounded metrics"
+        icon={<IconActivity size={17} />}
+        actions={
+          metrics.data ? (
+            <Button
+              icon={<IconDownload size={15} />}
+              onClick={() => downloadText("melodee-metrics.txt", metrics.data!)}
+            >
+              Download metrics
+            </Button>
+          ) : null
+        }
+        className="stack-md"
+      >
+        <AsyncBoundary
+          status={metrics.status}
+          error={metrics.error}
+          data={metrics.data}
+          onRetry={metrics.reload}
+        >
+          {metrics.data ? (
+            <>
+              <pre
+                className="json-panel"
+                tabIndex={0}
+                aria-label="Bounded metrics preview"
+              >
+                {metrics.data.split("\n").slice(0, 40).join("\n")}
+                {metrics.data.split("\n").length > 40 ? "\n…" : ""}
+              </pre>
+              <p className="muted-block">
+                Process/build/readiness facts only. This is not an audit log, uptime
+                guarantee or historical activity feed. Refreshed{" "}
+                {metrics.updatedAt ? formatTime(metrics.updatedAt) : "—"}.
+              </p>
+            </>
+          ) : null}
+        </AsyncBoundary>
+      </Panel>
+
+      <div className="stack" style={{ marginTop: 14 }}>
+        <Panel title="Version information">
+          <KeyValueList
+            items={[
+              { term: "Admin UI version", value: __APP_VERSION__ },
+              { term: "Supported API contract", value: __SUPPORTED_API_CONTRACT__ },
+              {
+                term: "Source revision",
+                value: <span className="mono-block">{__SOURCE_REVISION__}</span>,
+              },
+              { term: "Design system", value: "Melodee Operations 1.0.0" },
+            ]}
+          />
+        </Panel>
+        <p className="subtle tiny">
+          No environment, uptime or latency is inferred. Server version strings are
+          displayed exactly as returned.
+        </p>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,86 @@
+{
+  "schema": "melodee-auth-ui-live-summary/1",
+  "generatedAt": "2026-11-30T23:43:51.094Z",
+  "apiContract": "1.0.0",
+  "upstreamApiTag": "v1.0.0",
+  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "playwright": "1.65.1",
+  "browser": "Chromium 159 (virtual authenticator)",
+  "googleProvider": "controlled OpenID Connect fixture (live Google NOT RUN)",
+  "cli": "observed pin aaaeb46 still declares 1.6.2; deterministic native device client used",
+  "suites": [
+    {
+      "name": "A3",
+      "file": "A3-DEVICE-LIVE-REPORT.json",
+      "result": "PASS",
+      "checks": 17,
+      "durationSeconds": 16
+    },
+    {
+      "name": "A4",
+      "file": "A4-LIVE-REPORT.json",
+      "result": "PASS_WITH_AC34_NOT_RUN",
+      "checks": 11,
+      "durationSeconds": 3.5
+    },
+    {
+      "name": "A5",
+      "file": "A5-LIVE-REPORT.json",
+      "result": "PASS_WITH_LIVE_GOOGLE_NOT_RUN",
+      "checks": 5,
+      "durationSeconds": 2.3
+    },
+    {
+      "name": "A6-A8",
+      "file": "A6-A8-LIVE-REPORT.json",
+      "result": "PASS_WITH_AC46_NOT_RUN",
+      "checks": 9,
+      "durationSeconds": 7.1
+    },
+    {
+      "name": "A8",
+      "file": "A8-BOOTSTRAP-LIVE-REPORT.json",
+      "result": "PASS",
+      "checks": 5,
+      "durationSeconds": 0.9
+    },
+    {
+      "name": "A10",
+      "file": "A10-SECURITY-LIVE-REPORT.json",
+      "result": "PASS",
+      "checks": 7,
+      "durationSeconds": 1.4
+    }
+  ],
+  "totals": {
+    "suites": 6,
+    "checks": 54,
+    "passedSuites": 6,
+    "durationSeconds": 31.2
+  },
+  "qualificationLimits": [
+    "AC-34 physical/synchronized passkeys and protected-object recovery NOT RUN",
+    "Live Google NOT RUN",
+    "AC-37 provider/SMTP outage rehearsal NOT RUN",
+    "AC-46 local recovery under provider outage NOT RUN",
+    "AC-47 Admin UI, AC-48/49 Android/MeloAmp and real CLI joint tests NOT RUN",
+    "Independent security review and owner release authorization NOT RUN"
+  ],
+  "ordinaryGate": {
+    "command": "npm run gate",
+    "result": "PASS",
+    "durationSeconds": 27,
+    "unitFiles": 18,
+    "unitTests": 123,
+    "contract": "1.0.0 / 183 operations / 40 required operations / 10 required schemas",
+    "version": "2026.11.0-rc.0",
+    "secrets": "162 repository text files",
+    "licenses": "30 production packages"
+  },
+  "container": {
+    "command": "bash scripts/verify-container.sh",
+    "result": "PASS",
+    "evidence": "A10-CONTAINER-VERIFICATION.json"
+  }
+}

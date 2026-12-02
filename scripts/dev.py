@@ -1,0 +1,572 @@
+#!/usr/bin/env python3
+"""Local development launcher for the Melodee consolidated repository.
+
+Builds first-party images from this repository's component directories
+(api/, admin-ui/, auth-ui/, cli/), runs the real stack behind a loopback-only
+HTTPS edge, and provides bootstrap/verification helpers. Persistent state is
+never deleted implicitly.
+
+Run `./scripts/dev --help` for the command list.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DEV = ROOT / "dev"
+ENV_FILE = DEV / "dev.env"
+COMPOSE_FILE = ROOT / "compose.dev.yaml"
+# A dedicated development namespace and non-conflicting ports can be selected
+# without touching an existing installation:
+#   MELODEE_DEV_PROJECT=melodee-baseline MELODEE_DEV_EDGE_PORT=9443 \
+#   MELODEE_DEV_MAILPIT_PORT=9025 ./scripts/dev up
+PROJECT = os.environ.get("MELODEE_DEV_PROJECT") or "melodee-dev"
+IMAGE_PREFIX = os.environ.get("MELODEE_DEV_IMAGE_PREFIX") or PROJECT
+DEFAULT_HOST = "melodee.localhost"
+EDGE_PORT = int(os.environ.get("MELODEE_DEV_EDGE_PORT") or 8443)
+MAILPIT_PORT = int(os.environ.get("MELODEE_DEV_MAILPIT_PORT") or 8025)
+# Component source locations inside this repository. The environment overrides
+# stay for a renamed checkout directory; no source lives outside this repository.
+COMPONENTS = {
+    "api": Path(os.environ.get("MELODEE_API_SRC") or ROOT / "api"),
+    "admin-ui": Path(os.environ.get("MELODEE_ADMIN_UI_SRC") or ROOT / "admin-ui"),
+    "auth-ui": Path(os.environ.get("MELODEE_AUTH_UI_SRC") or ROOT / "auth-ui"),
+    "cli": Path(os.environ.get("MELODEE_CLI_SRC") or ROOT / "cli"),
+}
+SERVICES = {
+    "api": "api",
+    "admin-ui": "admin-ui",
+    "auth-ui": "auth-ui",
+    "cli": "cli",
+}
+def component_version(name: str) -> str:
+    """The component's own VERSION file is the single version authority."""
+    return (COMPONENTS[name] / "VERSION").read_text(encoding="utf-8").strip()
+
+
+COMPONENT_VERSIONS = {name: component_version(name) for name in COMPONENTS}
+
+
+def out(message: str = "") -> None:
+    print(message, flush=True)
+
+
+def step(message: str) -> None:
+    print(f"\n==> {message}", flush=True)
+
+
+def fail(message: str, hint: str | None = None) -> "NoReturn":  # noqa: F821
+    print(f"ERROR: {message}", file=sys.stderr, flush=True)
+    if hint:
+        print(f"       {hint}", file=sys.stderr, flush=True)
+    raise SystemExit(1)
+
+
+def run(
+    command: list[str],
+    *,
+    check: bool = True,
+    capture: bool = False,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command,
+            check=check,
+            capture_output=capture,
+            text=True,
+            cwd=str(cwd or ROOT),
+            env=env,
+        )
+    except FileNotFoundError:
+        fail(f"required command not found: {command[0]}")
+    except subprocess.CalledProcessError as error:
+        if capture and error.stderr:
+            print(error.stderr.strip(), file=sys.stderr)
+        fail(f"command failed ({error.returncode}): {' '.join(command)}")
+
+
+def compose(*args: str, capture: bool = False, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return run(
+        [
+            "docker",
+            "compose",
+            "-f",
+            str(COMPOSE_FILE),
+            "--env-file",
+            str(ENV_FILE),
+            "-p",
+            PROJECT,
+            *args,
+        ],
+        capture=capture,
+        check=check,
+    )
+
+
+def git_revision(repo: Path | None = None) -> str:
+    """Revision of the single consolidated repository (component paths share it)."""
+    result = run(["git", "-C", str(repo or ROOT), "rev-parse", "HEAD"], capture=True, check=False)
+    if result.returncode != 0:
+        return "unknown"
+    return result.stdout.strip()
+
+
+def read_env() -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not ENV_FILE.exists():
+        return values
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+def write_private(path: Path, content: str, mode: int = 0o600) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    path.chmod(mode)
+
+
+def port_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            return False
+    return True
+
+
+def running_services() -> set[str]:
+    if not ENV_FILE.exists():
+        return set()
+    result = compose("ps", "--status", "running", "--services", capture=True, check=False)
+    return {line.strip() for line in result.stdout.splitlines() if line.strip()}
+
+
+def require_ports() -> None:
+    # Ports held by this project's own containers are expected on a restart.
+    running = running_services()
+    for port, what, service in ((EDGE_PORT, "HTTPS edge", "proxy"), (MAILPIT_PORT, "Mailpit UI", "mailpit")):
+        if service in running:
+            continue
+        if not port_free(port):
+            fail(
+                f"TCP port {port} on 127.0.0.1 is already in use ({what})",
+                "stop the other process or set a different port before starting the dev stack",
+            )
+
+
+def doctor() -> None:
+    step("Host prerequisites")
+    missing = [tool for tool in ("docker", "openssl", "curl") if shutil.which(tool) is None]
+    if missing:
+        fail(f"missing required tools: {', '.join(missing)}")
+    run(["docker", "compose", "version"], capture=True)
+    info = run(["docker", "info", "--format", "{{.ServerVersion}}"], capture=True, check=False)
+    if info.returncode != 0:
+        fail("the Docker daemon is not reachable for this user")
+    out(f"docker {info.stdout.strip()} ({os.uname().machine})")
+    for name, path in COMPONENTS.items():
+        if not (path / "Dockerfile").is_file():
+            fail(f"component source missing: {path}", "run this from a complete melodee checkout")
+        out(f"{name:9} {path.relative_to(ROOT)} @ {COMPONENT_VERSIONS[name]}")
+    if shutil.which("certutil") is None:
+        out("note: certutil is unavailable; browser trust of the development CA must be installed manually")
+    require_ports()
+    if {"proxy", "mailpit"} & running_services():
+        out(f"ports {EDGE_PORT} and {MAILPIT_PORT} are held by this project's containers")
+    else:
+        out(f"ports {EDGE_PORT} and {MAILPIT_PORT} are free")
+
+
+def configure(force: bool = False) -> None:
+    doctor()
+    step("Development configuration")
+    for directory in (
+        DEV / "data",
+        DEV / "data/library",
+        DEV / "data/library/inbound",
+        DEV / "data/library/objects",
+        DEV / "data/library/.staging",
+        DEV / "secrets",
+        DEV / "secrets/tls",
+        DEV / "secrets/ca",
+        DEV / "cli-work",
+        DEV / "fixtures",
+    ):
+        directory.mkdir(parents=True, exist_ok=True)
+        if directory.name != "secrets" and "secrets" not in directory.parts:
+            directory.chmod(0o2775)
+
+    if ENV_FILE.exists() and not force:
+        out(f"keeping existing {ENV_FILE.relative_to(ROOT)} (private credentials)")
+    else:
+        uid = os.getuid()
+        gid = os.getgid()
+        password = secrets.token_hex(32)
+        values = {
+            "COMPOSE_PROJECT_NAME": PROJECT,
+            "MELODEE_DEV_IMAGE_PREFIX": IMAGE_PREFIX,
+            "MELODEE_DEV_EDGE_PORT": str(EDGE_PORT),
+            "MELODEE_DEV_MAILPIT_PORT": str(MAILPIT_PORT),
+            "MELODEE_DEV_HOSTNAME": DEFAULT_HOST,
+            "MELODEE_DEV_UID": str(uid),
+            "MELODEE_DEV_GID": str(gid),
+            "MELODEE_DB_PASSWORD": password,
+            "MELODEE_API_SRC": str(COMPONENTS["api"].resolve()),
+            "MELODEE_ADMIN_UI_SRC": str(COMPONENTS["admin-ui"].resolve()),
+            "MELODEE_AUTH_UI_SRC": str(COMPONENTS["auth-ui"].resolve()),
+            "MELODEE_CLI_SRC": str(COMPONENTS["cli"].resolve()),
+            "MELODEE_API_REVISION": git_revision(),
+            "MELODEE_ADMIN_UI_REVISION": git_revision(),
+            "MELODEE_AUTH_UI_REVISION": git_revision(),
+            "MELODEE_CLI_REVISION": git_revision(),
+        }
+        write_private(ENV_FILE, "".join(f"{key}={value}\n" for key, value in values.items()))
+        out(f"wrote {ENV_FILE.relative_to(ROOT)} (mode 0600)")
+        # The library must be writable by the container user through the shared group.
+        for path in (DEV / "data/library", DEV / "data/library/inbound", DEV / "data/library/objects", DEV / "data/library/.staging", DEV / "cli-work"):
+            path.chmod(0o2775)
+
+    generate_tls()
+    trust_ca()
+
+
+def generate_tls() -> None:
+    ca_dir = DEV / "secrets/ca"
+    tls_dir = DEV / "secrets/tls"
+    ca_key, ca_crt = ca_dir / "dev-ca.key", ca_dir / "dev-ca.crt"
+    server_key, server_csr, server_crt = tls_dir / "server.key", tls_dir / "server.csr", tls_dir / "server.crt"
+    chain = tls_dir / "fullchain.pem"
+    if chain.exists() and server_key.exists() and ca_crt.exists():
+        out("TLS material present; keeping the existing development CA")
+        return
+    step("Development CA and server certificate")
+    host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
+    run([
+        "openssl", "req", "-x509", "-newkey", "rsa:3072", "-nodes", "-sha256", "-days", "825",
+        "-subj", "/CN=Melodee Development CA", "-keyout", str(ca_key), "-out", str(ca_crt),
+    ], capture=True)
+    run([
+        "openssl", "req", "-newkey", "rsa:2048", "-nodes", "-sha256",
+        "-subj", f"/CN={host}", "-keyout", str(server_key), "-out", str(server_csr),
+    ], capture=True)
+    ext = tls_dir / "server.ext"
+    ext.write_text(
+        "basicConstraints=CA:FALSE\n"
+        "keyUsage=digitalSignature,keyEncipherment\n"
+        "extendedKeyUsage=serverAuth\n"
+        f"subjectAltName=DNS:{host},DNS:localhost,IP:127.0.0.1\n",
+        encoding="utf-8",
+    )
+    run([
+        "openssl", "x509", "-req", "-in", str(server_csr), "-CA", str(ca_crt), "-CAkey", str(ca_key),
+        "-CAcreateserial", "-days", "397", "-sha256", "-extfile", str(ext), "-out", str(server_crt),
+    ], capture=True)
+    chain.write_text(
+        server_crt.read_text(encoding="utf-8") + ca_crt.read_text(encoding="utf-8"),
+        encoding="utf-8",
+    )
+    ca_key.chmod(0o600)
+    server_key.chmod(0o600)
+    # The chain and key are mounted into nginx (read-only) and must be readable
+    # by the nginx worker user inside the container.
+    for path in (chain, server_crt, ca_crt):
+        path.chmod(0o644)
+    out(f"issued {host} (SANs {host}, localhost, 127.0.0.1) from a private CA")
+
+
+def trust_ca() -> None:
+    ca_crt = DEV / "secrets/ca/dev-ca.crt"
+    if shutil.which("certutil") is None or not ca_crt.exists():
+        return
+    home = Path.home()
+    nssdb = home / ".pki/nssdb"
+    nssdb.mkdir(parents=True, exist_ok=True)
+    run(["certutil", "-d", f"sql:{nssdb}", "-D", "-n", "Melodee Development CA"], check=False, capture=True)
+    run(["certutil", "-d", f"sql:{nssdb}", "-A", "-t", "C,,", "-n", "Melodee Development CA", "-i", str(ca_crt)], capture=True)
+    out("installed the development CA in the browser NSS store (~/.pki/nssdb)")
+
+
+def build_manifest() -> dict:
+    contract_hashes = {}
+    for name, path in COMPONENTS.items():
+        # The API owns the artifact at openapi/v1; the consumers vendor it under
+        # contracts/openapi/v1.
+        artifact = path / "contracts/openapi/v1/openapi.json"
+        if not artifact.exists():
+            artifact = path / "openapi/v1/openapi.json"
+        if artifact.exists():
+            digest = run(["sha256sum", str(artifact)], capture=True).stdout.split()[0]
+            contract_hashes[name] = digest
+    images = {}
+    for service in ("api", "admin-ui", "auth-ui", "cli"):
+        tag = f"{IMAGE_PREFIX}/{service}:local"
+        result = run(["docker", "image", "inspect", tag, "--format", "{{.Id}}"], capture=True, check=False)
+        images[service] = result.stdout.strip() if result.returncode == 0 else None
+    return {
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "project": PROJECT,
+        "sources": {
+            name: {"path": f"{name}/", "revision": git_revision(), "version": COMPONENT_VERSIONS[name],
+                   "contractSha256": contract_hashes.get(name)}
+            for name, path in COMPONENTS.items()
+        },
+        "thirdParty": {
+            "postgres": "postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3",
+            "nginx": "nginx:1.29.2-alpine@sha256:61e01287e546aac28a3f56839c136b31f590273f3b41187a36f46f6a03bbfe22",
+            "mailpit": "axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707",
+        },
+        "images": images,
+    }
+
+
+def record_manifest() -> None:
+    manifest = build_manifest()
+    DEV.mkdir(parents=True, exist_ok=True)
+    (DEV / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    out(f"recorded image and source identities in {(DEV / 'build-manifest.json').relative_to(ROOT)}")
+
+
+def existing_images() -> set[str]:
+    tags = {service: f"{IMAGE_PREFIX}/{service}:local" for service in ("api", "admin-ui", "auth-ui", "cli")}
+    present = set()
+    for service, tag in tags.items():
+        result = run(["docker", "image", "inspect", tag], capture=True, check=False)
+        if result.returncode == 0:
+            present.add(service)
+    return present
+
+
+def build(components: list[str] | None = None) -> None:
+    step("Building first-party images from repository-local component sources")
+    targets = components or list(SERVICES)
+    args = ["build"]
+    for component in targets:
+        args.append(SERVICES[component])
+    compose(*args)
+    record_manifest()
+
+
+def migrate() -> None:
+    step("Applying database migrations")
+    compose("run", "--rm", "migrate", capture=False)
+
+
+def register_volume() -> None:
+    step("Registering the development Storage Volume")
+    result = compose(
+        "run", "--rm", "api", "storage", "init",
+        "--name", "Development library",
+        "--kind", "local",
+        "--mount", "/media/library",
+        capture=True,
+    )
+    out(result.stdout.strip())
+
+
+def wait_for(url: str, *, timeout: int = 120, expect: int = 200) -> None:
+    ca = DEV / "secrets/ca/dev-ca.crt"
+    host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        result = run([
+            "curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}",
+            "--resolve", f"{host}:{EDGE_PORT}:127.0.0.1", "--cacert", str(ca), url,
+        ], capture=True, check=False)
+        if result.returncode == 0 and result.stdout.strip() == str(expect):
+            return
+        time.sleep(3)
+    fail(f"{url} did not return HTTP {expect} within {timeout}s", "inspect `./scripts/dev logs api`")
+
+
+def up(no_build: bool = False) -> None:
+    require_ports()
+    if not ENV_FILE.exists():
+        configure()
+    if not no_build:
+        present = existing_images()
+        missing = [component for component in SERVICES if component not in present]
+        if missing:
+            out(f"building missing images: {', '.join(missing)}")
+            build(missing)
+        else:
+            out("all first-party images are present; use `./scripts/dev build <component>` to rebuild")
+    migrate()
+    register_volume()
+    step("Starting services")
+    compose("up", "-d", "postgres", "mailpit", "api", "auth-ui", "admin-ui", "proxy")
+    wait_for(f"https://{read_env().get('MELODEE_DEV_HOSTNAME', DEFAULT_HOST)}:{EDGE_PORT}/healthz")
+    wait_for(f"https://{read_env().get('MELODEE_DEV_HOSTNAME', DEFAULT_HOST)}:{EDGE_PORT}/readyz", timeout=180)
+    out_status()
+    out("")
+    out("Next steps:")
+    out("  1. ./scripts/dev bootstrap --name 'Administrator'   (creates the first account)")
+    out("  2. open the printed URL in a browser and complete the bootstrap challenge")
+    out("  3. enroll a passkey at /auth/account/passkeys")
+    out("  4. ./scripts/dev fixtures                    (synthetic library)")
+    out("  5. ./scripts/dev verify")
+
+
+def out_status() -> None:
+    host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
+    out("")
+    out(f"Admin UI    https://{host}:{EDGE_PORT}/admin/")
+    out(f"Auth UI     https://{host}:{EDGE_PORT}/auth/login")
+    out(f"API         https://{host}:{EDGE_PORT}/api/v1/openapi.json")
+    out(f"Mailpit     http://127.0.0.1:{MAILPIT_PORT}")
+    out(f"CA bundle   {DEV.relative_to(ROOT)}/secrets/ca/dev-ca.crt")
+
+
+def status() -> None:
+    compose("ps")
+    host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
+    ca = DEV / "secrets/ca/dev-ca.crt"
+    if not ca.exists():
+        out("not configured yet: run ./scripts/dev up")
+        return
+    for path in ("healthz", "readyz"):
+        result = run([
+            "curl", "-sS", "--resolve", f"{host}:{EDGE_PORT}:127.0.0.1", "--cacert", str(ca),
+            f"https://{host}:{EDGE_PORT}/{path}",
+        ], capture=True, check=False)
+        out(f"{path}: {result.stdout.strip() if result.returncode == 0 else 'unreachable'}")
+    out_status()
+
+
+def logs(service: str | None) -> None:
+    args = ["logs", "-f", "--tail=200"]
+    if service:
+        args.append(service)
+    compose(*args)
+
+
+def rebuild(component: str) -> None:
+    if component not in SERVICES:
+        fail(f"unknown component {component!r}", "choose api, admin-ui, auth-ui or cli")
+    build([component])
+    if component != "cli":
+        compose("up", "-d", "--no-deps", SERVICES[component])
+    out(f"rebuilt {component}")
+
+
+def stop() -> None:
+    compose("stop")
+    out("stopped; data and volumes are preserved")
+
+
+def start() -> None:
+    compose("start")
+    status()
+
+
+def bootstrap(name: str, reset: bool = False) -> None:
+    step("Creating the first administrator and one-time challenge")
+    args = ["run", "--rm", "api", "bootstrap", "--name", name]
+    if reset:
+        args.append("--reset")
+    compose(*args)
+    out("")
+    out("Complete the challenge in the Auth UI at /auth/bootstrap with the code above.")
+    out("The code is shown once and is never stored in this workspace.")
+
+
+def fixtures() -> None:
+    step("Generating synthetic music fixtures")
+    script = ROOT / "scripts/dev_fixtures.py"
+    run([sys.executable, str(script), "--out", str(DEV / "data/library/inbound/fixtures")])
+
+
+def reset(yes: bool) -> None:
+    if not yes:
+        fail("reset is destructive", "re-run as ./scripts/dev reset --yes to delete the development database, library and CLI state")
+    compose("down", "--remove-orphans")
+    run(["docker", "volume", "rm", "-f", f"{PROJECT}-postgres", f"{PROJECT}-api"], check=False, capture=True)
+    # Container-owned objects cannot be removed by the host user; delete them
+    # inside the owned API image as root. This only ever touches ./dev.
+    if (DEV / "data").exists() or (DEV / "cli-work").exists():
+        run([
+            "docker", "run", "--rm", "-u", "0", "-v", f"{DEV}:/dev",
+            "--entrypoint", "sh", f"{IMAGE_PREFIX}/api:local", "-c", "rm -rf /dev/data /dev/cli-work",
+        ], check=False, capture=True)
+    for path in (DEV / "data", DEV / "cli-work"):
+        if path.exists():
+            shutil.rmtree(path, ignore_errors=True)
+    out("removed the development database volumes, library data and CLI state")
+    out("TLS material and credentials were kept; delete dev/secrets and dev/dev.env to rotate them")
+
+
+def cli_command(args: list[str]) -> None:
+    compose("run", "--rm", "--profile", "tools", "cli", *args)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="./scripts/dev",
+        description="Local development stack for the Melodee Rust ecosystem",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("doctor", help="check host prerequisites and component sources")
+    sub.add_parser("configure", help="generate private credentials, CA and TLS material")
+    up_parser = sub.add_parser("up", help="build, migrate, register the volume and start the stack")
+    up_parser.add_argument("--no-build", action="store_true", help="reuse existing images")
+    build_parser = sub.add_parser("build", help="build all or one first-party image")
+    build_parser.add_argument("component", nargs="?", choices=sorted(SERVICES))
+    sub.add_parser("status", help="show containers, readiness and URLs")
+    logs_parser = sub.add_parser("logs", help="follow service logs")
+    logs_parser.add_argument("service", nargs="?", choices=sorted(SERVICES) + ["postgres", "proxy", "mailpit", "migrate"])
+    rebuild_parser = sub.add_parser("rebuild", help="rebuild and restart one component")
+    rebuild_parser.add_argument("component", choices=sorted(SERVICES))
+    sub.add_parser("stop", help="stop containers, keep volumes")
+    sub.add_parser("start", help="start stopped containers")
+    bootstrap_parser = sub.add_parser("bootstrap", help="create the first administrator")
+    bootstrap_parser.add_argument("--name", default="Administrator")
+    bootstrap_parser.add_argument("--reset", action="store_true",
+                                  help="re-open a bootstrapped install that has no verified sign-in path yet")
+    sub.add_parser("fixtures", help="generate synthetic music into the inbound area")
+    sub.add_parser("verify", help="run end-to-end verification against the running stack")
+    reset_parser = sub.add_parser("reset", help="DESTRUCTIVE: delete dev data and volumes")
+    reset_parser.add_argument("--yes", action="store_true", help="confirm deletion")
+    cli_parser = sub.add_parser("cli", help="run the bundled CLI against the dev stack")
+    cli_parser.add_argument("args", nargs=argparse.REMAINDER)
+
+    parsed = parser.parse_args(argv)
+    handlers = {
+        "doctor": doctor,
+        "configure": configure,
+        "up": lambda: up(no_build=parsed.no_build),
+        "build": lambda: build([parsed.component] if parsed.component else None),
+        "status": status,
+        "logs": lambda: logs(parsed.service),
+        "rebuild": lambda: rebuild(parsed.component),
+        "stop": stop,
+        "start": start,
+        "bootstrap": lambda: bootstrap(parsed.name, parsed.reset),
+        "fixtures": fixtures,
+        "verify": lambda: run([sys.executable, str(ROOT / "scripts/dev_verify.py")]),
+        "reset": lambda: reset(parsed.yes),
+        "cli": lambda: cli_command(parsed.args),
+    }
+    handlers[parsed.command]()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

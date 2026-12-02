@@ -1,0 +1,213 @@
+# Local development topology.
+#
+# First-party images are built from this repository's component directories so a
+# change never depends on a published Melodee image. PostgreSQL, nginx and
+# Mailpit are pulled by immutable digest. The HTTPS edge binds loopback only.
+#
+# Persistent state lives under ./dev/data (database, library volume incl.
+# artwork/protected objects, private API state) and is never removed by
+# `stop`, `down` or `reset` unless reset is explicitly confirmed.
+name: ${COMPOSE_PROJECT_NAME:-melodee-dev}
+
+x-logging: &logging
+  driver: local
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-dev-api-environment: &dev-api-environment
+  MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD:?run ./scripts/dev configure first}@postgres:5432/melodee
+  MELODEE_HTTP_BIND: 0.0.0.0:8080
+  MELODEE_PUBLIC_BASE_URL: https://${MELODEE_DEV_HOSTNAME:-melodee.localhost}:${MELODEE_DEV_EDGE_PORT:-8443}
+  MELODEE_WEBAUTHN_RP_ID: ${MELODEE_DEV_HOSTNAME:-melodee.localhost}
+  MELODEE_WEBAUTHN_ORIGIN: https://${MELODEE_DEV_HOSTNAME:-melodee.localhost}:${MELODEE_DEV_EDGE_PORT:-8443}
+  MELODEE_DEVICE_CLIENT_ID: melodee-cli
+  MELODEE_LOG_FORMAT: text
+  MELODEE_LOG_FILTER: ${MELODEE_DEV_LOG_FILTER:-info}
+  # Development-only Mailpit relay. Plaintext is opt-in for exactly this host;
+  # the API refuses any other plaintext relay.
+  MELODEE_SMTP_HOST: mailpit
+  MELODEE_SMTP_PORT: "1025"
+  MELODEE_SMTP_TLS: none
+  MELODEE_SMTP_ALLOW_PLAINTEXT_HOST: mailpit
+  MELODEE_SMTP_FROM: melodee@melodee.localhost
+
+services:
+  postgres:
+    image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: melodee
+      POSTGRES_DB: melodee
+      POSTGRES_PASSWORD: ${MELODEE_DB_PASSWORD:?run ./scripts/dev configure first}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U melodee -d melodee']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging: *logging
+    stop_grace_period: 60s
+
+  migrate:
+    image: ${MELODEE_DEV_IMAGE_PREFIX:-melodee-dev}/api:local
+    command: [migrate]
+    group_add: ['${MELODEE_DEV_GID:-1000}']
+    environment: *dev-api-environment
+    networks: [database]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging: *logging
+
+  api:
+    build:
+      context: ${MELODEE_API_SRC:-./api}
+      args:
+        VERSION: "1.0.1"
+        VCS_REF: ${MELODEE_API_REVISION:-unknown}
+    image: ${MELODEE_DEV_IMAGE_PREFIX:-melodee-dev}/api:local
+    command: [serve]
+    group_add: ['${MELODEE_DEV_GID:-1000}']
+    init: true
+    restart: unless-stopped
+    environment: *dev-api-environment
+    networks: [front, database]
+    volumes:
+      - type: bind
+        source: ./dev/data/library
+        target: /media/library
+      - api-data:/var/lib/melodee
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:8080/healthz >/dev/null']
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 30
+    logging: *logging
+    stop_grace_period: 45s
+
+  auth-ui:
+    build:
+      context: ${MELODEE_AUTH_UI_SRC:-./auth-ui}
+      args:
+        APP_VERSION: "2026.11.0-rc.0"
+        SOURCE_REVISION: ${MELODEE_AUTH_UI_REVISION:-unknown}
+        API_CONTRACT: ">=1.0.0 <2.0.0"
+    image: ${MELODEE_DEV_IMAGE_PREFIX:-melodee-dev}/auth-ui:local
+    restart: unless-stopped
+    init: true
+    environment:
+      MELODEE_UI_PORT: "8080"
+      NGINX_ENVSUBST_FILTER: '^MELODEE_UI_PORT$'
+    volumes:
+      - ./config/dev/auth-ui/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./config/auth-ui/security-headers.conf:/etc/nginx/snippets/melodee-security-headers.conf:ro
+    networks: [front]
+    logging: *logging
+
+  admin-ui:
+    build:
+      context: ${MELODEE_ADMIN_UI_SRC:-./admin-ui}
+      args:
+        APP_VERSION: "2026.11.0-rc.0"
+        SOURCE_REVISION: ${MELODEE_ADMIN_UI_REVISION:-unknown}
+        API_CONTRACT: ">=1.0.0 <2.0.0"
+        VITE_BASE_PATH: "/admin/"
+    image: ${MELODEE_DEV_IMAGE_PREFIX:-melodee-dev}/admin-ui:local
+    restart: unless-stopped
+    init: true
+    environment:
+      MELODEE_UI_PORT: "8080"
+      NGINX_ENVSUBST_FILTER: '^MELODEE_UI_PORT$'
+    networks: [front]
+    logging: *logging
+
+  mailpit:
+    image: axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707
+    restart: unless-stopped
+    environment:
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - '127.0.0.1:${MELODEE_DEV_MAILPIT_PORT:-8025}:8025'
+    networks: [front]
+    logging: *logging
+
+  proxy:
+    image: nginx:1.29.2-alpine@sha256:61e01287e546aac28a3f56839c136b31f590273f3b41187a36f46f6a03bbfe22
+    restart: unless-stopped
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+      auth-ui:
+        condition: service_started
+      admin-ui:
+        condition: service_started
+    environment:
+      MELODEE_HOSTNAME: ${MELODEE_DEV_HOSTNAME:-melodee.localhost}
+      MELODEE_EDGE_PORT: "8443"
+      NGINX_ENVSUBST_FILTER: '^MELODEE_(HOSTNAME|EDGE_PORT)$'
+    ports:
+      - '127.0.0.1:${MELODEE_DEV_EDGE_PORT:-8443}:8443'
+    volumes:
+      - ./config/dev/nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./config/nginx/proxy.inc:/etc/nginx/conf.d/melodee-proxy.inc:ro
+      - ./config/nginx/streaming.inc:/etc/nginx/conf.d/melodee-streaming.inc:ro
+      - ./dev/secrets/tls:/etc/nginx/tls:ro
+    networks: [front]
+    logging: *logging
+
+  cli:
+    build:
+      context: ${MELODEE_CLI_SRC:-./cli}
+      args:
+        VERSION: "2026.11.0-rc.1"
+        VCS_REF: ${MELODEE_CLI_REVISION:-unknown}
+    image: ${MELODEE_DEV_IMAGE_PREFIX:-melodee-dev}/cli:local
+    profiles: [tools]
+    restart: "no"
+    # Host networking lets the CLI reach the loopback-only edge exactly as an
+    # operator on this host would; the extra_hosts entry teaches it the
+    # development hostname without touching /etc/hosts.
+    network_mode: host
+    # Run as the operator so private token files written on the host stay mode
+    # 0600 and readable by the CLI, and so the shared workspace is writable.
+    user: '${MELODEE_DEV_UID:-1000}:${MELODEE_DEV_GID:-1000}'
+    group_add: ['${MELODEE_DEV_GID:-1000}']
+    extra_hosts:
+      - 'melodee.localhost:127.0.0.1'
+    environment:
+      HOME: /workspace
+      XDG_CONFIG_HOME: /workspace/.config
+      XDG_STATE_HOME: /workspace/.state
+      MELODEE_CA_FILE: /etc/melodee/ca.crt
+    volumes:
+      - type: bind
+        source: ./dev/cli-work
+        target: /workspace
+      - type: bind
+        source: ./dev/secrets/ca/dev-ca.crt
+        target: /etc/melodee/ca.crt
+        read_only: true
+    logging: *logging
+
+networks:
+  front: {}
+  database:
+    internal: true
+
+volumes:
+  postgres-data:
+    name: ${COMPOSE_PROJECT_NAME:-melodee-dev}-postgres
+  api-data:
+    name: ${COMPOSE_PROJECT_NAME:-melodee-dev}-api

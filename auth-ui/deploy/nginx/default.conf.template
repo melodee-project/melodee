@@ -1,0 +1,107 @@
+# Melodee Auth UI same-origin front door.
+#
+# ${MELODEE_API_UPSTREAM} is substituted by the nginx image entrypoint from the
+# container environment. It must name the API's HTTP listener, for example
+# melodee-api:8080. The browser only ever talks to this HTTPS origin.
+
+log_format auth_redacted '$remote_addr - [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent "$http_user_agent"';
+
+server {
+    listen ${MELODEE_UI_PORT} ssl;
+    http2 on;
+    server_name _;
+    server_tokens off;
+
+    # Only the redacted format is used. $uri excludes query strings, so
+    # magic-link tokens and device codes never reach the access log. Routine
+    # 4xx errors are not written to the error log either.
+    access_log /var/log/nginx/access.log auth_redacted;
+    error_log /var/log/nginx/error.log crit;
+
+    ssl_certificate /etc/nginx/tls/server.crt;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+
+    root /usr/share/nginx/html;
+    index index.html;
+    client_max_body_size 1m;
+
+    # API first: every API path, including unknown ones, must remain an API
+    # response. There is no SPA fallback for /api/.
+    location ^~ /api/ {
+        proxy_pass http://${MELODEE_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect off;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Compatibility adapters are API protocol paths, not SPA routes. Proxy them
+    # to the same API so OpenSubsonic/Jellyfin players can use the public origin.
+    # These paths perform their own protocol authentication and never receive the
+    # browser session contract.
+    location ~ ^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) {
+        proxy_pass http://${MELODEE_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_redirect off;
+        proxy_hide_header Content-Security-Policy;
+        proxy_hide_header X-Frame-Options;
+        proxy_hide_header X-Content-Type-Options;
+        proxy_hide_header Referrer-Policy;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 60s;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Liveness only. Not used by the browser application.
+    location = /healthz {
+        proxy_pass http://${MELODEE_API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Auth pages and deep links are never cached and never fall back to a
+    # silently fabricated route.
+    location ^~ /auth/ {
+        try_files $uri /index.html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    location = /index.html {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # Vite emits content-hashed assets. They may be cached immutably.
+    location ^~ /assets/ {
+        try_files $uri =404;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    # Only unknown non-API, non-auth paths reach the SPA entry point.
+    location / {
+        try_files $uri /index.html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-cache" always;
+    }
+}

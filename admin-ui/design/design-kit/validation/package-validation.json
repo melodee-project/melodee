@@ -1,0 +1,41 @@
+{
+  "screenCount": 63,
+  "productAndActionReferences": 61,
+  "designOnlyBoards": 2,
+  "desktopPngCount": 126,
+  "responsivePngCount": 6,
+  "renderErrors": [],
+  "pageHorizontalOverflow": [],
+  "missingRenderedImages": [],
+  "missingFiles": [],
+  "brokenPreviewLinks": [],
+  "badPngDimensions": [],
+  "operationMapCount": 102,
+  "contrastRatios": {
+    "light": {
+      "text/surface": 17.1,
+      "muted/surface": 6.91,
+      "subtle/canvas": 4.73,
+      "on-primary/primary": 7.9,
+      "primary-text/primary-soft": 8.55,
+      "success/success-bg": 4.64,
+      "warning/warning-bg": 5.48,
+      "danger/danger-bg": 5.6,
+      "info/info-bg": 5.79,
+      "neutral/neutral-bg": 6.31
+    },
+    "dark": {
+      "text/surface": 15.15,
+      "muted/surface": 8.99,
+      "subtle/canvas": 7.44,
+      "on-primary/primary": 5.24,
+      "primary-text/primary-soft": 7.31,
+      "success/success-bg": 7.91,
+      "warning/warning-bg": 7.94,
+      "danger/danger-bg": 6.54,
+      "info/info-bg": 6.63,
+      "neutral/neutral-bg": 7.44
+    }
+  },
+  "checksLimitedTo": "Static references, PNG decode and desktop dimensions, DOM measured rendering, local asset links, verified operation IDs and token-level contrast; not actual app runtime, live API, full WCAG compliance or manual review of each screen."
+}

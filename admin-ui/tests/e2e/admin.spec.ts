@@ -1,0 +1,465 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import {
+  AC,
+  J2,
+  T,
+  expectShell,
+  go,
+  resetScenario,
+  setScenario,
+  setSession,
+} from "./support";
+
+test.describe("shell, search and themes", () => {
+  test("global search is keyboard-accessible and navigates to results", async ({
+    page,
+  }) => {
+    await go(page, "/");
+    await expectShell(page);
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Search the catalog" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel("Search Tracks, Artists and Releases").fill("tidal");
+    await dialog.getByRole("button", { name: "Search" }).click();
+    await expect(page).toHaveURL(/\/admin\/search\?q=tidal/);
+    await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();
+    await expect(
+      page.getByRole("table", { name: /Tracks matching the search query/ }),
+    ).toBeVisible();
+  });
+
+  test("theme selection persists, applies before paint and keeps status semantics", async ({
+    page,
+  }) => {
+    await go(page, "/settings/appearance");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Appearance & Preferences" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: /Appearance:/ }).click();
+    await page.getByRole("menuitem", { name: "Dark" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByRole("radio", { name: /System/ }).check();
+    await expect(page.locator("html")).toHaveAttribute("data-theme-mode", "system");
+  });
+
+  test("mobile drawer exposes the real navigation and pages do not overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, "/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboard Overview" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Open administration navigation" }).click();
+    await expect(page.getByRole("dialog", { name: "Administration" })).toBeVisible();
+    await page.getByRole("link", { name: "Ingest / Jobs", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\/operations\/jobs/);
+    const width = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      inner: window.innerWidth,
+    }));
+    expect(width.scroll).toBeLessThanOrEqual(width.inner + 1);
+  });
+
+  test("system theme follows OS changes and 200% zoom equivalent reflows", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await go(page, "/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+
+    await page.setViewportSize({ width: 720, height: 540 });
+    await go(page, "/");
+    const width = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollWidth,
+      inner: window.innerWidth,
+    }));
+    expect(width.scroll).toBeLessThanOrEqual(width.inner + 1);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboard Overview" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Open administration navigation" }),
+    ).toBeVisible();
+  });
+
+  test("dark theme route sweep has no page errors", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("melodee-admin-ui.appearance", "dark"),
+    );
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    for (const [path, heading] of [
+      ["/", "Dashboard Overview"],
+      ["/library/tracks", "Library · Tracks"],
+      ["/operations/jobs", "Ingest Operations"],
+      ["/reports/ingestion", "Reports · Ingestion"],
+      ["/system/status", "System Status"],
+    ] as const) {
+      await go(page, path);
+      await expect(
+        page.getByRole("heading", { level: 1, name: heading }),
+      ).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("data states and permissions", () => {
+  test("empty fixture renders empty states, not zeros or errors", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "empty");
+    await go(page, "/library/tracks");
+    await expect(page.getByText("No Tracks", { exact: true })).toBeVisible();
+    await go(page, "/reports/catalog");
+    await expect(page.getByText("Tracks", { exact: true }).first()).toBeVisible();
+    await go(page, "/operations/schedules");
+    await expect(page.getByText("No schedules", { exact: true }).first()).toBeVisible();
+    await resetScenario(context);
+  });
+
+  test("read failure shows a recoverable error with retry and request context", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "page-error");
+    await go(page, "/operations/jobs");
+    await expect(
+      page.getByRole("heading", { name: "The API failed to complete the request" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Retry read/ }).first(),
+    ).toBeVisible();
+    await resetScenario(context);
+  });
+
+  test("partial administration access preserves permitted catalog widgets", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "partial");
+    await go(page, "/operations/jobs");
+    await expect(
+      page.getByRole("heading", { name: "Access restricted" }),
+    ).toBeVisible();
+    await expect(page.getByText("admin_jobs", { exact: false }).first()).toBeVisible();
+    await go(page, "/library/tracks");
+    await expect(
+      page.getByRole("cell", { name: "Tidal Forms", exact: true }),
+    ).toBeVisible();
+    await resetScenario(context);
+  });
+
+  test("expired session redirects to the dedicated Auth UI without a shell", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "expired");
+    await go(page, "/library/tracks");
+    await expect(page).toHaveURL(/\/auth\/login\?continue=/);
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(
+      0,
+    );
+    await expect(page.locator('input[type="password"]')).toHaveCount(0);
+    await resetScenario(context);
+  });
+
+  test("missing record, conflict, validation and rate limit are distinct states", async ({
+    context,
+    page,
+  }) => {
+    await go(page, "/library/tracks/00000000-0000-4000-8000-000000000000");
+    await expect(page.getByRole("heading", { name: "Record not found" })).toBeVisible();
+
+    await setScenario(context, "conflict");
+    await go(page, `/operations/jobs/${J2}?action=cancel`);
+    const conflictDialog = page.getByRole("dialog", {
+      name: "Request job cancellation",
+    });
+    await conflictDialog.getByLabel(/Reason/).fill("conflict state verification");
+    await conflictDialog.getByRole("button", { name: "Request cancellation" }).click();
+    await expect(
+      conflictDialog.getByText("The record changed while you were working"),
+    ).toBeVisible();
+    await expect(
+      conflictDialog.getByRole("button", { name: "Re-read current values" }),
+    ).toBeVisible();
+
+    await setScenario(context, "validation");
+    await go(page, `/access/accounts/${AC}?action=disable`);
+    const validationDialog = page.getByRole("dialog", { name: "Disable this account" });
+    await validationDialog.getByLabel(/Type/).fill("DISABLE");
+    await validationDialog.getByRole("button", { name: "Disable account" }).click();
+    await expect(
+      validationDialog.getByText("The server rejected the submitted values"),
+    ).toBeVisible();
+
+    await setScenario(context, "rate");
+    await go(page, "/operations/jobs");
+    await expect(page.getByText("Too many requests")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry read" })).toHaveCount(0);
+    await resetScenario(context);
+  });
+
+  test("offline refresh retains the last good read and labels it stale", async ({
+    context,
+    page,
+  }) => {
+    await go(page, "/library/tracks");
+    await expect(
+      page.getByRole("cell", { name: "Tidal Forms", exact: true }),
+    ).toBeVisible();
+    await context.setOffline(true);
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(page.getByText(/last successful read/)).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "Tidal Forms", exact: true }),
+    ).toBeVisible();
+    await context.setOffline(false);
+  });
+
+  test("partial permission loss preserves permitted overview widgets", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "partial");
+    await go(page, "/");
+    await expect(page.getByText("Reporting capability is not granted")).toBeVisible();
+    await expect(page.getByText("API health", { exact: true })).toBeVisible();
+    await expect(page.getByText("Healthy", { exact: true }).first()).toBeVisible();
+    await resetScenario(context);
+  });
+
+  test("catalog list selection loads the selected Track detail only", async ({
+    page,
+  }) => {
+    await go(page, "/library/tracks");
+    const trackRow = page.getByRole("row", { name: /Tidal Forms 3:00/ });
+    await trackRow.getByRole("cell").nth(1).click();
+    await expect(page.getByRole("heading", { name: "Track inspector" })).toBeVisible();
+    await expect(page.getByText("Preferred media")).toBeVisible();
+    await page.getByRole("link", { name: "Open", exact: true }).first().click();
+    await expect(page).toHaveURL(new RegExp(`/admin/library/tracks/${T}`));
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Tidal Forms" }),
+    ).toBeVisible();
+  });
+});
+
+test.describe("authentication boundary", () => {
+  test("anonymous direct navigation redirects before any shell or admin data", async ({
+    context,
+    page,
+  }) => {
+    await setSession(context, "anon");
+    const adminRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/v1/admin/")) {
+        adminRequests.push(path);
+      }
+    });
+
+    await page.goto("/admin/library/tracks?tab=quality&utm_source=mail", {
+      waitUntil: "domcontentloaded",
+    });
+
+    await expect(page).toHaveURL(/\/auth\/login\?continue=/);
+    const target = new URL(page.url()).searchParams.get("continue");
+    expect(target).toBe("/admin/library/tracks?tab=quality");
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(
+      0,
+    );
+    expect(adminRequests).toEqual([]);
+  });
+
+  test("a non-allowlisted admin location is reduced to the application root", async ({
+    context,
+    page,
+  }) => {
+    await setSession(context, "anon");
+    await page.goto("/admin/not-a-route?utm_source=mail", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(page).toHaveURL(/\/auth\/login\?continue=/);
+    expect(new URL(page.url()).searchParams.get("continue")).toBe("/admin/");
+  });
+
+  test("authenticated non-administrator receives a standalone access denial", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "denied");
+    await go(page, "/");
+    await expect(
+      page.getByRole("heading", {
+        name: "Administration access is not enabled",
+      }),
+    ).toBeVisible();
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole("button", { name: "Check access again" }),
+    ).toBeVisible();
+    await resetScenario(context);
+  });
+
+  test("an administrative outage renders a standalone retry state", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "error");
+    await go(page, "/");
+    await expect(
+      page.getByRole("heading", {
+        name: "Administration is temporarily unavailable",
+      }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Retry connection" })).toBeVisible();
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await resetScenario(context);
+  });
+
+  test("logout replaces the admin document and back does not restore the shell", async ({
+    page,
+  }) => {
+    await go(page, "/");
+    await go(page, "/library/tracks");
+    await expectShell(page);
+    await page.getByRole("button", { name: "Account and session menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/auth\/login/);
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+
+    await page.goBack({ waitUntil: "domcontentloaded" });
+    await expect(page).toHaveURL(/\/auth\/login/);
+    await expect(page.locator("header.shell-header")).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(
+      0,
+    );
+  });
+});
+
+test.describe("mutations", () => {
+  test("job cancellation requires a reason, blocks double submit and reports server state", async ({
+    page,
+  }) => {
+    await go(page, `/operations/jobs/${J2}?action=cancel`);
+    await expect(
+      page.getByRole("heading", { level: 1, name: /Normalize job/ }),
+    ).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Request job cancellation" });
+    await expect(dialog).toBeVisible();
+    await dialog
+      .getByLabel(/Reason/)
+      .fill("operator requested cancellation in acceptance test");
+    await dialog.getByRole("button", { name: "Request cancellation" }).click();
+    await expect(
+      page.getByText("Cancellation requested", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(page.getByText("Cancelled", { exact: true }).first()).toBeVisible();
+    await expect(dialog).toBeHidden();
+  });
+
+  test("account disable uses a typed phrase and shows the server result", async ({
+    page,
+  }) => {
+    await go(page, `/access/accounts/${AC}?action=disable`);
+    const dialog = page.getByRole("dialog", { name: "Disable this account" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel(/Type/).fill("DISABLE");
+    await dialog.getByRole("button", { name: "Disable account" }).click();
+    await expect(
+      page.getByText("Account disabled", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(page.getByText("Disabled", { exact: true }).first()).toBeVisible();
+  });
+
+  test("automation issue reveals the secret once and cannot restore it after reload", async ({
+    page,
+  }) => {
+    await go(page, "/integrations/automation/new");
+    await page.getByLabel(/^Name/).fill("acceptance-script");
+    await page.getByLabel(/^Purpose/).fill("acceptance test token");
+    await page.getByRole("button", { name: "Issue credential" }).click();
+    await expect(page.getByTestId("one-time-secret")).toBeVisible();
+    await expect(page.getByText("This value is displayed once")).toBeVisible();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByText("The one-time secret is not available")).toBeVisible();
+    await expect(page.getByTestId("one-time-secret")).toHaveCount(0);
+  });
+
+  test("schedules retire with confirmation and preserve the list navigation", async ({
+    page,
+  }) => {
+    await go(page, "/operations/schedules");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Job Schedules" }),
+    ).toBeVisible();
+    const row = page.getByRole("row", { name: /Report|Cleanup/ }).first();
+    await row.getByRole("link", { name: "Retire" }).click();
+    const dialog = page.getByRole("dialog", { name: "Retire this schedule" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Retire schedule" }).click();
+    await expect(
+      page.getByText("Schedule retired", { exact: true }).first(),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/operations\/schedules$/);
+  });
+});
+
+test.describe("accessibility", () => {
+  for (const path of [
+    "/",
+    "/library/tracks",
+    "/operations/jobs",
+    "/access/accounts",
+    "/settings/notifications",
+    "/reports/ingestion",
+  ]) {
+    test(`axe has no serious or critical violations: ${path}`, async ({ page }) => {
+      await go(page, path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+        .analyze();
+      const serious = results.violations.filter(
+        (violation) =>
+          violation.impact === "serious" || violation.impact === "critical",
+      );
+      expect(
+        serious.map((violation) => ({
+          id: violation.id,
+          impact: violation.impact,
+          nodes: violation.nodes.slice(0, 3).map((node) => node.target),
+        })),
+      ).toEqual([]);
+    });
+  }
+
+  test("axe has no serious or critical violations in dark mode", async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem("melodee-admin-ui.appearance", "dark"),
+    );
+    await go(page, "/");
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const serious = results.violations.filter(
+      (violation) => violation.impact === "serious" || violation.impact === "critical",
+    );
+    expect(serious.map((violation) => violation.id)).toEqual([]);
+  });
+});

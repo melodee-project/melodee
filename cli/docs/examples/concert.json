@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "name": "Fictional multi-artist set",
+  "event_date": "2026-10-01",
+  "venue": "Example venue",
+  "entries": [
+    {"artist":"Example Opening Act","title":"First Track","section":"Opening"},
+    {"artist":"Example Headliner","title":"Second Track","section":"Main"},
+    {"artist":"Example Headliner","title":"Cover Track","original_artist":"Example Original Artist","section":"Main"},
+    {"artist":"Example Headliner","title":"Second Track","section":"Encore"},
+    {"artist":"Example Headliner","title":"Final Track (LIVE)","variant":"live","section":"Encore"}
+  ]
+}

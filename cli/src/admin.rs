@@ -1,0 +1,2493 @@
+//! C6 administrative and reporting commands over published operations.
+
+use crate::{
+    client::{self, ApiClient},
+    error::{CliError, Result},
+    generated::operations,
+    output::{self, Output},
+};
+use clap::{Subcommand, ValueEnum};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{self, BufRead, BufReader, Read, Write},
+    path::{Path, PathBuf},
+};
+
+#[derive(Subcommand, Debug)]
+pub enum Command {
+    /// Read catalog, ingestion, storage, job, provider or quality reports.
+    Reports {
+        #[command(subcommand)]
+        command: ReportsCommand,
+    },
+    /// Inspect and control durable jobs and schedules.
+    Jobs {
+        #[command(subcommand)]
+        command: JobsCommand,
+    },
+    /// Inspect and administer storage volumes, moves and quarantine.
+    Storage {
+        #[command(subcommand)]
+        command: StorageCommand,
+    },
+    /// Catalog administration, reviews, corrections and legacy reconciliation.
+    Catalog {
+        #[command(subcommand)]
+        command: CatalogCommand,
+    },
+    /// Artwork administration.
+    Artwork {
+        #[command(subcommand)]
+        command: ArtworkCommand,
+    },
+    /// Provider circuit administration.
+    Providers {
+        #[command(subcommand)]
+        command: ProvidersCommand,
+    },
+    /// Account lifecycle, capability and session administration.
+    Accounts {
+        #[command(subcommand)]
+        command: AccountsCommand,
+    },
+    /// Delivery-notification inspection and controlled testing.
+    Notifications {
+        #[command(subcommand)]
+        command: NotificationsCommand,
+    },
+    /// Runtime metrics (Prometheus text exposition).
+    Metrics,
+    /// Call any published operation by its OpenAPI operation id.
+    Api {
+        operation: String,
+        /// Required/optional path parameter as NAME=VALUE.
+        #[arg(long = "param", value_parser = parse_pair)]
+        params: Vec<(String, String)>,
+        /// Query parameter as NAME=VALUE.
+        #[arg(long = "query", value_parser = parse_pair)]
+        query: Vec<(String, String)>,
+        /// JSON request body.
+        #[arg(long, conflicts_with = "data_file")]
+        data: Option<String>,
+        /// Read a JSON request body from a file.
+        #[arg(long, conflicts_with = "data")]
+        data_file: Option<PathBuf>,
+        /// Confirm a mutating operation.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Print the generated operation/CLI coverage matrix.
+    Coverage,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ReportsCommand {
+    Catalog(ReportArgs),
+    Ingestion(ReportArgs),
+    Storage(ReportArgs),
+    Jobs(ReportArgs),
+    Providers(ReportArgs),
+    Quality(ReportArgs),
+    /// List retained report snapshots.
+    Snapshots,
+    /// Show one retained report snapshot.
+    Snapshot {
+        id: String,
+    },
+    /// Capture an immutable report snapshot.
+    Capture {
+        #[arg(long, value_enum)]
+        kind: SnapshotKind,
+    },
+}
+
+#[derive(clap::Args, Debug)]
+pub struct ReportArgs {
+    /// Inclusive epoch-millisecond start; defaults to 30 days before the end.
+    #[arg(long)]
+    pub from_millis: Option<u64>,
+    /// Inclusive epoch-millisecond end; defaults to the server instant.
+    #[arg(long)]
+    pub to_millis: Option<u64>,
+    /// IANA reporting timezone, e.g. America/New_York (default UTC).
+    #[arg(long)]
+    pub timezone: Option<String>,
+    /// Write the selected output format to a file instead of stdout.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum SnapshotKind {
+    Catalog,
+    Storage,
+    Quality,
+    Jobs,
+    Providers,
+}
+
+impl SnapshotKind {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Catalog => "catalog",
+            Self::Storage => "storage",
+            Self::Quality => "quality",
+            Self::Jobs => "jobs",
+            Self::Providers => "providers",
+        }
+    }
+}
+
+#[derive(Subcommand, Debug)]
+pub enum JobsCommand {
+    /// List durable jobs with bounded filters.
+    List {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+        #[arg(long)]
+        state: Option<String>,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        from_millis: Option<i64>,
+        #[arg(long)]
+        to_millis: Option<i64>,
+        #[arg(long)]
+        schedule: Option<String>,
+        #[arg(long)]
+        volume: Option<String>,
+        #[arg(long)]
+        active: bool,
+    },
+    /// List per-kind job controls.
+    Controls,
+    /// Update one job-type control.
+    Control {
+        kind: String,
+        #[arg(long, conflicts_with = "disable")]
+        enable: bool,
+        #[arg(long, conflicts_with = "enable")]
+        disable: bool,
+        #[arg(long, conflicts_with = "resume")]
+        pause: bool,
+        #[arg(long, conflicts_with = "pause")]
+        resume: bool,
+        #[arg(long)]
+        max_running: i32,
+        #[arg(long)]
+        timeout_ms: i64,
+        #[arg(long)]
+        max_attempts: i32,
+        #[arg(long)]
+        expected_revision: i64,
+        #[arg(long)]
+        priority_delta: Option<i16>,
+        #[arg(long)]
+        retry_delay_ms: Option<i64>,
+        #[arg(long)]
+        batch_size: Option<i32>,
+    },
+    /// List job schedules.
+    Schedules,
+    /// Create a job schedule.
+    ScheduleCreate {
+        kind: String,
+        #[arg(long)]
+        interval_ms: i64,
+        #[arg(long)]
+        next_run_at_millis: i64,
+        #[arg(long)]
+        overlap_policy: Option<String>,
+        /// JSON payload string understood by the job handler.
+        #[arg(long)]
+        payload: Option<String>,
+    },
+    /// Enable or disable a schedule.
+    ScheduleUpdate {
+        id: String,
+        #[arg(long, action = clap::ArgAction::Set)]
+        enabled: bool,
+        #[arg(long)]
+        expected_revision: i64,
+    },
+    /// Retire a schedule; occurrence and job history are retained.
+    ScheduleDelete {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Materialize due schedules.
+    RunDue,
+    /// Show one job.
+    Show { id: String },
+    /// Request cancellation.
+    Cancel {
+        id: String,
+        #[arg(long)]
+        reason: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Retry a failed job.
+    Retry {
+        id: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// Queue an inbound Release ingestion job.
+    EnqueueIngest {
+        /// Storage Volume public id.
+        volume: String,
+        /// Safety-checked Release directory relative to the volume's inbound tree.
+        #[arg(long)]
+        source_path: String,
+        /// Source generation (1-based).
+        #[arg(long, default_value_t = 1)]
+        generation: u32,
+        /// Current year used to validate the original Release year.
+        #[arg(long)]
+        current_year: u16,
+        /// Main Artist kind (for example person or group).
+        #[arg(long)]
+        main_artist_kind: String,
+        /// Credit Artist kind (for example person or group).
+        #[arg(long)]
+        credit_kind: String,
+    },
+    /// Queue staged audio normalization.
+    EnqueueNormalize {
+        /// Storage Volume public id.
+        volume: String,
+        /// Safety-checked source audio relative to the volume's inbound tree.
+        #[arg(long)]
+        source_path: String,
+        /// Safety-checked distinct .mp3 output relative to the inbound tree.
+        #[arg(long)]
+        output_path: String,
+    },
+    /// Update transient progress.
+    Progress {
+        id: String,
+        #[arg(long)]
+        stage: String,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+        percent: Option<u8>,
+        #[arg(long)]
+        bytes_processed: Option<i64>,
+    },
+    /// Read one progress event.
+    Events { id: String },
+    /// Follow progress events until the stream ends or the process is stopped.
+    Watch { id: String },
+}
+
+#[derive(clap::Args, Debug)]
+pub struct AssetListArgs {
+    #[arg(long)]
+    pub limit: Option<u32>,
+    #[arg(long)]
+    pub cursor: Option<String>,
+    #[arg(long)]
+    pub volume: Option<String>,
+    #[arg(long)]
+    pub format: Option<String>,
+    #[arg(long)]
+    pub availability: Option<String>,
+    #[arg(long)]
+    pub integrity: Option<String>,
+    #[arg(long)]
+    pub preferred: bool,
+    #[arg(long)]
+    pub quarantined: bool,
+    #[arg(long)]
+    pub locked: bool,
+    #[arg(long)]
+    pub track: Option<String>,
+    #[arg(long)]
+    pub from_millis: Option<i64>,
+    #[arg(long)]
+    pub to_millis: Option<i64>,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum StorageCommand {
+    /// List configured storage volumes.
+    Volumes,
+    /// List storage assets with bounded inventory filters.
+    Assets(AssetListArgs),
+    /// Browse a mounted volume's inbound tree.
+    Inbound {
+        /// Storage Volume public id.
+        #[arg(long)]
+        volume: String,
+        /// Relative directory below the inbound tree.
+        #[arg(long)]
+        path: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Update a volume status, priority and reserve.
+    VolumeUpdate {
+        id: String,
+        #[arg(long)]
+        status: String,
+        #[arg(long)]
+        priority: i32,
+        #[arg(long)]
+        expected_owner_epoch: i64,
+        #[arg(long)]
+        min_free_bytes: Option<i64>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Move an asset immediately between mounted volumes.
+    Move {
+        asset_id: String,
+        #[arg(long)]
+        target_volume_id: String,
+        #[arg(long)]
+        target_owner_epoch: i64,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Queue a verified cross-volume move.
+    EnqueueMove {
+        asset_id: String,
+        #[arg(long)]
+        target_volume_id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Quarantine an asset.
+    Quarantine {
+        asset_id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Release an asset from quarantine.
+    Release { asset_id: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CatalogCommand {
+    /// Artist administration.
+    Artist {
+        #[command(subcommand)]
+        command: ArtistCommand,
+    },
+    /// Release administration.
+    Release {
+        #[command(subcommand)]
+        command: ReleaseCommand,
+    },
+    /// Track administration.
+    Track {
+        #[command(subcommand)]
+        command: TrackCommand,
+    },
+    /// List open reviews.
+    Reviews,
+    /// Show one review with evidence and candidate actions.
+    ReviewShow { id: String },
+    /// Resolve or reject a review.
+    ReviewResolve {
+        id: String,
+        #[arg(long, value_parser = ["resolved", "rejected"])]
+        state: String,
+        #[arg(long)]
+        note: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Export or import a versioned correction document.
+    Corrections {
+        #[command(subcommand)]
+        command: CorrectionsCommand,
+    },
+    /// Legacy track-field inventory, preview and reconciliation.
+    Legacy {
+        #[command(subcommand)]
+        command: LegacyCommand,
+    },
+    /// Quality calibration and reassessment.
+    Quality {
+        #[command(subcommand)]
+        command: QualityCommand,
+    },
+    /// Record an accepted/rejected identity decision.
+    MatchDecision {
+        #[arg(long)]
+        scope_namespace: String,
+        #[arg(long)]
+        scope_value: String,
+        #[arg(long, value_parser = ["artist", "release", "track"])]
+        subject_kind: String,
+        #[arg(long)]
+        subject_id: String,
+        #[arg(long, value_parser = ["accept", "reject"])]
+        decision: String,
+        #[arg(long)]
+        evidence_ref: Option<String>,
+        #[arg(long)]
+        reason: String,
+    },
+    /// Split a previous merge.
+    Split {
+        merge_id: String,
+        #[arg(long)]
+        reason: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ArtistCommand {
+    /// Add a curated alias.
+    Alias {
+        id: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long)]
+        scope: String,
+    },
+    /// List field locks.
+    Locks { id: String },
+    /// Set a metadata field lock.
+    Lock {
+        id: String,
+        field: String,
+        #[arg(long)]
+        value: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// Release a metadata field lock.
+    Unlock { id: String, field: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ReleaseCommand {
+    /// Set classification with an expected revision.
+    Classify {
+        id: String,
+        #[arg(long)]
+        classification: String,
+        #[arg(long)]
+        expected_revision: i64,
+        #[arg(long)]
+        reason: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List field locks.
+    Locks { id: String },
+    /// Set a metadata field lock.
+    Lock {
+        id: String,
+        field: String,
+        #[arg(long)]
+        value: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// Release a metadata field lock.
+    Unlock { id: String, field: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum TrackCommand {
+    /// List field locks.
+    Locks { id: String },
+    /// Set a metadata field lock.
+    Lock {
+        id: String,
+        field: String,
+        #[arg(long)]
+        value: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// Release a metadata field lock.
+    Unlock { id: String, field: String },
+    /// Lock the preferred asset choice.
+    AssetLock {
+        id: String,
+        #[arg(long)]
+        reason: String,
+    },
+    /// Release the asset lock.
+    AssetUnlock { id: String },
+    /// Explicitly accept a preferred media asset.
+    Preferred {
+        id: String,
+        #[arg(long)]
+        asset_id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Merge a Track into another canonical Track.
+    Merge {
+        id: String,
+        #[arg(long)]
+        target_track_id: String,
+        #[arg(long)]
+        reason: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Inspect MQS/quality assessment.
+    Quality { id: String },
+    /// Replace the Track's editorial canonical genres.
+    Genres {
+        id: String,
+        /// Canonical genre name; repeat to assign several.
+        #[arg(long = "genre", required = true)]
+        genres: Vec<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AccountsCommand {
+    /// List accounts with bounded search/pagination.
+    List {
+        #[arg(long)]
+        q: Option<String>,
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one account and its capabilities.
+    Show { id: String },
+    /// Enable or disable an account (disable revokes sessions and automation credentials).
+    Status {
+        id: String,
+        #[arg(long, value_parser = ["active", "disabled"])]
+        status: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Grant one account capability.
+    Grant {
+        id: String,
+        #[arg(long, value_parser = CAPABILITIES)]
+        capability: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Revoke one account capability.
+    Revoke {
+        id: String,
+        #[arg(long, value_parser = CAPABILITIES)]
+        capability: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Revoke every session for an account.
+    RevokeSessions {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum NotificationsCommand {
+    /// List recent sanitized delivery rows.
+    List {
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Queue a controlled test notification through the configured channels.
+    Test {
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+const CAPABILITIES: [&str; 6] = [
+    "admin_jobs",
+    "admin_catalog",
+    "admin_storage",
+    "admin_providers",
+    "admin_reports",
+    "admin_accounts",
+];
+
+#[derive(Subcommand, Debug)]
+pub enum CorrectionsCommand {
+    /// Export the versioned correction document.
+    Export {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Validate or apply a correction document. Defaults to dry-run.
+    Import {
+        file: PathBuf,
+        #[arg(long)]
+        apply: bool,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum LegacyCommand {
+    /// List the supported legacy Track fields.
+    TrackFields,
+    /// Bounded no-write preview.
+    Preview { file: PathBuf },
+    /// Bounded no-write reconciliation.
+    Reconcile { file: PathBuf },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum QualityCommand {
+    /// Reference MQS calibration.
+    Calibration,
+    /// Reassess stale quality rows.
+    Reassess {
+        #[arg(long, default_value_t = 100)]
+        limit: i64,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ArtworkCommand {
+    /// Upload raw JPEG/PNG artwork (1 byte..10 MiB) for an artist, release or track.
+    Upload {
+        #[arg(value_parser = ["artist", "release", "track"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        content_type: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Fetch artwork from an allowlisted provider URL.
+    Fetch {
+        #[arg(value_parser = ["artist", "release", "track"])]
+        owner_kind: String,
+        owner_id: String,
+        #[arg(long)]
+        url: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Prune old artwork revisions.
+    Prune {
+        #[arg(long, default_value_t = 2)]
+        keep_revisions: i32,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Enforce a derivative-cache byte budget.
+    PruneCache {
+        #[arg(long)]
+        max_bytes: i64,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum ProvidersCommand {
+    /// List provider circuit state.
+    Circuits,
+    /// Reset one provider circuit.
+    Reset {
+        host: String,
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+pub enum Outcome {
+    Report(Value),
+    Done,
+    /// A report was written directly (CSV file/stdout or JSON/table file).
+    Written,
+}
+
+fn parse_pair(value: &str) -> std::result::Result<(String, String), String> {
+    value
+        .split_once('=')
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .filter(|(key, _)| !key.is_empty())
+        .ok_or_else(|| "expected NAME=VALUE".to_owned())
+}
+
+fn forbidden_context(error: CliError) -> CliError {
+    if error.server_code.as_deref() != Some("forbidden") {
+        return error;
+    }
+    let lower = error.message.to_ascii_lowercase();
+    let code = if lower.contains("scope") {
+        "SCOPE_REQUIRED"
+    } else if lower.contains("capability") {
+        "CAPABILITY_REQUIRED"
+    } else {
+        "AUTHORIZATION_DENIED"
+    };
+    CliError::new(code, error.exit, error.message).with_server_context(
+        error.server_code,
+        error.http_status,
+        error.request_id,
+    )
+}
+
+trait ErrorContext {
+    fn with_server_context(
+        self,
+        server_code: Option<String>,
+        http_status: Option<u16>,
+        request_id: Option<String>,
+    ) -> Self;
+}
+
+impl ErrorContext for CliError {
+    fn with_server_context(
+        mut self,
+        server_code: Option<String>,
+        http_status: Option<u16>,
+        request_id: Option<String>,
+    ) -> Self {
+        self.server_code = server_code;
+        self.http_status = http_status;
+        self.request_id = request_id;
+        self
+    }
+}
+
+fn call(
+    client: &ApiClient,
+    method: &str,
+    path: &str,
+    query: &[(String, String)],
+    body: Option<&Value>,
+) -> Result<Value> {
+    client
+        .admin_request(method, path, query, body)
+        .map_err(forbidden_context)
+}
+
+fn confirm(operation: &str, resource: &str, yes: bool) -> Result<()> {
+    if !yes {
+        return Err(CliError::new(
+            "CONFIRMATION_REQUIRED",
+            4,
+            format!("{operation} on {resource} requires --yes; no request was sent"),
+        ));
+    }
+    eprintln!("{}: {}", operation, output::safe_text(resource));
+    Ok(())
+}
+
+fn public_id(value: &str) -> Result<&str> {
+    client::validate_id(value)?;
+    Ok(value)
+}
+
+fn relative_path(value: &str) -> Result<&str> {
+    let path = Path::new(value);
+    if value.trim().is_empty()
+        || value.contains('\0')
+        || path.is_absolute()
+        || path
+            .components()
+            .any(|component| !matches!(component, std::path::Component::Normal(_)))
+    {
+        return Err(CliError::input(
+            "path must be nonempty, relative and free of traversal components",
+        ));
+    }
+    Ok(value)
+}
+
+fn segment(value: &str) -> Result<&str> {
+    if value.is_empty()
+        || value.len() > 128
+        || value
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\' | '?' | '#'))
+    {
+        return Err(CliError::input("invalid path segment"));
+    }
+    Ok(value)
+}
+
+fn read_json_file(path: &Path, limit: u64) -> Result<Value> {
+    let metadata = fs::metadata(path).map_err(|_| CliError::io("cannot read JSON input"))?;
+    if !metadata.is_file() || metadata.len() > limit {
+        return Err(CliError::io(
+            "JSON input must be a regular file within the size bound",
+        ));
+    }
+    let bytes = fs::read(path).map_err(|_| CliError::io("cannot read JSON input"))?;
+    serde_json::from_slice(&bytes).map_err(|_| CliError::input("JSON input is malformed"))
+}
+
+pub(crate) fn create_output(path: &Path) -> Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(path)
+        .map_err(|_| CliError::io("cannot create output file"))
+}
+
+fn write_value_file(path: &Path, value: &Value, format: Output) -> Result<()> {
+    let file = create_output(path)?;
+    let mut writer = io::BufWriter::new(file);
+    output::write(value, format, &mut writer)
+}
+
+fn write_stream(mut response: impl Read, destination: Option<&Path>) -> Result<()> {
+    match destination {
+        Some(path) => {
+            let file = create_output(path)?;
+            let mut writer = io::BufWriter::new(file);
+            io::copy(&mut response, &mut writer).map_err(|error| {
+                if error.kind() == std::io::ErrorKind::BrokenPipe {
+                    CliError::broken_pipe()
+                } else {
+                    CliError::io("cannot write streamed report")
+                }
+            })?;
+            writer
+                .flush()
+                .map_err(|_| CliError::io("cannot flush streamed report"))
+        }
+        None => {
+            let stdout = io::stdout();
+            let mut writer = stdout.lock();
+            io::copy(&mut response, &mut writer).map_err(|error| {
+                if error.kind() == std::io::ErrorKind::BrokenPipe {
+                    CliError::broken_pipe()
+                } else {
+                    CliError::io("cannot write streamed report")
+                }
+            })?;
+            writer
+                .flush()
+                .map_err(|_| CliError::io("cannot flush stdout"))
+        }
+    }
+}
+
+fn report(client: &ApiClient, path: &str, args: &ReportArgs, output: Output) -> Result<Outcome> {
+    let mut query = Vec::new();
+    if let Some(value) = args.from_millis {
+        query.push(("fromMillis".to_owned(), value.to_string()));
+    }
+    if let Some(value) = args.to_millis {
+        query.push(("toMillis".to_owned(), value.to_string()));
+    }
+    if let Some(value) = &args.timezone {
+        query.push(("timezone".to_owned(), value.clone()));
+    }
+    if matches!(output, Output::Csv) {
+        query.push(("format".to_owned(), "csv".to_owned()));
+        let response = client
+            .admin_stream(path, &query, "text/csv")
+            .map_err(forbidden_context)?;
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        if !content_type.starts_with("text/csv") {
+            return Err(CliError::contract("report response is not text/csv"));
+        }
+        write_stream(response, args.out.as_deref())?;
+        return Ok(Outcome::Written);
+    }
+    query.push(("format".to_owned(), "json".to_owned()));
+    let value = call(client, "GET", path, &query, None)?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, output)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
+pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outcome> {
+    match command {
+        Command::Reports { command } => run_reports(command, client, output),
+        Command::Jobs { command } => run_jobs(command, client, output),
+        Command::Storage { command } => run_storage(command, client),
+        Command::Catalog { command } => run_catalog(command, client),
+        Command::Artwork { command } => run_artwork(command, client),
+        Command::Providers { command } => run_providers(command, client),
+        Command::Accounts { command } => run_accounts(command, client),
+        Command::Notifications { command } => run_notifications(command, client),
+        Command::Metrics => run_metrics(client),
+        Command::Api {
+            operation,
+            params,
+            query,
+            data,
+            data_file,
+            yes,
+        } => run_api(client, operation, params, query, data, data_file, *yes),
+        Command::Coverage => Ok(Outcome::Report(coverage())),
+    }
+}
+
+fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> Result<Outcome> {
+    match command {
+        ReportsCommand::Catalog(args) => {
+            report(client, "api/v1/admin/reports/catalog", args, output)
+        }
+        ReportsCommand::Ingestion(args) => {
+            report(client, "api/v1/admin/reports/ingestion", args, output)
+        }
+        ReportsCommand::Storage(args) => {
+            report(client, "api/v1/admin/reports/storage", args, output)
+        }
+        ReportsCommand::Jobs(args) => report(client, "api/v1/admin/reports/jobs", args, output),
+        ReportsCommand::Providers(args) => {
+            report(client, "api/v1/admin/reports/providers", args, output)
+        }
+        ReportsCommand::Quality(args) => {
+            report(client, "api/v1/admin/reports/quality", args, output)
+        }
+        ReportsCommand::Snapshots => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/reports/snapshots",
+            &[],
+            None,
+        )?)),
+        ReportsCommand::Snapshot { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reports/snapshots/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        ReportsCommand::Capture { kind } => Ok(Outcome::Report(call(
+            client,
+            "POST",
+            "api/v1/admin/reports/snapshots",
+            &[],
+            Some(&json!({"kind": kind.as_str()})),
+        )?)),
+    }
+}
+
+fn run_jobs(command: &JobsCommand, client: &ApiClient, output: Output) -> Result<Outcome> {
+    match command {
+        JobsCommand::List {
+            limit,
+            cursor,
+            state,
+            kind,
+            from_millis,
+            to_millis,
+            schedule,
+            volume,
+            active,
+        } => {
+            let mut query = Vec::new();
+            if let Some(limit) = limit {
+                if !(1..=100).contains(limit) {
+                    return Err(CliError::input("limit must be between 1 and 100"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            if let Some(cursor) = cursor {
+                query.push(("cursor".to_owned(), cursor.clone()));
+            }
+            if let Some(state) = state {
+                query.push(("state".to_owned(), state.clone()));
+            }
+            if let Some(kind) = kind {
+                query.push(("kind".to_owned(), kind.clone()));
+            }
+            if let Some(from) = from_millis {
+                query.push(("fromMillis".to_owned(), from.to_string()));
+            }
+            if let Some(to) = to_millis {
+                query.push(("toMillis".to_owned(), to.to_string()));
+            }
+            if let Some(schedule) = schedule {
+                query.push(("schedule".to_owned(), public_id(schedule)?.to_owned()));
+            }
+            if let Some(volume) = volume {
+                query.push(("volume".to_owned(), public_id(volume)?.to_owned()));
+            }
+            if *active {
+                query.push(("active".to_owned(), "true".to_owned()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/jobs",
+                &query,
+                None,
+            )?))
+        }
+        JobsCommand::Controls => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/job-controls",
+            &[],
+            None,
+        )?)),
+        JobsCommand::Control {
+            kind,
+            enable,
+            disable,
+            pause,
+            resume,
+            max_running,
+            timeout_ms,
+            max_attempts,
+            expected_revision,
+            priority_delta,
+            retry_delay_ms,
+            batch_size,
+        } => {
+            let enabled = match (enable, disable) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => return Err(CliError::input("pass exactly one of --enable or --disable")),
+            };
+            let paused = match (pause, resume) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => return Err(CliError::input("pass exactly one of --pause or --resume")),
+            };
+            let mut body = json!({
+                "enabled": enabled,
+                "paused": paused,
+                "maxRunning": max_running,
+                "timeoutMs": timeout_ms,
+                "maxAttempts": max_attempts,
+                "expectedRevision": expected_revision
+            });
+            if let Some(value) = priority_delta {
+                body["priorityDelta"] = json!(value);
+            }
+            if let Some(value) = retry_delay_ms {
+                body["retryDelayMs"] = json!(value);
+            }
+            if let Some(value) = batch_size {
+                body["batchSize"] = json!(value);
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!("api/v1/admin/job-controls/{}", segment(kind)?),
+                &[],
+                Some(&body),
+            )?))
+        }
+        JobsCommand::Schedules => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/job-schedules",
+            &[],
+            None,
+        )?)),
+        JobsCommand::ScheduleCreate {
+            kind,
+            interval_ms,
+            next_run_at_millis,
+            overlap_policy,
+            payload,
+        } => {
+            let mut body = json!({
+                "kind": kind,
+                "intervalMs": interval_ms,
+                "nextRunAtMillis": next_run_at_millis
+            });
+            if let Some(value) = overlap_policy {
+                body["overlapPolicy"] = json!(value);
+            }
+            if let Some(value) = payload {
+                body["payload"] = json!(value);
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/job-schedules",
+                &[],
+                Some(&body),
+            )?))
+        }
+        JobsCommand::ScheduleUpdate {
+            id: schedule,
+            enabled,
+            expected_revision,
+        } => Ok(Outcome::Report(call(
+            client,
+            "PUT",
+            &format!("api/v1/admin/job-schedules/{}", public_id(schedule)?),
+            &[],
+            Some(&json!({"enabled": enabled, "expectedRevision": expected_revision})),
+        )?)),
+        JobsCommand::ScheduleDelete { id: schedule, yes } => {
+            confirm("delete job schedule", schedule, *yes)?;
+            let value = call(
+                client,
+                "DELETE",
+                &format!("api/v1/admin/job-schedules/{}", public_id(schedule)?),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"deleted": true, "schedule_id": schedule})
+            } else {
+                value
+            }))
+        }
+        JobsCommand::RunDue => {
+            let value = call(
+                client,
+                "POST",
+                "api/v1/admin/job-schedules/run-due",
+                &[],
+                Some(&json!({})),
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"ran": true})
+            } else {
+                value
+            }))
+        }
+        JobsCommand::Show { id: job } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/jobs/{}", public_id(job)?),
+            &[],
+            None,
+        )?)),
+        JobsCommand::Cancel {
+            id: job,
+            reason,
+            yes,
+        } => {
+            confirm("cancel job", job, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/jobs/{}/cancel", public_id(job)?),
+                &[],
+                Some(&json!({"reason": reason})),
+            )?))
+        }
+        JobsCommand::Retry { id: job, reason } => Ok(Outcome::Report(call(
+            client,
+            "POST",
+            &format!("api/v1/admin/jobs/{}/retry", public_id(job)?),
+            &[],
+            Some(&json!({"reason": reason})),
+        )?)),
+        JobsCommand::EnqueueIngest {
+            volume,
+            source_path,
+            generation,
+            current_year,
+            main_artist_kind,
+            credit_kind,
+        } => {
+            if *generation == 0 || !(1900..=2200).contains(current_year) {
+                return Err(CliError::input(
+                    "generation must be at least 1 and current year must be 1900..=2200",
+                ));
+            }
+            let body = json!({
+                "volume": public_id(volume)?,
+                "sourcePath": relative_path(source_path)?,
+                "generation": generation,
+                "currentYear": current_year,
+                "mainArtistKind": main_artist_kind,
+                "creditKind": credit_kind,
+            });
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/jobs/ingest",
+                &[],
+                Some(&body),
+            )?))
+        }
+        JobsCommand::EnqueueNormalize {
+            volume,
+            source_path,
+            output_path,
+        } => {
+            let source = relative_path(source_path)?;
+            let output = relative_path(output_path)?;
+            let mp3 = std::path::Path::new(output)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"));
+            if source == output || !mp3 {
+                return Err(CliError::input(
+                    "normalize output must be a distinct .mp3 path",
+                ));
+            }
+            let body = json!({
+                "volume": public_id(volume)?,
+                "sourcePath": source,
+                "outputPath": output,
+            });
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/jobs/normalize",
+                &[],
+                Some(&body),
+            )?))
+        }
+        JobsCommand::Progress {
+            id: job,
+            stage,
+            percent,
+            bytes_processed,
+        } => {
+            let mut body = json!({"stage": stage});
+            if let Some(value) = percent {
+                body["percent"] = json!(value);
+            }
+            if let Some(value) = bytes_processed {
+                body["bytesProcessed"] = json!(value);
+            }
+            let value = call(
+                client,
+                "PUT",
+                &format!("api/v1/admin/jobs/{}/progress", public_id(job)?),
+                &[],
+                Some(&body),
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"updated": true, "job_id": job})
+            } else {
+                value
+            }))
+        }
+        JobsCommand::Events { id: job } => watch_job(client, public_id(job)?, true, output),
+        JobsCommand::Watch { id: job } => watch_job(client, public_id(job)?, false, output),
+    }
+}
+
+fn run_storage(command: &StorageCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        StorageCommand::Volumes => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/storage/volumes",
+            &[],
+            None,
+        )?)),
+        StorageCommand::Assets(args) => {
+            let mut query = Vec::new();
+            if let Some(limit) = args.limit {
+                if !(1..=100).contains(&limit) {
+                    return Err(CliError::input("limit must be between 1 and 100"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            for (name, value) in [
+                ("cursor", args.cursor.as_ref()),
+                ("format", args.format.as_ref()),
+                ("availability", args.availability.as_ref()),
+                ("integrity", args.integrity.as_ref()),
+            ] {
+                if let Some(value) = value {
+                    query.push((name.to_owned(), value.clone()));
+                }
+            }
+            if let Some(track) = &args.track {
+                query.push(("track".to_owned(), public_id(track)?.to_owned()));
+            }
+            if let Some(volume) = &args.volume {
+                query.push(("volume".to_owned(), public_id(volume)?.to_owned()));
+            }
+            if let Some(from) = args.from_millis {
+                query.push(("fromMillis".to_owned(), from.to_string()));
+            }
+            if let Some(to) = args.to_millis {
+                query.push(("toMillis".to_owned(), to.to_string()));
+            }
+            if args.preferred {
+                query.push(("preferred".to_owned(), "true".to_owned()));
+            }
+            if args.quarantined {
+                query.push(("quarantined".to_owned(), "true".to_owned()));
+            }
+            if args.locked {
+                query.push(("locked".to_owned(), "true".to_owned()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/storage/assets",
+                &query,
+                None,
+            )?))
+        }
+        StorageCommand::Inbound {
+            volume,
+            path,
+            limit,
+        } => {
+            let mut query = vec![("volume".to_owned(), public_id(volume)?.to_owned())];
+            if let Some(path) = path {
+                query.push(("path".to_owned(), relative_path(path)?.to_owned()));
+            }
+            if let Some(limit) = limit {
+                if !(1..=100).contains(limit) {
+                    return Err(CliError::input("limit must be between 1 and 100"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/storage/inbound",
+                &query,
+                None,
+            )?))
+        }
+        StorageCommand::VolumeUpdate {
+            id: volume,
+            status,
+            priority,
+            expected_owner_epoch,
+            min_free_bytes,
+            yes,
+        } => {
+            confirm("update storage volume", volume, *yes)?;
+            let mut body = json!({
+                "status": status,
+                "priority": priority,
+                "expectedOwnerEpoch": expected_owner_epoch
+            });
+            if let Some(value) = min_free_bytes {
+                body["minFreeBytes"] = json!(value);
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!("api/v1/admin/storage/volumes/{}", public_id(volume)?),
+                &[],
+                Some(&body),
+            )?))
+        }
+        StorageCommand::Move {
+            asset_id,
+            target_volume_id,
+            target_owner_epoch,
+            yes,
+        } => {
+            confirm("move media asset", asset_id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/storage/assets/{}/move", public_id(asset_id)?),
+                &[],
+                Some(&json!({
+                    "targetVolumeId": public_id(target_volume_id)?,
+                    "targetOwnerEpoch": target_owner_epoch
+                })),
+            )?))
+        }
+        StorageCommand::EnqueueMove {
+            asset_id,
+            target_volume_id,
+            yes,
+        } => {
+            confirm("queue media asset move", asset_id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/storage/assets/{}/move-jobs",
+                    public_id(asset_id)?
+                ),
+                &[],
+                Some(&json!({"targetVolumeId": public_id(target_volume_id)?})),
+            )?))
+        }
+        StorageCommand::Quarantine { asset_id, yes } => {
+            confirm("quarantine media asset", asset_id, *yes)?;
+            let value = call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/storage/assets/{}/quarantine",
+                    public_id(asset_id)?
+                ),
+                &[],
+                Some(&json!({})),
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"quarantined": true, "asset_id": asset_id})
+            } else {
+                value
+            }))
+        }
+        StorageCommand::Release { asset_id } => {
+            let value = call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/storage/assets/{}/release-quarantine",
+                    public_id(asset_id)?
+                ),
+                &[],
+                Some(&json!({})),
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"released": true, "asset_id": asset_id})
+            } else {
+                value
+            }))
+        }
+    }
+}
+
+fn watch_job(client: &ApiClient, job: &str, once: bool, output: Output) -> Result<Outcome> {
+    if matches!(output, Output::Csv) {
+        return Err(CliError::input(
+            "SSE job events support table or JSON output, not CSV",
+        ));
+    }
+    let query = if once {
+        vec![("once".to_owned(), "true".to_owned())]
+    } else {
+        Vec::new()
+    };
+    let response = client
+        .admin_stream(
+            &format!("api/v1/admin/jobs/{}/events", public_id(job)?),
+            &query,
+            "text/event-stream",
+        )
+        .map_err(forbidden_context)?;
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    if !content_type.starts_with("text/event-stream") {
+        return Err(CliError::contract(
+            "job events response is not text/event-stream",
+        ));
+    }
+    let mut reader = BufReader::new(response);
+    let mut data = String::new();
+    let mut line = String::new();
+    let mut emitted = 0_u64;
+    loop {
+        line.clear();
+        let read = reader
+            .read_line(&mut line)
+            .map_err(|_| CliError::transport("job event stream was interrupted"))?;
+        if read == 0 {
+            break;
+        }
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if let Some(rest) = trimmed.strip_prefix("data:") {
+            if !data.is_empty() {
+                data.push('\n');
+            }
+            data.push_str(rest.trim_start());
+        } else if trimmed.is_empty() && !data.is_empty() {
+            let value: Value = serde_json::from_str(&data)
+                .map_err(|_| CliError::contract("job event is not valid JSON"))?;
+            data.clear();
+            emitted += 1;
+            if matches!(output, Output::Json) {
+                serde_json::to_writer(io::stdout().lock(), &value)
+                    .map_err(|_| CliError::io("cannot write job event"))?;
+                println!();
+            } else {
+                output::write(&value, Output::Table, &mut io::stdout().lock())?;
+            }
+            if once {
+                return Ok(Outcome::Done);
+            }
+        }
+    }
+    if once && emitted == 0 {
+        return Err(CliError::transport(
+            "job event stream ended without an event",
+        ));
+    }
+    if !once {
+        return Err(CliError::transport(
+            "job event stream ended before cancellation; the job may still be running",
+        ));
+    }
+    Ok(Outcome::Done)
+}
+
+fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        CatalogCommand::Artist { command } => match command {
+            ArtistCommand::Alias {
+                id: artist,
+                name,
+                scope,
+            } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/artists/{}/aliases", public_id(artist)?),
+                &[],
+                Some(&json!({"name": name, "scope": scope})),
+            )?)),
+            ArtistCommand::Locks { id: artist } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/artists/{}/locks", public_id(artist)?),
+                &[],
+                None,
+            )?)),
+            ArtistCommand::Lock {
+                id: artist,
+                field,
+                value,
+                reason,
+            } => Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!(
+                    "api/v1/admin/artists/{}/locks/{}",
+                    public_id(artist)?,
+                    segment(field)?
+                ),
+                &[],
+                Some(&json!({"value": value, "reason": reason})),
+            )?)),
+            ArtistCommand::Unlock { id: artist, field } => {
+                let value = call(
+                    client,
+                    "DELETE",
+                    &format!(
+                        "api/v1/admin/artists/{}/locks/{}",
+                        public_id(artist)?,
+                        segment(field)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"unlocked": true, "field": field})
+                } else {
+                    value
+                }))
+            }
+        },
+        CatalogCommand::Release { command } => match command {
+            ReleaseCommand::Classify {
+                id: release,
+                classification,
+                expected_revision,
+                reason,
+                yes,
+            } => {
+                confirm("reclassify release", release, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "PUT",
+                    &format!(
+                        "api/v1/admin/releases/{}/classification",
+                        public_id(release)?
+                    ),
+                    &[],
+                    Some(&json!({
+                        "classification": classification,
+                        "expectedRevision": expected_revision,
+                        "reason": reason
+                    })),
+                )?))
+            }
+            ReleaseCommand::Locks { id: release } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/releases/{}/locks", public_id(release)?),
+                &[],
+                None,
+            )?)),
+            ReleaseCommand::Lock {
+                id: release,
+                field,
+                value,
+                reason,
+            } => Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!(
+                    "api/v1/admin/releases/{}/locks/{}",
+                    public_id(release)?,
+                    segment(field)?
+                ),
+                &[],
+                Some(&json!({"value": value, "reason": reason})),
+            )?)),
+            ReleaseCommand::Unlock { id: release, field } => {
+                let value = call(
+                    client,
+                    "DELETE",
+                    &format!(
+                        "api/v1/admin/releases/{}/locks/{}",
+                        public_id(release)?,
+                        segment(field)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"unlocked": true, "field": field})
+                } else {
+                    value
+                }))
+            }
+        },
+        CatalogCommand::Track { command } => match command {
+            TrackCommand::Locks { id: track } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/tracks/{}/locks", public_id(track)?),
+                &[],
+                None,
+            )?)),
+            TrackCommand::Lock {
+                id: track,
+                field,
+                value,
+                reason,
+            } => Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!(
+                    "api/v1/admin/tracks/{}/locks/{}",
+                    public_id(track)?,
+                    segment(field)?
+                ),
+                &[],
+                Some(&json!({"value": value, "reason": reason})),
+            )?)),
+            TrackCommand::Unlock { id: track, field } => {
+                let value = call(
+                    client,
+                    "DELETE",
+                    &format!(
+                        "api/v1/admin/tracks/{}/locks/{}",
+                        public_id(track)?,
+                        segment(field)?
+                    ),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"unlocked": true, "field": field})
+                } else {
+                    value
+                }))
+            }
+            TrackCommand::AssetLock { id: track, reason } => Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!("api/v1/admin/tracks/{}/asset-lock", public_id(track)?),
+                &[],
+                Some(&json!({"reason": reason})),
+            )?)),
+            TrackCommand::AssetUnlock { id: track } => {
+                let value = call(
+                    client,
+                    "DELETE",
+                    &format!("api/v1/admin/tracks/{}/asset-lock", public_id(track)?),
+                    &[],
+                    None,
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"unlocked": true})
+                } else {
+                    value
+                }))
+            }
+            TrackCommand::Preferred {
+                id: track,
+                asset_id,
+                yes,
+            } => {
+                confirm("change preferred asset", track, *yes)?;
+                let value = call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/tracks/{}/preferred", public_id(track)?),
+                    &[],
+                    Some(&json!({"assetId": public_id(asset_id)?})),
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"preferred_asset_changed": true, "track_id": track})
+                } else {
+                    value
+                }))
+            }
+            TrackCommand::Merge {
+                id: track,
+                target_track_id,
+                reason,
+                yes,
+            } => {
+                confirm("merge Track", track, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/tracks/{}/merge", public_id(track)?),
+                    &[],
+                    Some(&json!({
+                        "targetTrackId": public_id(target_track_id)?,
+                        "reason": reason
+                    })),
+                )?))
+            }
+            TrackCommand::Quality { id: track } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/tracks/{}/quality", public_id(track)?),
+                &[],
+                None,
+            )?)),
+            TrackCommand::Genres {
+                id: track,
+                genres,
+                yes,
+            } => {
+                for genre in genres {
+                    if genre.trim().is_empty() || genre.chars().count() > 100 {
+                        return Err(CliError::input("genre names must be 1–100 characters"));
+                    }
+                }
+                confirm("set canonical Track genres", track, *yes)?;
+                let value = call(
+                    client,
+                    "PUT",
+                    &format!("api/v1/admin/tracks/{}/genres", public_id(track)?),
+                    &[],
+                    Some(&json!({"genres": genres})),
+                )?;
+                Ok(Outcome::Report(if value.is_null() {
+                    json!({"track_id": track, "genres": genres})
+                } else {
+                    value
+                }))
+            }
+        },
+        CatalogCommand::Reviews => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/reviews",
+            &[],
+            None,
+        )?)),
+        CatalogCommand::ReviewShow { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reviews/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        CatalogCommand::ReviewResolve {
+            id: review,
+            state,
+            note,
+            yes,
+        } => {
+            confirm("resolve review", review, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/reviews/{}/resolve", public_id(review)?),
+                &[],
+                Some(&json!({"state": state, "note": note})),
+            )?))
+        }
+        CatalogCommand::Corrections { command } => match command {
+            CorrectionsCommand::Export { out } => {
+                let value = call(client, "GET", "api/v1/admin/corrections/export", &[], None)?;
+                if let Some(path) = out {
+                    write_value_file(path, &value, Output::Json)?;
+                    Ok(Outcome::Written)
+                } else {
+                    Ok(Outcome::Report(value))
+                }
+            }
+            CorrectionsCommand::Import { file, apply, yes } => {
+                if *apply {
+                    confirm(
+                        "apply correction document",
+                        &file.display().to_string(),
+                        *yes,
+                    )?;
+                }
+                let body = read_json_file(file, 64 * 1024 * 1024)?;
+                let query = vec![("dryRun".to_owned(), (!*apply).to_string())];
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    "api/v1/admin/corrections/import",
+                    &query,
+                    Some(&body),
+                )?))
+            }
+        },
+        CatalogCommand::Legacy { command } => match command {
+            LegacyCommand::TrackFields => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/legacy/track-fields",
+                &[],
+                None,
+            )?)),
+            LegacyCommand::Preview { file } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/legacy/preview",
+                &[],
+                Some(&read_json_file(file, 64 * 1024 * 1024)?),
+            )?)),
+            LegacyCommand::Reconcile { file } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/legacy/reconcile",
+                &[],
+                Some(&read_json_file(file, 64 * 1024 * 1024)?),
+            )?)),
+        },
+        CatalogCommand::Quality { command } => match command {
+            QualityCommand::Calibration => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/quality/calibration",
+                &[],
+                None,
+            )?)),
+            QualityCommand::Reassess { limit } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/quality/reassess",
+                &[("limit".to_owned(), limit.to_string())],
+                Some(&json!({})),
+            )?)),
+        },
+        CatalogCommand::MatchDecision {
+            scope_namespace,
+            scope_value,
+            subject_kind,
+            subject_id,
+            decision,
+            evidence_ref,
+            reason,
+        } => {
+            let mut body = json!({
+                "scopeNamespace": scope_namespace,
+                "scopeValue": scope_value,
+                "subjectKind": subject_kind,
+                "subjectId": public_id(subject_id)?,
+                "decision": decision,
+                "reason": reason
+            });
+            if let Some(value) = evidence_ref {
+                body["evidenceRef"] = json!(value);
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/match-decisions",
+                &[],
+                Some(&body),
+            )?))
+        }
+        CatalogCommand::Split {
+            merge_id,
+            reason,
+            yes,
+        } => {
+            confirm("split merge", merge_id, *yes)?;
+            let value = call(
+                client,
+                "POST",
+                &format!("api/v1/admin/merges/{}/split", public_id(merge_id)?),
+                &[],
+                Some(&json!({"reason": reason})),
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"split": true, "merge_id": merge_id})
+            } else {
+                value
+            }))
+        }
+    }
+}
+
+fn run_artwork(command: &ArtworkCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        ArtworkCommand::Upload {
+            owner_kind,
+            owner_id,
+            file,
+            content_type,
+            yes,
+        } => {
+            confirm("upload artwork", &format!("{owner_kind} {owner_id}"), *yes)?;
+            let bytes = fs::read(file).map_err(|_| CliError::io("cannot read artwork file"))?;
+            if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
+                return Err(CliError::input("artwork must be between 1 byte and 10 MiB"));
+            }
+            let content_type = content_type.clone().unwrap_or_else(|| {
+                match file
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("")
+                {
+                    "png" => "image/png",
+                    _ => "image/jpeg",
+                }
+                .to_owned()
+            });
+            if content_type != "image/jpeg" && content_type != "image/png" {
+                return Err(CliError::input(
+                    "artwork content type must be image/jpeg or image/png",
+                ));
+            }
+            let value = client
+                .admin_upload(
+                    &format!(
+                        "api/v1/admin/artworks/{}/{}",
+                        segment(owner_kind)?,
+                        public_id(owner_id)?
+                    ),
+                    &content_type,
+                    bytes,
+                )
+                .map_err(forbidden_context)?;
+            Ok(Outcome::Report(value))
+        }
+        ArtworkCommand::Fetch {
+            owner_kind,
+            owner_id,
+            url,
+            yes,
+        } => {
+            confirm(
+                "fetch provider artwork",
+                &format!("{owner_kind} {owner_id}"),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/artworks/{}/{}/fetch",
+                    segment(owner_kind)?,
+                    public_id(owner_id)?
+                ),
+                &[],
+                Some(&json!({"url": url})),
+            )?))
+        }
+        ArtworkCommand::Prune {
+            keep_revisions,
+            yes,
+        } => {
+            confirm("prune artwork revisions", "all owners", *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/artworks/prune",
+                &[],
+                Some(&json!({"keepRevisions": keep_revisions})),
+            )?))
+        }
+        ArtworkCommand::PruneCache { max_bytes, yes } => {
+            confirm("prune artwork cache", "all owners", *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/artworks/prune-cache",
+                &[],
+                Some(&json!({"maxBytes": max_bytes})),
+            )?))
+        }
+    }
+}
+
+fn run_providers(command: &ProvidersCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        ProvidersCommand::Circuits => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/providers/circuits",
+            &[],
+            None,
+        )?)),
+        ProvidersCommand::Reset { host, yes } => {
+            confirm("reset provider circuit", host, *yes)?;
+            let value = call(
+                client,
+                "DELETE",
+                &format!("api/v1/admin/providers/circuits/{}", segment(host)?),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"reset": true, "host": host})
+            } else {
+                value
+            }))
+        }
+    }
+}
+
+fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        AccountsCommand::List { q, limit, cursor } => {
+            let mut query = Vec::new();
+            if let Some(q) = q {
+                query.push(("q".to_owned(), q.clone()));
+            }
+            if let Some(limit) = limit {
+                if !(1..=100).contains(limit) {
+                    return Err(CliError::input("limit must be between 1 and 100"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            if let Some(cursor) = cursor {
+                query.push(("cursor".to_owned(), cursor.clone()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/accounts",
+                &query,
+                None,
+            )?))
+        }
+        AccountsCommand::Show { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/accounts/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
+        AccountsCommand::Status { id, status, yes } => {
+            confirm("change account status", id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!("api/v1/admin/accounts/{}/status", public_id(id)?),
+                &[],
+                Some(&json!({"status": status})),
+            )?))
+        }
+        AccountsCommand::Grant {
+            id,
+            capability,
+            yes,
+        } => {
+            confirm("grant account capability", id, *yes)?;
+            let value = call(
+                client,
+                "PUT",
+                &format!(
+                    "api/v1/admin/accounts/{}/capabilities/{}",
+                    public_id(id)?,
+                    segment(capability)?
+                ),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"granted": true, "account_id": id, "capability": capability})
+            } else {
+                value
+            }))
+        }
+        AccountsCommand::Revoke {
+            id,
+            capability,
+            yes,
+        } => {
+            confirm("revoke account capability", id, *yes)?;
+            let value = call(
+                client,
+                "DELETE",
+                &format!(
+                    "api/v1/admin/accounts/{}/capabilities/{}",
+                    public_id(id)?,
+                    segment(capability)?
+                ),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"revoked": true, "account_id": id, "capability": capability})
+            } else {
+                value
+            }))
+        }
+        AccountsCommand::RevokeSessions { id, yes } => {
+            confirm("revoke account sessions", id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "DELETE",
+                &format!("api/v1/admin/accounts/{}/sessions", public_id(id)?),
+                &[],
+                None,
+            )?))
+        }
+    }
+}
+
+fn run_notifications(command: &NotificationsCommand, client: &ApiClient) -> Result<Outcome> {
+    match command {
+        NotificationsCommand::List { limit } => {
+            let mut query = Vec::new();
+            if let Some(limit) = limit {
+                if !(1..=100).contains(limit) {
+                    return Err(CliError::input("limit must be between 1 and 100"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/notifications",
+                &query,
+                None,
+            )?))
+        }
+        NotificationsCommand::Test { yes } => {
+            confirm("queue controlled test notification", "all channels", *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/notifications/test",
+                &[],
+                Some(&json!({})),
+            )?))
+        }
+    }
+}
+
+fn run_metrics(client: &ApiClient) -> Result<Outcome> {
+    let response = client
+        .admin_stream("api/v1/admin/metrics", &[], "text/plain")
+        .map_err(forbidden_context)?;
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    if !content_type.starts_with("text/plain") {
+        return Err(CliError::contract("metrics response is not text/plain"));
+    }
+    write_stream(response, None)?;
+    Ok(Outcome::Done)
+}
+
+fn run_api(
+    client: &ApiClient,
+    operation_id: &str,
+    params: &[(String, String)],
+    query: &[(String, String)],
+    data: &Option<String>,
+    data_file: &Option<PathBuf>,
+    yes: bool,
+) -> Result<Outcome> {
+    let operation = operations::find(operation_id)
+        .ok_or_else(|| CliError::input("unknown OpenAPI operation id"))?;
+    if operation.method != "GET" {
+        confirm("admin operation", operation_id, yes)?;
+    }
+    let mut path = operation.path.to_owned();
+    for name in operation.path_params {
+        let value = params
+            .iter()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value.as_str())
+            .ok_or_else(|| CliError::input(format!("missing --param {name}=VALUE")))?;
+        path = path.replace(&format!("{{{name}}}"), segment(value)?);
+    }
+    for name in operation.query_params {
+        if !query.iter().any(|(key, _)| key == name) {
+            // Query parameters are optional in this contract; required query
+            // parameters would be rejected by the server, never guessed here.
+            let _ = name;
+        }
+    }
+    let body = match (data, data_file) {
+        (Some(text), None) => Some(
+            serde_json::from_str(text).map_err(|_| CliError::input("--data is not valid JSON"))?,
+        ),
+        (None, Some(path)) => Some(read_json_file(path, 64 * 1024 * 1024)?),
+        (None, None) => None,
+        (Some(_), Some(_)) => unreachable!("clap conflicts"),
+    };
+    if body.is_none() && operation.request_schema.is_some() {
+        return Err(CliError::input(
+            "this operation requires --data or --data-file with its published request body",
+        ));
+    }
+    if body.is_some() && operation.method == "GET" {
+        return Err(CliError::input("GET operations do not accept a body"));
+    }
+    Ok(Outcome::Report(call(
+        client,
+        operation.method,
+        &path,
+        query,
+        body.as_ref(),
+    )?))
+}
+
+fn coverage_command(id: &str) -> &'static str {
+    match id {
+        "adminReportCatalog" => "admin reports catalog",
+        "adminReportIngestion" => "admin reports ingestion",
+        "adminReportStorage" => "admin reports storage",
+        "adminReportJobs" => "admin reports jobs",
+        "adminReportProviders" => "admin reports providers",
+        "adminReportQuality" => "admin reports quality",
+        "adminListReportSnapshots" => "admin reports snapshots",
+        "adminGetReportSnapshot" => "admin reports snapshot ID",
+        "adminCaptureReportSnapshot" => "admin reports capture --kind KIND",
+        "adminListJobs" => "admin jobs list ...",
+        "adminListJobControls" => "admin jobs controls",
+        "adminUpdateJobControl" => "admin jobs control KIND ...",
+        "adminListJobSchedules" => "admin jobs schedules",
+        "adminCreateJobSchedule" => "admin jobs schedule-create ...",
+        "adminUpdateJobSchedule" => "admin jobs schedule-update ID ...",
+        "adminDeleteJobSchedule" => "admin jobs schedule-delete ID --yes",
+        "adminRunDueJobSchedules" => "admin jobs run-due",
+        "adminGetJob" => "admin jobs show ID",
+        "adminCancelJob" => "admin jobs cancel ID --reason ... --yes",
+        "adminJobEvents" => "admin jobs events ID | admin jobs watch ID",
+        "adminUpdateJobProgress" => "admin jobs progress ID ...",
+        "adminRetryJob" => "admin jobs retry ID --reason ...",
+        "enqueueIngest" => "admin jobs enqueue-ingest VOLUME ...",
+        "enqueueNormalize" => "admin jobs enqueue-normalize VOLUME ...",
+        "adminListStorageVolumes" => "admin storage volumes",
+        "adminListStorageAssets" => "admin storage assets ...",
+        "adminBrowseInbound" => "admin storage inbound --volume ...",
+        "listAdminAccounts" => "admin accounts list ...",
+        "getAdminAccount" => "admin accounts show ID",
+        "setAdminAccountStatus" => "admin accounts status ID ... --yes",
+        "grantAdminAccountCapability" => "admin accounts grant ID ... --yes",
+        "revokeAdminAccountCapability" => "admin accounts revoke ID ... --yes",
+        "revokeAdminAccountSessions" => "admin accounts revoke-sessions ID --yes",
+        "adminListNotifications" => "admin notifications list",
+        "adminTestNotification" => "admin notifications test --yes",
+        "getMetrics" => "admin metrics",
+        "adminGetReview" => "admin catalog review-show ID",
+        "setTrackGenres" => "admin catalog track genres ID ... --yes",
+        "adminUpdateStorageVolume" => "admin storage volume-update ID ... --yes",
+        "adminMoveAsset" => "admin storage move ASSET --target-volume-id ... --yes",
+        "adminEnqueueStorageMove" => "admin storage enqueue-move ASSET ... --yes",
+        "adminQuarantineAsset" => "admin storage quarantine ASSET --yes",
+        "adminReleaseAssetQuarantine" => "admin storage release ASSET",
+        "adminListReviews" => "admin catalog reviews",
+        "adminResolveReview" => "admin catalog review-resolve ID ... --yes",
+        "adminArtistLocks" => "admin catalog artist locks ID",
+        "adminSetArtistLock" => "admin catalog artist lock ID FIELD ...",
+        "adminReleaseArtistLock" => "admin catalog artist unlock ID FIELD",
+        "adminCreateArtistAlias" => "admin catalog artist alias ID ...",
+        "adminReleaseLocks" => "admin catalog release locks ID",
+        "adminSetReleaseLock" => "admin catalog release lock ID FIELD ...",
+        "adminReleaseReleaseLock" => "admin catalog release unlock ID FIELD",
+        "adminSetReleaseClassification" => "admin catalog release classify ID ... --yes",
+        "adminTrackLocks" => "admin catalog track locks ID",
+        "adminSetTrackLock" => "admin catalog track lock ID FIELD ...",
+        "adminReleaseTrackLock" => "admin catalog track unlock ID FIELD",
+        "adminLockTrackAsset" => "admin catalog track asset-lock ID ...",
+        "adminReleaseTrackAsset" => "admin catalog track asset-unlock ID",
+        "adminSetPreferredAsset" => "admin catalog track preferred ID ... --yes",
+        "adminMergeTrack" => "admin catalog track merge ID ... --yes",
+        "adminSplitMerge" => "admin catalog split MERGE ... --yes",
+        "adminTrackQuality" => "admin catalog track quality ID",
+        "adminListProviderCircuits" => "admin providers circuits",
+        "adminResetProviderCircuit" => "admin providers reset HOST --yes",
+        "adminQualityCalibration" => "admin catalog quality calibration",
+        "adminReassessQuality" => "admin catalog quality reassess",
+        "adminExportCorrections" => "admin catalog corrections export",
+        "adminImportCorrections" => "admin catalog corrections import FILE [--apply --yes]",
+        "adminLegacyTrackFields" => "admin catalog legacy track-fields",
+        "adminLegacyPreview" => "admin catalog legacy preview FILE",
+        "adminLegacyReconcile" => "admin catalog legacy reconcile FILE",
+        "adminRecordMatchDecision" => "admin catalog match-decision ...",
+        "adminPruneArtwork" => "admin artwork prune --yes",
+        "adminPruneArtworkCache" => "admin artwork prune-cache --max-bytes ... --yes",
+        "adminUploadArtwork" => "admin artwork upload KIND ID --file ... --yes",
+        "adminFetchProviderArtwork" => "admin artwork fetch KIND ID --url ... --yes",
+        _ => "admin api OPERATION_ID ...",
+    }
+}
+
+pub fn coverage_live(id: &str) -> &'static str {
+    match id {
+        "adminReportCatalog"
+        | "adminReportIngestion"
+        | "adminReportStorage"
+        | "adminReportJobs"
+        | "adminReportProviders"
+        | "adminReportQuality"
+        | "adminListReportSnapshots"
+        | "adminGetReportSnapshot"
+        | "adminCaptureReportSnapshot"
+        | "adminListJobControls"
+        | "adminUpdateJobControl"
+        | "adminListJobSchedules"
+        | "adminCreateJobSchedule"
+        | "adminUpdateJobSchedule"
+        | "adminDeleteJobSchedule"
+        | "adminRunDueJobSchedules"
+        | "adminGetJob"
+        | "adminCancelJob"
+        | "adminJobEvents"
+        | "adminUpdateJobProgress"
+        | "adminListStorageVolumes"
+        | "adminUpdateStorageVolume"
+        | "adminQuarantineAsset"
+        | "adminReleaseAssetQuarantine"
+        | "adminListReviews"
+        | "adminArtistLocks"
+        | "adminSetArtistLock"
+        | "adminReleaseArtistLock"
+        | "adminCreateArtistAlias"
+        | "adminReleaseLocks"
+        | "adminSetReleaseLock"
+        | "adminReleaseReleaseLock"
+        | "adminSetReleaseClassification"
+        | "adminTrackLocks"
+        | "adminSetTrackLock"
+        | "adminReleaseTrackLock"
+        | "adminMergeTrack"
+        | "adminSplitMerge"
+        | "adminTrackQuality"
+        | "adminListProviderCircuits"
+        | "adminQualityCalibration"
+        | "adminReassessQuality"
+        | "adminExportCorrections"
+        | "adminImportCorrections"
+        | "adminLegacyTrackFields"
+        | "adminLegacyPreview"
+        | "adminLegacyReconcile"
+        | "adminRecordMatchDecision"
+        | "adminPruneArtwork"
+        | "adminPruneArtworkCache"
+        | "adminUploadArtwork"
+        | "adminRetryJob"
+        | "adminMoveAsset"
+        | "adminEnqueueStorageMove"
+        | "adminSetPreferredAsset"
+        | "adminResolveReview"
+        | "adminResetProviderCircuit"
+        | "adminFetchProviderArtwork"
+        | "adminLockTrackAsset"
+        | "adminReleaseTrackAsset"
+        | "enqueueIngest"
+        | "enqueueNormalize"
+        | "adminListJobs"
+        | "adminListStorageAssets"
+        | "adminBrowseInbound"
+        | "listAdminAccounts"
+        | "getAdminAccount"
+        | "adminGetReview"
+        | "setTrackGenres"
+        | "setAdminAccountStatus"
+        | "grantAdminAccountCapability"
+        | "revokeAdminAccountCapability"
+        | "revokeAdminAccountSessions"
+        | "getMetrics"
+        | "adminListNotifications"
+        | "adminTestNotification" => "verified (C6 live)",
+        _ => "not exercised",
+    }
+}
+
+fn coverage_limitation(id: &str) -> &'static str {
+    match id {
+        "adminGetJob"
+        | "adminJobEvents"
+        | "adminUpdateJobProgress"
+        | "adminCancelJob"
+        | "adminRetryJob" => {
+            "job ids come from schedules/worker state; no job-list endpoint is published"
+        }
+        "adminListNotifications" | "adminTestNotification" => {
+            "1.0.1 restricts delivery-notification administration to an interactive session; the automation credential required by scripts is refused"
+        }
+        "adminDeleteJobSchedule" => {
+            "retirement is idempotent, hides the schedule from active listings and retains occurrence/job history"
+        }
+        "adminUploadArtwork" => {
+            "raw JPEG/PNG body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels"
+        }
+        "adminReportIngestion" => {
+            "inclusive epoch-ms range defaults to 30 days, maximum 366 days; IANA timezone defaults to UTC and invalid zones are 422"
+        }
+        "adminLegacyPreview" | "adminLegacyReconcile" => "bounded no-write preview/reconcile only",
+        "adminListReviews" => {
+            "live-verified with one open fixture review; real review-queue scale is external"
+        }
+        "adminMoveAsset" | "adminEnqueueStorageMove" => {
+            "live-verified with two loopback-mounted volumes and a synthetic asset; real NAS/mount-loss qualification is external"
+        }
+        "adminFetchProviderArtwork" | "adminResetProviderCircuit" => {
+            "live-verified with a loopback allowlisted provider host; real provider-host qualification is external"
+        }
+        "enqueueIngest" | "enqueueNormalize" => {
+            "requires an active volume and a safety-checked inbound path"
+        }
+        _ => "",
+    }
+}
+
+pub fn coverage() -> Value {
+    let rows: Vec<Value> = operations::admin_operations()
+        .map(|operation| {
+            json!({
+                "operation_id": operation.id,
+                "method": operation.method,
+                "path": operation.path,
+                "required_scope": operation.scope,
+                "request_schema": operation.request_schema,
+                "request_content": operation.request_content,
+                "response_schema": operation.response_schema,
+                "response_content": operation.response_content,
+                "success_status": operation.success_status,
+                "cli_command": coverage_command(operation.id),
+                "implementation": "implemented",
+                "test": "generated catalog + C6 mock + C6 live",
+                "live": coverage_live(operation.id),
+                "limitations": coverage_limitation(operation.id),
+            })
+        })
+        .collect();
+    json!({
+        "contract": operations::CONTRACT_VERSION,
+        "operation_count": operations::OPERATION_COUNT,
+        "admin_operation_count": rows.len(),
+        "rows": rows
+    })
+}

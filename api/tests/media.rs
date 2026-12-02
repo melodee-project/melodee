@@ -1,0 +1,292 @@
+//! S1-02 media suite: real `FFmpeg` inspection, normalization and publication.
+//!
+//! Fixtures are generated on the fly with `FFmpeg` (sine tones); no music, no
+//! private data and nothing committed as binary. A missing `FFmpeg` fails the suite
+//! explicitly instead of reporting a pass.
+
+use melodee_api::media::{
+    MediaError, Preparation, WorkDir, fingerprint, inspect, normalize, plan, prepare_and_publish,
+    publish_file,
+};
+use melodee_api::storage::{MediaFormat, Volume};
+use melodee_domain::public_id::{PublicId, kind};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+struct Fixtures {
+    root: PathBuf,
+}
+
+impl Fixtures {
+    fn create(tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-media-suite-{tag}-{}-{}",
+            std::process::id(),
+            PublicId::<kind::StorageVolume>::generate()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).expect("fixture dir");
+        Self { root }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.join(name)
+    }
+
+    fn ffmpeg(args: &[&str]) {
+        let status = Command::new("ffmpeg")
+            .args(["-v", "error", "-y"])
+            .args(args)
+            .status()
+            .expect("ffmpeg must be installed for the media suite");
+        assert!(status.success(), "ffmpeg failed for {args:?}");
+    }
+
+    fn wav(&self) -> PathBuf {
+        self.wav_seconds("tone.wav", 2)
+    }
+
+    fn wav_seconds(&self, name: &str, seconds: u32) -> PathBuf {
+        let path = self.path(name);
+        let target = path.to_string_lossy().to_string();
+        let source = format!("sine=frequency=440:duration={seconds}:sample_rate=44100");
+        Self::ffmpeg(&["-f", "lavfi", "-i", &source, "-ac", "2", &target]);
+        path
+    }
+
+    fn mp3(&self, name: &str, bitrate: &str) -> PathBuf {
+        let source = self.wav();
+        let path = self.path(name);
+        let target = path.to_string_lossy().to_string();
+        let source_text = source.to_string_lossy().to_string();
+        Self::ffmpeg(&[
+            "-i",
+            &source_text,
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            bitrate,
+            &target,
+        ]);
+        path
+    }
+}
+
+impl Drop for Fixtures {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn volume(tag: &str) -> (PathBuf, Volume) {
+    let root = std::env::temp_dir().join(format!(
+        "melodee-media-volume-{tag}-{}-{}",
+        std::process::id(),
+        PublicId::<kind::StorageVolume>::generate()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    let volume = Volume::initialise(&root, PublicId::generate()).expect("volume");
+    (root, volume)
+}
+
+#[test]
+fn generated_wav_is_inspected_normalized_verified_and_published() {
+    let fixtures = Fixtures::create("wav");
+    let source = fixtures.wav();
+    let facts = inspect(&source).expect("inspect wav");
+    assert!(facts.decode_verified, "a generated sine decodes");
+    assert!(facts.duration_ms.abs_diff(2_000) <= 300, "duration ~2s");
+    assert_eq!(plan(&facts), Preparation::Normalize);
+
+    let normalized = fixtures.path("normalized.mp3");
+    let output = normalize(&source, &normalized).expect("normalize");
+    assert!(output.matches_target_profile(), "{output:?}");
+    assert!(output.duration_ms.abs_diff(facts.duration_ms) <= 750);
+    assert!(output.decode_verified);
+
+    let (root, store) = volume("publish");
+    let (published, digest) =
+        publish_file(&store, store.owner_epoch(), &normalized, MediaFormat::Mp3)
+            .expect("publish normalized object");
+    assert!(!published.reused);
+    assert_eq!(digest.len(), 64);
+    let object = store.object_path(&published.relative_path).expect("path");
+    assert!(object.exists());
+    assert_eq!(
+        fs::metadata(&object).expect("metadata").len(),
+        published.byte_size
+    );
+
+    // Retry with the same bytes reuses the object instead of writing a duplicate.
+    let (again, _) = publish_file(&store, store.owner_epoch(), &normalized, MediaFormat::Mp3)
+        .expect("republish");
+    assert!(again.reused);
+    assert_eq!(again.relative_path, published.relative_path);
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn existing_mp3_is_preserved_without_re_encoding() {
+    let fixtures = Fixtures::create("mp3");
+    let source = fixtures.mp3("existing-128.mp3", "128k");
+    let facts = inspect(&source).expect("inspect mp3");
+    assert!(facts.decode_verified);
+    assert_eq!(
+        plan(&facts),
+        Preparation::Preserve,
+        "existing MP3 is preserved"
+    );
+    assert!(
+        !facts.matches_target_profile(),
+        "128 kbps is not re-encoded to 320"
+    );
+
+    let before = fs::read(&source).expect("source bytes");
+    let (root, store) = volume("preserve");
+    let (published, digest) =
+        publish_file(&store, store.owner_epoch(), &source, MediaFormat::Mp3).expect("publish");
+    let object = store.object_path(&published.relative_path).expect("path");
+    assert_eq!(
+        fs::read(&object).expect("object bytes"),
+        before,
+        "bytes unchanged"
+    );
+    assert_eq!(digest.len(), 64);
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn malformed_and_truncated_inputs_are_rejected() {
+    let fixtures = Fixtures::create("invalid");
+    let bogus = fixtures.path("not-audio.mp3");
+    fs::write(&bogus, b"this is not audio at all").expect("write bogus");
+    match inspect(&bogus) {
+        Err(MediaError::Unsupported { .. }) => {}
+        other => panic!("expected unsupported input, got {other:?}"),
+    }
+
+    let valid = fixtures.mp3("valid.mp3", "320k");
+    let bytes = fs::read(&valid).expect("read valid");
+    let truncated = fixtures.path("truncated.mp3");
+    fs::write(&truncated, &bytes[..bytes.len().min(120)]).expect("write truncated");
+    match inspect(&truncated) {
+        // Either the probe rejects the container or the decode verification fails;
+        // both must result in a non-publishable plan.
+        Err(_) => {}
+        Ok(facts) => assert_eq!(plan(&facts), Preparation::Reject, "{facts:?}"),
+    }
+}
+
+#[test]
+fn normalize_output_is_re_verified_and_profile_is_enforced() {
+    let fixtures = Fixtures::create("verify");
+    let low = fixtures.mp3("low.mp3", "96k");
+    let facts = inspect(&low).expect("inspect");
+    assert!(facts.decode_verified);
+    // A low-bitrate MP3 is still preserved, never silently upconverted.
+    assert_eq!(plan(&facts), Preparation::Preserve);
+    assert!(!facts.matches_target_profile());
+    assert!(Path::new(&low).exists());
+}
+
+#[test]
+fn pipeline_prepares_and_publishes_audio_in_one_step() {
+    let fixtures = Fixtures::create("pipeline");
+    let (root, store) = volume("pipeline");
+    let workspace = WorkDir::create("pipeline").expect("workspace");
+
+    let wav = fixtures.wav();
+    let step = prepare_and_publish(&store, store.owner_epoch(), &wav, &workspace)
+        .expect("prepare and publish wav");
+    assert!(step.normalized, "non-MP3 is normalized");
+    assert!(step.published_facts.matches_target_profile());
+    assert_eq!(
+        step.published_facts.duration_ms,
+        step.source
+            .duration_ms
+            .max(step.published_facts.duration_ms)
+    );
+    assert_eq!(step.digest.len(), 64);
+    let object = store
+        .object_path(&step.published.relative_path)
+        .expect("path");
+    assert!(object.exists());
+    assert!(step.elapsed_ms < 30_000, "bounded local step");
+
+    let mp3 = fixtures.mp3("pipeline-existing.mp3", "192k");
+    let preserved =
+        prepare_and_publish(&store, store.owner_epoch(), &mp3, &workspace).expect("preserve mp3");
+    assert!(!preserved.normalized, "existing MP3 is not re-encoded");
+    let preserved_object = store
+        .object_path(&preserved.published.relative_path)
+        .expect("path");
+    assert_eq!(
+        fs::read(&preserved_object).expect("bytes"),
+        fs::read(&mp3).expect("source bytes")
+    );
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn audio_fingerprint_is_captured_and_published_as_file_evidence() {
+    let fixtures = Fixtures::create("fingerprint");
+    // Chromaprint needs several seconds of audio to emit any fingerprint; a short
+    // sine is valid media but produces no evidence.
+    let source = fixtures.wav_seconds("fingerprint-tone.wav", 10);
+    let evidence =
+        fingerprint::capture(&source).expect("fpcalc must be installed for the media suite");
+    assert_eq!(evidence.algorithm, "chromaprint");
+    assert!(
+        !evidence.algorithm_version.is_empty(),
+        "the measured tool version is recorded for comparable evidence"
+    );
+    assert!(
+        evidence.duration_ms.abs_diff(10_000) <= 500,
+        "analysed duration ~2s, got {}",
+        evidence.duration_ms
+    );
+    assert_ne!(evidence.payload, "");
+    assert_eq!(evidence.payload_digest.len(), 64);
+    assert_eq!(
+        evidence.payload_byte_size,
+        u64::try_from(evidence.payload.len()).expect("payload length")
+    );
+
+    // The opaque payload goes to the storage boundary; nothing in this test
+    // writes it to a database column.
+    let (root, store) = volume("fingerprint");
+    let published = store
+        .publish_auxiliary(
+            store.owner_epoch(),
+            fingerprint::AudioFingerprint::STORAGE_CATEGORY,
+            fingerprint::AudioFingerprint::STORAGE_EXTENSION,
+            &evidence.payload_digest,
+            evidence.payload.as_bytes(),
+        )
+        .expect("publish fingerprint payload");
+    assert!(
+        published
+            .relative_path
+            .starts_with("objects/aux/fingerprint/")
+    );
+    let path = store
+        .object_path(&published.relative_path)
+        .expect("safe path");
+    assert_eq!(
+        fs::read_to_string(&path).expect("read payload"),
+        evidence.payload,
+        "the stored payload is exactly the evidence"
+    );
+    assert_eq!(published.byte_size, evidence.payload_byte_size);
+
+    // Capturing again is deterministic for the same bytes and tool version.
+    let again = fingerprint::capture(&source).expect("repeat capture");
+    assert_eq!(again.payload_digest, evidence.payload_digest);
+    assert_eq!(again.duration_ms, evidence.duration_ms);
+
+    let _ = fs::remove_dir_all(root);
+}

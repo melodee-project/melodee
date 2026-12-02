@@ -1,0 +1,104 @@
+{
+  "$comment": "Success-body schemas for operations whose 2xx content is absent from the pinned OpenAPI artifact. Each schema is derived from the committed melodee-api Rust response type (path in `$evidence`) and must be verified against the served API in disposable integration.",
+  "$evidence": {
+    "listSessions": "melodee-api src/http/api/sessions.rs SessionDto (serde camelCase), GET /api/v1/auth/sessions",
+    "adminQualityCalibration": "melodee-api src/calibration.rs CalibrationReport (serde camelCase), GET /api/v1/admin/quality/calibration",
+    "adminRunDueJobSchedules": "melodee-api src/http/api/operations.rs RunDueDto (serde camelCase), POST /api/v1/admin/job-schedules/run-due",
+    "adminPruneArtwork": "melodee-api src/http/api/artworks.rs PruneDto (serde camelCase), POST /api/v1/admin/artworks/prune",
+    "adminPruneArtworkCache": "melodee-api src/http/api/artworks.rs CacheBudgetDto (serde camelCase), POST /api/v1/admin/artworks/prune-cache"
+  },
+  "listSessions": {
+    "200": {
+      "application/json": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "method",
+            "issuedAtMillis",
+            "rotateAtMillis",
+            "absoluteExpiryMillis",
+            "current"
+          ],
+          "properties": {
+            "id": { "type": "string" },
+            "method": { "type": "string" },
+            "issuedAtMillis": { "type": "integer" },
+            "rotateAtMillis": { "type": "integer" },
+            "absoluteExpiryMillis": { "type": "integer" },
+            "current": { "type": "boolean" }
+          }
+        }
+      }
+    }
+  },
+  "adminQualityCalibration": {
+    "200": {
+      "application/json": {
+        "type": "object",
+        "required": [
+          "policyRevision",
+          "evidenceScope",
+          "cases",
+          "passed",
+          "failures",
+          "automaticUpgrades",
+          "automaticUpgradeEnabled"
+        ],
+        "properties": {
+          "policyRevision": { "type": "integer" },
+          "evidenceScope": { "type": "string" },
+          "cases": { "type": "integer" },
+          "passed": { "type": "integer" },
+          "failures": { "type": "array", "items": { "type": "string" } },
+          "automaticUpgrades": { "type": "integer" },
+          "automaticUpgradeEnabled": { "type": "boolean" }
+        }
+      }
+    }
+  },
+  "adminRunDueJobSchedules": {
+    "200": {
+      "application/json": {
+        "type": "object",
+        "required": ["enqueued"],
+        "properties": { "enqueued": { "type": "integer" } }
+      }
+    }
+  },
+  "adminPruneArtwork": {
+    "200": {
+      "application/json": {
+        "type": "object",
+        "required": ["keepRevisions", "removed", "filesRemoved"],
+        "properties": {
+          "keepRevisions": { "type": "integer" },
+          "removed": { "type": "integer" },
+          "filesRemoved": { "type": "integer" }
+        }
+      }
+    }
+  },
+  "adminPruneArtworkCache": {
+    "200": {
+      "application/json": {
+        "type": "object",
+        "required": [
+          "maxBytes",
+          "beforeBytes",
+          "afterBytes",
+          "removedVariants",
+          "filesRemoved"
+        ],
+        "properties": {
+          "maxBytes": { "type": "integer" },
+          "beforeBytes": { "type": "integer" },
+          "afterBytes": { "type": "integer" },
+          "removedVariants": { "type": "integer" },
+          "filesRemoved": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

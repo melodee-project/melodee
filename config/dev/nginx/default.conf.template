@@ -1,0 +1,82 @@
+# Development edge: one HTTPS origin on loopback only.
+# TLS terminates here; the API, Admin UI and Auth UI speak internal HTTP.
+limit_req_zone $binary_remote_addr zone=melodee_dev_shares:10m rate=30r/m;
+server {
+    listen ${MELODEE_EDGE_PORT} ssl;
+    server_name ${MELODEE_HOSTNAME};
+    server_tokens off;
+    ssl_certificate /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/server.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_tickets off;
+    access_log off;
+    error_log /var/log/nginx/error.log warn;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    client_max_body_size 1m;
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $api http://api:8080;
+    set $auth http://auth-ui:8080;
+    set $admin http://admin-ui:8080;
+    if ($host != ${MELODEE_HOSTNAME}) { return 421; }
+
+    location = / { return 302 /admin/; }
+    location = /admin { return 308 /admin/; }
+    location = /auth { return 308 /auth/login; }
+
+    location ^~ /admin/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $admin;
+    }
+    location ^~ /auth/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
+    # The Auth UI emits root-based assets; the Admin UI keeps /admin/assets/.
+    location ^~ /assets/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
+    location = /version.json {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
+
+    location ^~ /api/v1/public/shares/ {
+        limit_req zone=melodee_dev_shares burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location = /api/v1/public/shares {
+        limit_req zone=melodee_dev_shares burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location ^~ /api/ {
+        client_max_body_size 16m;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location = /healthz {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $api;
+    }
+    location = /readyz {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $api;
+    }
+    # Compatibility client route inventory kept for API-side verification.
+    location ~ ^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location / { return 404; }
+}

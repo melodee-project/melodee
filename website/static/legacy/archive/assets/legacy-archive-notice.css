@@ -1,0 +1,29 @@
+/* Reviewed archive chrome; does not replace the original legacy theme. */
+.melodee-legacy-banner {
+  border-bottom: 3px solid #d9480f;
+  background: #1b1f24;
+  color: #f5f1e8;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  padding: 0.9rem 1rem;
+  position: relative;
+  z-index: 1100;
+}
+.melodee-legacy-banner__inner { max-width: 72rem; margin: 0 auto; }
+.melodee-legacy-banner p { margin: 0.25rem 0; }
+.melodee-legacy-banner a { color: #ffd8a8; text-decoration: underline; }
+.melodee-legacy-banner code { color: #ffe8cc; }
+.melodee-legacy-warning {
+  border-left: 5px solid #c92a2a;
+  background: #fff4e6;
+  color: #1b1f24;
+  margin: 1rem auto 1.5rem;
+  max-width: 72rem;
+  padding: 0.9rem 1rem;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.melodee-legacy-warning a { color: #9c2b00; }
+.melodee-historical-versions { max-width: 72rem; margin: 2rem auto; padding: 0 1rem; }
+.melodee-historical-versions table { width: 100%; border-collapse: collapse; }
+.melodee-historical-versions th, .melodee-historical-versions td { border: 1px solid #d6d6d6; padding: 0.45rem 0.6rem; text-align: left; }

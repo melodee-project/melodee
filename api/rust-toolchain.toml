@@ -1,0 +1,8 @@
+# Pinned toolchain for reproducible builds and CI (S0-01, gate V20).
+#
+# Selection evidence is recorded in design/S0-01-BOOTSTRAP.md. Change this file
+# together with the recorded MSRV policy and a rerun of `make check test`.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

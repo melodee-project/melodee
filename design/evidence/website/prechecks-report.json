@@ -1,0 +1,98 @@
+{
+  "generatedAt": "2026-12-01T14:29:18.422Z",
+  "node": "22.23.1",
+  "npm": "10.9.8",
+  "results": [
+    {
+      "name": "dependency and lockfile integrity",
+      "detail": "1433 packages, 1 dev, 2 reviewed install scripts",
+      "durationMs": 18
+    },
+    {
+      "name": "clean npm ci dry-run",
+      "detail": "committed lockfile installs",
+      "durationMs": 1806
+    },
+    {
+      "name": "npm security audit",
+      "detail": "0 critical, 0 high, 0 moderate, 0 low",
+      "durationMs": 831
+    },
+    {
+      "name": "dependency licensing",
+      "detail": "1433 packages; 5 notices; 4 metadata corrections",
+      "durationMs": 13
+    },
+    {
+      "name": "secret scanning",
+      "detail": "99 tracked text files",
+      "durationMs": 27
+    },
+    {
+      "name": "legacy archive, URL inventory and canonical gate",
+      "detail": "archive provenance/inventory reviewed; canonical build permitted (128 reviewed URLs, 7 documented exceptions, 62 redirects)",
+      "durationMs": 36
+    },
+    {
+      "name": "component documentation provenance",
+      "detail": "6 components, 41 imported pages with exact revisions and hashes",
+      "durationMs": 4
+    },
+    {
+      "name": "canonical missing-archive safeguard",
+      "detail": "canonical preparation refuses an unreviewed/missing archive",
+      "durationMs": 186
+    },
+    {
+      "name": "documentation preparation and unit tests",
+      "detail": "5 test files",
+      "durationMs": 589
+    },
+    {
+      "name": "production build (local)",
+      "detail": "Docusaurus production build + output verifier",
+      "durationMs": 51589
+    },
+    {
+      "name": "internal links and anchors (local)",
+      "detail": "9562 targets across 188 HTML files",
+      "durationMs": 171
+    },
+    {
+      "name": "browser smoke, search, Mermaid and visual checks (local)",
+      "detail": "Chromium light/dark, mobile, search, Mermaid",
+      "durationMs": 5156
+    },
+    {
+      "name": "production build (GitHub Pages preview)",
+      "detail": "Docusaurus production build + output verifier",
+      "durationMs": 53164
+    },
+    {
+      "name": "internal links and anchors (preview)",
+      "detail": "9562 targets across 188 HTML files",
+      "durationMs": 152
+    },
+    {
+      "name": "browser smoke, search, Mermaid and visual checks (preview)",
+      "detail": "base-path assets, navigation, search, Mermaid, themes",
+      "durationMs": 5245
+    },
+    {
+      "name": "production build (canonical custom domain)",
+      "detail": "Docusaurus canonical production build + output verifier",
+      "durationMs": 52363
+    },
+    {
+      "name": "internal links and anchors (canonical)",
+      "detail": "9562 targets across 188 HTML files",
+      "durationMs": 158
+    },
+    {
+      "name": "browser smoke, archive, search, Mermaid and visual checks (canonical)",
+      "detail": "canonical root base, archive, search, Mermaid, themes",
+      "durationMs": 5235
+    }
+  ],
+  "totalMs": 176748
+}

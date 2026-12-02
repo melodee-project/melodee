@@ -1,0 +1,653 @@
+{
+  "registry_version": 1,
+  "$comment": "S0-03 labelled quality vectors. Synthetic expectations, not real media and not a calibration corpus. Consumed by crates/melodee-domain/tests/labeled_vectors.rs; V23 calibration must replace these reference-weight expectations with measured ones before any automatic upgrade policy is enabled.",
+  "policy": {
+    "revision": 1,
+    "minimum_upgrade_margin": 5,
+    "automatic_upgrade_enabled": false
+  },
+  "admission": [
+    {
+      "id": "valid_original",
+      "description": "A complete original input with verified facts is publishable.",
+      "source": { "readable": true, "byte_size": 4213370, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 182000, "decode_failed": false },
+      "metadata": {
+        "title": "Suzanne",
+        "track_number": 1,
+        "release_title": "Suzanne Vega",
+        "release_year": 1985,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": { "publishable": true, "missing_fields": [], "blockers": [] }
+    },
+    {
+      "id": "zero_byte_file",
+      "description": "An empty file establishes no audio and no identity.",
+      "source": { "readable": true, "byte_size": 0, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": false, "duration_ms": null, "decode_failed": false },
+      "metadata": {
+        "title": "Suzanne",
+        "track_number": 1,
+        "release_title": "Suzanne Vega",
+        "release_year": 1985,
+        "main_artist": false,
+        "credits": false,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["audio", "duration", "main_artist", "track_credits"],
+        "blockers": ["required_field_missing", "identity_unresolved"]
+      }
+    },
+    {
+      "id": "mislabeled_non_audio",
+      "description": "A readable file with no supported audio stream is not publishable.",
+      "source": { "readable": true, "byte_size": 90210, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": false, "duration_ms": null, "decode_failed": false },
+      "metadata": {
+        "title": "Not Audio",
+        "track_number": 2,
+        "release_title": "Mislabelled",
+        "release_year": 2001,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["audio", "duration"],
+        "blockers": ["required_field_missing"]
+      }
+    },
+    {
+      "id": "truncated_mp3",
+      "description": "Truncated/corrupt input fails output validation even with complete tags.",
+      "source": { "readable": true, "byte_size": 1048576, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 30000, "decode_failed": true },
+      "metadata": {
+        "title": "Truncated",
+        "track_number": 3,
+        "release_title": "Broken",
+        "release_year": 2004,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["audio"],
+        "blockers": ["audio_invalid"]
+      }
+    },
+    {
+      "id": "short_interlude",
+      "description": "A legitimate short Track is valid; duration only has to be positive.",
+      "source": { "readable": true, "byte_size": 44100, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 900, "decode_failed": false },
+      "metadata": {
+        "title": "Interlude",
+        "track_number": 7,
+        "release_title": "Short Pieces",
+        "release_year": 2019,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": { "publishable": true, "missing_fields": [], "blockers": [] }
+    },
+    {
+      "id": "emoji_title_one_character",
+      "description": "A single emoji is a valid title.",
+      "source": { "readable": true, "byte_size": 2048, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 60000, "decode_failed": false },
+      "metadata": {
+        "title": "🎵",
+        "track_number": 1,
+        "release_title": "Emoji",
+        "release_year": 2020,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": { "publishable": true, "missing_fields": [], "blockers": [] }
+    },
+    {
+      "id": "title_at_limit",
+      "description": "A 1,000-character title is accepted without truncation.",
+      "source": { "readable": true, "byte_size": 2048, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 60000, "decode_failed": false },
+      "metadata": {
+        "title_chars": 1000,
+        "track_number": 1,
+        "release_title": "Long Titles",
+        "release_year": 2021,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": { "publishable": true, "missing_fields": [], "blockers": [] }
+    },
+    {
+      "id": "title_over_limit",
+      "description": "A 1,001-character title is refused, not silently truncated.",
+      "source": { "readable": true, "byte_size": 2048, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 60000, "decode_failed": false },
+      "metadata": {
+        "title_chars": 1001,
+        "track_number": 1,
+        "release_title": "Long Titles",
+        "release_year": 2021,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["track_title"],
+        "blockers": ["required_field_missing"]
+      }
+    },
+    {
+      "id": "missing_year",
+      "description": "Unknown publication year blocks publication instead of inventing one.",
+      "source": { "readable": true, "byte_size": 2048, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 60000, "decode_failed": false },
+      "metadata": {
+        "title": "No Year",
+        "track_number": 5,
+        "release_title": "Undated",
+        "release_year": null,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["release_year"],
+        "blockers": ["required_field_missing"]
+      }
+    },
+    {
+      "id": "year_3934",
+      "description": "An implausible year cannot be constructed, so it is missing.",
+      "source": { "readable": true, "byte_size": 2048, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 60000, "decode_failed": false },
+      "metadata": {
+        "title": "Future",
+        "track_number": 1,
+        "release_title": "Impossible",
+        "release_year": 3934,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["release_year"],
+        "blockers": ["required_field_missing"]
+      }
+    },
+    {
+      "id": "various_artists_compilation",
+      "description": "A confirmed multi-Artist Release resolves the reserved main Artist and real Track credits.",
+      "source": { "readable": true, "byte_size": 4096, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 210000, "decode_failed": false },
+      "metadata": {
+        "title": "Another Track",
+        "track_number": 12,
+        "release_title": "Now That Is Music",
+        "release_year": 1999,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": { "publishable": true, "missing_fields": [], "blockers": [] }
+    },
+    {
+      "id": "header_only_inspection",
+      "description": "A header-only probe does not establish the audio fact under the reference policy.",
+      "source": { "readable": true, "byte_size": 4096, "inspection": "header_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 210000, "decode_failed": false },
+      "metadata": {
+        "title": "Unprobed",
+        "track_number": 1,
+        "release_title": "Header Only",
+        "release_year": 2003,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": ["audio"],
+        "blockers": ["required_field_missing"]
+      }
+    },
+    {
+      "id": "contradictory_year",
+      "description": "Contradictory field evidence escalates to review.",
+      "source": { "readable": true, "byte_size": 4096, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 210000, "decode_failed": false },
+      "metadata": {
+        "title": "Conflict",
+        "track_number": 1,
+        "release_title": "Two Years",
+        "release_year": 1990,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": ["release_year"]
+      },
+      "expect": {
+        "publishable": false,
+        "missing_fields": [],
+        "blockers": ["contradictory_field"]
+      }
+    },
+    {
+      "id": "membership_position_boundary",
+      "description": "The valid boundary position 5,000 is admitted.",
+      "source": { "readable": true, "byte_size": 4096, "inspection": "bounded_probe" },
+      "audio": { "supported_stream": true, "duration_ms": 210000, "decode_failed": false },
+      "metadata": {
+        "title": "Last Track",
+        "track_number": 5000,
+        "release_title": "Boundary",
+        "release_year": 2003,
+        "main_artist": true,
+        "credits": true,
+        "contradictory_fields": []
+      },
+      "expect": { "publishable": true, "missing_fields": [], "blockers": [] }
+    }
+  ],
+  "metadata": [
+    {
+      "id": "complete_catalog_evidence",
+      "description": "Every group corroborated by validated Catalog evidence scores 100.",
+      "inputs": [
+        { "group": "track_title", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "track_credits", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "release_title", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "main_artist", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "release_year", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "track_number", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "external_identity", "trust": "corroborated", "source": "local_musicbrainz", "conflict": false },
+        { "group": "artwork", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "genres", "trust": "corroborated", "source": "catalog", "conflict": false },
+        { "group": "other_metadata", "trust": "corroborated", "source": "catalog", "conflict": false }
+      ],
+      "expect": { "score": 100, "concerns": [] }
+    },
+    {
+      "id": "consistent_tags_only",
+      "description": "Internally consistent embedded tags earn 75% authority per group.",
+      "inputs": [
+        { "group": "track_title", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "track_credits", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "release_title", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "main_artist", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "release_year", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "track_number", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "external_identity", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "artwork", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "genres", "trust": "consistent_source", "source": "tags", "conflict": false },
+        { "group": "other_metadata", "trust": "consistent_source", "source": "tags", "conflict": false }
+      ],
+      "expect": { "score": 77, "concerns": [] }
+    },
+    {
+      "id": "filename_guess_only",
+      "description": "A filename guess is weak evidence: half authority.",
+      "inputs": [
+        { "group": "track_title", "trust": "weak_observation", "source": "file_name", "conflict": false },
+        { "group": "track_number", "trust": "weak_observation", "source": "file_name", "conflict": false }
+      ],
+      "expect": { "score": 15, "concerns": [] }
+    },
+    {
+      "id": "conflicting_year",
+      "description": "Conflicting evidence earns the group nothing and is reported.",
+      "inputs": [
+        { "group": "release_year", "trust": "corroborated", "source": "provider_musicbrainz", "conflict": true }
+      ],
+      "expect": { "score": 0, "concerns": ["contradictory_field"] }
+    },
+    {
+      "id": "repeated_provider_claim",
+      "description": "Repeating one provider claim three times does not multiply points.",
+      "inputs": [
+        { "group": "track_title", "trust": "consistent_source", "source": "provider_itunes", "conflict": false },
+        { "group": "track_title", "trust": "consistent_source", "source": "provider_itunes", "conflict": false },
+        { "group": "track_title", "trust": "consistent_source", "source": "provider_itunes", "conflict": false }
+      ],
+      "expect": { "score": 15, "concerns": [] }
+    },
+    {
+      "id": "locked_value",
+      "description": "An explicit lock carries full authority for that field.",
+      "inputs": [
+        { "group": "track_title", "trust": "locked", "source": "editorial", "conflict": false }
+      ],
+      "expect": { "score": 20, "concerns": [] }
+    },
+    {
+      "id": "nothing_known",
+      "description": "No evidence is reported as a zero-scored, fully unknown breakdown.",
+      "inputs": [],
+      "expect": { "score": 0, "concerns": [] }
+    }
+  ],
+  "audio": [
+    {
+      "id": "verified_lossless_normalized",
+      "description": "A verified lossless source normalized to the accepted profile is the best available evidence.",
+      "facts": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_lossless",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "expect": { "eligible": true, "score": 100, "concerns": [] }
+    },
+    {
+      "id": "verified_existing_mp3",
+      "description": "A verified existing MP3 is preserved and scores below a lossless source but is fully eligible.",
+      "facts": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 44100,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_encoded",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": false,
+        "clipping_detected": false
+      },
+      "expect": { "eligible": true, "score": 90, "concerns": [] }
+    },
+    {
+      "id": "known_upconversion",
+      "description": "Known lossy lineage upconverted to 320 kbps scores lower despite the nominal bitrate.",
+      "facts": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "known_lossy",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "expect": { "eligible": true, "score": 75, "concerns": [] }
+    },
+    {
+      "id": "unknown_lineage",
+      "description": "Unknown provenance is unknown, not zero and not perfect.",
+      "facts": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "unknown",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "expect": { "eligible": true, "score": null, "concerns": ["source_lineage_unknown"] }
+    },
+    {
+      "id": "failed_output_validation",
+      "description": "A failed decode has no eligible score, whatever the tags claim.",
+      "facts": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_lossless",
+        "decoded_ok": false,
+        "duration_ms": 200000,
+        "output_profile_verified": false,
+        "clipping_detected": false
+      },
+      "expect": {
+        "eligible": false,
+        "score": null,
+        "concerns": ["audio_invalid", "output_validation_failed"]
+      }
+    },
+    {
+      "id": "measured_clipping",
+      "description": "Measured clipping is a reported concern with reduced points.",
+      "facts": {
+        "media_format": "flac",
+        "bitrate_kbps": null,
+        "sample_rate_hz": 96000,
+        "channel_count": 2,
+        "lossless": true,
+        "lineage": "verified_lossless",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": false,
+        "clipping_detected": true
+      },
+      "expect": { "eligible": true, "score": 80, "concerns": ["clipping_detected"] }
+    }
+  ],
+  "preferred": [
+    {
+      "id": "no_incumbent_selects_initial",
+      "description": "A new Track needs an initial asset; this is not an upgrade decision.",
+      "incumbent": null,
+      "candidate": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_lossless",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 1, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": false },
+      "expect": { "decision": "select_initial", "score": 100 }
+    },
+    {
+      "id": "quality_tie_keeps_incumbent",
+      "description": "Equal evidence does not churn the preferred asset.",
+      "incumbent": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_encoded",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "candidate": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_encoded",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 1, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": true },
+      "expect": { "decision": "keep_incumbent", "reason": "quality_tie_retained" }
+    },
+    {
+      "id": "inferior_candidate_keeps_incumbent",
+      "description": "A lower-quality candidate never replaces the incumbent.",
+      "incumbent": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_lossless",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "candidate": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "known_lossy",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 1, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": true },
+      "expect": { "decision": "keep_incumbent", "reason": "equivalent_preferred_retained" }
+    },
+    {
+      "id": "upgrade_disabled_by_uncalibrated_policy",
+      "description": "Before V23 calibration, a would-be upgrade becomes a review item.",
+      "incumbent": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "known_lossy",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "candidate": {
+        "media_format": "flac",
+        "bitrate_kbps": null,
+        "sample_rate_hz": 96000,
+        "channel_count": 2,
+        "lossless": true,
+        "lineage": "verified_lossless",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": false,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 1, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": false },
+      "expect": { "decision": "review", "reason": "policy_not_calibrated" }
+    },
+    {
+      "id": "calibrated_upgrade",
+      "description": "With a calibrated policy, a sufficient verified improvement upgrades the asset.",
+      "incumbent": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "known_lossy",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "candidate": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_lossless",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 2, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": true },
+      "expect": { "decision": "upgrade", "reason": "preferred_upgrade_verified", "margin_points": 25 }
+    },
+    {
+      "id": "unknown_lineage_candidate_keeps_incumbent",
+      "description": "Unknown provenance never displaces known evidence, however large the file.",
+      "incumbent": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "known_lossy",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "candidate": {
+        "media_format": "flac",
+        "bitrate_kbps": null,
+        "sample_rate_hz": 192000,
+        "channel_count": 2,
+        "lossless": true,
+        "lineage": "unknown",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": false,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 1, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": true },
+      "expect": { "decision": "keep_incumbent", "reason": "source_lineage_unknown" }
+    },
+    {
+      "id": "invalid_candidate_keeps_incumbent",
+      "description": "A failed normalized output cannot switch the reference.",
+      "incumbent": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "known_lossy",
+        "decoded_ok": true,
+        "duration_ms": 200000,
+        "output_profile_verified": true,
+        "clipping_detected": false
+      },
+      "candidate": {
+        "media_format": "mp3",
+        "bitrate_kbps": 320,
+        "sample_rate_hz": 48000,
+        "channel_count": 2,
+        "lossless": false,
+        "lineage": "verified_lossless",
+        "decoded_ok": false,
+        "duration_ms": 200000,
+        "output_profile_verified": false,
+        "clipping_detected": false
+      },
+      "policy": { "revision": 1, "minimum_upgrade_margin": 5, "automatic_upgrade_enabled": true },
+      "expect": { "decision": "keep_incumbent", "reason": "output_validation_failed" }
+    }
+  ]
+}

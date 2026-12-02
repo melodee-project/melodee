@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+# Compose and nginx checks run when those tools are available; CI requires them.
+exec python3 scripts/do-prechecks.py

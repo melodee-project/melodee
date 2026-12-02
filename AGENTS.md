@@ -1,0 +1,127 @@
+# Melodee engineering instructions
+
+One product. One repository. One authoritative API contract. One integrated
+acceptance process. This file applies to the whole repository; a component
+`AGENTS.md` adds rules for that component and takes precedence inside it.
+
+## Repository and components
+
+`melodee-project/melodee` is the single source repository for the product and its
+distribution:
+
+| Path | Component | Versioning |
+| --- | --- | --- |
+| `api/` | Rust API: catalog, ingestion, storage, jobs, authentication, OpenAPI contract | SemVer |
+| `admin-ui/` | React administration and operations UI | CalVer |
+| `auth-ui/` | React sign-in, recovery, bootstrap and account UI | CalVer |
+| `cli/` | Rust command-line client (API-only, on demand) | CalVer |
+| `website/` | Docusaurus presentation and publishing | not versioned |
+| `docs/`, `design/`, `graphics/`, `config/`, `scripts/`, `tests/` | Distribution documentation, engineering design, branding, deployment configuration and tooling | — |
+
+A monorepo is not a monolithic runtime. The API, both browser applications and
+the CLI are independently buildable container images behind one nginx HTTPS
+gateway. Do not create an all-in-one image, add Kubernetes, a second database, a
+message broker, an external identity service, a new workspace manager or new
+shared packages unless a real shared-code need forces it.
+
+Android/Android Auto (`melodee-android-app`), MeloAmp (`meloamp`) and the legacy
+C# implementation (`melodee-net`) remain independent repositories. Do not modify
+them from this repository.
+
+## Boundaries that do not move
+
+- The API is authoritative for authentication, authorization, sessions,
+  catalog state, storage, ingestion, listener state and API contracts. Browser
+  applications and the CLI are API consumers; they never touch PostgreSQL or
+  media storage directly.
+- Same-origin HTTPS. Never disable TLS, strip origin headers, expose the
+  database, seed test credentials on a real system or bypass server-side
+  authorization.
+- The Admin UI renders no shell, navigation or protected read before the API
+  confirms a browser session and administrative authorization. Anonymous
+  visitors are redirected to the Auth UI with a validated same-origin `/admin/…`
+  continuation. Auth UI is the only place that handles credentials, bootstrap
+  challenges and sign-in methods.
+- Never store binary objects in the database. Media lives in storage volumes
+  behind the storage boundary.
+- Use Track, not Song, in domain-facing terminology. Use approved Melodee
+  branding from `graphics/`.
+
+## Contract authority
+
+`api/openapi/v1/openapi.json` is the only authoritative OpenAPI artifact. The
+Admin UI, Auth UI and CLI keep byte-identical vendored copies so their container
+builds stay self-contained.
+
+```sh
+make contracts          # re-vendor the authoritative artifact into consumers
+make contracts-check    # fail on drift
+make versions           # product/component version consistency
+```
+
+A contract change must update the API artifact, re-vendor the copies, regenerate
+consumer bindings and land in one commit. Never edit a vendored copy or a
+generated binding by hand. Never change wire behaviour by accident: publication
+and compatibility claims need the API component's release process.
+
+## Versions and tags
+
+The root `VERSION` is the product SemVer version; `versions.lock.json` records the
+distribution status and each component's source version. Root release tags are
+`v<SemVer>`; component tags use `<component>-v<version>`. A root tag is a source
+baseline, not a publication or a production qualification: it must not publish
+component images or create an application release.
+
+## Commands
+
+```sh
+make check            # local quality gate: distribution checks + every component gate
+make check-ci         # CI gate; requires docker compose and nginx
+make check-fast       # iteration only; never the completion gate
+make test             # distribution unit tests
+make contracts-check  # contract drift
+make versions         # version consistency
+
+./scripts/dev up       # build the four components from this repository and start the stack
+./scripts/dev verify   # end-to-end verification against the running stack
+./scripts/dev status
+./scripts/dev rebuild api|admin-ui|auth-ui|cli
+./scripts/dev stop
+./scripts/dev start
+```
+
+Component gates can be run directly: `make -C api prechecks`,
+`python3 admin-ui/scripts/do-prechecks.py`, `npm --prefix auth-ui run gate`,
+`python3 cli/scripts/do-prechecks.py`.
+
+## Work discipline
+
+- Inspect real source, tests, contracts and status before changing anything. Do
+  not assume a documented state matches the tree.
+- Preserve working functionality. Report completed scope, changed files,
+  commands, literal results, remaining defects and next steps. Do not claim a
+  test passed if it did not run.
+- Do not suppress warnings, vulnerabilities, skipped checks or failures to make
+  a gate green. A local partial gate is not runtime or release qualification.
+- Keep `design/STATUS.md` truthful. Existing independent-review defects are
+  tracked in the private remediation backlog; do not mark them fixed because the
+  source repositories were consolidated.
+- Use disposable resources with a unique project, database, storage and port
+  namespace and synthetic media. Never touch the owner's real music library,
+  NAS, legacy installation or existing development volumes.
+- Never commit secrets, private keys, certificates, credentials, environment
+  files with secrets, browser profiles, database dumps, media, build caches or
+  private security-review material.
+- Do not publish packages, push images, change GitHub settings, Pages, DNS or
+  the custom domain, or create releases/tags unless the owner explicitly asks.
+
+## Documentation
+
+- `docs/` is user-facing; `design/` is engineering design, ADRs and evidence;
+  `website/` is presentation and publication built from repository-local inputs.
+- Component `docs/` and `design/` directories stay inside their component.
+  `website/components/content/` is generated from component documentation by
+  `website/scripts/import-components.mjs`; never hand-edit it.
+- The legacy .NET archive under `website/static/legacy/` and its redirects are
+  preserved as-is. Do not rebuild or repoint them without the documented pinned
+  source.

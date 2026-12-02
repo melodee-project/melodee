@@ -1,0 +1,9 @@
+dist/
+node_modules/
+contracts/openapi/v1/openapi.json
+src/api/schema.d.ts
+design/design-kit/
+design/evidence/
+src/styles/operations.css
+src/styles/tokens.css
+src/api/validators.generated.ts

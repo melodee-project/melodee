@@ -1,0 +1,7 @@
+#!/bin/sh
+# Development launcher. Keeps the shell entrypoint stable and delegates the
+# real logic to Python for structured errors and port/health probes.
+set -eu
+unset CDPATH
+ROOT=$(cd -- "$(dirname -- "$0")/.." && pwd)
+exec python3 "$ROOT/scripts/dev.py" "$@"

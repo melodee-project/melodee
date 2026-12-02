@@ -1,0 +1,98 @@
+[workspace]
+members = ["crates/melodee-domain"]
+resolver = "3"
+
+[workspace.package]
+# Single authoritative release version for every first-party package. The
+# release-baseline policy is recorded in design/adr/0010-ecosystem-versioning.md;
+# prechecks compare this value with VERSION, Cargo.lock and the OpenAPI artifact.
+version = "1.0.1"
+
+[package]
+name = "melodee-api"
+version.workspace = true
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "Headless Melodee API service (greenfield Canonical Music Architecture redesign)"
+readme = "README.md"
+publish = false
+
+[lib]
+name = "melodee_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "melodee-api"
+path = "src/main.rs"
+
+[dependencies]
+# Pure Catalog domain contracts (S0-02). This crate has no HTTP, async-runtime,
+# database or filesystem dependency; `tests/domain_layering.rs` keeps it that way.
+melodee-domain = { path = "crates/melodee-domain", version = "1.0.0" }
+# HTTP transport (SPEC "HTTP and async runtime" candidate shortlist).
+axum = "0.8.9"
+# JSON serialization of the API contract (SPEC "Data access and serialization").
+serde = { version = "1.0.229", features = ["derive"] }
+# Async runtime for the HTTP listener and graceful shutdown.
+tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync"] }
+# Request tracing layer (OPS-05 structured logs outside PostgreSQL).
+tower-http = { version = "0.6.11", features = ["trace"] }
+# Streaming file bodies for direct range delivery (S1-05). MIT, maintained by the
+# Tokio project; only the `io` feature is needed.
+tokio-util = { version = "0.7.16", features = ["io"] }
+# Bounded progress streams for the admin SSE endpoint (S2-05). Already in the
+# resolved graph via Axum; pinned as a direct, MIT/Apache-2.0 dependency.
+futures-util = "0.3.34"
+# SMTP delivery for magic-link/recovery messages (S3-01). MIT; rustls avoids a
+# native OpenSSL dependency.
+lettre = { version = "0.11.24", default-features = false, features = ["smtp-transport", "tokio1-rustls-tls", "builder"] }
+# Google ID-token verification (S3-01): JWKS fetch + signature/claims validation.
+jsonwebtoken = { version = "11.1.0", features = ["aws_lc_rs"] }
+# Mature passkey/WebAuthn ceremonies (S3-01); MIT OR Apache-2.0.
+passkey-auth = "0.3.2"
+reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+
+# PostgreSQL access for the catalog contracts (S0-02). The repository owns its
+# migration runner (`src/store/migrate.rs`), which embeds the forward migrations
+# with `include_str!`. No driver migrator is used: its ledger stores a BYTEA
+# checksum, and Melodee databases may not contain binary columns. No compile-time
+# query macros either: every statement is a runtime, parameterized query.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid"] }
+# OS entropy for opaque session tokens and one-time challenges (S0-06).
+# Small, audited, MIT/Apache-2.0; no network or provider dependency.
+getrandom = "0.4.3"
+# SHA-256 for storage publication verification (S0-05). Mature, MIT/Apache-2.0;
+# the same digest domain the schema already constrains to hex text.
+sha2 = "0.11.2"
+# Structured tracing facade and subscriber (OPS-05, OPS-06).
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+
+# JSON parsing for `ffprobe` output (S1-02). Already a dev-dependency; the media
+# boundary needs it at runtime.
+serde_json = "1.0.154"
+# Opaque MQL keyset cursors (S4 C1). Mature MIT/Apache-2.0; already resolved as a
+# test dependency, now also used at runtime.
+base64 = "0.23"
+
+[dev-dependencies]
+ciborium = "0.2"
+ed25519-dalek = "3"
+jsonschema = "0.63"
+# In-process request execution for integration/contract suites; no sockets.
+tower = { version = "0.5.3", features = ["util"] }
+# JSON assertions for the contract suite (crate also used at runtime by media).
+serde_json = "1.0.154"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Documentation-only pedantry is not useful for a bootstrap scaffold.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"

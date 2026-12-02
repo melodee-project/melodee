@@ -1,0 +1,1167 @@
+# Changelog
+
+This file records release history. `1.0.0` is the first official API/application
+release baseline; it is prepared and verified but **not published and not
+production-qualified**. Earlier entries are retained as development-era
+engineering history against the versions that were actually used. They are not
+supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosystem-versioning.md).
+
+## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
+
+**Release status:** remediation candidate for the unpublished `1.0.0` baseline.
+`1.0.0` is preserved as a tag and is not moved or republished. This candidate is
+automatically verified; it is **not published, deployed or production-qualified**.
+External qualification remains open.
+
+### Reliability and concurrency
+
+- Scheduler admission now takes a transaction-scoped PostgreSQL advisory lock before
+  reading limits and running counts, so concurrent workers and processes cannot
+  jointly exceed global, per-kind or resource ceilings. Added a deterministic
+  concurrent-PostgreSQL regression test.
+- Job handlers move filesystem, hashing, media-inspection, normalization and
+  publication work onto the blocking pool; cancellation is carried by a shared
+  token. Lease heartbeats continue while a handler blocks, slow subprocesses are
+  killed on cancellation, and process shutdown cancels the in-flight job with a
+  bounded wait. Added short-lease, competing-worker, slow-subprocess and shutdown
+  regressions.
+- Storage handles re-verify the live `.melodee-volume` marker before every publish,
+  staging cleanup and reclaim, so a lost mount cannot write or delete through the
+  underlying mount-point directory. `/readyz` probes live identity with a bounded
+  timeout and recovers without a restart.
+
+### Public sharing
+
+- Recipient pagination uses `limit + 1` and opaque composite keyset cursors:
+  `(position, entry id)` for playlists and `(disc, position, membership id)` for
+  Releases. Multi-disc Releases, duplicate playlist occurrences and exact page
+  boundaries are covered.
+- A metadata open now starts a bounded, revocable playback-authorization window
+  instead of tying streaming to the metadata-use counter. One-use links can play;
+  ranges do not consume uses; an exhausted link cannot renew authorization without
+  a new metadata open. The recipient view exposes `playbackExpiresAtMillis` and
+  entries expose `discNumber`. Cursor and response changes are documented in
+  [public sharing](docs/public-sharing.md), the OpenAPI artifact and the
+  [downstream handoff](docs/downstream-handoff.md).
+
+### Jobs and release automation
+
+- Terminal job-failure notification is emitted centrally by the runner for every
+  handler, only after retry exhaustion or a permanent failure, and is deduplicated.
+- Manual release verification checks out the requested tag and fails closed unless
+  `HEAD` is exactly that tag's commit; the verified commit drives the container
+  revision label and release metadata.
+
+### Documentation and evidence
+
+- Added the [remediation report](design/evidence/implementation/remediation-1.0.1.md)
+  with per-finding validation, root cause, implementation, tests and evidence.
+- Corrected stale precheck output and module documentation. Publication,
+  deployment, production qualification and hosted CI remain external/unauthorized.
+
+## 1.0.0 — initial release baseline (2026-11-30) — NOT PUBLISHED
+
+**Release status:** release baseline prepared and automatically verified. Not
+published, not deployed and not production-qualified. S6-04 (historical apply) and
+S6-05 (production cutover) remain on HOLD.
+
+**Contract:** native OpenAPI `1.0.0`, URL major `/api/v1`, 159 paths / 183
+operations / 76 administrative operations / 214 schemas. The authoritative
+artifact SHA-256 is
+`98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`. The reset from
+the internal development-era `1.8.0` artifact
+(`95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0`) changed only
+release metadata; no functional wire-contract change was introduced. See the
+[contract comparison](design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
+and [release-baseline evidence](design/evidence/implementation/release-baseline-1.0.0.md).
+
+### Native API
+
+- Complete versioned native client API under `/api/v1`: capabilities discovery,
+  canonical Artist/Release/Track browse and detail, bounded keyset search,
+  account favorites, canonical listener state, autoplay candidates, MQL
+  validate/execute, playlists, listening history/statistics, user-state
+  portability, public shares, notifications, automation credentials and
+  capability-gated administration.
+- Direct ranged audio delivery with strong validators, explicit immutable asset
+  revisions, `If-None-Match`/`If-Range`, and idempotent play-event qualification.
+  Streaming and prefetch never create a play.
+- Stable error envelope with `X-Request-Id`, bounded pagination, explicit
+  authorization/capability errors and a concrete schema on every published
+  operation. The served artifact, version header (`X-Melodee-API-Version: 1.0.0`)
+  and ETag (`"openapi-1.0.0"`) are asserted against the checked-in artifact in
+  both drift directions.
+- OpenAPI 3.1 artifact and provenance at `openapi/v1/`; contract comparison and
+  source-revision/digest provenance for the reset.
+
+### Canonical catalog and ingestion
+
+- Canonical Artist/Release/Track identity with structured credits, ordered
+  membership, exactly one main Release Artist (including the reserved Various
+  Artists identity), scoped aliases, external identifiers and merge redirects.
+- Duplicate-aware, retry-safe ingestion with bounded local source discovery
+  (embedded tags; CUE/NFO/M3U/SFV evidence), conservative billing parsing,
+  duplicate/ambiguous review paths, original/reissue/delta/Virtual Release
+  convergence, and no invented year or Artist.
+- MQS admission and independent metadata/audio assessment, measured source
+  lineage, preferred-media selection without lossy re-encoding of existing MP3,
+  preserve-existing-MP3 / normalize-to-320-CBR-48 kHz policy, atomic publication,
+  Chromaprint fingerprint evidence stored outside the database and full-decode
+  verification.
+- Normalized PostgreSQL metadata only: no audio, images, thumbnails, attachments
+  or other binary objects, including disguised payloads. Multi-volume storage
+  with marker identity, placement, atomic publication, recoverable
+  copy→verify→switch→reclaim moves and no local fallback when a mount is missing.
+- Editorial correction: scoped field/asset locks, review resolution,
+  positive/negative match decisions, audited merge/split preserving favorites,
+  assets, credits, preferred references, listening events and playlist
+  occurrences, conditional Release classification, and versioned correction
+  export/import.
+- Metadata-provider contracts with validated versioned snapshots, normalized
+  cache/budget, circuit administration, artwork acquisition and derivative
+  caching. Optional AI-assisted reconciliation remains advisory only.
+- Durable jobs with per-type controls, global/resource bounds, leases, fencing,
+  retry/cancel/pause, SSE progress and retention; crash-safe publication/commit
+  separation.
+
+### Authentication and security
+
+- Digest-only durable sessions with rotating families, replay-triggered
+  revocation, distinct expiry failures and disabled-account enforcement.
+- Native bearer sessions and a separate browser cookie session boundary
+  (ADR 0009): `HttpOnly` cookies, CSRF/origin protection, no JavaScript-reachable
+  browser bearer.
+- Magic-link, contact verification, recovery, Google linking and native Google
+  sign-in with one-time nonce, passkeys (discoverable sign-in, recent-auth
+  step-up, labels), device authorization, scoped automation credentials and
+  one-time installation bootstrap.
+- Administrative account lifecycle with enable/disable, capability grant/revoke,
+  session revocation, self-change/last-administrator guards, and immediate
+  invalidation of automation credentials belonging to a disabled account.
+- Independent security review remains **outstanding**; the internal review
+  package is not a substitute.
+
+### Administration
+
+- Capability-gated administrative surfaces for catalog review/correction,
+  artwork, storage volumes and moves, jobs/schedules, metadata providers,
+  quality/reassessment, reports, backups, accounts, notifications, metrics and
+  compatibility credentials.
+- Bounded inventories and review evidence, explicit capability/scope
+  enforcement, audit events and guard rails against unsafe/self-destructive
+  operations.
+
+### MQL, playlists and listener state
+
+- Server-owned MQL/`mql/1`: typed field registry, parser with stable positioned
+  errors, bounded complexity, parameterized SQL, server-injected account scope
+  and deterministic keyset pages. Clients do not implement MQL.
+- Static, dynamic and concert playlists with occurrence identity independent of
+  Track identity, ordered entries/sections/notes, revisions, idempotent
+  import modes (`create`/`append`/`replace`), revision-bound export, bounded
+  unavailable-track marking and optional revisioned artwork.
+- Favorites, 1–5 ratings and dislikes as independent canonical facts; playback
+  preferences and a closed 129-entry genre registry (128 ID3 + Christmas) with
+  controlled aliases; bounded seed-ordered autoplay honoring dislikes and
+  exclusions without hiding Tracks from search or explicit playback.
+
+### Listener history and portability
+
+- Account-scoped qualified-play history, recently played Tracks and
+  timezone-aware totals/local-day buckets/Track-Artist-Release charts. Duplicate
+  delivery is one event; attempts and prefetch are never reported as plays.
+- Portable `melodee-user-state/1` export with SHA-256 digest, digest-bound import
+  preview/apply plans, conservative conflict handling, bounded resumable apply,
+  idempotency receipts, unresolved legacy-reference review and a durable
+  `ImportState` job. Historical cumulative summaries stay separate from dated
+  event counts.
+
+### Compatibility adapters
+
+- OpenSubsonic 1.16.1 and music-only Jellyfin adapters over the shared canonical
+  services with revocable per-device compatibility credentials, ranged audio,
+  favorites/ratings, playlists and scrobbling/reporting. Unsupported operations
+  and token-auth limitations are documented honestly.
+- Named-client qualification remains external.
+
+### Sharing and notifications
+
+- Explicit expiring revocable public shares of one static/concert playlist,
+  Release or Track with a one-time 256-bit digest-only token, scope-limited
+  metadata and ranged streaming, bounded metadata-open budget and uniform `404`
+  for expired/revoked/exhausted/unknown tokens. Dynamic playlists cannot be
+  shared.
+- In-app notification inbox with read state and deduplicated occurrences,
+  per-account channel subscriptions, severity/event filtering, email/Telegram
+  delivery status and recovery notices. Live delivery qualification remains
+  external.
+
+### Deployment and operations
+
+- Multi-stage non-root container image, compose candidate, nginx/Caddy examples,
+  `/readyz` dependency readiness, bounded Prometheus metrics, schema
+  preflight/apply (`melodee-api migrate --check --require-current`), one-time
+  bootstrap, extended bounded retention and backup/restore rehearsal.
+- OCI version/revision labels, a reproducible locked release build and tag/version
+  validation. No image, package or release has been published.
+
+### Verification
+
+- Complete unfiltered precheck gate (format, lints, workspace build, unit,
+  doctests, contract, integration, database, ingestion, API, security, media,
+  soak, dependency/licence/advisory policy, manifest, documentation,
+  database-binary rule, version consistency and OpenAPI validation).
+- Contract drift tests in both directions, live-response schema validation,
+  database migration integrity (0000–0057, forward-only, immutable applied
+  checksums) and authentication/authorization regressions.
+- Synthetic 40K/150K/600K benchmarks and a separate-process resource probe are
+  recorded; they are not production capacity or real-corpus qualification.
+
+### Known limitations
+
+- No independent security review; the browser/CSRF boundary has not been
+  exercised through a real HTTPS reverse proxy.
+- Real corpus, NAS/NFS, provider, live Google/SMTP/Telegram, hardware passkey,
+  physical Android/MeloAmp playback and named OpenSubsonic/Jellyfin clients are
+  not qualified.
+- No production-like restore/PITR or upgrade/rollback drill; no multi-arch
+  published image; media-tool distribution/licence decision open.
+- Performance figures are synthetic; production scale/IO variance is unproven.
+- S6-04 historical user-state apply and S6-05 production cutover are on HOLD.
+
+### Outstanding qualification
+
+The controlled external ledger remains authoritative:
+[external qualification ledger](design/evidence/implementation/external-qualification-ledger.md).
+Release does not imply production approval or public support.
+
+### Versioning
+
+`melodee-api` uses Semantic Versioning from `1.0.0`; PATCH is a compatible
+correction, MINOR a compatible addition and MAJOR a breaking contract change.
+`/api/v1` is preserved. Applications adopt Calendar Versioning `YYYY.M.PATCH`
+determined at release time. See [ADR 0010](design/adr/0010-ecosystem-versioning.md)
+and [release process](docs/release-process.md).
+
+## Historical development-era revisions (pre-release; not public releases)
+
+The entries below preserve the engineering history of the implementation. Their
+contract versions (including `1.8.0`, `1.7.0`, `1.6.x` and earlier) were internal
+development revisions and were never published as supported public API versions.
+They were performed against the versions stated in each entry and are not
+rewritten by the `1.0.0` baseline reset.
+
+### Unreleased — 1.8.0 authentication remediation, account lifecycle and contract
+
+- Browser sign-in (magic link, recovery, passkey, Google, bootstrap) now returns
+  `HttpOnly` session cookies and no JavaScript-reachable bearer; native clients
+  keep a bearer and receive no cookies. Decision recorded in ADR 0009.
+- Passkey discoverable sign-in sets the session cookie; added protected-object-free
+  list metadata (label/created/last-used), label editing, one-time flow-cookie
+  cleanup and a real passkey recent-auth step-up that refreshes session freshness.
+- Refresh accepts a browser cookie with no body, requires same-origin for cookie
+  refresh, and keeps the native `accessToken` field.
+- Native Google sign-in: installation-level one-time nonce, verified ID token,
+  linked-identity-only exchange; unlinked identities never create accounts.
+- Fresh-installation bootstrap: local `melodee-api bootstrap` command, one-time
+  digest-only challenge, idempotent resume, and guards against re-initialisation.
+- Administrative account lifecycle: list/detail, enable/disable (revoking sessions
+  and automation credentials), capability grant/revoke, session revocation, with
+  self-change and last-administrator guards.
+- Security fix: automation credentials belonging to a disabled account are now
+  rejected immediately.
+- Public `GET /api/v1/auth/capabilities` discovery for the Auth UI.
+- Canonical listener state: ratings and dislikes as separate facts, playback
+  preferences, a closed 129-entry genre registry (128 ID3 baseline + Christmas
+  extension) with controlled aliases, ingestion genre capture, editorial genre
+  assignment and bounded seed-ordered autoplay candidates that honour dislikes and
+  exclusions without hiding Tracks from search or explicit playback.
+- Server-owned MQL/1: typed field registry, parser with stable positioned errors,
+  bounded complexity, parameterized SQL, server-injected account scope and
+  deterministic keyset pagination (`/mql/fields`, `/mql/validate`,
+  `/mql/execute`).
+- Static, dynamic and concert playlists: occurrence identity independent of Track
+  identity (repeats are intentional), ordered entries with sections/notes,
+  revisioned metadata and entry mutations, `create`/`append`/`replace` imports with
+  idempotency receipts, revision-bound export snapshots, bounded unavailable-track
+  marking, optional artwork through the revisioned artwork pipeline, and playlist
+  occurrence preservation through canonical Track merge/split.
+- Personal listening history and statistics: qualified-play history with keyset
+  pagination, recently played distinct Tracks, totals, local-day buckets with IANA
+  timezone support and bounded Track/Artist/Release charts, all account-scoped;
+  duplicate delivery is one play and unqualified attempts are never reported.
+- User-state portability: portable `melodee-user-state/1` export, digest-bound
+  import preview plans with conservative conflict rules (never overwrite newer
+  local ratings/unlikes/playlist edits), bounded resumable apply with plan
+  revisions, idempotency receipts, reviewable unresolved legacy references,
+  separate historical play summaries, and the durable `ImportState` job handler.
+- S4 exit vertical proof: a canonical Track represented by two Releases keeps one
+  identity and one listener state across alternate memberships, porting to a
+  second account, qualifying playback/history/charts, and preferred-asset
+  replacement; playlist occurrence ids survive.
+- Public sharing: explicit expiring shares of one static/concert playlist, Release
+  or Track with a one-time 256-bit digest-only token, immediate revocation, bounded
+  metadata-open budget, scope-limited public metadata and ranged streaming, and no
+  exposure of the owner's Catalog, listener state or identity; dynamic playlists
+  are refused.
+- Operations/deployment: multi-stage non-root container image, compose stack,
+  nginx/Caddy examples, `melodee-api migrate --check --require-current` schema
+  preflight, bounded Prometheus metrics, extended retention (share access 30 days,
+  retired shares 90 days, import plans 365 days), and an expanded disposable
+  backup/restore rehearsal covering listener state, playlists, listening history,
+  protected passkey objects, artwork and shares (29 compared rows).
+- Notifications: in-app inbox with read state and deduplicated occurrence counts,
+  per-account channel subscriptions (in-app/email/Telegram), severity and event-kind
+  filtering, email delivery through the configured relay with truthful
+  `channel_unconfigured`/`no_verified_contact` status, recovery notices, and an
+  audited persistent control row for every registered job kind.
+- Compatibility: OpenSubsonic 1.16.1 adapter over the shared canonical services
+  (library browse, search, genres, ranged streaming, cover art, favorites, ratings,
+  scrobbling, playlists) with revocable per-device credentials, JSON/XML envelopes
+  and an honest supported-operation matrix; `t`/`s` token auth is explicitly
+  unsupported because only a credential digest is stored.
+- Compatibility: music-only Jellyfin surface (server info, login, views, items,
+  search, artwork redirect, ranged audio, favorites, likes, stopped-session
+  playback reporting, playlists) over the shared canonical services with the same
+  revocable per-device credentials and an honest unsupported list.
+- Performance: added the S4/S5/S6 `listener_benchmark`, fixed Jellyfin item search
+  ordering (11.2 s → 9.5 ms at 600K synthetic Tracks), added a covering
+  listener-report index (history ~26 ms → ~1 ms at 600K) and recorded 40K/150K/600K
+  synthetic results in `docs/benchmarks.md` and `scale-1.8.md`.
+- Resource qualification: added the separate-process API probe (RSS/PSS/FD/threads/
+  CPU/PostgreSQL/children) and recorded sustained mixed-workload and ingestion
+  results; no failures, no child leak, connections returned to zero.
+- OpenAPI 1.8.0: 62 added and 10 re-specified operations, concrete schemas,
+  bidirectional route/artifact drift tests and a published contract diff.
+
+### Unreleased — 1.7.0 administrative/auth/resource work
+
+- Added job and Storage Asset inventories, review evidence detail, notification status and bounded Telegram delivery.
+- Added session refresh (15-minute access / 90-day family) with rotation, replay detection and disabled-account checks.
+- Bounded all external subprocess output and added deterministic containment fixtures.
+- Reworked large-catalog search with trigram and prefix-range indexes; 600K high-frequency p95 improved from 523 ms to 71 ms in the synthetic benchmark.
+- Added bounded notification/asset indexes and OpenAPI 1.7.0.
+
+### Unreleased — concurrent quality assessment
+
+- Fixed a duplicate-current-assessment race when the same Track was ingested concurrently; the retire+insert sequence is serialized by Track identity.
+- The parallel original/reissue convergence regression passed five consecutive runs.
+
+### Unreleased — provider evidence and completion audit
+
+- Documented provider controls/limits and the final authorized-scope audit.
+- Outcome: partially complete; independent review, real corpus/NAS/provider/client and production operations remain external.
+
+### Unreleased — readiness and operations runbook
+
+- Added `/readyz` reporting database and writable-storage readiness; liveness remains dependency-free.
+- Added operational runbook; Telegram, container deployment, metrics and production restore remain gaps.
+
+### Unreleased — storage failure matrix
+
+- Added an unavailable-target move regression proving no partial target state and preservation of the verified source location.
+- Documented storage failure coverage and remaining ENOSPC/NAS/retry gaps.
+
+### Unreleased — ingestion-order convergence
+
+- A reissue-first/original-second ingestion now converges on the same canonical Release and preserves the earliest observed original year.
+- Regression covers the reversed order (the original order behavior remains covered).
+
+### Unreleased — qualification/handoff/S4 documentation
+
+- Added the executable Q1–Q6 Real Library Qualification Program and S4 readiness assessment.
+- Updated downstream handoff to OpenAPI 1.6.2 with corrective changes, Admin UI gaps and fixture instructions.
+- Reconciled root README implementation/qualification claims.
+
+### Unreleased — backup/restore rehearsal
+
+- Added a disposable pg_dump/pg_restore and storage-volume rehearsal; canonical/asset rows and media digest matched after restore.
+- Production PITR/encryption/NAS restore remains external qualification.
+
+### Unreleased — streaming during ingest
+
+- The ingest benchmark can stream published Tracks while a second 40-Track Release is ingested; 2,208 ranged requests completed in 11.9 s with 19.9 ms average / 46.6 ms maximum and zero failures.
+- Real-media/NAS/mixed-cover contention remains qualification work.
+
+### Unreleased — sustained resource soak
+
+- Added a configurable disposable ingest/normalize/report soak; 30 cycles measured RSS 9.2→9.8 MB with stable threads/FDs and bounded pool growth.
+- Longer endurance, PostgreSQL/child/container resources remain qualification work.
+
+### Unreleased — search API benchmark
+
+- Measured the published search endpoint at 40K/150K/600K synthetic Tracks, including p50/p95/p99 and concurrent high-frequency requests.
+- 600K common-term p50 was 494 ms; leading-LIKE scans remain a measured risk, not production qualification.
+
+### Unreleased — CMA LIVE identity
+
+- Live-classified Tracks receive the approved uppercase `(LIVE)` label before identity resolution, remaining distinct from same-title studio Tracks.
+- Regression verifies distinct Track IDs and persisted titles.
+
+### Unreleased — ingestion resilience
+
+- Added invalid-source and Unicode path/title ingest regressions; no partial Release/assets are published.
+- Documented resilience coverage and remaining ENOSPC/read-only/PostgreSQL-restart gaps.
+
+### Unreleased — security assessment/S3-05 package
+
+- Documented verified security controls, residual risks and the long-lived playback refresh gap.
+- Added the independent S3-05 review package; self-assessment is not approval.
+
+### Unreleased — administrative fixture matrix
+
+- Added failed-job retry and asset-lock lifecycle API fixtures.
+- Documented reusable disposable conditions covering the CLI's previously unexercised administrative operations.
+
+### Unreleased — contract inventory/diff
+
+- Generated the 62-operation administrative inventory and 1.6.0→1.6.2 contract diff.
+- Reconciled the CLI 60-operation 1.5.4 matrix plus ingest/normalize enqueue operations to 62; no reproducible 64-operation artifact exists.
+
+### Unreleased — core completion audit
+
+- Recorded the final core completion audit with implemented capabilities, gate evidence, synthetic performance and exact external/authorization blockers.
+
+### Unreleased — process CPU measurement
+
+- Ingest benchmark records process CPU time; 40 Tracks measured 370 ms over 26.6 s, excluding ffmpeg/PostgreSQL CPU.
+
+### Unreleased — loopback streaming measurement
+
+- Ingest benchmark can issue concurrent ranged stream requests after ingest; 200 requests at concurrency 16 completed in 535 ms with zero failures.
+- Streaming during active ingest remains unmeasured.
+
+### Unreleased — ingest/background contention measurement
+
+- Ingest benchmark can run continuous catalog summaries during ingest; 40 Tracks measured 90/min with reports averaging 1.4 ms and peaking at 9.1 ms.
+- Streaming/cover/worker-pool contention remains unmeasured.
+
+### Unreleased — DecentDB CLI adapter
+
+- Added a read-only `decentdb exec` adapter with bound parameters, timeout, row parsing and entity/id/artist filtering; fake-executable fixture verifies the CLI contract.
+- Real DecentDB schema/data compatibility remains qualification work.
+
+### Unreleased — subprocess cancellation
+
+- ffprobe/ffmpeg probe, decode and normalize calls observe the job cancellation predicate and are killed/reaped.
+- Pipeline/Normalize map subprocess cancellation to the durable cancelled outcome; unit test covers forced cancellation.
+
+### Unreleased — ingest cancellation boundary
+
+- Added `ingest_release_with_cancel`, checked before discovery and each Track; cancellation maps to the durable cancelled job outcome.
+- Database test verifies cancellation publishes no Release.
+
+### Unreleased — bounded media subprocesses
+
+- ffprobe/ffmpeg probe, decode and normalization subprocesses now have explicit timeouts; timed-out children are killed and reaped.
+- Unit test forces a timeout and verifies prompt failure.
+
+### Unreleased — ingest cancellation/idempotent replay
+
+- Ingest and Normalize handlers observe durable cancellation at safe boundaries.
+- API test replays the same inbound Release and verifies Release/Track/asset rows do not duplicate.
+- Added normalized search-key plan timing to the synthetic performance evidence.
+
+### Unreleased — ingest benchmark
+
+- Added `ingest_benchmark` with disposable media/database: 40 synthetic one-second Tracks measured 92 Tracks/min, 647 ms/Track, 9.6 MB process RSS and 23.7 s for 20 WAV→MP3 conversions.
+- Synthetic duration/RSS/storage limits documented; no real-media or scale qualification is claimed.
+
+### Unreleased — provider boundary, measurements and handoff
+
+- Added `from_decentdb_export`: a bounded read-only `melodee_provider_candidates` export adapter with deterministic Unicode/malformed-row tests.
+- Recorded current 40K/600K synthetic report and 40K footprint measurements; real-media/throughput/RSS gaps are explicit.
+- Published `docs/downstream-handoff.md` for CLI/Admin/Auth UI/Android/Meloamp adoption of OpenAPI 1.6.0.
+
+### Unreleased — admin ingest/normalize enqueue
+
+- Added capability-gated `POST /api/v1/admin/jobs/ingest` and `/normalize` with active-volume/safe-inbound-path validation and audit.
+- OpenAPI 1.6.0 publishes both request/response schemas.
+
+### Unreleased — native ingest and normalize jobs
+
+- Added `IngestHandler`: bounded `inbound/` release discovery through the canonical pipeline, audit/progress and worker registration.
+- Added `NormalizeHandler`: staged audio conversion to the accepted MP3 profile with profile verification.
+- API tests demonstrate disposable inbound audio becoming a published, streamable Track, and WAV normalization.
+
+### Unreleased — bounded reconcile job
+
+- Added a `ReconcileHandler` for bounded inline legacy rows; it runs the no-write reconciliation service, records an audit summary and is registered in the worker loop.
+- API test verifies the job succeeds without changing Catalog rows.
+- C6 contract test now validates a live correction export followed by a dry-run import report.
+- Ingest, Normalize and ImportState handlers remain.
+
+### Unreleased — C6 job event stream contract
+
+- OpenAPI 1.5.4 documents the bounded `text/event-stream` job-progress response and `once=true` verification query.
+
+### Unreleased — C6 report CSV contract
+
+- OpenAPI 1.5.3 documents `format=json|csv` and `text/csv` responses for every report read.
+
+### Unreleased — C6 legacy import contract
+
+- OpenAPI 1.5.2 adds bounded legacy export/preview/reconcile/inventory schemas and validates the live reconcile report.
+
+### Unreleased — C6 correction export contract
+
+- OpenAPI 1.5.1 adds bounded correction-export/import schemas and validates the live export document.
+- Interactive logout and C6 review/MQS/storage/reporting schemas remain included.
+
+### Unreleased — interactive logout
+
+- Added `POST /api/v1/auth/logout` for interactive sessions: revokes the session family, records `auth.logout`, and clears the HttpOnly session/CSRF cookies.
+- API test verifies cookie and bearer invalidation; Auth UI sign-out added.
+- Added C6 review, lock, merge/split, match-decision and MQS assessment/reassessment schemas with serialized-response validation.
+
+### Unreleased — API security headers
+
+- Health/API responses now include `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and a restrictive CSP.
+- Contract test asserts the headers; browser/S3-05 security qualification remains.
+
+### Unreleased — C6 scopes, absolute device URI and Auth UI
+
+- Automation/device scopes now include `reporting.read`, `operations.read/write`, `catalog.admin.read/write`; admin routes require both the credential scope and the account capability.
+- Device start returns an absolute `{MELODEE_PUBLIC_BASE_URL}/auth/device` URI; a new authenticated approval-details endpoint exposes account/client/scopes/expiry before consent.
+- Completed OpenAPI request/response schemas for C6 report, job, schedule, progress, snapshot and storage controls; added serialized-response and scope-escalation/revocation tests.
+- Added an initial sibling Auth UI (Vite/React/Mantine) with magic-link sign-in, device-code consent and approve/deny; HttpOnly session cookie + CSRF + same-origin enforcement, CSP/security headers, 3 UI tests and build pass.
+- Acknowledged CLI C4 commit `50f36c4`. Browser/device qualification, CSP review and S3-05 review remain.
+
+### Unreleased — device login audit (S3-03, in progress)
+
+- Successful device-authorization token issuance records `auth.login` with `method=device`; API test asserts one event.
+- Auth UI, CLI C4 storage/revocation UX and independent security review remain.
+
+### Unreleased — integrity probe job (S2-05, in progress)
+
+- Added `ProbeHandler` for `action: verify` jobs: streams the stored asset through SHA-256, checks digest/byte size, audits success, and quarantines on mismatch with a permanent failure.
+- API test verifies healthy bytes and then corrupts the file to confirm quarantine. Large-file/scheduled probe qualification remains.
+
+### Unreleased — queued quarantine/release jobs (S2-02, in progress)
+
+- The storage lifecycle handler now accepts queued `quarantine`/`release-quarantine` actions in addition to moves.
+- API test verifies both transitions through the durable worker; direct admin endpoints remain.
+- Real NAS/NFS/recurring operational qualification remains.
+
+### Unreleased — provider circuit metrics in reports (S2-06, in progress)
+
+- Provider JSON/CSV reports now include `circuits` and `openCircuits`.
+- API assertion covers the empty state; real-provider health interpretation remains qualification work.
+
+### Unreleased — scheduled move rehearsal (S2-05, in progress)
+
+- Added an API test that schedules a `publish` move payload, materializes the due occurrence and executes the durable `MoveHandler`; the asset reaches the second volume.
+- Recurring/NAS/NFS operational qualification remains.
+
+### Unreleased — asset quarantine/release (S2-02, in progress)
+
+- Added `0040_asset_quarantine`, `POST /admin/storage/assets/{id}/quarantine` and `.../release-quarantine` (admin_storage, audited).
+- Quarantined assets retain bytes/locations but are excluded from playback; release restores streaming. API test covers both transitions.
+- OpenAPI 1.3.0 (98 paths/110 operations, digest `a147de41e538…`), CLI pin handoff updated.
+
+### Unreleased — scheduled job payloads (S2-05, in progress)
+
+- Added bounded `job_schedule.payload_json`; due occurrences copy it into `job_argument`.
+- Schedule creation accepts optional `payload`; schedule DTOs expose `hasPayload`.
+- Database test verifies the payload reaches the enqueued job. Scheduled-move operator/qualification coverage remains.
+
+### Unreleased — provider circuit administration (S2-03/S2-05, in progress)
+
+- Added `GET /admin/providers/circuits` and `DELETE /admin/providers/circuits/{host}` (admin_catalog) to inspect/reset provider circuits, with audit.
+- OpenAPI additively advances to **1.2.0**, 96 paths/108 operations, digest `39d79865b477…`; CLI pin handoff updated.
+- Real provider terms/corpus remain.
+
+### Unreleased — OpenAPI gate hardening
+
+- The `openapi` precheck now verifies every schema-ref target resolves, every `{path}` parameter is documented and every operation has a success response.
+- Existing served-artifact, live-response schema and route-mounted tests remain.
+
+### Unreleased — contract route coverage regression
+
+- Added a contract test that fills every published OpenAPI path parameter, dispatches every documented method through the router and rejects 404/405 (route/operation drift).
+- Lazy-pool acquisition is bounded so the route sweep remains fast without a database.
+- This complements the existing served-artifact equality, required-path and live-response JSON-Schema tests.
+
+### Unreleased — persistent provider circuit (S2-03/S2-05, in progress)
+
+- Added `provider_circuit` metadata: five consecutive failures open a provider host for five minutes; open circuits are refused before any network attempt, and success resets the state.
+- Database test covers open, cooldown and reset. Retry/DNS hardening and real-provider qualification remain.
+
+### Unreleased — provider DNS/private-address hardening (S2-03/S2-05, in progress)
+
+- Provider artwork resolution now rejects private, loopback (except explicit test hosts), link-local, unspecified and multicast addresses, and pins the resolved address for the request to limit DNS rebinding.
+- Added address-policy unit coverage. Persistent circuit state and real-provider qualification remain.
+
+### Unreleased — bounded provider artwork retry (S2-03/S2-05, in progress)
+
+- Provider artwork fetch now retries 429/5xx/transport failures at most twice with Retry-After-aware, capped backoff.
+- Unit test serves 503 then 200 and verifies exactly two attempts.
+- Persistent circuit state, real provider terms and DNS-rebinding hardening remain.
+
+### Unreleased — loopback HTTP cover rehearsal (S2-05, in progress)
+
+- Extended `cover_benchmark` with `MELODEE_BENCH_HTTP=1`: 300 variant requests at concurrency 16 over an in-process loopback server.
+- Reference-host result: 56.1 ms cold / 43.8 ms warm, zero failures; direct storage ~0.30 ms/variant.
+- Still excludes a reverse proxy, real network, unrelated concurrent traffic and real provider artwork.
+
+### Unreleased — automation self-revocation (S3-03, in progress)
+
+- Added `DELETE /auth/automation-tokens/self`: an automation credential can revoke only itself; interactive sessions are refused.
+- API test verifies self-revocation and immediate 401 on reuse. The route is intentionally outside the scope allowlist but cannot affect another token.
+- Contract 1.1.0 adds this operation; digest updated. Device/CLI storage UX and independent security review remain.
+
+### Unreleased — queued storage move (S2-02, in progress)
+
+- Added bounded `0037_job_argument` payloads, `POST /admin/storage/assets/{asset_id}/move-jobs`, and a durable `MoveHandler` registered for `Publish` jobs.
+- The handler opens both mounted volumes by recorded markers and executes the verified copy→switch→reclaim move with worker audit. API test verifies the asset moves to the second volume.
+- OpenAPI advances additively to **1.1.0** (new operation; digest `cf1563082facc…`). NAS/NFS/stale-handle and quarantine qualification remain.
+
+### Unreleased — synthetic report write-contention measurement (S2-06, in progress)
+
+- Added `MELODEE_BENCH_CONTENTION` to the guarded report benchmark: concurrent event-insert workers during report queries.
+- Reference-host 40K result: catalog 17 ms, ingestion rollup 278 ms, contention wait 1.06 s.
+- This measures PostgreSQL write/IO contention only; report-data dependence, playback/ingestion/cover mixed workloads, large exports and CLI/Admin parity remain.
+
+### Unreleased — S1-06 contract correction and acceptance review
+
+- OpenAPI 1.0.1: `Membership.track` now references `TrackRef {id,title}`; public identifier schemas carry UUID formats; protected operations document 401/403. Provenance/digest updated (`9dfd…`); URL major remains `/api/v1`.
+- Added live-response JSON-Schema validation for nested TrackRef, required/nullable fields, pagination cursors, error envelopes and public UUID-only identifiers.
+- Added full 15-owned + 3-exclusive Virtual Release server evidence (18 canonical memberships, no copies) and an explicit capability-gated preferred-media switch requiring an available asset with a verified location and recording audit; automatic upgrades remain disabled.
+- Reviewed the CLI C3/flagship proof; S1-06 is VERIFIED at packet scope. Real-corpus/NAS/device, client playback and production auth remain open; the CLI must re-pin 1.0.1/`9dfd…` itself.
+
+### Unreleased — bounded soak regression (gate completeness)
+
+- Added `tests/soak.rs`: 200 session cycles, 200 job cycles and 50 report queries against a disposable database, no sleeps, 60 s ceiling.
+- Configured `suite:soak` in the gate and CI database job. The full gate now executes all 30 checks with no skips.
+- This is churn regression only; 24-hour endurance/resource-leak qualification remains S6.
+
+### Unreleased — security regression suite (S0-06/S3)
+
+- Added configured `tests/security.rs` covering missing/malformed bearer rejection with correlation ids, admin capability denial, automation-scope escalation denial, public openapi/health access and bounded invalid cursors.
+- The full gate now executes `suite:security`; `suite:soak` remains the only planned gate gap.
+- This is regression coverage, not the independent security review required by S3-05.
+
+### Unreleased — device attempt budget (S3-03, in progress)
+
+- Added `0036_device_attempt_budget`: 10 approval/denial attempts per account per 15 minutes, returning `429 too_many_device_attempts`; stale attempts clean up after one day.
+- API test exhausts the budget. Auth UI/real CLI integration/security review remain.
+
+### Unreleased — synthetic 100-cover derivative rehearsal (S2-05, in progress)
+
+- Added guarded `cover_benchmark`: 100 generated covers, 300 JPEG derivatives.
+- Reference-host direct storage/service result: seed 80.0 s, cold 300 variant resolutions 90.4 ms total (0.30 ms avg), warm 88.8 ms (0.30 ms avg), 468 KiB.
+- Not HTTP/reverse-proxy, concurrent grid, real-provider or real-cover qualification.
+
+### Unreleased — synthetic 600K report rehearsal (S2-06, in progress)
+
+- Parameterized the guarded report benchmark with `MELODEE_BENCH_TRACKS` (up to 600,000) and spread seeded rows across the 24-hour reporting window.
+- 600K reference-host result: catalog 105 ms, two-day ingestion rollup from 600K effects 2,765 ms, jobs 3 ms, storage 1 ms, seeding 44 s.
+- Still synthetic: no contention, privacy small-cohort, large-export or CLI/Admin qualification.
+
+### Unreleased — complete OpenAPI route coverage (S1-06, in progress)
+
+- Expanded `openapi/v1/openapi.json` from the native-client subset to every implemented versioned route: 91 paths/103 operations, including admin operations and all auth/passkey/Google/device flows.
+- The gate OpenAPI check and served-vs-checked-in contract test still pass.
+- Generic success/error responses are documented for admin/auth operations; request/response schemas for those surfaces can be refined additively.
+
+### Unreleased — synthetic 40K report rehearsal (S2-06, in progress)
+
+- Added guarded `report_benchmark` binary seeding 40K Tracks/events/ingestion effects and timing catalog/ingestion/job/storage reports.
+- Reference-host synthetic result: catalog 9 ms, two-day ingestion rollup from 40K effects 206 ms, jobs 2 ms, storage 2 ms; seeding 2.6 s.
+- Documented synthetic/warm-cache/no-contention limits; 600K, privacy small-cohort review, MQL and CLI/Admin parity remain.
+
+### Unreleased — optional WebAuthn AAGUID allowlist (S3-01, in progress)
+
+- Added `MELODEE_WEBAUTHN_ALLOWED_AAGUIDS` (comma-separated 32-hex, normalized).
+- When configured, registration rejects authenticators outside the allowlist before storing a credential, returning `422 passkey_attestation_not_allowed`.
+- Added config validation and an API rejection test. This is an operator policy, not FIDO MDS/attestation-chain validation.
+
+### Unreleased — report cost instrumentation (S2-06, in progress)
+
+- Catalog, storage, quality, provider and job reports now emit `Server-Timing: report;desc=<domain>;dur=<ms>` for JSON and CSV responses.
+- API test asserts the timing header. This is observability instrumentation, not yet a representative 40K/600K performance qualification; measured cost and CLI/Admin surfaces remain.
+
+### Unreleased — read-only legacy reconciliation (S2-01, in progress)
+
+- Added `POST /admin/legacy/reconcile`: validates a bounded legacy export and reports canonical Track candidates by normalized title plus optional duration tolerance.
+- Outcomes are matched/ambiguous/unmatched with explicit `writes:false`; nothing is auto-accepted.
+- API test verifies candidate ids and an unchanged Track count. Actual protected-export import/rehearsal remains.
+
+### Unreleased — device denial and cleanup (S3-03, in progress)
+
+- Added `POST /auth/device/deny` for recent-session denial; polling a denied code returns `access_denied`.
+- Cleanup removes device codes after a 30-day post-expiry retention.
+- API test covers denial; database cleanup test covers expired code removal.
+- Auth UI, real CLI integration and security review remain.
+
+### Unreleased — headless CLI device authorization (S3-03, in progress)
+
+- Added `0035_device_authorization` and API-side device grant endpoints (`/auth/device/code`, `/auth/device/approve`, `/auth/device/token`).
+- Device/user codes are digest-only; approval requires a recent interactive session; polling respects the advertised interval; an approved grant yields exactly one normal scoped automation credential.
+- Added API coverage for pending, approval, token issuance/use, replay rejection and invalid client id.
+- Auth UI/verification page, real CLI C4 integration, device matrix and security review remain.
+
+### Unreleased — artwork derivative cache budget (S2-05, in progress)
+
+- Added `POST /admin/artworks/prune-cache` with distinct-byte accounting.
+- Evicts variants of retired artwork revisions oldest-first until `maxBytes`; current revisions and source rows are never evicted, and files are removed only when no remaining reference exists.
+- API test verifies retired derivatives are gone while the current revision still serves.
+- Broader storage quota/private-cache policy remains.
+
+### Unreleased — opt-in provider artwork acquisition (S2-05, in progress)
+
+- Added `MELODEE_ARTWORK_PROVIDER_HOSTS` and `POST /admin/artworks/{kind}/{id}/fetch`.
+- Fetches only explicitly allowlisted hosts, requires HTTPS except loopback tests, disables redirects, bounds bodies to 10 MiB and accepts JPEG/PNG only; downloaded bytes still use the normal artwork validation/derivative pipeline.
+- Added a local-server API test for successful import and non-allowlisted rejection. Real provider terms/coverage and private cache/quota remain.
+
+### Unreleased — discoverable passkey sign-in (S3-01, in progress)
+
+- Added `0034_passkey_sign_in_ceremony` and public `GET /auth/passkeys/sign-in/start` / `POST /auth/passkeys/sign-in/finish`.
+- The sign-in ceremony is bound to an HttpOnly cookie; the assertion resolves the credential globally, verifies signature/user handle/counter, advances state and issues a durable session plus an `auth.login` event.
+- Extended the synthetic Ed25519 API test through full passkey sign-in.
+- Attestation policy, auth UI and security review remain.
+
+### Unreleased — WebAuthn registration/assertion completion (S3-01, in progress)
+
+- Added `POST /auth/passkeys/register/finish` and `POST /auth/passkeys/authenticate/finish` using passkey-auth: full challenge/origin/RP/UV/signature/counter verification.
+- Registration stores COSE public keys as protected files and persists credential id/counter/transports/AAGUID/backup state; assertions persist the advanced counter/backup state before responding.
+- Added a synthetic Ed25519 end-to-end API test covering registration, assertion, counter persistence and listing.
+- Remaining: unauthenticated passkey sign-in, attestation/MDS policy, auth UI and security review.
+
+### Unreleased — S1-06 authorization, OpenAPI contract, CLI test credential
+
+- S1-06 is no longer on authorization HOLD: the owner authorized `melodee-cli` integration, and its C0/C1/C2A/C2B are independently verified. The full vertical proof remains in progress.
+- Published the authoritative OpenAPI 3.1 artifact at `openapi/v1/openapi.json`, served unauthenticated at `GET /api/v1/openapi.json` with a contract version/ETag. Gate and contract tests validate versioning, operationIds, required paths and served-vs-checked-in equality.
+- Documented URL-major/contract-version rules and client negotiation in `docs/api-versioning.md`.
+- Added an explicitly guarded, disposable scoped CLI test credential (`MELODEE_ALLOW_TEST_CREDENTIALS=1`) for initial C3 integration; normal bearer/scope enforcement applies and full native CLI auth remains S3-03/C4.
+
+### Unreleased — WebAuthn ceremony start phase (S3-01, in progress)
+
+- Added passkey-auth 0.3.2 (MIT/Apache) and relying-party configuration (`MELODEE_WEBAUTHN_RP_ID/RP_NAME/ORIGIN`), requiring user verification and user handles.
+- Added `0033_passkey_ceremony` durable short-lived state and register/authenticate start endpoints returning browser-ready challenges.
+- API test covers challenge shape, persisted ceremony state and the no-passkey conflict. Finish/verification endpoints and credential field persistence remain.
+
+### Unreleased — login audit events and Google flow cleanup (S3-01, in progress)
+
+- Successful magic-link, recovery and Google sign-in flows record compact `auth.login` events with a method reason.
+- Cleanup removes expired Google browser-flow rows in addition to expired nonces.
+- API tests assert login events for magic-link and recovery.
+
+### Unreleased — Google sign-in for linked identities (S3-01, in progress)
+
+- Added `0032_google_sign_in_flow` (nullable account, explicit `link`/`sign_in` purpose).
+- Added public `GET /auth/google/sign-in/start` and callback: state/nonce/PKCE flow, code exchange, token/nonce verification, linked-subject lookup and durable session issuance.
+- Unlinked Google subjects are refused; no account creation or email joining. Controlled flow test covers linking followed by sign-in.
+
+### Unreleased — Google browser authorization-code flow (S3-01, in progress)
+
+- Added `0031_google_flow` with account-bound state/nonce digests and expiry.
+- Added `GET /auth/google/start` (recent session) generating state, nonce and PKCE S256, holding the verifier only in an HttpOnly/SameSite cookie, and `GET /auth/google/callback` (public) consuming state once, exchanging the code, verifying the ID token/nonce and linking.
+- Controlled JWKS/token test exercises exchange/verification and replay rejection. Unauthenticated sign-in/account creation, real Google/cookie deployment testing, auth UI and security review remain.
+
+### Unreleased — CSV parity for operational reports (S2-06, in progress)
+
+- Catalog, storage, quality, jobs and provider reports accept `?format=csv` in addition to JSON.
+- Nested maps flatten to `metric,key,value` rows with formula-prefix/quoting protection; scalar metrics use an empty key.
+- Catalog CSV API test asserts content type and flat rows.
+
+### Unreleased — passkey management and Google nonce cleanup (S3-01, in progress)
+
+- Added session-only `GET /api/v1/auth/passkeys` and recent-auth `DELETE /{id}`; revoking the last usable path (contacts + identities + passkeys) returns 409.
+- Usable-path counting now includes active passkeys.
+- Cleanup removes expired Google nonces after a 24-hour post-expiry retention.
+- Tests cover passkey path counting and nonce cleanup. WebAuthn enrollment/assertion validation and browser OAuth remain.
+
+### Unreleased — Google ID-token linking (S3-01, in progress)
+
+- Added Google configuration (`MELODEE_GOOGLE_CLIENT_ID` with issuer/JWKS defaults).
+- Added `0030_google_nonce` and account-bound one-time nonce creation/consumption.
+- Added RS256/JWKS/issuer/audience/expiry/nonce verification and authenticated `POST /auth/google/nonce` + `/link`; no email-based joining or account creation.
+- Tests cover a locally served JWKS/test token and nonce one-time/expiry/account binding. Browser OAuth flow, unauthenticated sign-in and real Google testing remain.
+
+### Unreleased — measured source lineage for AQS (S2-04, in progress)
+
+- Added `0029_asset_lineage`: nullable bitrate/source-lineage facts on `media_asset`, with unknown kept null.
+- Ingestion derives lineage from inspected source codec and uses it for AQS/combined; reassessment reads stored lineage instead of reverting to unknown.
+- Quality API test asserts available AQS/combined and no unknown-lineage flag for a verified WAV source. Transcode/known-lossy detection and real calibration remain.
+
+### Unreleased — legacy export preview (S2-01, in progress)
+
+- Added a bounded no-write preview for a JSON legacy Track export: required-field validation, accepted/rejected rows with stable reasons, provider-id mapping, deferred/unknown-field reporting and explicit `writes:false`.
+- Added `POST /api/v1/admin/legacy/preview` (`admin_catalog`, 8 MiB body, 50,000 rows); unit/API tests cover the contract, invalid schema and non-mutation.
+- Actual protected-export reconciliation/rehearsal remains open.
+
+### Unreleased — ordered alias scopes in ingestion (S2-01, in progress)
+
+- Artist resolution now accepts ordered alias scopes; the first scope with one alias wins, ambiguity stops fallback, and empty scopes fall through to exact-name resolution.
+- Ingestion consults `ingestion` then the input `sourceNamespace`, enabling source-specific curated aliases without hard-coding one scope.
+- DB test covers ordered precedence, isolation and ambiguity.
+
+### Unreleased — merge-journal import policy (S2-01, in progress)
+
+- Correction export now includes Track merge-journal entries (source/target ids, actor, reason, merged time, reversal state).
+- Import validates merge entries but never replays them; they are reported under `merges.skipped` for operator review, so importing an untrusted document cannot retire identities. API test verifies the live Track count is unchanged.
+
+### Unreleased — legacy C# Track field inventory (S2-01, in progress)
+
+- Added a versioned field-by-field mapping for the architecture 09 §7.1 C# Track inventory: native ownership, direct/derived/deferred/import-only/external-id disposition and constraints.
+- Exposed `GET /api/v1/admin/legacy/track-fields` for migration tooling; unit/API tests assert completeness and non-blank ownership.
+- This is a mapping contract, not an actual legacy data import/reconciliation rehearsal.
+
+### Unreleased — reference calibration harness (S2-04, in progress)
+
+- Added `src/calibration.rs`: deterministic synthetic reference cases for metadata scores/contradictions, unknown-lineage null AQS and a would-be upgrade remaining review.
+- Added `GET /api/v1/admin/quality/calibration` with an explicit `synthetic_reference` evidence scope, failure list and automatic-upgrade counters; API/unit tests assert zero failures/auto-upgrades.
+- Real labelled calibration corpus, final weights and margins remain open.
+
+### Unreleased — passkey protected objects and registry (S3-01, in progress)
+
+- Added `0028_auth_passkey`: protected public-key objects referenced by digest/volume/path/size and a passkey credential registry (opaque id, object, sign count, transports, AAGUID, backup state, revocation).
+- Added `src/auth/passkey.rs`: publish/register/list/read/revoke with duplicate/foreign-object guards; public-key bytes stay in storage.
+- DB test covers store/register/list/read/revoke and reference-only storage. WebAuthn assertion validation/API remain.
+
+### Unreleased — explicit report timezones (S2-06, in progress)
+
+- Added `0027_report_timezone`: rollups are keyed by metric/bucket/scope/timezone.
+- Ingestion report recompute/read accepts a validated IANA timezone (default UTC), groups with `AT TIME ZONE`, and generates local-day buckets; DST is handled by PostgreSQL.
+- Added `timezone` query support and invalid-zone rejection; tests compare UTC/local totals.
+
+### Unreleased — immutable report snapshots (S2-06, in progress)
+
+- Added `0026_report_snapshot`: bounded JSONB report documents with kind/generation/dictionary version and public ids.
+- Added capture/list/read endpoints for catalog/storage/quality/jobs/provider snapshots and 730-day snapshot retention in the Cleanup handler.
+- API test captures/lists/reads a catalog snapshot; cleanup test verifies old snapshot removal.
+
+### Unreleased — scheduled report rollup job (S2-06, in progress)
+
+- Added the `report` job kind to job/control/schedule constraints with a seeded control row.
+- Added `ReportHandler` recomputing 1–90 days of ingestion rollups from the durable job batch size; registered it in the binary worker loop after Reassess/Cleanup.
+- Database test runs a Report job through the kind-filtered runner and verifies materialized coverage rows.
+
+### Unreleased — optional AIR decision boundary (S2-04, in progress)
+
+- Added `0024_air_decision` and `src/air.rs`: strict candidate-bound request/response schema, hard timeout, accept/reject/abstain, and advisory persistence with model/evidence references.
+- Wrong candidate ids, extra fields, out-of-range confidence and timeouts are rejected; a reject decision records evidence without creating or deleting identity.
+- AIR remains disabled in ingestion; calibration, approved model scopes and privacy review remain open.
+
+### Unreleased — SMTP authentication mail delivery (S3-01, in progress)
+
+- Added optional SMTP configuration (host/port, username/password redacted, from, STARTTLS/implicit TLS/loopback-only plaintext, public base URL).
+- Added lettre/rustls delivery wired into startup, using the existing magic-link/contact/recovery endpoints. One-time tokens are not logged.
+- Tests cover config validation/redaction, purpose-specific links, remote-plaintext refusal and delivery to a controlled local SMTP relay.
+- Dependency licences recorded (lettre MIT, CDLA-Permissive-2.0 webpki-roots, 0BSD quoted_printable); build scripts disable ccache in `.cargo/config.toml`.
+
+### Unreleased — report rollup retention (S2-06, in progress)
+
+- Added bounded rollup deletion (30–3650 days; Cleanup uses 730).
+- The Cleanup handler now combines auth metadata, provider-cache purge and rollup retention into one job and reports a single removed count.
+- Cleanup test inserts a year-2000 rollup and verifies removal.
+
+### Unreleased — cleanup job handler (S2-05, in progress)
+
+- Added `CleanupHandler` removing expired authentication sessions, links and request-budget windows through the durable job runner.
+- The binary worker loop now tries Reassess first and Cleanup second; it sleeps only when neither kind is due.
+- Database test enqueues a Cleanup job and verifies expired auth metadata is removed.
+
+### Unreleased — binary worker loop (S2-05, in progress)
+
+- Added kind-filtered job claiming (`claim_next_kind`) and `run_once_kind` so specialized handlers cannot consume jobs they do not implement.
+- The binary now starts a worker loop when the native API is configured, claiming only `Reassess` jobs with `ReassessHandler`, using a 30-second lease with idle/error backoff and shutdown abort.
+- Database test proves a queued Cleanup job is left untouched while Reassess runs.
+
+### Unreleased — reassess job handler (S2-04, in progress)
+
+- Added `ReassessHandler`, a library job handler that runs the bounded stale-assessment sweep using the job's per-type batch size, reports progress and returns transient failures for retry.
+- Reporting test enqueues a `Reassess` job, runs it through `jobs_runtime::run_once`, and verifies a third assessment revision. The binary worker loop remains unstarted.
+
+### Unreleased — bounded quality reassessment (S2-04/V24, in progress)
+
+- Added stale-policy/age detection and bounded reassessment from stored Track, credits, membership, artwork and preferred-asset facts; each reassessment appends a revision and retires the previous current row.
+- Added `POST /api/v1/admin/quality/reassess?limit=` with audit counts. Unknown lineage keeps AQS/combined null.
+- Reporting test marks policy drift, runs the sweep and verifies a fresh revision.
+
+### Unreleased — MQS/AQS assessment persistence (S2-04/V24, in progress)
+
+- Added `0023_quality_assessment`: one current assessment per Track plus revision history with policy/registry versions, nullable metadata/audio/combined scores, freshness, eligibility, compact evidence mask and normalized concern flags.
+- Added `src/store/quality.rs`: transactional replace/append and current read model.
+- Ingestion records the reference MQS-M/AQS assessment for committed Tracks; unknown source lineage leaves AQS/combined `NULL` with a `source_lineage_unknown` flag rather than zero.
+- Added `GET /api/v1/admin/tracks/{id}/quality`; quality report coverage is computed as current/partial/missing.
+- AIR, calibration, bounded reassessment, C# inventory reconciliation and automatic upgrades remain open.
+
+### Unreleased — quality/admission report (S2-06, in progress)
+
+- Added `GET /api/v1/admin/reports/quality`: review cases by state/reason, open count and oldest age, last-24h attempt outcomes, committed effect outcomes and generation instant.
+- The report explicitly returns `assessmentCoverage: missing`; MQS/AQS assessment persistence remains V24, so review cases are not presented as scores.
+- Reporting test records an open review and asserts the quality summary.
+
+### Unreleased — versioned correction export/import (S2-01, in progress)
+
+- Added schema-versioned correction JSON for curated aliases, scoped match decisions, active field locks and Track asset locks; merge journals are deliberately excluded.
+- Added capability-gated export and dry-run/idempotent import: bounds/schema validation, equal-value skips, conflicting values reported without overwrite, and importer-identity audit rows.
+- API test covers export, dry-run, replay idempotency, new alias/decision creation, conflicting lock preservation and unsupported-schema rejection.
+
+### Unreleased — artwork cache pruning (S2-05, in progress)
+
+- Artwork imports serialize per owner with a transaction advisory lock before retiring/replacing the current revision.
+- Added `POST /api/v1/admin/artworks/prune`: retain the last N (0–100, default 2) revisions, remove older derivative rows and delete files only when no remaining variant references the path. Authoritative artwork rows remain; audit records counts.
+- Test creates two distinct images, verifies 100/250/500 variants across revisions, prunes revision 1, and confirms the old URL is 404 while the current revision still serves with shared-path safety.
+
+### Unreleased — provider and operations reports (S2-06, in progress)
+
+- Added live provider summary (snapshots by status/provider, cache/negative/expired entries, retained budget windows) and operations summary (jobs by state/kind, last-24h attempt outcomes, oldest queued age, retrying/failed/cancel-request counts).
+- Added capability-gated `GET /api/v1/admin/reports/providers` and `/jobs`; the reporting API test asserts a completed Probe job and zero-cache provider coverage.
+- Quality/AIR report scopes, retained rollups, timezone policy, CLI/Admin surfaces and measured report cost remain.
+
+### Unreleased — external identity linking (S3-01, in progress)
+
+- Added `0022_auth_external_identity`: account-owned provider/issuer/subject rows with one active subject per issuer and link/verification/unlink instants.
+- Added `src/auth/linking.rs`: idempotent linking for already-validated assertions, subject conflict detection, compact events, usable-path counting and serialized unlink that refuses to remove the last verified contact/external identity.
+- Added session-only `GET /api/v1/auth/identities` and recent-auth `DELETE /{id}`; cross-account ids return 404 and last-path removal 409.
+- Tests cover idempotence, unique subject/conflict, last-path guard, contact-provided path and API behavior. Google/WebAuthn assertion validation and provider callbacks remain.
+
+### Unreleased — ordinary email recovery (S3-01, in progress)
+
+- Added `0021_auth_recovery` with a purpose-separated one-time recovery link.
+- Added public `POST /api/v1/auth/recovery` and `/confirm`: non-enumerating requests, fixed-window recovery budget, optional binding, atomic consumption, revocation of every existing session family, an `auth.recovery` event and a fresh durable session.
+- API test covers delivery, existing-device revocation, fresh-session use, replay 401, unknown-address non-enumeration and one audit event.
+
+### Unreleased — scoped aliases in ingestion resolution (S2-01, in progress)
+
+- Added `resolve_or_create_artist_scoped`: precedence is accepted external identity, unique curated alias for the requested scope, exact normalized-name candidates, then creation. Two aliases in one scope are ambiguous and create nothing.
+- Ingestion now resolves main Artists and credits with scope `ingestion`; unchanged unscoped calls retain their previous behavior. A string match outside the scope cannot join an Artist.
+- Database test covers scoped reuse, no global fallback, other-scope isolation and two-alias ambiguity.
+
+### Unreleased — artwork variants (S2-05, in progress)
+
+- Added `0020_artwork`: revisioned artwork selections with one current row per owner and precomputed derivative metadata (digest, dimensions, volume-relative path, byte size) only.
+- Added `src/artwork.rs`: bounded ffprobe validation, 100/250/500 square JPEG derivatives (recipe v1), deterministic auxiliary publication, revision replacement and immutable variant lookup.
+- Added capability-gated 10 MiB artwork upload and public immutable delivery with strong digest ETag, one-year immutable cache, conditional 304 and 404 for unknown revision/size.
+- API test exercises a real non-square PNG, square crops, all sizes, ETag/304, revision replacement, invalid input and storage metadata. Provider artwork, cache eviction and cover-grid burst qualification remain.
+
+### Unreleased — session/device management and auth events (S3-01, in progress)
+
+- Added `0019_auth_events`: compact metadata-only authentication security events.
+- Added account session/device management: list active sessions with a current flag, revoke one session family by public id, and revoke every other device while keeping the caller. Another account's session id is indistinguishable from unknown. Revocation advances family state so all tokens in it fail immediately.
+- Added conservative set-based cleanup for expired sessions/families/links/budget windows with a 24-hour post-expiry retention; live sessions are untouched.
+- Tests cover listing/current flag, remote revocation, caller preservation, other-device logout, audit rows, cross-account 404 and cleanup.
+
+### Unreleased — recent-authentication step-up (S3-01, in progress)
+
+- Added a step-up freshness check for sensitive account actions: the request identity records the interactive session issue instant; actions such as minting automation credentials or enrolling a contact require a session issued within the five-minute reference window and return `403 reauthentication_required` otherwise. Automation credentials never satisfy step-up.
+- API test ages a session, verifies both denials, and proves a fresh sign-in restores the action.
+
+### Unreleased — contact enrollment and verification (S3-01, in progress)
+
+- Added `0018_auth_contact_verification`: one-time link purposes are now `sign_in` and `verify_contact`.
+- Added session-only `POST/GET /api/v1/auth/contacts` and public `POST /api/v1/auth/contacts/verify`: normalized contact enrollment, purpose-separated one-time verification, atomic verified state, another-account conflict and replay rejection.
+- Contact verification and sign-in share digest-only links/budgets but cannot be substituted for each other. Tests cover enroll→verify→sign-in, replay and ownership conflict. SMTP delivery, recovery/linking, OIDC/passkeys and security review remain.
+
+### Unreleased — one-time magic-link sign-in (S3-01, in progress)
+
+- Added `0017_auth_magic_link`: account-owned verified email contacts, digest-only one-time magic links with optional binding, expiry/consumption, and shared fixed-window request budgets.
+- Added `src/auth/magic_link.rs` and public `POST /api/v1/auth/magic-links` / `/confirm`: non-enumerating accepted responses, injected asynchronous delivery (no token logging), atomic one-time consumption and durable session issuance on confirmation.
+- Tests cover binding mismatch, replay, expiry, fixed-window budgets, unknown-address non-enumeration, normalized lookup, captured delivery and session use. Public contact verification, SMTP delivery, recovery/linking, OIDC/passkeys and security review remain.
+
+### Unreleased — scoped automation credentials (S3-01/S3-03, in progress)
+
+- Added `0016_auth_automation`: digest-only scoped credentials with owner/name/purpose/expiry/revocation/last-use and a controlled scope vocabulary (`catalog.read`, `catalog.favorite.write`, `playback.report`).
+- Added `src/auth/automation.rs` and session-only `/api/v1/auth/automation-tokens` issue/list/revoke endpoints; raw tokens are returned once.
+- API middleware now distinguishes sessions from automation credentials and enforces a route/method scope allowlist; administration, credential minting and unknown routes are denied to automation tokens. Capability checks also require the matching scope.
+- Tests cover digest-only storage, read access, missing-scope denial, admin/mint denial, favorite/play operations with granted scopes, listing, revocation and unknown-scope rejection. Enrollment, recovery/linking, OIDC/passkeys and security review remain.
+
+### Unreleased — durable authentication sessions (S3-01, in progress)
+
+- Added `0015_auth_sessions`: persistent session families and sessions storing only SHA-256 token digests, with generation, active/rotated/revoked state, rotation/absolute expiry, replay-detection instant and scalar-only constraints.
+- Added `src/auth/durable.rs`: issue/authenticate/rotate/revoke with row locking, one-winner rotation, replay-triggered family revocation, distinct expired/rotation-expired failures and public-id reconstruction via `TokenDigest::from_hex`.
+- Migrated the secured native API middleware to the durable store; every authenticated API test now proves persistence rather than an in-memory session.
+- Database test covers digest-only storage, rotation generation, old-token replay/revocation, explicit revoke and expiry. Enrollment, magic links, Google/passkeys, recovery/linking, scoped automation tokens and security review remain S3 work.
+
+### Unreleased — administrative storage controls (S2-02, in progress)
+
+- Added capability-gated (`admin_storage`) storage API: list volumes with identity/status/owner epoch/placement; update status, priority and free-space reserve with `expectedOwnerEpoch` fencing; move an asset between mounted volumes using the copy→verify→switch→reclaim service with target reserve/epoch checks and audit.
+- Volume control success increments the owner epoch, fencing in-flight publishers; stale epochs return 409. The move endpoint validates both mounted handles and never falls back to an arbitrary path.
+- API test covers 403, epoch conflicts, a real cross-volume move to a second mounted volume, old-generation reclamation and location generations. NAS/container qualification and scheduled/quarantined moves remain open.
+
+### Unreleased — catalog and operational reporting (S2-06, in progress)
+
+- Added `0014_reporting_rollups`: one scalar report row per metric/UTC day/scope with value, sample count, dictionary version, coverage, computed instant and source watermark.
+- Added `src/store/reports.rs`: idempotent bounded ingestion rollup recomputation from durable effects/attempts/reviews (delete-and-replace, zero-filled scanned days, late corrections reflected), live catalog and storage summaries with unknowns/coverage, and formula-safe CSV.
+- Added capability-gated (`admin_reports`) report API: catalog, storage and ingestion JSON/CSV with default 30-day and maximum 366-day ranges and inverted-range rejection.
+- Tests cover capability isolation, real-effect counts, repeated reads (no duplicate rollups), a late correction, CSV safety and range validation. S2-06 remains IN_PROGRESS for quality/AIR/provider scopes, scheduled/retained rollups, timezone policy, CLI/Admin UI and measured performance.
+
+### Unreleased — worker runtime and progress stream (S2-05, in progress)
+
+- Added `src/jobs_runtime.rs`: generic job handler execution with claim-epoch fencing, lease heartbeat, current per-type timeout/batch policy, a dedicated timeout deadline, cancellation observation at each heartbeat, and recorded `succeeded`/transient-retry/permanent-failure/cancelled outcomes. Deferred cancellation after a completion boundary is reported as `succeeded` with an explicit reason.
+- Added `GET /api/v1/admin/jobs/{job_id}/events` SSE progress snapshots (capability `admin_jobs`) with a bounded `?once=true` mode; reconnect reads the current snapshot rather than replaying history.
+- Tests cover success/batch/progress, transient/permanent failure, running cancellation, timeout and one-shot SSE. External subprocess/NFS cancellation and real handler registration remain open.
+
+### Unreleased — capability-gated review and correction API (S2-01, in progress)
+
+- Added `0013_release_revision`: monotonic Release revision for optimistic editorial corrections.
+- Added `src/http/api/admin_catalog.rs` behind the `admin_catalog` capability: open review queue and audited resolve/reject; Track/Release/Artist field-lock list/set/release and Track asset lock; Artist alias creation; scoped accept/reject match decisions; audited Track merge/split; conditional Release classification correction that honors an active classification lock and records an audit row.
+- Release DTOs now expose `classification` and `revision`, enabling conditional correction without last-write-wins.
+- API tests cover 403 without capability, review resolution, lock set/list/release, classification success/stale-revision/lock conflicts, merge/split, scoped decisions, alias creation and second-account isolation. S2-01 remains open for ingestion alias application, decision/legacy compatibility import/export and playlist/rating state (S4).
+
+### Unreleased — operational job controls (S2-05, in progress)
+
+- Added `0012_operations`: account capabilities and audit, per-type job controls (enabled/paused/concurrency/priority/timeout/retry/batch/revision), durable interval schedules with coalesced occurrence dedupe, job dedupe keys, cancellation requests and a single transient progress snapshot per job.
+- Added `src/store/operations.rs`: capability grant/revoke/read, revision-checked control updates, schedule create/update/delete/due-run coalescing, per-kind resource requirements, cancel/retry, progress upsert, job snapshots and audit.
+- Job admission now excludes disabled/paused types and honors the per-type control cap and priority delta.
+- Added capability-gated admin API (`admin_jobs`): job controls, schedules and run-due, job snapshot, cancel, retry and progress. Missing capability is 403; stale revisions and invalid states are 409.
+- Tests cover capability enforcement, paused claims, schedule coalescing/idempotency and cancel/retry/progress. S2-05 remains IN_PROGRESS for worker safe-boundary enforcement, SSE, image/cover variants and the admin UI/role matrix.
+
+### Unreleased — metadata provider contracts (S2-03, in progress)
+
+- Added `0011_metadata_provider`: versioned provider snapshots with checksum/status, normalized positive/negative cache entries, and shared fixed-window request budgets.
+- Added `src/metadata.rs`: validated local snapshot documents with bounded typed candidates; atomic snapshot activation that keeps the old snapshot on any validation/insert failure; normalized name/artist/external-id lookup; durable cache with positive/negative TTLs; request-budget enforcement; scoped accept/reject decision filtering; cache-expiry purge.
+- No raw provider bodies, credentials, artwork or binary payloads are persisted. Synthetic snapshot tests cover replacement failure, cache hits, budget exhaustion, expiry and subject-scoped decisions. S2-03 remains IN_PROGRESS for the real `DecentDB` adapter/conversion, authorized external providers/terms, artwork, coalescing/circuit state and enrichment jobs.
+
+### Unreleased — multi-volume lifecycle (S2-02, in progress)
+
+- Added `0010_multivolume_lifecycle`: volume placement priority and free-space reserve; media-asset lifecycle `available`/`reclaiming`/`reclaimed`; location `retired`/`reclaimed` states and timestamps.
+- Added filesystem free-space probing and priority placement (`select_placement`) that refuses locked/missing volumes or volumes below their reserve.
+- Added atomic reclamation: the `available → reclaiming` claim checks pins and preferred references in the same statement; new pins/preferred references are refused during reclaiming; a verified release can return an unreferenced asset to service.
+- Added recoverable cross-volume moves: capacity check, copy and digest verification on the target, new verified location generation and old-generation retirement in one transaction, then owner-epoch-fenced reclamation of the old object. A pin/review hold leaves the old generation retired for retry instead of deleting unsafely.
+- Added unit/database tests for placement ordering, free-space refusal, move ordering/reclamation, pin/preferred races and one-shot asset reclamation. S2-02 remains open for NAS/container qualification, admin controls and scheduled move/quarantine jobs.
+
+### Unreleased — editorial identity correction (S2-01, in progress)
+
+- Added `0009_identity_correction`: active Artist/Release/Track field locks, a per-Track asset lock, scoped accept/reject match decisions, and a reversible Track-merge journal with favorite/credit provenance.
+- Added `src/store/correction.rs`: idempotent lock/release APIs, scoped decision recording, an audited one-transaction Track merge (memberships with intentional repeats, structured credits, immutable assets, preferred reference, favorites and listening events; durable redirect; source retirement) and a journaled split that restores those references, preferences, favorites/events and coalesced credits, removes the redirect and un-retires the source.
+- Added database tests for lock scoping/conflict, merge state preservation and split restoration across two accounts, and review-case resolution with an audit note. S2-01 remains IN_PROGRESS: credit-alias/classification workflows, admin API/UI roles and provider enforcement (S2-03) remain.
+
+### Unreleased — secured native API v1 (S1-05, verified at packet scope)
+
+- Added `/api/v1`: bearer-authenticated browse (artists/releases/tracks), release detail with ordered memberships, track detail with preferred asset revision, bounded search, account favorites, direct range streaming and the play-event contract. Every route derives the account from the validated S0-06 session; there is no unauthenticated bypass or embedded UI.
+- Streaming serves the selected immutable asset with a strong SHA-256 ETag, supports single byte ranges and `If-None-Match`/`If-Range`, and accepts an explicit `asset` revision so an active playback does not splice bytes after a preferred-media upgrade. Byte serving never records a play.
+- Added stable error envelopes (`code`, `message`, optional field details) and an `X-Request-Id` correlation header; list routes are bounded and keyset-paginated by opaque public-id cursors.
+- Added optional `MELODEE_DATABASE_URL`: startup connects the database, opens every mounted active/locked volume whose identity marker verifies, and enables the API. The URL is the first secret-bearing setting and is redacted in debug output; an unmounted volume makes only its assets unavailable (503), never a local fallback.
+- Added `migrations/0008_listening_event_scope.sql`: client play-event identity is scoped to the listener, so two accounts cannot collide on the same client event id.
+- Added `tests/api_v1.rs` (6 tests) plus database tests for explicit-revision streaming and listener-scoped play identity; registered `suite:api_v1` in the gate/CI and `make test-api`.
+
+### Unreleased — CMA/MQS ingestion pipeline (S1-04, verified at packet scope)
+
+- Added `src/ingest/pipeline.rs`: one Release input flows through discover/ready → verified inspection → conservative billing parsing and scoped Artist/Release/Track resolution → S0-03 admission → exact-byte reuse or prepare/publish → one atomic Catalog commit, or a durable review case. Main Artist and Release are resolved lazily so a fully rejected/reviewed input leaves no empty canonical rows.
+- Exact-byte duplicate detection uses the source digest **before** conversion; reused audio attaches only the canonical Track and membership. New audio is published through the storage boundary and committed with Track, structured credits, immutable asset, verified location, preferred reference and membership in one PostgreSQL transaction.
+- Added scoped Release resolution (title + main Artist + kind; the original year is never replaced by a reissue year) and bounded Track candidate resolution (title + performance Artist) with an in-transaction recheck so competing workers converge on one identity.
+- Added a conservative billing parser: only explicit `feat.`/`feat`/`ft.`/`featuring` markers split; `AC/DC`, `Earth, Wind & Fire`, `Simon & Garfunkel` and other punctuation-rich names stay whole, and the source billing is retained on each credit.
+- Added `migrations/0007_ingestion_review.sql` and `src/store/review.rs`: required-field/identity failures are retained with stable reasons and normalized missing fields; replay is idempotent and resolution is explicit.
+- Added the configured `tests/ingest.rs` suite (6 tests): original/reissue/delta/Virtual Release canonical behavior with no duplicate audio, required-field review without fabrication, same-title/different-Artist separation, concurrent convergence, fingerprint evidence outside the database, and pipeline→capture one-effect replay.
+- Added `suite:ingest` to the gate and CI database workflow; `scripts/dev-db.sh run` now forwards explicit cargo arguments for other database suites.
+- Added bounded source discovery: embedded tag evidence through `ffprobe`, and CUE/NFO/M3U/SFV/filename parsers with safe limits, no external fetch, no path traversal and no DTD/entity expansion. Field precedence is explicit; contradictory required evidence returns an incomplete description for review instead of silently choosing a value. A single-file multi-segment CUE is detected but not applied to separate files.
+- Tagged-directory ingestion, CUE/tag contradiction and featured-billing tests close A59/A02 at suite scope; ingest suite is now 9 tests.
+
+### Unreleased — fingerprint evidence, capture metrics and crash recovery (S1-02/S1-03)
+
+- Added Chromaprint `fpcalc` evidence to `src/media`: bounded analysis, measured tool version, duration and payload digest; the opaque payload is published to `objects/aux/fingerprint/...` and only scalar metadata plus the file reference is stored (`migrations/0006_media_evidence.sql`). A shared fingerprint digest across assets is indexed similarity evidence, not identity.
+- Added `Volume::publish_auxiliary` with deterministic, validated, traversal-safe auxiliary paths and owner-epoch fencing; the media suite now covers fingerprint capture/publication and the storage suite covers the auxiliary namespace.
+- Added `ingest::admit_media` mapping verified media facts into the S0-03 admission contract, plus bounded process-local six-stage/four-outcome metrics (`src/metrics.rs`), stage timers and structured claim/effect/failure logging.
+- Corrected admission: a failed bounded/full decode now makes `AudioStructureValid` contradictory and missing instead of verified; the `truncated_mp3` labelled vector records `missing_fields: ["audio"]` with `audio_invalid`.
+- Added a combined publication-before-Catalog-commit crash test: surviving object reuse after a simulated restart, exactly one verified location, one committed effect and idempotent replay.
+- Fixed the gate's advisory check on a read-only `CARGO_HOME`: it detects the unwritable home and runs `cargo-deny` against a temporary overlay with a writable advisory lock/checkout, leaving normal homes untouched. CI installs `libchromaprint-tools`; `make test-media` now runs the media suite.
+
+### Unreleased — work execution and source capture (S1-03, verified at spike scope)
+
+- Added `src/ingest`: claim a durable job, create the reporting operation/attempt idempotently, record the claim milestone, commit exactly one effect per operation generation, complete under the claim epoch, and retry transient failures with an incremented epoch while failing permanent ones.
+- Database test proves retry idempotency (one effect), successful completion, transient requeue with a higher epoch, and permanent failure.
+- Added `media::prepare_and_publish`: one measured step that inspects, applies the preserve/normalize policy, publishes atomically and returns source/output facts, digest, reuse state and elapsed time; the media suite proves the combined step for generated WAV and existing MP3.
+
+### Unreleased — work execution and source capture (S1-03, in progress)
+
+- Added `src/ingest`: claim a durable job, create the reporting operation/attempt idempotently, record the claim milestone, commit exactly one effect per operation generation, complete under the claim epoch, and retry transient failures with an incremented epoch while failing permanent ones.
+- Database test proves retry idempotency (one effect), successful completion, transient requeue with a higher epoch, and permanent failure.
+- Added `media::prepare_and_publish`: one measured step that inspects, applies the preserve/normalize policy, publishes atomically and returns source/output facts, digest, reuse state and elapsed time; the media suite proves the combined step for generated WAV and existing MP3. Admission mapping and stage metrics remain.
+
+### Unreleased — media inspection, normalization and publication (S1-02)
+
+- Added `src/media`: `ffprobe` inspection with real decode verification, the accepted media plan (valid MP3 preserved without re-encoding; non-MP3 normalized to MP3 320 kbps CBR at 48 kHz with libmp3lame), output re-inspection with profile and duration checks before publication, and atomic publication through the storage boundary with idempotent reuse.
+- Added the required `tests/media.rs` suite using generated sine fixtures: normalize/verify/publish/reuse, byte-identical MP3 preservation, malformed and truncated rejection, and no silent upconversion. The gate now fails if `ffmpeg`/`ffprobe` is absent; CI installs FFmpeg.
+- Corrected the execution model: `AGENTS.md` and the guide now track implementation, automated verification and real-world qualification independently, and the S1-01/S1-05 circular dependencies are removed. S1-01 is verified through domain/database tests; end-to-end ingestion is S1-04.
+- Recorded media qualification debt (packaging licence, wider corpus, streaming/range) without blocking implementation.
+
+### Unreleased — S0 exit record and S1-01 catalog persistence (in progress)
+
+- Recorded the S0 stage exit as PARTIAL with explicit per-gate limits (`design/evidence/implementation/s0-exit.md`); no gate is claimed closed without its evidence.
+- Added `0005_accounts_favorites` and `src/store/favorites.rs`: Melodee accounts (no email/credential stored) and canonical Track favorites keyed `(account, track)`. Favorites survive preferred-asset replacement and new Release memberships; set/remove are idempotent. Two database tests, 25 total.
+- S1-01 remains IN_PROGRESS: proving the resolver and favorites through the S1 ingestion path (equivalent inputs, path-created homonym, crash/retry) is still required; broader user state is S4.
+
+### Unreleased — job and resource spike (S0-07)
+
+- Added `melodee-domain::jobs`: eight job kinds, four resource classes, revisioned global/per-type/per-resource limits, atomic priority admission, pause/drain, owner-epoch leases, transient/permanent failure classes with bounded attempts, lease expiry that retries then fails and fences the stale worker, and snapshot/restore that preserves running leases.
+- Added `migrations/0004_jobs.sql` (limit revisions, jobs, resource requirements, attempts; scalar only) and `src/store/jobs.rs`: `claim_next` reads the current limits and claims one due job with `FOR UPDATE SKIP LOCKED`, re-checking per-type and per-resource counts in the same transaction; completion is conditional on `owner_epoch`; `expire_leases` requeues or fails and increments the epoch.
+- Added the required `tests/jobs_flow.rs` suite (5 tests), 8 scheduler unit tests and 2 database tests (unique claims under SKIP LOCKED, stale-epoch rejection, immediate limit revision). V16 remains partial: multi-process pools, surviving subprocess/NFS work, operational controls, schedules and soak are S2-05/S6-01.
+
+### Unreleased — authentication spike (S0-06)
+
+- Added `src/auth`: opaque 256-bit bearer tokens stored only as constant-time-compared SHA-256 digests; session families with rotation, replay detection that revokes the whole family, one-winner concurrent refresh and non-extendable absolute lifetime; single-use challenges for magic link/device/passkey/recovery; and PKCE S256 verification against the RFC 7636 vector. `plain` PKCE is deliberately unsupported.
+- Added `getrandom` (already in the resolved graph via SQLx) for OS entropy; tokens contain no claims, so revocation is authoritative.
+- Added the required `tests/auth_flow.rs` suite (6 tests) plus 13 unit tests, and recorded the S0-06 threat model, client/flow matrix and explicit gaps: no WebAuthn/OIDC library, no browser/device flow, no recovery, no multi-process durability, no compatibility credential matrix and no independent security review. V06 is partial; V07 is open.
+- No HTTP auth surface, cookie policy or UI is added; the API remains headless.
+
+### Unreleased — storage publication spike (S0-05)
+
+- Added `src/storage.rs`: marker-anchored volume identity (a missing or replaced mount is refused, with no local fallback), deterministic content-addressed relative paths, staged publication that re-verifies SHA-256 while streaming and fsyncs file and directory around an atomic rename, idempotent re-publication that re-hashes and never overwrites corrupt bytes, grace-period staging recovery, owner-epoch fencing, and pin/playback-aware reclamation that reports verified bytes once. Path traversal is rejected.
+- Added `migrations/0003_storage_publication.sql`: `storage_volume` (status, owner epoch, unique mount path), `asset_location` (one generation one path, one volume path one reference, `objects/`-relative paths, forward-only states with verified timestamp) and `asset_pin` (reason/owner, expiring playback pins). All scalar columns; no binary objects.
+- Added `src/store/storage.rs` for idempotent volume registration, location recording and typed conflict, forward state transitions, pin add/remove and unexpired-pin reclaimability; four database tests plus the new required `tests/storage.rs` suite (9 tests).
+- Recorded the spike evidence and explicit limits: local filesystem only; NFS/NAS/container semantics, multi-volume moves and throughput remain open under V11. V04/V11 are partial, V12 is open.
+
+### Unreleased — pre-commit gate coverage and completion policy
+
+- Aligned the repository with the tightened `AGENTS.md`: the complete, unfiltered `python3 scripts/do-prechecks.py` run is completion evidence; `--fast`, `--only`, `--allow-offline` and `--allow-missing-tools` are diagnostic only; the agent prepares the checked change and does not create Git commits.
+- Gate coverage now spans the workspace: `build`, `clippy`, unit tests and doctests run with `--workspace --locked`, and the `melodee-domain` labelled-vector suite is a required gate suite. Unit execution is now 114 tests instead of 10.
+- A required suite or unit run that executes zero tests, and a doctest run with no doctests, now fail instead of passing silently.
+- Human verdicts distinguish `FAST PASS` and `FILTERED PASS` from the full gate; the JSON verdict adds `mode`, `full_gate`, `completion_eligible`, `selected_checks` and `reduced_coverage` so a filtered or reduced run cannot be quoted as completion.
+- Refreshed only the intentionally changed `AGENTS.md` entry in `MANIFEST.sha256`; reconciled `design/EXECUTION-GUIDE.md` (local-commit examples superseded by the repository-server workflow) and recorded the remaining gate hardening items with owners and due scope in the implementation status.
+
+### Unreleased — reporting contracts (S0-04)
+
+- Added the pure `reporting` module: operation/attempt/effect identity with `(operation, source generation)` idempotency keys; disjoint terminal outcomes with independent audio/membership/metadata dimensions and committed-effect counters; durable milestones with duplicate/out-of-order detection, TTP/TTS rules that exclude reuse and rejected items, and mergeable fixed-bucket duration histograms; a replay-safe in-memory effect ledger; playback event identity and a revisioned qualifying-play policy (fetch/prefetch cannot even be represented, imported history never creates a live play, unknown coverage is explicit); and privacy classes with small-cohort suppression.
+- Added metric dictionary version 1 (24 proposed metrics), each declaring grain, unit, source, identity/idempotency key, dimensions, privacy class and retention. Rates are basis points with a published numerator/denominator.
+- Added migration `0002_reporting_capture`: operations, attempts, one effect per operation generation (with non-negative, non-zero counters), first-write-wins milestones and listening events unique by client event identity. All scalar columns; no binary objects. Added idempotent store paths, four database tests and reporting unit tests.
+- Documented the capture/retention boundary: rollups, snapshots, retention jobs and report APIs are not implemented; V25/V26 are partial and V27 is open.
+
+### Unreleased — required validation and MQS contracts (S0-03)
+
+- Added the pure `quality` module to `melodee-domain`: typed admission facts (source/audio/metadata observations → established mask, missing fields, stable blockers), a versioned append-only 63-bit fact registry with sign-bit/unknown-bit rejection and hexadecimal boundary form, and distinct verified/missing/contradictory/not-evaluated fact status with mandatory evidence sources.
+- Added the deterministic metadata rubric (MQS-M): 80 required-context / 20 optional points, integer round-half-up, no stacking for repeated provider claims, zero points plus a reported concern for conflicting evidence, and full authority for explicit locks.
+- Added the audio rubric and preferred-asset policy (AQS): integrity as a hard gate, verified lineage separated from nominal bitrate, unknown lineage reported as `None` rather than zero, incumbent retention on ties or insufficient margin, unknown lineage never displacing known evidence, and automatic upgrades **disabled** by the reference policy (a would-be upgrade becomes review until V23 calibration).
+- Added policy-revision/freshness contracts: scores are comparable only within one revision; stale and unknown are explicit states and never averaged or reported as zero.
+- Added `design/evidence/mqs-labeled-vectors.json` (15 admission, 7 metadata, 6 audio, 7 preferred-asset vectors) executed by `crates/melodee-domain/tests/labeled_vectors.rs`, plus a written calibration plan for V23. No media probing, parser, provider, AI or assessment persistence is implemented; V22/V23 are partial and V24 is open.
+
+### Unreleased — canonical identity and relational contracts (S0-02)
+
+- Added `crates/melodee-domain`, a pure Catalog domain crate (no HTTP, async-runtime, database, filesystem or auth dependency): typed Artist/Release/Track identities, structured Artist credits, Release membership with 1–5,000 positions and disc context, validated display text (1–1,000 Unicode scalar values, no silent truncation) and a non-unique normalized search key, Release year precision, the reserved Various Artists system identity, and a bounded cycle-safe redirect resolver. Its dependency direction is enforced by a new `layering` gate check.
+- Added forward migration `0001_catalog_identity`: Artist, scoped alias, typed external identifier, Track, Release with exactly one main Artist, release/track credits, ordered membership, immutable media-asset identity (digest as hex text; physical location deferred to S0-05) and per-entity merge redirects. Reserved Various Artists is seeded with a fixed public identifier shared with the domain crate. No binary column, large object or encoded blob exists anywhere in the schema, including the migration ledger.
+- Added a repository-owned forward-only migration runner (`src/store/migrate.rs`) with embedded migrations, a session advisory lock, one transaction per migration and hexadecimal checksum drift detection. It replaces the driver migrator because that ledger stores a `BYTEA` checksum, which the absolute storage rule does not permit.
+- Added `src/store/catalog.rs`: evidence-first Artist resolution under a database-coordinated scope (competing workers create one identity; two evidenced homonyms return ambiguity instead of a third Artist or a merge), scoped aliases, accepted external identifiers with retained conflicts, Release/Track/membership/credit writes with typed conflict reason codes, same-Track preferred-asset enforcement and guarded merge redirects.
+- Added `tests/database.rs` (12 tests) and the `make test-database` / `make db-evidence` targets backed by `scripts/dev-db.sh`, which creates a unix-socket-only disposable cluster. Both the suite and the footprint script refuse databases whose name does not start with `melodee_test`.
+- Pre-commit gate: `suite:database` now runs when `MELODEE_TEST_DATABASE_URL` is set and is reported as an explicit coverage gap otherwise; new `migrations` check (every forward migration is embedded and ordered) and `layering` check (domain crates stay free of web/runtime/database dependencies); the binary-object scan now ignores SQL comments so the rule can be documented without defeating itself.
+- Recorded packet evidence, query plans, relation footprint and remaining V02/V04/V05 scope in `design/evidence/implementation/s0-02.md` and the implementation status register. No Catalog endpoint, authentication, ingestion, media processing, UI or deployment is implemented.
+
+### Unreleased — repository bootstrap (S0-01)
+
+- Added the first implementation in `melodee-api`: a single bootstrap crate (library plus thin binary) that is headless, builds with the pinned Rust 1.100.1 toolchain, validates its environment configuration and serves one liveness route (`GET /healthz`). No Catalog, database schema, authentication, ingestion, media processing, UI or deployment is implemented.
+- Established separate test entry points: fast unit suite (default), in-process HTTP integration suite, serialized API contract suite, bounded-concurrency smoke and an intentionally failing `test-media` target. Measured reference-machine timings are recorded in the packet record.
+- Committed dependency and licence policy (`deny.toml`, resolved licence evidence), a SHA-pinned CI workflow (not yet executed on a hosted runner), a secret-free configuration sample and verified developer commands in `docs/development.md`.
+- Recorded scope, requirements, dependency/toolchain/licence evidence, open S0 gates, what S0-02 needs and remaining blockers in `design/S0-01-BOOTSTRAP.md`. V20 is only partially closed; S0 and the project remain incomplete.
+- Added `scripts/do-prechecks.py`, the single pre-commit quality gate (toolchain pin, lockfile, design-package manifest, documentation links, repository/credential hygiene, database binary-object scan, formatting, lints, build, unit/doctests, every implemented suite, dependency policy and advisories). CI now runs the same gate. `AGENTS.md` makes a zero-failure run the definition of done; `--fast`, missing tools and planned suites cannot be reported as a pass. The gate streams per-check progress (live elapsed line on a terminal, `RUN`/result lines in CI logs, heartbeat for long steps) and supports `-v/--verbose`. The gate lints its own Python tooling with ruff (`python-lint`, `scripts/ruff.toml`).
+
+## Design baseline history
+
+### 0.2.0 — November 29, 2026
+
+- Preserved the complete 0.1.0 architectural foundation, existing requirement IDs, acceptance cases and validation gates.
+- Added accepted MQS and statistics decisions, detailed specs 09/10, ADRs 0007/0008 and associated product/acceptance/validation coverage.
+- Defined required Track/Release validation, compact independent fact masks, Melodee Catalog metadata provider, deterministic scoring and independent metadata/audio selection. Legacy C# Track field inventory mapped to normalized CMA ownership.
+- Defined reportable facts at the source, precise metric grains, idempotent effects, history coverage, quality-policy versioning, scoped privacy, data retention and operational/reporting performance qualification.
+- Integrated both capabilities into the original architecture documents, delivery sequence, glossary, contributor instructions and diagrams. Added a practical S0 starting packet and a machine-readable synthetic test seed.
+- Scoring weights, exact technical bounds beyond accepted limits, thresholds, retention periods, final physical schema, dependencies and measured performance budgets remain validation work. No application implementation, external service setup, or production migration performed.
+
+### 0.1.0 — November 28, 2026
+
+Established the Melodee greenfield design baseline from the design conversation and seven supplied reference files. Formalized CMA, canonical user state, Virtual Releases, structured Artist credits, headless application boundaries, storage, duplicate-aware ingestion, native authentication, MQL, migration, operations, and production cutover criteria.
+
+Included Telegram in Core, placed Webhooks in backlog, and required administrator-configurable concurrency for every job type. Made the prohibition on binary objects in databases an unconditional architectural constraint.
+
+Separated accepted decisions from implementation validation gates. Recorded reference-data limitations, safe migration reconciliation, and a staged implementation plan. No application release or production migration is represented by this version.
+

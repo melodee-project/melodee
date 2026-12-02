@@ -1,0 +1,48 @@
+{
+  "schema": "melodee-openapi-provenance/2",
+  "source": "melodee-api",
+  "contractVersion": "1.0.1",
+  "contractStatus": "remediation-candidate",
+  "apiMajor": "1",
+  "artifact": "openapi/v1/openapi.json",
+  "artifactSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281",
+  "artifactBytes": 440301,
+  "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "sourceDevelopmentRevisionShort": "f77dba9",
+  "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
+  "releaseBaseline": false,
+  "publicationStatus": "not-published",
+  "productionQualification": "not-qualified",
+  "supportedPublicVersions": [],
+  "previousDevelopmentContract": {
+    "contractVersion": "1.8.0",
+    "artifactSha256": "95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0",
+    "sourceRevision": "99148fd3fb5b76ea63e3c65ad60fe618e7037148",
+    "status": "internal development-era pre-release contract revision; never published as a supported public API version"
+  },
+  "counts": {
+    "paths": 159,
+    "operations": 183,
+    "administrativeOperations": 76,
+    "schemas": 214
+  },
+  "note": "1.0.1 is the independent-review remediation candidate for the unpublished 1.0.0 baseline. It changes public-share pagination cursors and adds a bounded playback-authorization window; see design/evidence/implementation/remediation-1.0.1.md. Publication and production qualification remain separate.",
+  "comparison": {
+    "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
+    "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
+  },
+  "previousReleaseContract": {
+    "contractVersion": "1.0.0",
+    "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+    "status": "release baseline prepared but never published; superseded by this remediation candidate"
+  },
+  "sourceRepository": "melodee-project/melodee",
+  "sourcePath": "api/openapi/v1/openapi.json",
+  "consolidation": {
+    "consolidated": true,
+    "repository": "melodee-project/melodee",
+    "componentPath": "api",
+    "baselineTag": "v1.0.0",
+    "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
+  }
+}

@@ -1,0 +1,774 @@
+{
+  "contractVersion": "1.0.0",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "totalAdminOperations": 76,
+  "byScope": {
+    "catalog.admin.read": 9,
+    "catalog.admin.write": 25,
+    "operations.read": 13,
+    "operations.write": 21,
+    "reporting.read": 8
+  },
+  "operations": [
+    {
+      "operationId": "listAdminAccounts",
+      "method": "GET",
+      "path": "/api/v1/admin/accounts",
+      "scope": "operations.read",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "getAdminAccount",
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/{account_id}",
+      "scope": "operations.read",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "revokeAdminAccountCapability",
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+      "scope": "operations.write",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "grantAdminAccountCapability",
+      "method": "PUT",
+      "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+      "scope": "operations.write",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "revokeAdminAccountSessions",
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/{account_id}/sessions",
+      "scope": "operations.write",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "setAdminAccountStatus",
+      "method": "PUT",
+      "path": "/api/v1/admin/accounts/{account_id}/status",
+      "scope": "operations.write",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCreateArtistAlias",
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminArtistLocks",
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/locks",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReleaseArtistLock",
+      "method": "DELETE",
+      "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetArtistLock",
+      "method": "PUT",
+      "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPruneArtwork",
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/prune",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPruneArtworkCache",
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/prune-cache",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUploadArtwork",
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminFetchProviderArtwork",
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminExportCorrections",
+      "method": "GET",
+      "path": "/api/v1/admin/corrections/export",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminImportCorrections",
+      "method": "POST",
+      "path": "/api/v1/admin/corrections/import",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListJobControls",
+      "method": "GET",
+      "path": "/api/v1/admin/job-controls",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateJobControl",
+      "method": "PUT",
+      "path": "/api/v1/admin/job-controls/{kind}",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListJobSchedules",
+      "method": "GET",
+      "path": "/api/v1/admin/job-schedules",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCreateJobSchedule",
+      "method": "POST",
+      "path": "/api/v1/admin/job-schedules",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRunDueJobSchedules",
+      "method": "POST",
+      "path": "/api/v1/admin/job-schedules/run-due",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminDeleteJobSchedule",
+      "method": "DELETE",
+      "path": "/api/v1/admin/job-schedules/{schedule_id}",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateJobSchedule",
+      "method": "PUT",
+      "path": "/api/v1/admin/job-schedules/{schedule_id}",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListJobs",
+      "method": "GET",
+      "path": "/api/v1/admin/jobs",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "enqueueIngest",
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/ingest",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "enqueueNormalize",
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/normalize",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetJob",
+      "method": "GET",
+      "path": "/api/v1/admin/jobs/{job_id}",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCancelJob",
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{job_id}/cancel",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminJobEvents",
+      "method": "GET",
+      "path": "/api/v1/admin/jobs/{job_id}/events",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateJobProgress",
+      "method": "PUT",
+      "path": "/api/v1/admin/jobs/{job_id}/progress",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRetryJob",
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{job_id}/retry",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminLegacyPreview",
+      "method": "POST",
+      "path": "/api/v1/admin/legacy/preview",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminLegacyReconcile",
+      "method": "POST",
+      "path": "/api/v1/admin/legacy/reconcile",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminLegacyTrackFields",
+      "method": "GET",
+      "path": "/api/v1/admin/legacy/track-fields",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminRecordMatchDecision",
+      "method": "POST",
+      "path": "/api/v1/admin/match-decisions",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSplitMerge",
+      "method": "POST",
+      "path": "/api/v1/admin/merges/{merge_id}/split",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "getMetrics",
+      "method": "GET",
+      "path": "/api/v1/admin/metrics",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListNotifications",
+      "method": "GET",
+      "path": "/api/v1/admin/notifications",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminTestNotification",
+      "method": "POST",
+      "path": "/api/v1/admin/notifications/test",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListProviderCircuits",
+      "method": "GET",
+      "path": "/api/v1/admin/providers/circuits",
+      "scope": "operations.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminResetProviderCircuit",
+      "method": "DELETE",
+      "path": "/api/v1/admin/providers/circuits/{host}",
+      "scope": "operations.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminQualityCalibration",
+      "method": "GET",
+      "path": "/api/v1/admin/quality/calibration",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReassessQuality",
+      "method": "POST",
+      "path": "/api/v1/admin/quality/reassess",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetReleaseClassification",
+      "method": "PUT",
+      "path": "/api/v1/admin/releases/{release_id}/classification",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReleaseLocks",
+      "method": "GET",
+      "path": "/api/v1/admin/releases/{release_id}/locks",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReleaseReleaseLock",
+      "method": "DELETE",
+      "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetReleaseLock",
+      "method": "PUT",
+      "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportCatalog",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/catalog",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportIngestion",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/ingestion",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportJobs",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/jobs",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportProviders",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/providers",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportQuality",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/quality",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListReportSnapshots",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/snapshots",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCaptureReportSnapshot",
+      "method": "POST",
+      "path": "/api/v1/admin/reports/snapshots",
+      "scope": "operations.write",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetReportSnapshot",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/snapshots/{snapshot_id}",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReportStorage",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/storage",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListReviews",
+      "method": "GET",
+      "path": "/api/v1/admin/reviews",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetReview",
+      "method": "GET",
+      "path": "/api/v1/admin/reviews/{review_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminResolveReview",
+      "method": "POST",
+      "path": "/api/v1/admin/reviews/{review_id}/resolve",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListStorageAssets",
+      "method": "GET",
+      "path": "/api/v1/admin/storage/assets",
+      "scope": "operations.read",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMoveAsset",
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/move",
+      "scope": "operations.write",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminEnqueueStorageMove",
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/move-jobs",
+      "scope": "operations.write",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminQuarantineAsset",
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/quarantine",
+      "scope": "operations.write",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReleaseAssetQuarantine",
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/release-quarantine",
+      "scope": "operations.write",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminBrowseInbound",
+      "method": "GET",
+      "path": "/api/v1/admin/storage/inbound",
+      "scope": "operations.read",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListStorageVolumes",
+      "method": "GET",
+      "path": "/api/v1/admin/storage/volumes",
+      "scope": "operations.read",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateStorageVolume",
+      "method": "PUT",
+      "path": "/api/v1/admin/storage/volumes/{volume_id}",
+      "scope": "operations.write",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReleaseTrackAsset",
+      "method": "DELETE",
+      "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminLockTrackAsset",
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "setTrackGenres",
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/genres",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminTrackLocks",
+      "method": "GET",
+      "path": "/api/v1/admin/tracks/{track_id}/locks",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReleaseTrackLock",
+      "method": "DELETE",
+      "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetTrackLock",
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMergeTrack",
+      "method": "POST",
+      "path": "/api/v1/admin/tracks/{track_id}/merge",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetPreferredAsset",
+      "method": "POST",
+      "path": "/api/v1/admin/tracks/{track_id}/preferred",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminTrackQuality",
+      "method": "GET",
+      "path": "/api/v1/admin/tracks/{track_id}/quality",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    }
+  ]
+}

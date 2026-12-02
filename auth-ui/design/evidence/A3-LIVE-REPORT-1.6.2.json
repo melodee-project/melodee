@@ -1,0 +1,135 @@
+{
+  "schema": "melodee-auth-ui-integration/1",
+  "generatedAt": "2026-11-30T04:21:14.920Z",
+  "fixture": "disposable PostgreSQL, Mailpit, real API, compiled CLI, nginx HTTPS front door",
+  "apiContract": "1.6.2",
+  "upstreamApiCommit": "480eb9e0082e0fde6e2a4a0942cca86600f2905e",
+  "upstreamCliCommit": "b3cfcc05953e8f17f0c63047078d20c903703f38",
+  "cliVersion": "melodee 0.1.0",
+  "node": "v22.23.1",
+  "playwright": "Version 1.65.1",
+  "durationSeconds": "25.0",
+  "checks": [
+    {
+      "id": "AC-23",
+      "result": "PASS",
+      "detail": "CLI printed an API-supplied absolute verification URI"
+    },
+    {
+      "id": "AC-19a",
+      "result": "PASS",
+      "detail": "login page passed axe, keyboard submission and mobile-width check"
+    },
+    {
+      "id": "AC-04",
+      "result": "PASS",
+      "detail": "neutral sign-in feedback after a captured SMTP request"
+    },
+    {
+      "id": "AC-05",
+      "result": "PASS",
+      "detail": "GET/prefetch left the magic link unconsumed"
+    },
+    {
+      "id": "AC-06",
+      "result": "PASS",
+      "detail": "explicit confirmation consumed the link exactly once"
+    },
+    {
+      "id": "AC-08a",
+      "result": "PASS",
+      "detail": "session cookie is HttpOnly, Secure, SameSite=Lax; CSRF cookie readable"
+    },
+    {
+      "id": "AC-08b",
+      "result": "PASS",
+      "detail": "missing CSRF and foreign origin both rejected; session remains"
+    },
+    {
+      "id": "AC-11/12/16",
+      "result": "PASS",
+      "detail": "review showed account, client, scope, expiry and instance; consent required"
+    },
+    {
+      "id": "AC-25a",
+      "result": "PASS",
+      "detail": "CLI polled, received and stored the scoped credential"
+    },
+    {
+      "id": "AC-25b",
+      "result": "PASS",
+      "detail": "credential is mode 0600 systemd-creds ciphertext, not plaintext"
+    },
+    {
+      "id": "AC-25c",
+      "result": "PASS",
+      "detail": "stored credential verified and read authorized catalog data"
+    },
+    {
+      "id": "AC-26",
+      "result": "PASS",
+      "detail": "read-only credential was refused favorite and admin scopes"
+    },
+    {
+      "id": "AC-28a",
+      "result": "PASS",
+      "detail": "CLI logout revoked the remote credential and removed only its local copy"
+    },
+    {
+      "id": "AC-17a",
+      "result": "PASS",
+      "detail": "stale session was refused; UI required step-up with no auto-approval"
+    },
+    {
+      "id": "AC-17b",
+      "result": "PASS",
+      "detail": "fresh explicit sign-in permitted approval; no automatic approval occurred"
+    },
+    {
+      "id": "AC-27a",
+      "result": "PASS",
+      "detail": "browser denial produced AUTH_DENIED and no stored credential"
+    },
+    {
+      "id": "AC-15b",
+      "result": "PASS",
+      "detail": "live attempt budget returned 429 for further decisions"
+    },
+    {
+      "id": "AC-06b",
+      "result": "PASS",
+      "detail": "replayed magic link was rejected"
+    },
+    {
+      "id": "AC-28b",
+      "result": "PASS",
+      "detail": "browser logout cleared cookies and revoked the interactive session"
+    },
+    {
+      "id": "AC-27b",
+      "result": "PASS",
+      "detail": "expired device code produced AUTH_EXPIRED and no credential"
+    },
+    {
+      "id": "AC-03",
+      "result": "PASS",
+      "detail": "served OpenAPI bytes exactly matched the pinned 1.6.2 artifact"
+    },
+    {
+      "id": "AC-20/21",
+      "result": "PASS",
+      "detail": "actual HTTPS headers, no-store, JSON API 404s and SPA deep links"
+    },
+    {
+      "id": "AC-07",
+      "result": "PASS",
+      "detail": "no token/code in browser storage and no external browser requests"
+    },
+    {
+      "id": "AC-29",
+      "result": "PASS",
+      "detail": "nginx and API logs contained no token, code, email or bearer value"
+    }
+  ],
+  "result": "PASS"
+}

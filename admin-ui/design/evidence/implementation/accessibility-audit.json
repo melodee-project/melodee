@@ -1,0 +1,984 @@
+{
+  "schema": "melodee-admin-ui-axe-report/1",
+  "generatedAt": "2026-12-01T00:43:09.081Z",
+  "standard": "wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa",
+  "seriousOrCritical": 0,
+  "routes": [
+    {
+      "theme": "light",
+      "name": "overview",
+      "route": "/",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "search",
+      "route": "/search?q=tidal",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "tracks",
+      "route": "/library/tracks",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "track-detail",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "track-quality",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100/quality",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "artists",
+      "route": "/library/artists",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "artist-detail",
+      "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "releases",
+      "route": "/library/releases",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "virtual-releases",
+      "route": "/library/releases/virtual",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "release-detail",
+      "route": "/library/releases/69029b6c-0000-4000-8000-000000000300",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "reviews",
+      "route": "/corrections/reviews",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "review-detail",
+      "route": "/corrections/reviews/6d5c4920-0000-4000-8000-000000000800",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "metadata-locks",
+      "route": "/corrections/locks/track/cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "merge-track",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "split-merge",
+      "route": "/corrections/split?mergeId=f19dfaf3-0000-4000-8000-000000000995",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "correction-transfer",
+      "route": "/corrections/transfer",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "artwork",
+      "route": "/library/artwork/track/cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "artwork-prune",
+      "route": "/library/artwork/maintenance",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "inbound",
+      "route": "/ingest/inbound",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "enqueue-ingest",
+      "route": "/ingest/new",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "enqueue-normalize",
+      "route": "/ingest/normalize",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "jobs",
+      "route": "/operations/jobs",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "job-detail",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "cancel-job",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600?action=cancel",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "job-controls",
+      "route": "/operations/job-controls",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "schedules",
+      "route": "/operations/schedules",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "schedule-editor",
+      "route": "/operations/schedules/new",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "schedule-edit-existing",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "retire-schedule",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700?action=retire",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "storage-volumes",
+      "route": "/storage/volumes",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "volume-editor",
+      "route": "/storage/volumes/36ae2490-0000-4000-8000-000000000400",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "storage-assets",
+      "route": "/storage/assets",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "asset-detail",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "move-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=move",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "quarantine-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=quarantine",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-catalog",
+      "route": "/reports/catalog",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-ingestion",
+      "route": "/reports/ingestion",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-storage",
+      "route": "/reports/storage",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-quality",
+      "route": "/reports/quality",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-providers",
+      "route": "/reports/providers",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-jobs",
+      "route": "/reports/jobs",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-snapshots",
+      "route": "/reports/snapshots",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "report-snapshot-detail",
+      "route": "/reports/snapshots/ac5dd994-0000-4000-8000-000000000980",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "accounts",
+      "route": "/access/accounts",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "account-detail",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "account-action",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900?action=disable",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "devices",
+      "route": "/access/devices",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "session-revoke",
+      "route": "/access/devices?action=revoke-all",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "automation-credentials",
+      "route": "/integrations/automation",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "automation-issue",
+      "route": "/integrations/automation/new",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "credential-revoke",
+      "route": "/integrations/credentials/500857c0-0000-4000-8000-000000000960?action=revoke",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "compat-credentials",
+      "route": "/access/compatibility",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "provider-circuits",
+      "route": "/integrations/providers",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "notifications",
+      "route": "/system/notifications",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "notification-test",
+      "route": "/system/notifications?action=test",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "notification-preferences",
+      "route": "/settings/notifications",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "legacy",
+      "route": "/system/legacy",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "legacy-reconcile",
+      "route": "/system/legacy/reconcile",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "system",
+      "route": "/system/status",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "appearance",
+      "route": "/settings/appearance",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "light",
+      "name": "auth-handoff",
+      "route": "/auth/required",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "overview",
+      "route": "/",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "search",
+      "route": "/search?q=tidal",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "tracks",
+      "route": "/library/tracks",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "track-detail",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "track-quality",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100/quality",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "artists",
+      "route": "/library/artists",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "artist-detail",
+      "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "releases",
+      "route": "/library/releases",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "virtual-releases",
+      "route": "/library/releases/virtual",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "release-detail",
+      "route": "/library/releases/69029b6c-0000-4000-8000-000000000300",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "reviews",
+      "route": "/corrections/reviews",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "review-detail",
+      "route": "/corrections/reviews/6d5c4920-0000-4000-8000-000000000800",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "metadata-locks",
+      "route": "/corrections/locks/track/cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "merge-track",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "split-merge",
+      "route": "/corrections/split?mergeId=f19dfaf3-0000-4000-8000-000000000995",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "correction-transfer",
+      "route": "/corrections/transfer",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "artwork",
+      "route": "/library/artwork/track/cdab8924-0000-4000-8000-000000000100",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "artwork-prune",
+      "route": "/library/artwork/maintenance",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "inbound",
+      "route": "/ingest/inbound",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "enqueue-ingest",
+      "route": "/ingest/new",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "enqueue-normalize",
+      "route": "/ingest/normalize",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "jobs",
+      "route": "/operations/jobs",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "job-detail",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "cancel-job",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600?action=cancel",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "job-controls",
+      "route": "/operations/job-controls",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "schedules",
+      "route": "/operations/schedules",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "schedule-editor",
+      "route": "/operations/schedules/new",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "schedule-edit-existing",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "retire-schedule",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700?action=retire",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "storage-volumes",
+      "route": "/storage/volumes",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "volume-editor",
+      "route": "/storage/volumes/36ae2490-0000-4000-8000-000000000400",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "storage-assets",
+      "route": "/storage/assets",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "asset-detail",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "move-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=move",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "quarantine-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=quarantine",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-catalog",
+      "route": "/reports/catalog",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-ingestion",
+      "route": "/reports/ingestion",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-storage",
+      "route": "/reports/storage",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-quality",
+      "route": "/reports/quality",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-providers",
+      "route": "/reports/providers",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-jobs",
+      "route": "/reports/jobs",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-snapshots",
+      "route": "/reports/snapshots",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "report-snapshot-detail",
+      "route": "/reports/snapshots/ac5dd994-0000-4000-8000-000000000980",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "accounts",
+      "route": "/access/accounts",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "account-detail",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "account-action",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900?action=disable",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "devices",
+      "route": "/access/devices",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "session-revoke",
+      "route": "/access/devices?action=revoke-all",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "automation-credentials",
+      "route": "/integrations/automation",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "automation-issue",
+      "route": "/integrations/automation/new",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "credential-revoke",
+      "route": "/integrations/credentials/500857c0-0000-4000-8000-000000000960?action=revoke",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "compat-credentials",
+      "route": "/access/compatibility",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "provider-circuits",
+      "route": "/integrations/providers",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "notifications",
+      "route": "/system/notifications",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "notification-test",
+      "route": "/system/notifications?action=test",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "notification-preferences",
+      "route": "/settings/notifications",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "legacy",
+      "route": "/system/legacy",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "legacy-reconcile",
+      "route": "/system/legacy/reconcile",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "system",
+      "route": "/system/status",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "appearance",
+      "route": "/settings/appearance",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    },
+    {
+      "theme": "dark",
+      "name": "auth-handoff",
+      "route": "/auth/required",
+      "pageErrors": [],
+      "violations": [],
+      "seriousOrCritical": 0
+    }
+  ]
+}

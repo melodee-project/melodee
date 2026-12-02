@@ -1,0 +1,41 @@
+{
+  "generatedAt": "2026-12-01T19:49:35Z",
+  "project": "melodee-dev",
+  "sources": {
+    "api": {
+      "repository": "melodee-api",
+      "revision": "0267c458207082337d9baf1130deeb65f43c9d4a",
+      "version": "1.0.1",
+      "contractSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+    },
+    "admin-ui": {
+      "repository": "melodee-admin-ui",
+      "revision": "e0ed63ec61a069159a1482d1ecd11dd480a6a60f",
+      "version": "2026.11.0-rc.0",
+      "contractSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+    },
+    "auth-ui": {
+      "repository": "melodee-auth-ui",
+      "revision": "0bf9bd04697609fc3d8b82eb933b1d1d29e84059",
+      "version": "2026.11.0-rc.0",
+      "contractSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+    },
+    "cli": {
+      "repository": "melodee-cli",
+      "revision": "824e49fddb4dcc071fc8e72558aadea224704447",
+      "version": "2026.11.0-rc.1",
+      "contractSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+    }
+  },
+  "thirdParty": {
+    "postgres": "postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3",
+    "nginx": "nginx:1.29.2-alpine@sha256:61e01287e546aac28a3f56839c136b31f590273f3b41187a36f46f6a03bbfe22",
+    "mailpit": "axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707"
+  },
+  "images": {
+    "api": "sha256:85aac01e4c3836e06087737a660c8991b2a250bf6d0d496e2e1f7073ac5f32ea",
+    "admin-ui": "sha256:7e4ad12ad75e4171c01c438c443d4c11f49bf7b62995158822cd21220d6f03d8",
+    "auth-ui": "sha256:8e4c594c47bc0b32715a170667a014eeeedb18123696b571ed1b032cfd0685b1",
+    "cli": "sha256:f35562bf438e77a24bd4a0af781eda4b87d45920d256023930a8b3d067f14eb7"
+  }
+}

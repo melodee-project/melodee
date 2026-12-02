@@ -1,0 +1,512 @@
+{
+  "schema": 1,
+  "generatedBy": "website/scripts/import-components.mjs",
+  "generatedAt": "2026-12-02T03:42:08.914Z",
+  "policy": "User-facing documentation only. design/, evidence/, fixtures, generated clients and internal review packages are not imported. Presentation copies are deterministic outputs; edit the authoritative component source, not components/content/.",
+  "components": [
+    {
+      "id": "melodee-api",
+      "repository": "melodee-project/melodee",
+      "sourcePath": "api",
+      "sourceCommit": null,
+      "version": "1.0.1",
+      "license": "MIT",
+      "status": "implemented-and-automatically-verified candidate; not published, deployed or production-qualified",
+      "compatibility": "Native contract 1.0.1 (URL major /api/v1). CLI and browser clients in this distribution still declare the 1.0.0 candidate; cross-version compatibility is not qualified.",
+      "linkRepairs": [],
+      "docs": [
+        {
+          "source": null,
+          "target": "components/content/melodee-api/index.md",
+          "slug": "index",
+          "title": "melodee-api component documentation",
+          "sidebarLabel": "Overview",
+          "sourceSha256": null,
+          "outputSha256": "e4b3d77fbac3416b873bd1659d7e3f3bbc41dd28eac03118c2f8f5da321715e1",
+          "assets": []
+        },
+        {
+          "source": "docs/api-versioning.md",
+          "target": "components/content/melodee-api/versioning.md",
+          "slug": "versioning",
+          "title": "Native API versioning and OpenAPI contract",
+          "sidebarLabel": "Versioning",
+          "sourceSha256": "b0efec7aa811fecf7e6b9b6a5ac0a35aa0006502e01ed647895ce46c3d6f8354",
+          "outputSha256": "5451ce57aa58474c6f2bb594bf57eb2bbb21da6df98b7410a6908b2fa9121d96",
+          "assets": []
+        },
+        {
+          "source": "docs/browser-sessions.md",
+          "target": "components/content/melodee-api/browser-sessions.md",
+          "slug": "browser-sessions",
+          "title": "Browser and native sessions",
+          "sidebarLabel": "Browser & native sessions",
+          "sourceSha256": "ea7bfda3abe5067b0b8f965e49ea0d1e770cfb4c9e4475688de9636d439b4201",
+          "outputSha256": "9687d6385df6830e7651347e04e7a10e40d91be81fa46267f1e34e28aa8a00c9",
+          "assets": []
+        },
+        {
+          "source": "docs/mql.md",
+          "target": "components/content/melodee-api/mql.md",
+          "slug": "mql",
+          "title": "MQL — Melodee Query Language",
+          "sidebarLabel": "MQL",
+          "sourceSha256": "aff1a2d6c09a94955d6f9678379e1f05970f267b029f19b0609dd21c414d02a3",
+          "outputSha256": "b12b397f0dc4605b5239e3de78608ebc34ce7e07669e8238ffabb4a37316a355",
+          "assets": []
+        },
+        {
+          "source": "docs/public-sharing.md",
+          "target": "components/content/melodee-api/public-sharing.md",
+          "slug": "public-sharing",
+          "title": "Public sharing",
+          "sidebarLabel": "Public sharing",
+          "sourceSha256": "d4baf3bcffffa32e7c714f16b5328a7b716b2931443761a6630d1755e8206bbe",
+          "outputSha256": "b32d82a3044d27b48f7cba30d28f3b9e86c2bff9adf0be6fa4b675c5926bcabf",
+          "assets": []
+        },
+        {
+          "source": "docs/compatibility-opensubsonic.md",
+          "target": "components/content/melodee-api/opensubsonic.md",
+          "slug": "opensubsonic",
+          "title": "OpenSubsonic compatibility adapter",
+          "sidebarLabel": "OpenSubsonic adapter",
+          "sourceSha256": "93664356b51fff82c407494d435973fca8c6b620a2c760bedcbc0bc281b3a05b",
+          "outputSha256": "3e0c4725a2f5c5a1eef12057a0610c6c2cabf223ed47015ec96e0b25981e0392",
+          "assets": []
+        },
+        {
+          "source": "docs/compatibility-jellyfin.md",
+          "target": "components/content/melodee-api/jellyfin.md",
+          "slug": "jellyfin",
+          "title": "Jellyfin compatibility adapter (music only)",
+          "sidebarLabel": "Jellyfin adapter",
+          "sourceSha256": "4a22824986a5ddd766fdacb2cfc6b64541baf6947a51da6c3864bd694822ac0f",
+          "outputSha256": "9c7bfa70bac0875ff192a95e4642db20c2b9ea2dfa470972f70d4f6b1ca10546",
+          "assets": []
+        },
+        {
+          "source": "docs/deployment.md",
+          "target": "components/content/melodee-api/deployment.md",
+          "slug": "deployment",
+          "title": "Deployment candidate (container-first)",
+          "sidebarLabel": "Deployment candidate",
+          "sourceSha256": "c4b5d2185c52586c231b5dab0be90038fafbac0a39ebf161306c3dfe8fdac44b",
+          "outputSha256": "b23bfccf0ac3775ee04dd7fc456b5e1ccf952a2217ce51bc679207c901166d02",
+          "assets": []
+        },
+        {
+          "source": "docs/auth-refresh.md",
+          "target": "components/content/melodee-api/session-refresh.md",
+          "slug": "session-refresh",
+          "title": "Session refresh",
+          "sidebarLabel": "Session refresh",
+          "sourceSha256": "505463742ba6858cd7f66e9525def9df2cddc8e85d1aaedcdddfeb365d4e6718",
+          "outputSha256": "ddd610405108c7e2cb6c62cb1b0645417a5a7d57eff5ac0f5a33bc27216817c5",
+          "assets": []
+        },
+        {
+          "source": "docs/notifications.md",
+          "target": "components/content/melodee-api/notifications.md",
+          "slug": "notifications",
+          "title": "Notifications and operational channels",
+          "sidebarLabel": "Notifications",
+          "sourceSha256": "b88de9899cf96d6c09a4ca8cbdf8b562ad30e112e1733861f1fe0544b78eb446",
+          "outputSha256": "3b5b5024692d31fb41bba3cf9c410ea2244ad70f8f8b684cdd66d730ea94c8d2",
+          "assets": []
+        },
+        {
+          "source": "docs/backup-restore.md",
+          "target": "components/content/melodee-api/backup-restore.md",
+          "slug": "backup-restore",
+          "title": "Disposable backup and restore rehearsal",
+          "sidebarLabel": "Backup & restore",
+          "sourceSha256": "7d04525110a2d8fe452fd81cd7de44402e49d49bdf49da3ebcb931b652bcf04d",
+          "outputSha256": "34458239e54daaa6ff6f364ef0cc8586eef0156b1c37ce0b316e905a52d8bb64",
+          "assets": []
+        }
+      ]
+    },
+    {
+      "id": "melodee-cli",
+      "repository": "melodee-project/melodee",
+      "sourcePath": "cli",
+      "sourceCommit": null,
+      "version": "2026.11.0-rc.1",
+      "license": "MIT",
+      "status": "source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified",
+      "compatibility": "Implements the native API 1.0.0 client surface. It is not distributed as a stable package and is not verified against API 1.0.1.",
+      "linkRepairs": [],
+      "docs": [
+        {
+          "source": null,
+          "target": "components/content/melodee-cli/index.md",
+          "slug": "index",
+          "title": "melodee-cli component documentation",
+          "sidebarLabel": "Overview",
+          "sourceSha256": null,
+          "outputSha256": "a3cc238f432c04375103633a29e3b7470c769f97f82a3bddbebd6d7bd5d9d7f1",
+          "assets": []
+        },
+        {
+          "source": "README.md",
+          "target": "components/content/melodee-cli/overview.md",
+          "slug": "overview",
+          "title": "Melodee CLI",
+          "sidebarLabel": "Overview",
+          "sourceSha256": "f3e4c70c1c77ac6932cb6cc484f7396e419191eb4e44b5583118dfd033f9227a",
+          "outputSha256": "0f95db3270be33fb019722d2f209b7cc27008d0a2e59de3856021d40e308c5d1",
+          "assets": []
+        },
+        {
+          "source": "docs/installation.md",
+          "target": "components/content/melodee-cli/installation.md",
+          "slug": "installation",
+          "title": "Installation",
+          "sidebarLabel": "Installation",
+          "sourceSha256": "1d4360ffbedf95a2be4133a504258eb71530118dfe2a197096e3b4a894d177f9",
+          "outputSha256": "8a511c2c7772b3750fddefd7a4f7c7c2d6138a6180cf56c96c8fcd9e4dd3316e",
+          "assets": []
+        },
+        {
+          "source": "docs/configuration.md",
+          "target": "components/content/melodee-cli/configuration.md",
+          "slug": "configuration",
+          "title": "Configuration",
+          "sidebarLabel": "Configuration",
+          "sourceSha256": "9208d513ffc6571a23136a7bcf3c5789adb6630441bd8d30dbcbfa23aac67763",
+          "outputSha256": "72c31f96ab51b58fddb284d2ba17d43aa8ddf9610165b24de8a4b5d807444395",
+          "assets": []
+        },
+        {
+          "source": "docs/commands.md",
+          "target": "components/content/melodee-cli/commands.md",
+          "slug": "commands",
+          "title": "Commands",
+          "sidebarLabel": "Commands",
+          "sourceSha256": "fb8eb3b20e0cda7c023cf21de310f16b0f26775c1bc152b229d28d14b18b348a",
+          "outputSha256": "b5bae9fbe1ac1582f6dafe4750f30adb8fa7d2a1f4ac6b9dcad2162a6a0dfcaa",
+          "assets": []
+        },
+        {
+          "source": "docs/administration.md",
+          "target": "components/content/melodee-cli/administration.md",
+          "slug": "administration",
+          "title": "Administration and reporting",
+          "sidebarLabel": "Administration",
+          "sourceSha256": "76e8579b8ede53d16780f543ac8a9ab727af492ab0b5d92455b4df67ba2f2e82",
+          "outputSha256": "f9a868f2d5657b3de16f22e30543051abdacb0ca028894fb93753243f6b76234",
+          "assets": []
+        },
+        {
+          "source": "docs/migration.md",
+          "target": "components/content/melodee-cli/migration.md",
+          "slug": "migration",
+          "title": "Migration and portable listener state",
+          "sidebarLabel": "Migration",
+          "sourceSha256": "740a89dd4d3dd8beddc1a30dd2ee319a081ab892d5d802caf58c97a5c3dc0423",
+          "outputSha256": "f947d1a8217894605c2e4e15c6c28046361a59026a34a3114d56b254ec02851e",
+          "assets": []
+        }
+      ]
+    },
+    {
+      "id": "melodee-admin-ui",
+      "repository": "melodee-project/melodee",
+      "sourcePath": "admin-ui",
+      "sourceCommit": null,
+      "version": "2026.11.0-rc.0",
+      "license": "MIT",
+      "status": "release candidate; not published, deployed, production-qualified or security-reviewed",
+      "compatibility": "Generated against native API 1.0.0 at melodee-api commit f77dba9ea1b85bece26cb72b19088f3f41087371. Compatibility with API 1.0.1 is not qualified.",
+      "linkRepairs": [],
+      "docs": [
+        {
+          "source": null,
+          "target": "components/content/melodee-admin-ui/index.md",
+          "slug": "index",
+          "title": "melodee-admin-ui component documentation",
+          "sidebarLabel": "Overview",
+          "sourceSha256": null,
+          "outputSha256": "c84cbccae79024fb9ddebe4a65298844d9e3e5b3b05c974abd95239cbe095527",
+          "assets": []
+        },
+        {
+          "source": "README.md",
+          "target": "components/content/melodee-admin-ui/overview.md",
+          "slug": "overview",
+          "title": "melodee-admin-ui",
+          "sidebarLabel": "Overview",
+          "sourceSha256": "304407b7d50fce4e5b43e976a34fa9eab8cc01fd59b46d161975876610d016f5",
+          "outputSha256": "74ec8d38db635ca45853d3705e7a3af21354541a8b860780760a3dafcc509851",
+          "assets": []
+        },
+        {
+          "source": "docs/authentication.md",
+          "target": "components/content/melodee-admin-ui/authentication.md",
+          "slug": "authentication",
+          "title": "Authentication, authorization and the administration boundary",
+          "sidebarLabel": "Authentication",
+          "sourceSha256": "edef713becab06a3018c66540e3a28382b11ca71273638c6411274e802842a65",
+          "outputSha256": "a619f6f96cec8ce886dd362428571a06c28cd4e4424ca1f43f2fd6ccd77de28e",
+          "assets": []
+        },
+        {
+          "source": "docs/administration.md",
+          "target": "components/content/melodee-admin-ui/administration.md",
+          "slug": "administration",
+          "title": "Administration guide",
+          "sidebarLabel": "Administration",
+          "sourceSha256": "a8d929feca2cc306305d6c5cb8d5eeebe8e51fa0673f74ce0e534b4d02dddc6b",
+          "outputSha256": "d047d30bfaead432a31f72eece284b1113ee0ca7a945a5fd2c558ad05ad28cc0",
+          "assets": []
+        },
+        {
+          "source": "docs/deployment.md",
+          "target": "components/content/melodee-admin-ui/deployment.md",
+          "slug": "deployment",
+          "title": "Deployment and reverse proxy",
+          "sidebarLabel": "Deployment",
+          "sourceSha256": "8722fcf13d95fab32437c0e3e5ce8fb3b65dcfb7c85902b69303289eeadb6d2d",
+          "outputSha256": "236a62381a512baf866e9b89efa24a5751fc0de0d72b6a3514969ca67debf79d",
+          "assets": []
+        },
+        {
+          "source": "docs/operations.md",
+          "target": "components/content/melodee-admin-ui/operations.md",
+          "slug": "operations",
+          "title": "Operational notes",
+          "sidebarLabel": "Operations",
+          "sourceSha256": "2602e0cf13dccb2e67acd568ebdd06df8f5e1e6127b9298ad1f7f08553f83798",
+          "outputSha256": "7bee098ba6fc9e5baf26e693dee291fee9d52208050acb1f84532dd88857372c",
+          "assets": []
+        },
+        {
+          "source": "docs/troubleshooting.md",
+          "target": "components/content/melodee-admin-ui/troubleshooting.md",
+          "slug": "troubleshooting",
+          "title": "Troubleshooting",
+          "sidebarLabel": "Troubleshooting",
+          "sourceSha256": "d301ab4590d7dee972e2551007570f2dafc524bc05f97da133852177b5dd7a6e",
+          "outputSha256": "31d65ca262f997bc92c2986482c011118da85a9dc9ef2355191341d12fa5d358",
+          "assets": []
+        },
+        {
+          "source": "docs/versioning.md",
+          "target": "components/content/melodee-admin-ui/versioning.md",
+          "slug": "versioning",
+          "title": "Versioning and release state",
+          "sidebarLabel": "Versioning",
+          "sourceSha256": "a04645c845f29cfd0699492dace8a3938a493f251cb2af33b0e7747f9906a7fe",
+          "outputSha256": "0c6300108bc15a0819a72cf340b59d14073e75138f374abca200c39285add748",
+          "assets": []
+        }
+      ]
+    },
+    {
+      "id": "melodee-auth-ui",
+      "repository": "melodee-project/melodee",
+      "sourcePath": "auth-ui",
+      "sourceCommit": null,
+      "version": "2026.11.0-rc.0",
+      "license": "MIT",
+      "status": "A0–A10 implemented and verified on a disposable real API 1.0.0 stack; not published, tagged or deployed",
+      "compatibility": "Verified against API 1.0.0 candidate in a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.",
+      "linkRepairs": [],
+      "docs": [
+        {
+          "source": null,
+          "target": "components/content/melodee-auth-ui/index.md",
+          "slug": "index",
+          "title": "melodee-auth-ui component documentation",
+          "sidebarLabel": "Overview",
+          "sourceSha256": null,
+          "outputSha256": "23d080b8db010cf55f90a907d97e11320216ca1eaaa8a3c3cd2d6dc082379c29",
+          "assets": []
+        },
+        {
+          "source": "README.md",
+          "target": "components/content/melodee-auth-ui/overview.md",
+          "slug": "overview",
+          "title": "Melodee Auth UI",
+          "sidebarLabel": "Overview",
+          "sourceSha256": "5d5a6e20f020313d0c30c3299b74220b02a8f965c857a7b82f7bd47b271a79df",
+          "outputSha256": "1fbc52a53329b00ff4758e3296b17e0a7f57393bee234474bbf9de833e70c0a7",
+          "assets": []
+        },
+        {
+          "source": "docs/getting-started.md",
+          "target": "components/content/melodee-auth-ui/getting-started.md",
+          "slug": "getting-started",
+          "title": "Getting started",
+          "sidebarLabel": "Getting started",
+          "sourceSha256": "edd5821edfca21715ad5cadf3ede25d459fd6b6bf338cf854faaf392fa671109",
+          "outputSha256": "3214fe7e5d6f8ab992a18cdfc086d9a8412c306ea2c79e1e488ba4f5444d29ea",
+          "assets": []
+        },
+        {
+          "source": "docs/account-security.md",
+          "target": "components/content/melodee-auth-ui/account-security.md",
+          "slug": "account-security",
+          "title": "Account security",
+          "sidebarLabel": "Account security",
+          "sourceSha256": "67f72af5eba4d8d4533a9bf5e5cd0ba71d43e6aaffe02ed09bd0bafdf99fdaeb",
+          "outputSha256": "2f10365212b3f3bd5c1de3ad115ac7a9d2285e44197c6ba3e5294ef69549f11d",
+          "assets": []
+        },
+        {
+          "source": "docs/passkeys.md",
+          "target": "components/content/melodee-auth-ui/passkeys.md",
+          "slug": "passkeys",
+          "title": "Passkeys",
+          "sidebarLabel": "Passkeys",
+          "sourceSha256": "8d9af49927df8b3547cf4114c684b17a7ede6101a60f5c2cb72f5377e3be8952",
+          "outputSha256": "0634490c4b7b2f01963c7795fc2e6c72bb17a2162ebf765df93ee7bb495359e8",
+          "assets": []
+        },
+        {
+          "source": "docs/recovery-and-bootstrap.md",
+          "target": "components/content/melodee-auth-ui/recovery-and-bootstrap.md",
+          "slug": "recovery-and-bootstrap",
+          "title": "Recovery and bootstrap",
+          "sidebarLabel": "Recovery & bootstrap",
+          "sourceSha256": "87dc21e90e3783974670e8d8b4888a0ad8fbb88b522f412be1418e5f4dfc6b52",
+          "outputSha256": "547fa56141f46d90e81049d79f404b19185e76eac5790bce86d6a2cd5a6194c9",
+          "assets": []
+        },
+        {
+          "source": "docs/automation-credentials.md",
+          "target": "components/content/melodee-auth-ui/automation-credentials.md",
+          "slug": "automation-credentials",
+          "title": "Automation and compatibility credentials",
+          "sidebarLabel": "Automation credentials",
+          "sourceSha256": "e0f9d424a884b08bd32c5d564ced298d30cd4c95ca7e5bb1538059cc377ed80e",
+          "outputSha256": "a12e5edba126d4ea9baade41fda7a5eca7252c4d54e078a2d057d5b56f48fbac",
+          "assets": []
+        },
+        {
+          "source": "docs/operations.md",
+          "target": "components/content/melodee-auth-ui/operations.md",
+          "slug": "operations",
+          "title": "Operations",
+          "sidebarLabel": "Operations",
+          "sourceSha256": "b02066348932df361f70e1c6ec73d4d6f3f36e397c1093ad1694a8a8c70dc980",
+          "outputSha256": "b14a29d6fdc914f6891bb07d9b19285c382f91839460cb7cf37336d03d068607",
+          "assets": []
+        },
+        {
+          "source": "docs/release-and-upgrade.md",
+          "target": "components/content/melodee-auth-ui/release-and-upgrade.md",
+          "slug": "release-and-upgrade",
+          "title": "Release, upgrade and rollback",
+          "sidebarLabel": "Release & upgrade",
+          "sourceSha256": "5c9e679d64cedef4e982f9f42045edf7bd6a491645d3899ebef29ab9069beb43",
+          "outputSha256": "c87f7021dcc120bdf09fdb99930a9e1408cba7f9e2baeb94a1434c17ae9b369d",
+          "assets": []
+        },
+        {
+          "source": "docs/troubleshooting.md",
+          "target": "components/content/melodee-auth-ui/troubleshooting.md",
+          "slug": "troubleshooting",
+          "title": "Troubleshooting",
+          "sidebarLabel": "Troubleshooting",
+          "sourceSha256": "2f4dc1bc326829e1deff50fa9565f164cc0966ebdad66d28b59606e1e26ad1fb",
+          "outputSha256": "d72c9e36580607050aaa96c676fb1bf89281ac12e6573d95994e4ba8bec18068",
+          "assets": []
+        }
+      ]
+    },
+    {
+      "id": "melodee-android-app",
+      "repository": "melodee-project/melodee-android-app",
+      "sourceCommit": "cb66e26b08441a8e80688f72b3720bb5e30ea6fc",
+      "version": "0.1.0-starter",
+      "license": "MIT",
+      "status": "implemented and verified against a supplied production instance; Android Auto DHU-verified; physical-vehicle, fault-injection, endurance and release signing remain outstanding",
+      "compatibility": "Independent client, not bundled by the distribution. Uses the native API surface described in the repository; no distribution-level compatibility certification is claimed.",
+      "linkRepairs": [],
+      "docs": [
+        {
+          "source": null,
+          "target": "components/content/melodee-android-app/index.md",
+          "slug": "index",
+          "title": "melodee-android-app component documentation",
+          "sidebarLabel": "Overview",
+          "sourceSha256": null,
+          "outputSha256": "1828928994d53ad1b797380be6f3e6e7b3f21b1aaeff4ce7618659a536bb1cdf",
+          "assets": []
+        },
+        {
+          "source": "README.md",
+          "target": "components/content/melodee-android-app/overview.md",
+          "slug": "overview",
+          "title": "Melodee for Android",
+          "sidebarLabel": "Overview",
+          "sourceSha256": "2cf40517080cccb699496584c09b624db78d7d52c2c7bb4200beeff6fe2d1337",
+          "outputSha256": "54f8d83b4249d9f16358440685be4254ee86e8bb9d6d4f4efa6ea31f12c4ac38",
+          "assets": [
+            {
+              "source": "design/branding/melodee-circular-badge-1024.png",
+              "target": "assets/c16fa70821e9-melodee-circular-badge-1024.png",
+              "sha256": "c16fa70821e9cab8bd229d2c630952728ec807414e661374190ca621fe05f554"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "meloamp",
+      "repository": "melodee-project/meloamp",
+      "sourceCommit": "0c3aed5f39ba73b48b9bb9ff00e3ede02c6f56eb",
+      "version": "1.5.0",
+      "license": "MIT",
+      "status": "independent desktop client; source and release history present; not bundled with the distribution and not qualified by it",
+      "compatibility": "Desktop client for the Melodee API. Verify the selected API version and client release separately; no distribution-level compatibility certification is claimed.",
+      "linkRepairs": [
+        {
+          "target": "#testing-and-coverage",
+          "replacement": "#test-commands",
+          "reason": "Upstream README table of contents points at an anchor that does not exist; the reviewed target is the Test commands heading."
+        }
+      ],
+      "docs": [
+        {
+          "source": null,
+          "target": "components/content/meloamp/index.md",
+          "slug": "index",
+          "title": "meloamp component documentation",
+          "sidebarLabel": "Overview",
+          "sourceSha256": null,
+          "outputSha256": "ef19163ea29da5a31aaf98a35ceb8d8bd4c511797af78fde76ea9480444dd09a",
+          "assets": []
+        },
+        {
+          "source": "README.md",
+          "target": "components/content/meloamp/overview.md",
+          "slug": "overview",
+          "title": "MeloAmp",
+          "sidebarLabel": "Overview",
+          "sourceSha256": "5d3b45d0d10e4dd3b39d680cdaea8278a0196564252030c39551ea19c9939738",
+          "outputSha256": "66a1c5070618fc62345b54194077ffff76254c97d223f89082a4e53f80975bd1",
+          "assets": [
+            {
+              "source": "graphics/logo.png",
+              "target": "assets/e942f107601d-logo.png",
+              "sha256": "e942f107601dbd6d90a5629fde1d25608683fda191175921fba8bc4dcafcd042"
+            }
+          ]
+        },
+        {
+          "source": "CHANGELOG.md",
+          "target": "components/content/meloamp/changelog.md",
+          "slug": "changelog",
+          "title": "Changelog",
+          "sidebarLabel": "Changelog",
+          "sourceSha256": "e6ed590f887c77082129a52afbeb5c73ebaf4fce1ae8a8ef9facc9394fd68c1a",
+          "outputSha256": "d15f01a21494fde557d692499d08184a56fdc29ca59a1466fe8dd50d17278fa5",
+          "assets": []
+        }
+      ]
+    }
+  ]
+}

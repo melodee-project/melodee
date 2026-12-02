@@ -1,0 +1,304 @@
+# Downstream contract handoff — native API 1.0.1
+
+- **Authoritative artifact:** `openapi/v1/openapi.json`
+- **Contract:** OpenAPI 3.1.0, version `1.0.1`, URL major `1`
+- **SHA-256:** 9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281
+- **Artifact bytes:** 440,301
+- **Source development revision:** `f77dba9ea1b85bece26cb72b19088f3f41087371`
+- **Surface:** 159 paths / 183 operations / 76 administrative operations /
+  214 schemas
+- **Status:** independent-review remediation candidate for the unpublished
+  1.0.0 baseline — **not published, not production-qualified**
+- **Policy:** [ADR 0010](../design/adr/0010-ecosystem-versioning.md) ·
+  [API versioning](api-versioning.md) · [release process](release-process.md)
+- **Comparison from the last development revision:**
+  [machine-readable](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json) ·
+  [summary](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
+
+This is the contract every client must adopt before integrating with the released
+API. The 1.8.0 development-era artifact was an internal pre-release revision; it
+was never a supported public API version. The 1.0.0 reset changed only release
+metadata (version, description, licence metadata, contract status and
+provenance). 1.0.1 is the independent-review remediation candidate; it changes
+only the public-share surface:
+
+| Change | Direction | Consumer action |
+|---|---|---|
+| `cursor` integer → opaque string | request | pass `nextCursor` back verbatim |
+| `nextCursor` integer → opaque string/null | response | stop at `null`; never parse the value |
+| `playbackExpiresAtMillis` added (required) | response | use the bounded playback window; a new metadata open renews it |
+| `discNumber` added (nullable) | response | use for multi-disc display; ordering is already disc-major |
+
+No other path, operation, schema, authentication, authorization, error or
+streaming contract changed. See the
+[remediation report](../design/evidence/implementation/remediation-1.0.1.md).
+
+## 1. Read this before changing a version pin
+
+`1.0.0` is numerically lower than `1.8.0`. That is expected: the development-era
+series ended, and the official series starts at `1.0.0`. Clients must:
+
+1. Adopt the current artifact explicitly by digest/version (1.0.1 for the
+   remediation candidate; 1.0.0 for the preserved baseline).
+2. Not choose the numerically highest OpenAPI version when both are visible.
+3. Not reject the authoritative baseline because its version is lower.
+4. Not add a permanent "accept any lower version" or downgrade bypass. A single
+   reviewed transition pin from a development-era revision to the current
+   artifact is correct; an open-ended bypass is not.
+
+The served contract reports the same value in `info.version`, the
+`X-Melodee-API-Version` response header and the `"openapi-1.0.1"` ETag. The URL
+major remains `/api/v1` in both cases, so the URL alone cannot distinguish a
+development-era pin from the release baseline.
+
+## 2. Authoritative artifact and provenance
+
+| Item | Value |
+|---|---|
+| Repository | `melodee-project/melodee` |
+| Path | `api/openapi/v1/openapi.json` |
+| Source development revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
+| Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
+| Contract version | `1.0.1` |
+| URL major | `1` |
+| SHA-256 | 9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281 |
+| Previous development version | `1.8.0` |
+| Previous development SHA-256 | `95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0` |
+| Previous source revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
+
+Acquire the artifact byte-for-byte from the committed revision once available:
+
+```bash
+git show 99148fd3fb5b76ea63e3c65ad60fe618e7037148:openapi/v1/openapi.json \
+  > contracts/openapi/v1/openapi.json
+sha256sum contracts/openapi/v1/openapi.json
+# 98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34
+```
+
+The source development revision is the development baseline. The release commit
+that contains the final artifact is created by the repository server; use that
+commit once it exists and record both the commit and the digest. Never hand-edit
+the vendored artifact.
+
+## 3. Compatibility requirements
+
+Each application must:
+
+* pin the exact artifact digest and contract version;
+* declare `supportedApiContract` independently of its own version (for example
+  `>=1.0.0 <2.0.0`, or the reviewed subset it implements);
+* declare the required capabilities/scopes separately (for example
+  `catalog.read`, `playback.report`, `operations.read`, `admin_jobs`);
+* compare the URL major with `/api/v1/capabilities.apiVersion` before use;
+* ignore unknown response fields and treat missing optional fields and `null`
+  deliberately;
+* reject an unsupported URL major rather than guessing;
+* treat additive MINOR changes as compatible and MAJOR changes as requiring
+  implementation work.
+
+A client pinned to `1.6.2`, `1.7.0` or `1.8.0` must adopt 1.0.0 explicitly. The
+previous pin remains in that client's Git history as engineering evidence; it is
+not a supported public API version.
+
+## 4. Authentication and functional integration requirements
+
+These requirements are unchanged from the completed backend except where noted;
+they are repeated because all five clients must re-verify them against 1.0.0.
+
+### Browser applications (Auth UI, Admin UI)
+
+1. Discover enabled methods from `GET /api/v1/auth/capabilities`; offer only
+   enabled methods and explain `passkey.protectedStorageWritable=false` as an
+   operator prerequisite.
+2. Magic-link, recovery, passkey sign-in, bootstrap and Google browser callbacks
+   return **cookies only**, not a JavaScript-reachable bearer. Delete any code
+   that reads a token from those responses.
+3. Send `X-CSRF-Token` on cookie-authenticated mutations and use the same origin.
+   A foreign-origin cookie refresh is rejected with `403`.
+4. Refresh may present the cookie with no body. Keep the browser session boundary;
+   never persist a bearer in `localStorage`, `sessionStorage`, a URL or a log.
+5. Passkey flows: discoverable sign-in, recent-auth step-up
+   (`/auth/passkeys/step-up/start|finish`) and label editing through
+   `PUT /auth/passkeys/{passkey_id}`. The published list exposes `label`,
+   `createdAtMillis` and `lastUsedAtMillis`, not protected-object identifiers.
+6. Google native sign-in is for native clients; browser Google sign-in requires a
+   same-origin `MELODEE_AUTH_BROWSER_RETURN_URL` and returns `303` with cookies.
+7. Scope/capability denial is an authorization result: surface it, never retry it
+   as transient.
+
+### Native applications (CLI, Android, MeloAmp)
+
+1. Keep the opaque bearer out of logs and plain files. Browser code must not use
+   the native bearer; native code must not depend on cookies.
+2. Device authorization for the CLI uses the device grant; the CLI must not
+   implement a browser sign-in path that stores a bearer.
+3. Refresh before `rotateAtMillis`; implement single-flight refresh and one
+   bounded retry. A rotated credential does not interrupt an in-flight ranged
+   stream. Treat `401` after one refresh as re-authentication.
+4. Google native sign-in: `POST /auth/google/sign-in/nonce`, pass the nonce to
+   Google Sign-In, then `POST /auth/google/sign-in/token`. An unlinked identity
+   returns `401`; never create an account client-side.
+5. Passkey step-up is available for sensitive actions; biometric unlock stays a
+   client-side convenience over a valid session, not a new API credential.
+6. Automation credentials are scoped and revocable. Disabling an account
+   immediately invalidates its automation credentials.
+
+## 5. Client-specific instructions
+
+### 5.1 `melodee-cli`
+
+1. Re-vendor the 1.0.0 artifact and update `EXPECTED_SHA256`, the expected
+   contract version and the expected version header/ETag in
+   `scripts/check-openapi.py` and `src/contract.rs`.
+2. Regenerate typed bindings and review the artifact comparison. No called
+   operation was removed.
+3. Device login is unchanged: request only the scopes a command needs
+   (`catalog.read`, `catalog.favorite.write`, `playback.report`,
+   `reporting.read`; `operations.read/write` for administrative commands).
+4. Read `rotateAtMillis` for the refresh deadline and implement single-flight
+   refresh plus one bounded retry.
+5. Account-administration commands require `operations.read/write` **and** the
+   account's `admin_accounts` capability. The CLI may adopt them only when the CLI
+   owner implements and tests them.
+6. Add `melodee --version` output that reports the CLI's own version (Calendar
+   Versioning), not the API version. Print the API contract separately if useful.
+7. Adopt CalVer `YYYY.M.PATCH` at the next actual release; declare the supported
+   API contract range in release metadata.
+8. Run unit, contract and disposable live tests against a 1.0.0 server. The live
+   check must compare the served bytes and version header with the vendored
+   artifact.
+
+### 5.2 `melodee-auth-ui`
+
+1. Re-vendor the artifact, regenerate `src/api/schema.d.ts` with the pinned
+   generator, and update `contracts/openapi/PROVENANCE.json` and
+   `contracts/API-BASELINE.md` to 1.0.0 / `98abbf13…`.
+2. Implement cookie-only session handling for magic link, recovery, passkey
+   sign-in, bootstrap and Google callback. Remove token reads from those
+   responses.
+3. Add passkey sign-in, label editing and step-up. Handle
+   `403 reauthentication_required` as a prompt, not a generic failure.
+4. Keep the CSRF header contract and same-origin refresh.
+5. Discover capabilities; do not offer disabled methods.
+6. Adopt CalVer `YYYY.M.PATCH` from the actual release month, and declare the
+   supported contract/capabilities separately.
+7. Run the Auth UI contract check and its disposable live suite against 1.0.0,
+   including a replay and a foreign-origin refresh negative test.
+
+### 5.3 `melodee-admin-ui`
+
+1. Re-vendor the artifact and regenerate types. The admin surface now includes
+   account lifecycle, inventories, review evidence, metrics, notifications,
+   reports and the S4/S5 administrative operations. Do not invent routes; every
+   called operation must exist in the 1.0.0 artifact with a concrete response
+   schema.
+2. Account administration: list/inspect/enable/disable, grant/revoke
+   capabilities, revoke sessions. Show `409 cannot_change_own_status` and
+   `409 last_account_administrator` as guard rails, not retryable failures.
+   Warn that disabling an account revokes sessions and automation credentials.
+3. MQL, playlists, listener state, history/statistics, public shares and
+   compatibility credentials are implemented on the API and available to the
+   Admin UI where the product design assigns them; they were previously listed as
+   unavailable. Do not expose internal identifiers or owner tokens.
+4. Keep the browser cookie/CSRF boundary; never store a bearer.
+5. Adopt CalVer `YYYY.M.PATCH` and declare the supported contract/capabilities.
+6. Run contract tests and a disposable live admin workflow; verify 403/409
+   behavior and that no unpublished route is called.
+
+### 5.4 `melodee-android-app`
+
+1. Re-vendor/regenerate from the 1.0.0 artifact; every called operation must be
+   present with a concrete response schema.
+2. Keep the bearer in the Android Keystore. Do not add cookie handling.
+3. Google sign-in: nonce → Google Sign-In → token exchange; never create an
+   account client-side.
+4. Refresh before `rotateAtMillis` with single-flight rotation; handle `401` with
+   one retry then re-authentication. Keep playback continuity across rotation.
+5. Passkey step-up may gate sensitive actions; biometric unlock remains local.
+6. **Versioning:** set `versionName` to CalVer `YYYY.M.PATCH` determined at
+   release time and keep `versionCode` independently and strictly monotonically
+   increasing. Do not derive `versionCode` from CalVer.
+7. Preserve the application ID, signing key and update channel. The first CalVer
+   release must upgrade an installed build correctly; publish a version that sorts
+   above the replaced build for the distribution channel in use, and never reuse a
+   published version.
+8. Declare the supported API contract range and required capabilities in the app
+   release metadata, independent of `versionName`/`versionCode`.
+9. Verify on a disposable server and, separately, on a physical device for the
+   remaining qualification gates (Android Auto, background/foreground, offline).
+
+### 5.5 `meloamp`
+
+1. Re-vendor/regenerate from the 1.0.0 artifact and run its contract check.
+2. Keep the bearer in the OS credential store, never a plain configuration file.
+   Refresh with single-flight rotation; ranged playback and playback reporting are
+   unchanged.
+3. Google native sign-in is available as above; browser-like token storage is not
+   acceptable.
+4. **Versioning:** adopt CalVer `YYYY.M.PATCH` from the actual release month.
+   Preserve the installer identity, signing key, update channel and release
+   history. The updater must see the first CalVer release as newer than the
+   version it replaces; verify against the actual updater, not a semver library
+   assumption. Never reuse or retroactively rewrite a published version.
+5. Declare the supported API contract range and capabilities separately from the
+   MeloAmp version.
+6. Re-run desktop playback, refresh/revocation and recovery tests against a
+   disposable 1.0.0 server. Real-device qualification remains external.
+
+## 6. Required verification for every client
+
+Before declaring the integration complete:
+
+1. The vendored artifact SHA-256 equals
+   9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281 and its
+   `info.version` is `1.0.0`.
+2. Every operation the client calls exists in the artifact with a concrete
+   response schema; no client call targets an unpublished route.
+3. Response schemas are validated (or typed bindings generated) from the artifact.
+4. Contract tests run against the pinned artifact, not only mocks.
+5. A disposable live API (not production) is used for authentication, refresh,
+   streaming, playlist/history and negative authorization checks.
+6. The served `GET /api/v1/openapi.json` bytes equal the vendored artifact; the
+   `X-Melodee-API-Version: 1.0.0` header and `"openapi-1.0.1"` ETag are asserted.
+7. Browser clients never read a session bearer from a response; native clients
+   never rely on cookies.
+8. `1.0.0` is adopted explicitly, with no permanent downgrade bypass.
+
+## 7. Versioning policy summary
+
+* `melodee-api`: Semantic Versioning; first baseline `1.0.0`; PATCH corrections,
+  MINOR compatible additions, MAJOR breaking contract changes; `/api/v1`
+  preserved.
+* `melodee-cli`, `melodee-auth-ui`, `melodee-admin-ui`, `melodee-android-app`,
+  `meloamp`: Calendar Versioning `YYYY.M.PATCH`, unpadded month, PATCH starting
+  at zero each month, determined by the actual release date, independent of the
+  API and of each other.
+* API contract/capability support is declared separately from application
+  versions.
+* Android `versionCode` is independent and monotonic.
+* MeloAmp preserves its published upgrade identity and release history.
+* No future release date may be assigned in advance.
+
+## 8. Not yet available
+
+* No published container image, binary, package, GitHub release or API tag.
+* No production deployment, real historical import (S6-04) or production cutover
+  (S6-05); both remain on HOLD.
+* Real library/NAS/provider/Google/SMTP/Telegram/hardware-passkey and named
+  compatibility-client qualification remain external.
+* The API stays headless; recipient pages, Admin UI and Auth UI are separate
+  applications in their own repositories.
+* Do not implement clients against unpublished routes merely because a similar
+  route appears in design documents.
+
+## 9. History
+
+* `1.6.0` → `1.6.2`: development-era formatting correction, queued storage move,
+  self-revoke.
+* `1.6.2` → `1.7.0`: development-era administrative inventories, session refresh,
+  notification status, bounded subprocess output.
+* `1.7.0` → `1.8.0`: development-era authentication remediation, account
+  lifecycle, listener state/MQL/playlists/portability/history, sharing,
+  notifications, compatibility adapters and deployment candidate.
+* `1.8.0` → `1.0.0`: release-baseline reset with no functional wire-contract
+  change; the first supported baseline.

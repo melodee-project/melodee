@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "kind": "dynamic",
+  "name": "Synthetic favorites definition",
+  "grammar_version": "legacy-example-unvalidated",
+  "mql": "starred:true",
+  "ordering": "random",
+  "limit": 100
+}

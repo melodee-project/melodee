@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "kind": "static",
+  "name": "Synthetic road trip",
+  "entries": [
+    {"artist":"Example Ensemble","title":"This is \"SPECIAL\"","variant":"studio"},
+    {"artist":"Étoile & Friends","title":"夜の道 — Déjà vu","release":"Example release"},
+    {"artist":"Example Ensemble","title":"This is \"SPECIAL\"","variant":"studio"}
+  ]
+}

@@ -1,0 +1,5 @@
+# Build scripts must not depend on a writable user-level compiler cache. The
+# repository gate runs in a read-only CARGO_HOME/ccache environment; disabling
+# ccache keeps C/asm dependencies (for example rustls' ring provider) buildable.
+[env]
+CCACHE_DISABLE = "1"

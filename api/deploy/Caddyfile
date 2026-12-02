@@ -1,0 +1,18 @@
+# Minimal Caddy example with automatic TLS. The UI applications are separate
+# containers/processes on the same origin; the API stays at /api/.
+music.example.test {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080 {
+			# Caddy preserves Origin and Sec-Fetch-* by default.
+			flush_interval -1
+		}
+	}
+	handle /auth/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+	handle /admin/* {
+		reverse_proxy 127.0.0.1:3002
+	}
+}

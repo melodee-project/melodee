@@ -1,0 +1,57 @@
+Melodee local development verification
+Origin: https://melodee.localhost:8443
+
+==> HTTPS edge, API readiness and contract
+PASS liveness responds — HTTP 200 1.0.1
+PASS readiness reports storage ok — HTTP 200 database=ok storage=ok
+PASS served contract is 1.0.1 — HTTP 200 version=1.0.1
+PASS served contract bytes match the pinned artifact — 9241a9ab0606…
+PASS Admin UI document — HTTP 200
+PASS Auth UI sign-in document — HTTP 200
+PASS unauthenticated catalog access is refused — HTTP 401
+PASS Admin UI hashed asset is served — /admin/assets/index-Dl6o7lHU.js -> HTTP 200
+
+==> Administrator bootstrap and browser authentication
+PASS bootstrap challenge completed in the browser — https://melodee.localhost:8443/auth/account?bootstrap=1
+PASS contact added for magic-link verification — POST /api/v1/auth/contacts -> 202
+PASS verification mail arrived in Mailpit — token extracted
+PASS contact verified through the emailed link — HTTP 204
+PASS passkey enrolled with a virtual authenticator — Passkey added to this account.
+PASS Admin UI loads with the browser session — HTTP 200; Skip to main content melodee-admin-ui Music Server Administration Dashboard Library Ingest Devices Access Storage Report
+PASS Admin UI session reaches the API — GET /api/v1/admin/storage/volumes -> 200
+PASS automation token issued for the CLI — scope-limited, expires in 24h
+PASS Admin UI has no horizontal overflow at 390px — 0px
+PASS disposable passkey removed (operator can bootstrap again) — passkeys list is empty again
+PASS browser session signed out — HTTP 204
+PASS magic-link email delivered to Mailpit — link extracted
+PASS magic-link sign-in returns to the requested Admin UI screen — landed on /admin/
+PASS no browser console errors — 0
+PASS no same-origin 4xx/5xx responses — 0
+
+==> Bundled CLI against the same origin
+PASS CLI authenticates with the issued token — exit 0
+PASS CLI negotiates the API contract — exit 0
+PASS CLI reads the registered Storage Volume — exit 0
+
+==> Ingest, catalog, search, artwork and streaming
+PASS ingest job 01a2332b-665b-7664-802e-25bcf5361581 completed — state=succeeded
+PASS ingest job 01a2332b-6671-754f-ade9-eedbb655f734 completed — state=succeeded
+PASS catalog contains the ingested fixtures — artists=3 releases=2 tracks=6
+PASS catalog search returns results — HTTP 200
+PASS release artwork stored — HTTP 201 revision=1
+PASS artwork derivative retrieved — HTTP 200 991 bytes 
+PASS track streaming honours a byte range — HTTP 206 bytes=1024 content-range=
+PASS duplicate ingestion does not duplicate the catalog — before=(3, 2, 6) after=(3, 2, 6)
+PASS CLI search reads the ingested catalog — exit 0
+
+==> Development mail relay
+PASS Mailpit is reachable for magic-link testing — {"Version":"v1.27.8","LatestVersion":"v1.34.1","Database":"/tmp/mailpit-17961547
+
+==> Persistence across an ordinary stop/start
+PASS stack returns to readiness after stop/start — ready=True
+PASS catalog survives the restart — before=(3, 2, 6) after=(3, 2, 6)
+PASS stored media still streams after the restart — HTTP 206 bytes=512
+
+39/39 checks passed
+
+PASS: the local development stack is working end to end

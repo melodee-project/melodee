@@ -1,0 +1,12 @@
+dist
+node_modules
+package-lock.json
+coverage
+playwright-report
+test-results
+contracts/openapi/v1/openapi.json
+src/api/schema.d.ts
+design
+contracts
+docs
+README.md

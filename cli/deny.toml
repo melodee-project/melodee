@@ -1,0 +1,35 @@
+# Dependency policy for the native CLI.
+#
+# The reviewed resolution is Cargo.lock. Licences are limited to permissive
+# terms: no copyleft-only crate may enter the graph. Additions require a lock
+# diff review and an explicit entry here, not a blanket exemption.
+
+[advisories]
+yanked = "deny"
+
+[bans]
+# `warn` (not allow) keeps every duplicate visible in the gate output for
+# review. The current duplicates are transitive and unavoidable: base64, getrandom, syn and windows-sys
+# are pulled at two major lines by reqwest/rustls/zip.
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+
+[licenses]
+confidence-threshold = 0.8
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]

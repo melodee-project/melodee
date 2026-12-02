@@ -1,0 +1,971 @@
+{
+  "schema": 1,
+  "status": "reviewed",
+  "inventoryReviewed": true,
+  "repository": "melodee-project/melodee-net",
+  "sourceCommit": "82f2d53eca65c60483bf9a59f77da137181d381d",
+  "publicOrigin": "https://melodee.org",
+  "sitemap": {
+    "source": "https://melodee.org/sitemap.xml",
+    "fetchedAt": "2026-12-01T13:52:00Z",
+    "sha256": "e5701a5fcd890e1385531390d5456b60ed700800d8ed4f925c6a6aca46cbf0a5",
+    "count": 59
+  },
+  "reviewedAt": "2026-12-01T14:26:09.010Z",
+  "reviewScope": "Every recorded sitemap URL, crawled legacy page, linked archive asset, release announcement and known broken historical URL has an explicit redirect, copy or documented exception.",
+  "normalization": {
+    "slashlessUrls": "The legacy GitHub Pages host redirected extensionless URLs such as /about to /about/. The archive uses the canonical trailing-slash URL; GitHub Pages applies the same path normalization.",
+    "queryStrings": "Query strings are not part of the static redirect target. The archived /legacy/archive/search/ page still reads ?q= when opened directly.",
+    "fragments": "Fragments on redirected URLs are not carried by a static meta-refresh page. Archived target pages keep their original anchors, and in-page anchors inside the archive are preserved.",
+    "www": "https://www.melodee.org/ redirected to https://melodee.org/; the apex domain remains the canonical target.",
+    "http": "http://melodee.org/ redirected to https://melodee.org/.",
+    "versionedDocs": "No separate versioned documentation trees were published; the advertised /docs/Archive/<version>/ URLs returned 404 and are consolidated into the historical-versions notice."
+  },
+  "entries": [
+    {
+      "from": "/2026/",
+      "to": "/legacy/archive/archive/",
+      "action": "redirect",
+      "kind": "news-year-index",
+      "source": "legacy-link-crawl",
+      "httpStatusBefore": 404,
+      "note": "Year index was linked but never published; the archived news archive lists the posts."
+    },
+    {
+      "from": "/2026/melodee-1-8-0-released/",
+      "to": "/legacy/archive/2026/melodee-1-8-0-released/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/2026/melodee-2-0-0-released/",
+      "to": "/legacy/archive/2026/melodee-2-0-0-released/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/2026/melodee-2-1-0-released/",
+      "to": "/legacy/archive/2026/melodee-2-1-0-released/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/2026/melodee-2-2-0-released/",
+      "to": "/legacy/archive/2026/melodee-2-2-0-released/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/about/",
+      "to": "/legacy/archive/about/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/api-jellyfin/",
+      "to": "/legacy/archive/api-jellyfin/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/api-opensubsonic/",
+      "to": "/legacy/archive/api-opensubsonic/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/api/",
+      "to": "/legacy/archive/api/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/apis/",
+      "to": "/legacy/archive/apis/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/archive/",
+      "to": "/legacy/archive/archive/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/css/main.css",
+      "to": "/legacy/archive/assets/css/main.css",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/css/palette.css",
+      "to": "/legacy/archive/assets/css/palette.css",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/css/style.css",
+      "to": "/legacy/archive/assets/css/style.css",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/android-icon-144x144.png",
+      "to": "/legacy/archive/assets/favicons/android-icon-144x144.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/android-icon-192x192.png",
+      "to": "/legacy/archive/assets/favicons/android-icon-192x192.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/android-icon-36x36.png",
+      "to": "/legacy/archive/assets/favicons/android-icon-36x36.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/android-icon-48x48.png",
+      "to": "/legacy/archive/assets/favicons/android-icon-48x48.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/android-icon-72x72.png",
+      "to": "/legacy/archive/assets/favicons/android-icon-72x72.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/android-icon-96x96.png",
+      "to": "/legacy/archive/assets/favicons/android-icon-96x96.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-114x114.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-114x114.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-120x120.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-120x120.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-144x144.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-144x144.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-152x152.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-152x152.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-180x180.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-180x180.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-57x57.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-57x57.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-60x60.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-60x60.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-72x72.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-72x72.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-76x76.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-76x76.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon-precomposed.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon-precomposed.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/apple-icon.png",
+      "to": "/legacy/archive/assets/favicons/apple-icon.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/browserconfig.xml",
+      "to": "/legacy/archive/assets/favicons/browserconfig.xml",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/favicon-16x16.png",
+      "to": "/legacy/archive/assets/favicons/favicon-16x16.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/favicon-32x32.png",
+      "to": "/legacy/archive/assets/favicons/favicon-32x32.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/favicon-96x96.png",
+      "to": "/legacy/archive/assets/favicons/favicon-96x96.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/favicon.ico",
+      "to": "/legacy/archive/assets/favicons/favicon.ico",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/manifest.json",
+      "to": "/legacy/archive/assets/favicons/manifest.json",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/ms-icon-144x144.png",
+      "to": "/legacy/archive/assets/favicons/ms-icon-144x144.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/ms-icon-150x150.png",
+      "to": "/legacy/archive/assets/favicons/ms-icon-150x150.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/ms-icon-310x310.png",
+      "to": "/legacy/archive/assets/favicons/ms-icon-310x310.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/favicons/ms-icon-70x70.png",
+      "to": "/legacy/archive/assets/favicons/ms-icon-70x70.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/docker-clear.png",
+      "to": "/legacy/archive/assets/img/docker-clear.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/docker.png",
+      "to": "/legacy/archive/assets/img/docker.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/docsy-jekyll-preview.png",
+      "to": "/legacy/archive/assets/img/docsy-jekyll-preview.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/docsy-jekyll-version-search.png",
+      "to": "/legacy/archive/assets/img/docsy-jekyll-version-search.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/docsy-jekyll.png",
+      "to": "/legacy/archive/assets/img/docsy-jekyll.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/favicon.png",
+      "to": "/legacy/archive/assets/img/favicon.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/logo.png",
+      "to": "/legacy/archive/assets/img/logo.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/open-source-halloween-2021.png",
+      "to": "/legacy/archive/assets/img/open-source-halloween-2021.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/versionalertbeta.png",
+      "to": "/legacy/archive/assets/img/versionalertbeta.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/versionalertmain.png",
+      "to": "/legacy/archive/assets/img/versionalertmain.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/img/versionalertoutdated.png",
+      "to": "/legacy/archive/assets/img/versionalertoutdated.png",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/js/jquery-3.3.1/jquery-3.3.1.js",
+      "to": "/legacy/archive/assets/js/jquery-3.3.1/jquery-3.3.1.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/js/jquery-3.3.1/jquery-3.3.1.min.js",
+      "to": "/legacy/archive/assets/js/jquery-3.3.1/jquery-3.3.1.min.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/js/lunr.min.js",
+      "to": "/legacy/archive/assets/js/lunr.min.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/js/main.js",
+      "to": "/legacy/archive/assets/js/main.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/js/search.js",
+      "to": "/legacy/archive/assets/js/search.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/legacy-archive-notice.css",
+      "to": "/legacy/archive/assets/legacy-archive-notice.css",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/vendor/bootstrap-4.1.3.min.js",
+      "to": "/legacy/archive/assets/vendor/bootstrap-4.1.3.min.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/vendor/mermaid-10.9.8.min.js",
+      "to": "/legacy/archive/assets/vendor/mermaid-10.9.8.min.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/vendor/popper-1.14.3.min.js",
+      "to": "/legacy/archive/assets/vendor/popper-1.14.3.min.js",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-brands-400.eot",
+      "to": "/legacy/archive/assets/webfonts/fa-brands-400.eot",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-brands-400.svg",
+      "to": "/legacy/archive/assets/webfonts/fa-brands-400.svg",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-brands-400.ttf",
+      "to": "/legacy/archive/assets/webfonts/fa-brands-400.ttf",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-brands-400.woff",
+      "to": "/legacy/archive/assets/webfonts/fa-brands-400.woff",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-brands-400.woff2",
+      "to": "/legacy/archive/assets/webfonts/fa-brands-400.woff2",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-regular-400.eot",
+      "to": "/legacy/archive/assets/webfonts/fa-regular-400.eot",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-regular-400.svg",
+      "to": "/legacy/archive/assets/webfonts/fa-regular-400.svg",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-regular-400.ttf",
+      "to": "/legacy/archive/assets/webfonts/fa-regular-400.ttf",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-regular-400.woff",
+      "to": "/legacy/archive/assets/webfonts/fa-regular-400.woff",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-regular-400.woff2",
+      "to": "/legacy/archive/assets/webfonts/fa-regular-400.woff2",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-solid-900.eot",
+      "to": "/legacy/archive/assets/webfonts/fa-solid-900.eot",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-solid-900.svg",
+      "to": "/legacy/archive/assets/webfonts/fa-solid-900.svg",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-solid-900.ttf",
+      "to": "/legacy/archive/assets/webfonts/fa-solid-900.ttf",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-solid-900.woff",
+      "to": "/legacy/archive/assets/webfonts/fa-solid-900.woff",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/assets/webfonts/fa-solid-900.woff2",
+      "to": "/legacy/archive/assets/webfonts/fa-solid-900.woff2",
+      "action": "copy",
+      "kind": "asset",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/backup/",
+      "to": "/legacy/archive/backup/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/changelog/",
+      "to": "/legacy/archive/changelog/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/charts/",
+      "to": "/legacy/archive/charts/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli-remote-mode/",
+      "to": "/legacy/archive/cli-remote-mode/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/",
+      "to": "/legacy/archive/cli/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/album/",
+      "to": "/legacy/archive/cli/album/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/artist/",
+      "to": "/legacy/archive/cli/artist/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/backup/",
+      "to": "/legacy/archive/cli/backup/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/configuration/",
+      "to": "/legacy/archive/cli/configuration/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/doctor/",
+      "to": "/legacy/archive/cli/doctor/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/file/",
+      "to": "/legacy/archive/cli/file/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/import/",
+      "to": "/legacy/archive/cli/import/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/job/",
+      "to": "/legacy/archive/cli/job/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/library/",
+      "to": "/legacy/archive/cli/library/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/parser/",
+      "to": "/legacy/archive/cli/parser/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/search/",
+      "to": "/legacy/archive/cli/search/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/system/",
+      "to": "/legacy/archive/cli/system/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/tags/",
+      "to": "/legacy/archive/cli/tags/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/user/",
+      "to": "/legacy/archive/cli/user/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/cli/validate/",
+      "to": "/legacy/archive/cli/validate/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/configuration-reference/",
+      "to": "/legacy/archive/configuration-reference/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/configuration/",
+      "to": "/legacy/archive/configuration/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/custom-blocks/",
+      "to": "/legacy/archive/custom-blocks/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/decentdb/",
+      "to": "/legacy/archive/decentdb/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/docs/",
+      "to": "/legacy/archive/docs/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/docs/Archive/1.7.0/",
+      "to": "/legacy/archive/docs/historical-versions/",
+      "action": "redirect",
+      "kind": "historical-version",
+      "source": "legacy-version-menu",
+      "httpStatusBefore": 404,
+      "note": "The version menu advertised this path, but the deployed site returned 404. Consolidated into the reviewed historical-versions notice."
+    },
+    {
+      "from": "/docs/Archive/1.8.0/",
+      "to": "/legacy/archive/docs/historical-versions/",
+      "action": "redirect",
+      "kind": "historical-version",
+      "source": "legacy-version-menu",
+      "httpStatusBefore": 404,
+      "note": "The version menu advertised this path, but the deployed site returned 404. Consolidated into the reviewed historical-versions notice."
+    },
+    {
+      "from": "/docs/Archive/2.0.0/",
+      "to": "/legacy/archive/docs/historical-versions/",
+      "action": "redirect",
+      "kind": "historical-version",
+      "source": "legacy-version-menu",
+      "httpStatusBefore": 404,
+      "note": "The version menu advertised this path, but the deployed site returned 404. Consolidated into the reviewed historical-versions notice."
+    },
+    {
+      "from": "/docs/Archive/2.1.0/",
+      "to": "/legacy/archive/docs/historical-versions/",
+      "action": "redirect",
+      "kind": "historical-version",
+      "source": "legacy-version-menu",
+      "httpStatusBefore": 404,
+      "note": "The version menu advertised this path, but the deployed site returned 404. Consolidated into the reviewed historical-versions notice."
+    },
+    {
+      "from": "/docs/Archive/2.2.0/",
+      "to": "/legacy/archive/docs/historical-versions/",
+      "action": "redirect",
+      "kind": "historical-version",
+      "source": "legacy-version-menu",
+      "httpStatusBefore": 404,
+      "note": "The version menu advertised this path, but the deployed site returned 404. Consolidated into the reviewed historical-versions notice."
+    },
+    {
+      "from": "/feed.xml",
+      "to": "/legacy/archive/feed.xml",
+      "action": "copy",
+      "kind": "feed",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/hardware/",
+      "to": "/legacy/archive/hardware/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/homelab/",
+      "to": "/legacy/archive/homelab/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/installing/",
+      "to": "/legacy/archive/installing/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/jobs/",
+      "to": "/legacy/archive/jobs/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/jukebox/",
+      "to": "/legacy/archive/jukebox/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/libraries/",
+      "to": "/legacy/archive/libraries/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/mql/",
+      "to": "/legacy/archive/mql/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/news/",
+      "to": "/legacy/archive/news/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/opensubsonic-matrix/",
+      "to": "/legacy/archive/opensubsonic-matrix/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/party-mode/",
+      "to": "/legacy/archive/party-mode/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/playlists/",
+      "to": "/legacy/archive/playlists/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/podcasts/",
+      "to": "/legacy/archive/podcasts/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/quickstart/",
+      "to": "/legacy/archive/quickstart/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/requests/",
+      "to": "/legacy/archive/requests/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/scripting/",
+      "to": "/legacy/archive/scripting/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/scrobbling/",
+      "to": "/legacy/archive/scrobbling/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/shares/",
+      "to": "/legacy/archive/shares/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/tags/",
+      "to": "/legacy/archive/tags/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/theming/",
+      "to": "/legacy/archive/theming/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/upgrade/",
+      "to": "/legacy/archive/upgrade/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    },
+    {
+      "from": "/user-device-profiles/",
+      "to": "/legacy/archive/user-device-profiles/",
+      "action": "redirect",
+      "kind": "page",
+      "source": "legacy-site"
+    }
+  ],
+  "exceptions": [
+    {
+      "from": "/",
+      "reason": "The new product home replaces the old homepage; the original homepage is preserved at /legacy/archive/.",
+      "archivePath": "/legacy/archive/"
+    },
+    {
+      "from": "/404.html",
+      "reason": "The new site owns /404.html; the archived 404 page remains at /legacy/archive/404.html.",
+      "archivePath": "/legacy/archive/404.html"
+    },
+    {
+      "from": "/assets/favicons/android-icon-96x196.png",
+      "reason": "This URL returned 404 on the legacy site. The archive corrects its internal reference to android-icon-96x96.png; no redirect is invented for a URL that never served a file.",
+      "archivePath": "/legacy/archive/assets/favicons/android-icon-96x96.png"
+    },
+    {
+      "from": "/assets/favicons/apple-touch-icon-180x180.png",
+      "reason": "This URL returned 404 on the legacy site. The archive corrects its internal reference to apple-icon-180x180.png; no redirect is invented for a URL that never served a file.",
+      "archivePath": "/legacy/archive/assets/favicons/apple-icon-180x180.png"
+    },
+    {
+      "from": "/robots.txt",
+      "reason": "The legacy site returned 404 for /robots.txt; the new site owns robots.txt.",
+      "archivePath": null
+    },
+    {
+      "from": "/search/",
+      "reason": "The new site owns /search/ for local documentation search; the legacy lunr search remains at /legacy/archive/search/.",
+      "archivePath": "/legacy/archive/search/"
+    },
+    {
+      "from": "/sitemap.xml",
+      "reason": "The new site generates its own sitemap; archive pages are intentionally excluded from it.",
+      "archivePath": "/legacy/archive/sitemap.xml (removed from archive)"
+    }
+  ]
+}

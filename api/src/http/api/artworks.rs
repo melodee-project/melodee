@@ -1,0 +1,455 @@
+//! Artwork upload and immutable derivative delivery (S2-05).
+
+use axum::Json;
+use axum::body::Bytes;
+use axum::extract::{Extension, Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use melodee_domain::public_id::kind;
+use melodee_domain::reporting::Timestamp;
+use serde::Serialize;
+
+use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
+use crate::artwork::{self, ArtworkError, OwnerKind};
+use crate::http::AppState;
+
+const CAPABILITY: &str = "admin_catalog";
+const MAX_UPLOAD: usize = 10 * 1024 * 1024;
+
+/// Stored artwork DTO.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtworkDto {
+    /// Public id.
+    pub id: String,
+    /// Revision.
+    pub revision: i32,
+    /// Source width.
+    pub width: u32,
+    /// Source height.
+    pub height: u32,
+    /// Available sizes.
+    pub sizes: Vec<u32>,
+    /// Immutable path prefix.
+    pub base_path: String,
+}
+
+/// `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}`
+pub async fn upload(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((owner_kind, owner_id)): Path<(String, String)>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<(StatusCode, Json<ArtworkDto>), ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    if bytes.is_empty() || bytes.len() > MAX_UPLOAD {
+        return Err(ApiError::bad_request(
+            "invalid_upload",
+            "artwork body must be between 1 byte and 10 MiB",
+        ));
+    }
+    let media_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let (kind, owner) = match owner_kind.as_str() {
+        "artist" => (
+            OwnerKind::Artist,
+            path_id::<kind::Artist>(&owner_id, "artist")?.as_uuid(),
+        ),
+        "release" => (
+            OwnerKind::Release,
+            path_id::<kind::Release>(&owner_id, "release")?.as_uuid(),
+        ),
+        "track" => (
+            OwnerKind::Track,
+            path_id::<kind::Track>(&owner_id, "track")?.as_uuid(),
+        ),
+        "playlist" => (
+            OwnerKind::Playlist,
+            path_id::<kind::Playlist>(&owner_id, "playlist")?.as_uuid(),
+        ),
+        _ => {
+            return Err(ApiError::bad_request(
+                "invalid_owner",
+                "owner kind must be artist, release, track or playlist",
+            ));
+        }
+    };
+    let prepared =
+        tokio::task::spawn_blocking(move || artwork::prepare(bytes.as_ref(), &media_type))
+            .await
+            .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
+            .map_err(artwork_error)?;
+    let (volume_id, volume) = api
+        .volumes()
+        .writable()
+        .ok_or_else(|| ApiError::unavailable("no writable storage volume is mounted"))?;
+    let volume = volume.clone();
+    let record = artwork::import(
+        api.pool(),
+        &volume,
+        volume_id,
+        kind,
+        owner,
+        &prepared,
+        "upload",
+        Timestamp::from_millis(system_now_ms()),
+    )
+    .await
+    .map_err(artwork_error)?;
+    let base_path = format!(
+        "/api/v1/artworks/{}/{}",
+        record.public_id.to_hyphenated(),
+        record.revision
+    );
+    Ok((
+        StatusCode::CREATED,
+        Json(ArtworkDto {
+            id: record.public_id.to_hyphenated(),
+            revision: record.revision,
+            width: record.width,
+            height: record.height,
+            sizes: record.sizes,
+            base_path,
+        }),
+    ))
+}
+
+/// Prune body.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PruneBody {
+    /// Derivative revisions to retain per owner.
+    #[serde(default = "default_keep")]
+    pub keep_revisions: i32,
+}
+
+fn default_keep() -> i32 {
+    2
+}
+
+/// Prune response.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PruneDto {
+    /// Retention actually used.
+    pub keep_revisions: i32,
+    /// Derivative rows removed.
+    pub removed: u64,
+    /// Files removed.
+    pub files_removed: u64,
+}
+
+/// `POST /api/v1/admin/artworks/prune`
+pub async fn prune(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<PruneBody>,
+) -> Result<Json<PruneDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let rows = artwork::prune(api.pool(), body.keep_revisions)
+        .await
+        .map_err(artwork_error)?;
+    let mut files_removed = 0_u64;
+    for (volume_id, relative_path) in &rows {
+        if artwork::path_referenced(api.pool(), relative_path)
+            .await
+            .map_err(artwork_error)?
+        {
+            continue;
+        }
+        let Some(volume) = api.volumes().get(*volume_id) else {
+            continue;
+        };
+        artwork::remove_file(volume, relative_path).map_err(artwork_error)?;
+        files_removed = files_removed.saturating_add(1);
+    }
+    crate::store::operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "artwork.prune",
+        "artwork",
+        &format!(
+            "keep_revisions={} removed={} files={}",
+            body.keep_revisions,
+            rows.len(),
+            files_removed
+        ),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(PruneDto {
+        keep_revisions: body.keep_revisions,
+        removed: u64::try_from(rows.len()).unwrap_or(u64::MAX),
+        files_removed,
+    }))
+}
+
+/// `GET /api/v1/artworks/{artwork_id}/{revision}/{size}`
+pub async fn variant(
+    State(state): State<AppState>,
+    Path((artwork_id, revision, size)): Path<(String, i32, u32)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    let artwork_id = path_id::<kind::Artwork>(&artwork_id, "artwork")?;
+    let record = artwork::variant(api.pool(), artwork_id, revision, size)
+        .await
+        .map_err(artwork_error)?;
+    let etag = format!("\"sha256:{}\"", record.digest);
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        == Some(etag.as_str())
+    {
+        return Ok(StatusCode::NOT_MODIFIED.into_response());
+    }
+    let volume = api
+        .volumes()
+        .get(record.volume_id)
+        .ok_or_else(|| ApiError::unavailable("the artwork volume is not mounted"))?
+        .clone();
+    let record_for_read = record.clone();
+    let bytes =
+        tokio::task::spawn_blocking(move || artwork::read_variant(&volume, &record_for_read))
+            .await
+            .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
+            .map_err(artwork_error)?;
+    let mut response = (StatusCode::OK, bytes).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("image/jpeg"),
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
+    if let Ok(value) = header::HeaderValue::from_str(&etag) {
+        response.headers_mut().insert(header::ETAG, value);
+    }
+    Ok(response)
+}
+
+fn artwork_error(error: ArtworkError) -> ApiError {
+    match error {
+        ArtworkError::Invalid(detail) => ApiError::bad_request("invalid_image", detail),
+        ArtworkError::NotFound => ApiError::not_found("artwork"),
+        ArtworkError::Process(detail) => ApiError::internal(detail),
+        ArtworkError::Storage(error) => ApiError::unavailable(error.to_string()),
+        ArtworkError::Store(error) => ApiError::from_store(error),
+    }
+}
+
+/// Provider fetch body.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct FetchBody {
+    /// Allowlisted provider image URL.
+    pub url: String,
+}
+
+/// `POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch`
+pub async fn fetch(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((owner_kind, owner_id)): Path<(String, String)>,
+    Json(body): Json<FetchBody>,
+) -> Result<(StatusCode, Json<ArtworkDto>), ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let hosts = api.provider_artwork_hosts().to_vec();
+    if hosts.is_empty() {
+        return Err(ApiError::unavailable(
+            "provider artwork fetching is not configured",
+        ));
+    }
+    let (kind, owner) = owner_from_path(&owner_kind, &owner_id)?;
+    let host = crate::provider_artwork::host_of(&body.url).map_err(provider_error)?;
+    let now = Timestamp::from_millis(system_now_ms());
+    if !crate::store::provider_circuit::allow(api.pool(), &host, now)
+        .await
+        .map_err(ApiError::from_store)?
+    {
+        return Err(ApiError::unavailable(
+            "provider host is temporarily circuit-open after repeated failures",
+        ));
+    }
+    let fetched = crate::provider_artwork::fetch(&body.url, &hosts).await;
+    let (bytes, media_type) = match fetched {
+        Ok(value) => {
+            let _ = crate::store::provider_circuit::record_success(api.pool(), &host).await;
+            value
+        }
+        Err(error) => {
+            let _ = crate::store::provider_circuit::record_failure(api.pool(), &host, now).await;
+            return Err(provider_error(error));
+        }
+    };
+    let prepared = tokio::task::spawn_blocking(move || artwork::prepare(&bytes, &media_type))
+        .await
+        .map_err(|error| ApiError::internal(format!("artwork worker failed: {error}")))?
+        .map_err(artwork_error)?;
+    let (volume_id, volume) = api
+        .volumes()
+        .writable()
+        .ok_or_else(|| ApiError::unavailable("no writable storage volume is mounted"))?;
+    let volume = volume.clone();
+    let record = artwork::import(
+        api.pool(),
+        &volume,
+        volume_id,
+        kind,
+        owner,
+        &prepared,
+        "provider",
+        Timestamp::from_millis(system_now_ms()),
+    )
+    .await
+    .map_err(artwork_error)?;
+    Ok((StatusCode::CREATED, Json(artwork_dto(record))))
+}
+
+fn owner_from_path(
+    owner_kind: &str,
+    owner_id: &str,
+) -> Result<(OwnerKind, sqlx::types::Uuid), ApiError> {
+    match owner_kind {
+        "artist" => Ok((
+            OwnerKind::Artist,
+            path_id::<kind::Artist>(owner_id, "artist")?.as_uuid(),
+        )),
+        "release" => Ok((
+            OwnerKind::Release,
+            path_id::<kind::Release>(owner_id, "release")?.as_uuid(),
+        )),
+        "track" => Ok((
+            OwnerKind::Track,
+            path_id::<kind::Track>(owner_id, "track")?.as_uuid(),
+        )),
+        "playlist" => Ok((
+            OwnerKind::Playlist,
+            path_id::<kind::Playlist>(owner_id, "playlist")?.as_uuid(),
+        )),
+        _ => Err(ApiError::bad_request(
+            "invalid_owner",
+            "owner kind must be artist, release, track or playlist",
+        )),
+    }
+}
+
+fn artwork_dto(record: crate::artwork::ArtworkRecord) -> ArtworkDto {
+    let base_path = format!(
+        "/api/v1/artworks/{}/{}",
+        record.public_id.to_hyphenated(),
+        record.revision
+    );
+    ArtworkDto {
+        id: record.public_id.to_hyphenated(),
+        revision: record.revision,
+        width: record.width,
+        height: record.height,
+        sizes: record.sizes,
+        base_path,
+    }
+}
+
+fn provider_error(error: crate::provider_artwork::ProviderArtworkError) -> ApiError {
+    use crate::provider_artwork::ProviderArtworkError as Provider;
+    match error {
+        Provider::Invalid(detail) => ApiError::unprocessable("invalid_provider_url", detail),
+        Provider::Fetch(detail) => ApiError::unprocessable("provider_fetch_failed", detail),
+        Provider::TooLarge => {
+            ApiError::unprocessable("provider_image_too_large", "provider image is too large")
+        }
+        Provider::ContentType => ApiError::unprocessable(
+            "invalid_provider_content_type",
+            "provider image must be JPEG or PNG",
+        ),
+    }
+}
+
+/// Cache budget body.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheBudgetBody {
+    /// Maximum derivative-cache bytes to retain.
+    pub max_bytes: i64,
+}
+
+/// Cache budget result.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CacheBudgetDto {
+    /// Requested budget.
+    pub max_bytes: i64,
+    /// Bytes before pruning.
+    pub before_bytes: i64,
+    /// Bytes after pruning.
+    pub after_bytes: i64,
+    /// Variant paths removed.
+    pub removed_variants: u64,
+    /// Files removed when no remaining reference existed.
+    pub files_removed: u64,
+}
+
+/// `POST /api/v1/admin/artworks/prune-cache`
+pub async fn prune_cache(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<CacheBudgetBody>,
+) -> Result<Json<CacheBudgetDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let before = artwork::cache_bytes(api.pool()).await.map_err(|error| {
+        eprintln!("cache before error: {error:?}");
+        artwork_error(error)
+    })?;
+    let rows = artwork::prune_variants_to_budget(api.pool(), body.max_bytes)
+        .await
+        .map_err(|error| {
+            eprintln!("cache prune error: {error:?}");
+            artwork_error(error)
+        })?;
+    let mut files_removed = 0_u64;
+    for (volume_id, relative_path) in &rows {
+        if artwork::path_referenced(api.pool(), relative_path)
+            .await
+            .map_err(artwork_error)?
+        {
+            continue;
+        }
+        let Some(volume) = api.volumes().get(*volume_id) else {
+            continue;
+        };
+        artwork::remove_file(volume, relative_path).map_err(artwork_error)?;
+        files_removed = files_removed.saturating_add(1);
+    }
+    let after = artwork::cache_bytes(api.pool())
+        .await
+        .map_err(artwork_error)?;
+    crate::store::operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "artwork.prune_cache",
+        "artwork",
+        &format!(
+            "max_bytes={} before={} after={} variants={} files={}",
+            body.max_bytes,
+            before,
+            after,
+            rows.len(),
+            files_removed
+        ),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(CacheBudgetDto {
+        max_bytes: body.max_bytes,
+        before_bytes: before,
+        after_bytes: after,
+        removed_variants: u64::try_from(rows.len()).unwrap_or(u64::MAX),
+        files_removed,
+    }))
+}
