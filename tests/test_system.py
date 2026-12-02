@@ -4,10 +4,10 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
-import stat
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path

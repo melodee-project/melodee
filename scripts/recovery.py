@@ -305,7 +305,7 @@ def restore(args: argparse.Namespace) -> None:
     source = Path(args.backup).resolve()
     step(f"Validating {source} before creating anything")
     manifest = verify_recovery_point(source)
-    out(f"PASS recovery point is complete and every checksum matches")
+    out("PASS recovery point is complete and every checksum matches")
     destination = Path(args.dest_dir).resolve()
     if destination.exists() and any(destination.iterdir()):
         raise RecoveryError(f"restore destination is not empty: {destination}")
@@ -402,7 +402,7 @@ def restore(args: argparse.Namespace) -> None:
         raise RecoveryError(f"restored row counts differ from the recovery point: {counts}")
     out(f"PASS restored schema is current; Storage Volume row: {row}")
     out(f"PASS volume marker and row counts match the recovery point: {counts}")
-    out(f"PASS restored stack is ready at the restored origin; source backup was read-only")
+    out("PASS restored stack is ready at the restored origin; source backup was read-only")
     out("The restored environment uses a new database password; existing account sessions remain "
         "valid because identity state and the API state volume were restored together.")
 

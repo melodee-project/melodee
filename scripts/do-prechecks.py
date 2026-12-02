@@ -35,10 +35,35 @@ COMPONENT_GATES = {
 CI_AWARE = {"api", "admin-ui"}
 
 
+def lint_checks() -> int:
+    """Mandatory root lint: the same commands CI runs through `make lint`.
+
+    A missing tool or a finding fails the aggregate gate; neither may be reported
+    as a pass or silently skipped.
+    """
+    if shutil.which("ruff") is None:
+        print("FAIL: ruff is not installed; root lint cannot run (install requirements-dev.txt).",
+              file=sys.stderr)
+        return 1
+    if subprocess.run(["ruff", "check", "scripts", "tests"], cwd=ROOT).returncode != 0:
+        print("FAIL: ruff findings in scripts/ or tests/.", file=sys.stderr)
+        return 1
+    if shutil.which("shellcheck") is None:
+        print("FAIL: shellcheck is not installed; root shell lint cannot run.", file=sys.stderr)
+        return 1
+    if subprocess.run(["shellcheck", "-s", "sh", "melodee", ".githooks/pre-commit"], cwd=ROOT).returncode != 0:
+        print("FAIL: shellcheck findings in melodee or .githooks/pre-commit.", file=sys.stderr)
+        return 1
+    print("PASS: root lint (ruff + shellcheck).")
+    return 0
+
+
 def root_checks(args: argparse.Namespace) -> int:
     system.read_lock()
     if subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"],
                       cwd=ROOT).returncode != 0:
+        return 1
+    if lint_checks() != 0:
         return 1
     for tool in ("scripts/versions.py", "scripts/contracts.py"):
         command = [sys.executable, str(ROOT / tool)] + (["check"] if tool.endswith("contracts.py") else [])

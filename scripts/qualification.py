@@ -33,13 +33,10 @@ import os
 import secrets
 import shutil
 import socket
-import stat
 import subprocess
 import sys
 import tarfile
 import time
-import urllib.parse
-import urllib.request
 import uuid
 from pathlib import Path
 
@@ -700,7 +697,6 @@ def backup(args: argparse.Namespace) -> None:
         raise QualError("pg_dump output is implausibly small")
     out(f"PASS database dump written: {dump.name} {dump.stat().st_size} bytes")
     step("Copying API identity state and the storage volume")
-    api_tar = target / "api-data.tar"
     qual.docker("run", "--rm", "-v", f"{qual.project}-api:/src:ro", "-v", f"{target}:/dst",
                 ALPINE_IMAGE, "sh", "-c",
                 "tar -C /src -cf /dst/api-data.tar . && chmod 600 /dst/api-data.tar && "
@@ -1047,8 +1043,8 @@ def interrupted_migration(qual: Qual, *, db: str, url: str) -> None:
         deadline = time.time() + 20
         while time.time() < deadline:
             waiting = qual.psql(
-                f"SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid=l.relation "
-                f"WHERE c.relname='listening_event' AND l.mode='AccessExclusiveLock' AND l.granted",
+                "SELECT count(*) FROM pg_locks l JOIN pg_class c ON c.oid=l.relation "
+                "WHERE c.relname='listening_event' AND l.mode='AccessExclusiveLock' AND l.granted",
                 db=db)
             if waiting != "0":
                 break
@@ -1127,7 +1123,7 @@ def interrupted_migration(qual: Qual, *, db: str, url: str) -> None:
                   "WHERE query LIKE 'BEGIN; LOCK TABLE listening_event%' AND pid <> pg_backend_pid()",
                   db=db, check=False)
     # Restart/resume after the interrupted transaction.
-    resumed = qual.compose("run", "--rm", "-e", f"MELODEE_DATABASE_URL={url}", "api", "migrate")
+    qual.compose("run", "--rm", "-e", f"MELODEE_DATABASE_URL={url}", "api", "migrate")
     qual.compose("run", "--rm", "-e", f"MELODEE_DATABASE_URL={url}", "api", "migrate",
                  "--check", "--require-current")
     if qual.psql("SELECT count(*) FROM schema_migration WHERE version = 57", db=db) != "1":
@@ -1192,7 +1188,6 @@ def migrations(args: argparse.Namespace) -> None:
 
 def check_extensions(qual: Qual) -> None:
     step("PostgreSQL extension privilege verification (PostgreSQL 17)")
-    superuser = "melodee"
     extension = qual.psql("SELECT extname FROM pg_extension WHERE extname='pg_trgm'", db="qual_migration")
     out(f"pg_trgm extension present in the migrated database: {extension or 'missing'}")
     # The only extension created by migrations is pg_trgm (migration 0045).

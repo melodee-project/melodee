@@ -213,14 +213,14 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def request(port: int, path: str) -> tuple[int, dict[str, str]]:
+def request(port: int, path: str) -> tuple[int, dict[str, str], bytes]:
     conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
     conn.request('GET', path)
     response = conn.getresponse()
     body = response.read()
     headers = {key.lower(): value for key, value in response.getheaders()}
     conn.close()
-    return response.status, headers
+    return response.status, headers, body
 
 
 def check_auth_headers_runtime(required: bool) -> bool:
@@ -230,7 +230,7 @@ def check_auth_headers_runtime(required: bool) -> bool:
         print('NOT RUN: nginx unavailable; Auth UI response headers were not exercised.')
         return not required
     ok = True
-    for template, include in AUTH_CONFIGS:
+    for template, _include in AUTH_CONFIGS:
         prefix = Path(tempfile.mkdtemp(prefix='melodee-auth-headers-'))
         # A CI runner and a containerized nginx may use different worker uids;
         # keep the disposable tree world-readable but never writable.
@@ -280,12 +280,16 @@ def check_auth_headers_runtime(required: bool) -> bool:
             for path, expected_status in (('/auth/login', 200), ('/index.html', 200),
                                           ('/assets/missing.js', 404), ('/nope', 404),
                                           ('/version.json', 404)):
-                status, headers = request(port, path)
+                status, headers, body = request(port, path)
                 if status != expected_status:
                     print(f'FAIL: {template.relative_to(ROOT)} {path} returned {status}, '
                           f'expected {expected_status}', file=sys.stderr)
                     ok = False
                     continue
+                if expected_status == 200 and b'<!doctype html>' not in body.lower():
+                    print(f'FAIL: {template.relative_to(ROOT)} {path} did not serve the index document',
+                          file=sys.stderr)
+                    ok = False
                 for name in REQUIRED_AUTH_HEADERS:
                     if name.lower() not in headers:
                         print(f'FAIL: {template.relative_to(ROOT)} {path} ({status}) is missing {name}; '
