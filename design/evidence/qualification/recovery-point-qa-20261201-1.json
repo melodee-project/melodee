@@ -1,0 +1,120 @@
+{
+  "schema": "melodee-recovery-point/1",
+  "status": "complete",
+  "createdAt": "2026-12-02T05:39:38.961481+00:00",
+  "completedAt": "2026-12-02T05:39:39.371515+00:00",
+  "schemaState": {
+    "applied": "64",
+    "maxVersion": "71",
+    "serverVersion": "17.6 (Debian 17.6-2.pgdg12+1)"
+  },
+  "volumeMarker": "volume_id=01a23542-9110-738e-bf46-54e78fcfb4c9",
+  "diskFreeBytes": 458353127424,
+  "artifacts": [
+    {
+      "path": "api-data.tar",
+      "size": 1536,
+      "sha256": "efd3a9264a0b8b65dd3a7aaa439bdd255ccf3b910419b7dd37eb9ec81ba3808b"
+    },
+    {
+      "path": "configuration/VERSION",
+      "size": 6,
+      "sha256": "59854984853104df5c353e2f681a15fc7924742f9a2e468c29af248dce45ce03"
+    },
+    {
+      "path": "configuration/baseline.json",
+      "size": 1154,
+      "sha256": "9548e9a00d2a3681ffad633c618e94bc5177118d2c95606d70df7bae3abc3c36"
+    },
+    {
+      "path": "configuration/candidate.json",
+      "size": 11876,
+      "sha256": "69f4810d4a29d9007878e9c94f82d07d9cc90e86bdf6eb120fe993ccf6a49ea9"
+    },
+    {
+      "path": "configuration/compose.dev.yaml",
+      "size": 9630,
+      "sha256": "02b296a49dc85288c91c327d3eb30d010e51ec0f26c9e67aa27cea2adee1baab"
+    },
+    {
+      "path": "configuration/compose.yaml",
+      "size": 7972,
+      "sha256": "51a35936ad29a0c3083e8691448dab0b79aadbf5019627ad32421d317aa74cf1"
+    },
+    {
+      "path": "configuration/env",
+      "size": 733,
+      "sha256": "cc7d5bd9a08441b99d3e5f0adeeb0177c39a1b39ef353355aff164cafd386257"
+    },
+    {
+      "path": "configuration/listener-state.json",
+      "size": 1895,
+      "sha256": "77a88bfef61acb1512a6c68e92d25bc61057a467effdd38d0672e95f5bebf114"
+    },
+    {
+      "path": "configuration/provider.env",
+      "size": 215,
+      "sha256": "0c4da76434f9dea915da4b431ecda77ff047031f25ae927b28d2de97d2c29414"
+    },
+    {
+      "path": "configuration/secrets/ca/dev-ca.crt",
+      "size": 1456,
+      "sha256": "53c845a2000b1fb0e0b43f8b907a6892384a9f4f2c4ce27645b4f4f4cb7de453"
+    },
+    {
+      "path": "configuration/secrets/ca/dev-ca.key",
+      "size": 2484,
+      "sha256": "592a0a096fa2f28928e9f83f0cb4bca64c1dc8f2921b67a9a042203ccc4f6420"
+    },
+    {
+      "path": "configuration/secrets/ca/dev-ca.srl",
+      "size": 41,
+      "sha256": "6cd49cff2fe22126417b7c0ff7e3e6abd42a3fdaf9cd22dbacdf6d4b43a4f90d"
+    },
+    {
+      "path": "configuration/secrets/tls/fullchain.pem",
+      "size": 2806,
+      "sha256": "6432616a883ecd51ffc23f8fa6debac26cdc8df8be8d41004ab79d4754f3bd23"
+    },
+    {
+      "path": "configuration/secrets/tls/server.crt",
+      "size": 1350,
+      "sha256": "af1d851186bbb89c8a1bd97166c2512ab78240a0d96a482ed54f6f7f7896805d"
+    },
+    {
+      "path": "configuration/secrets/tls/server.csr",
+      "size": 911,
+      "sha256": "d14453d0c47594911c9945cac028273c0bc4c1d9b011cc0a988522a720378403"
+    },
+    {
+      "path": "configuration/secrets/tls/server.ext",
+      "size": 166,
+      "sha256": "958195f2a12b6311d25dd90c7d469fcb131ef927e74437d84b0e6f2a37b37df7"
+    },
+    {
+      "path": "configuration/secrets/tls/server.key",
+      "size": 1704,
+      "sha256": "e49acef42c9004a6e813147c10229b036bc8882ce5301e1d847393d698a2cf59"
+    },
+    {
+      "path": "configuration/stack.env",
+      "size": 733,
+      "sha256": "cc7d5bd9a08441b99d3e5f0adeeb0177c39a1b39ef353355aff164cafd386257"
+    },
+    {
+      "path": "configuration/versions.lock.json",
+      "size": 1194,
+      "sha256": "465ee4b7fe76529f112266e7dd9b3b0bf0ee83db6ca03d86f2ca7ea0c051e98f"
+    },
+    {
+      "path": "database.dump",
+      "size": 362788,
+      "sha256": "0d81365c8abcc7e8dcb95832dcd3f30e545a045355c2d6b9020a54ab6272bb44"
+    },
+    {
+      "path": "library.tar",
+      "size": 16343040,
+      "sha256": "9af8c802c53eed96a81dd6371b330b8510adde9062dcc16371f3140fc94ebb47"
+    }
+  ]
+}
