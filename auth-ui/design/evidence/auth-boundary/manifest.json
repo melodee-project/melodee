@@ -1,0 +1,32 @@
+{
+  "schema": "melodee-auth-ui-admin-handoff-evidence/1",
+  "capturedAt": "2026-12-01T22:14:00Z",
+  "origin": "https://melodee.localhost:8443",
+  "method": "Playwright Chromium against the running local development installation; magic links from Mailpit; virtual authenticator for passkeys",
+  "report": "/home/steven/src/melodee-project/melodee/dev/evidence/auth-boundary-report.json",
+  "checks": "100/100 real-browser checks passed",
+  "screenshots": [
+    {
+      "file": "design/evidence/auth-boundary/auth-bootstrap-dark.png",
+      "sha256": "b4b591c992a1e9dab85f7085162c852dd5265ee57aa6182bd0b0b2cd1e5f90b1"
+    },
+    {
+      "file": "design/evidence/auth-boundary/auth-bootstrap-light.png",
+      "sha256": "1d92815a00764630ab29bcc59ff2b2cd9b0ccf246d31850ffc6522113cfebf6d"
+    },
+    {
+      "file": "design/evidence/auth-boundary/auth-login-dark.png",
+      "sha256": "0b6004b254fea437d90f5c7f5cab329b0a8fcf3c3b0af3c1627eea12deea4948"
+    },
+    {
+      "file": "design/evidence/auth-boundary/auth-login-light.png",
+      "sha256": "23f4a08f719d6f308ca239399cbd93d7a9fa10446851f6e94e236b899210f52b"
+    }
+  ],
+  "observations": [
+    "Branded standalone sign-in in light and dark with only the API-enabled magic-link and passkey methods.",
+    "No Google method is shown when the API reports it disabled.",
+    "No internal Auth UI/API contract wording appears on ordinary sign-in.",
+    "Pending-installation setup is shown at /auth/bootstrap with the intended /admin/ continuation."
+  ]
+}

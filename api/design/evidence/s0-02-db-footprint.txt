@@ -1,0 +1,159 @@
+# S0-02 database footprint and query plans
+
+Disposable fixture, synthetic rows only. No real media or private data.
+
+- server: PostgreSQL 18.3 on x86_64-redhat-linux-gnu, compiled by gcc (GCC) 16.2.1 20260819 (Red Hat 16.2.1-2), 64-bit
+- artists/tracks seeded: 20000
+- database: melodee_test_root
+
+- migrations applied: 0000_migration_ledger, 0001_catalog_identity, 0002_reporting_capture, 0003_storage_publication
+
+Seeding synthetic fixture...
+
+## Row counts
+
+```text
+?column? | count
+artist | 20001
+artist_external_identifier | 10000
+release | 5000
+release_membership | 40000
+track | 20000
+(5 rows)
+```
+
+## Relation footprint
+
+Table and index bytes are reported separately; TOAST is reported
+separately so a padded or oversized row is visible. WAL and backups are
+not part of these numbers. Reporting capture tables are empty here, so
+only their fixed overhead appears.
+
+```text
+relation | table_size | index_size | toast_size | total_size
+release_membership | 3672 kB | 4696 kB | 8192 bytes | 8368 kB
+artist | 2248 kB | 2304 kB | 8192 bytes | 4552 kB
+track | 1856 kB | 2296 kB | 8192 bytes | 4152 kB
+artist_external_identifier | 944 kB | 928 kB | 8192 bytes | 1872 kB
+release | 688 kB | 736 kB | 8192 bytes | 1424 kB
+asset_location | 8192 bytes | 40 kB | 8192 bytes | 48 kB
+listening_event | 8192 bytes | 40 kB | 8192 bytes | 48 kB
+ingestion_effect | 8192 bytes | 40 kB | 8192 bytes | 48 kB
+media_asset | 8192 bytes | 32 kB | 8192 bytes | 40 kB
+asset_pin | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+ingestion_operation | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+ingestion_attempt | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+artist_alias | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+release_credit | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+track_artist_credit | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+storage_volume | 8192 bytes | 24 kB | 8192 bytes | 32 kB
+ingestion_milestone | 8192 bytes | 16 kB | 8192 bytes | 24 kB
+track_redirect | 8192 bytes | 8192 bytes | 8192 bytes | 16 kB
+artist_redirect | 8192 bytes | 8192 bytes | 8192 bytes | 16 kB
+schema_migration | 8192 bytes | 8192 bytes | 8192 bytes | 16 kB
+release_redirect | 8192 bytes | 8192 bytes | 8192 bytes | 16 kB
+(21 rows)
+```
+
+## Representative query plans
+
+### Artist candidate lookup by normalized name
+
+```sql
+SELECT id FROM artist WHERE name_key = 'artist 4242' AND retired_at IS NULL;
+```
+
+```text
+QUERY PLAN                                                            
+----------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using artist_name_key_lookup on artist  (cost=0.29..8.30 rows=1 width=8) (actual time=0.025..0.026 rows=1.00 loops=1)
+   Index Cond: (name_key = 'artist 4242'::text)
+   Index Searches: 1
+   Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=117
+ Planning Time: 0.334 ms
+ Execution Time: 0.060 ms
+(8 rows)
+```
+
+### Track candidate lookup by normalized title
+
+```sql
+SELECT id FROM track WHERE title_key = 'track 4242' AND retired_at IS NULL;
+```
+
+```text
+QUERY PLAN                                                            
+---------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using track_title_key_lookup on track  (cost=0.29..8.30 rows=1 width=8) (actual time=0.025..0.025 rows=1.00 loops=1)
+   Index Cond: (title_key = 'track 4242'::text)
+   Index Searches: 1
+   Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=104
+ Planning Time: 0.251 ms
+ Execution Time: 0.060 ms
+(8 rows)
+```
+
+### Accepted external identity lookup
+
+```sql
+SELECT artist_id FROM artist_external_identifier WHERE namespace = 'musicbrainz' AND value = 'mb-42' AND status = 'accepted';
+```
+
+```text
+QUERY PLAN                                                                           
+---------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using artist_external_accepted_unique on artist_external_identifier  (cost=0.29..8.30 rows=1 width=8) (actual time=0.026..0.026 rows=1.00 loops=1)
+   Index Cond: ((namespace = 'musicbrainz'::text) AND (value = 'mb-42'::text))
+   Index Searches: 1
+   Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=94
+ Planning Time: 0.289 ms
+ Execution Time: 0.065 ms
+(8 rows)
+```
+
+### Ordered Release membership read
+
+```sql
+SELECT track_id FROM release_membership WHERE release_id = 42 AND disc_number = 1 ORDER BY position;
+```
+
+```text
+QUERY PLAN                                                                          
+--------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using release_membership_position_unique on release_membership  (cost=0.29..27.78 rows=12 width=10) (actual time=0.029..0.031 rows=12.00 loops=1)
+   Index Cond: ((release_id = 42) AND (disc_number = 1))
+   Index Searches: 1
+   Buffers: shared hit=9
+ Planning:
+   Buffers: shared hit=152
+ Planning Time: 0.308 ms
+ Execution Time: 0.070 ms
+(8 rows)
+```
+
+### Memberships of one Track (shared Track across Releases)
+
+```sql
+SELECT release_id FROM release_membership WHERE track_id = 999;
+```
+
+```text
+QUERY PLAN                                                                       
+--------------------------------------------------------------------------------------------------------------------------------------------------------
+ Index Scan using release_membership_track_lookup on release_membership  (cost=0.29..11.33 rows=2 width=8) (actual time=0.037..0.038 rows=2.00 loops=1)
+   Index Cond: (track_id = 999)
+   Index Searches: 1
+   Buffers: shared hit=7
+ Planning:
+   Buffers: shared hit=111
+ Planning Time: 0.248 ms
+ Execution Time: 0.076 ms
+(8 rows)
+```
+

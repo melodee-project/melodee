@@ -1,0 +1,61 @@
+# Dependency policy for melodee-api (S0-01, gate V20).
+#
+# Every allowed license was reviewed against the resolved dependency graph, not
+# assumed from a crate's README. Evidence and per-crate justification:
+# design/S0-01-BOOTSTRAP.md and design/evidence/s0-01-dependency-licenses.txt.
+# Refresh the evidence with `make licenses > design/evidence/s0-01-dependency-licenses.txt`
+# whenever dependencies change.
+
+[graph]
+targets = [{ triple = "x86_64-unknown-linux-gnu" }]
+all-features = true
+
+[advisories]
+version = 2
+# An advisory that no longer affects a resolved version is still reported by the
+# tool; yanked crates are treated as a hard failure so a locked build cannot
+# silently keep a withdrawn release.
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+# Permissive licenses only. Anything copyleft (GPL, LGPL, AGPL, MPL) or
+# ambiguous requires an explicit recorded decision before it is added here;
+# see design/S0-01-BOOTSTRAP.md "License decisions".
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+    "CC0-1.0",
+    # Root CA data distributed by the webpki-roots crate used by lettre's rustls
+    # transport. CDLA-Permissive-2.0 is a permissive data licence; recorded in
+    # design/evidence/implementation/s3-01.md.
+    "CDLA-Permissive-2.0",
+    # BSD Zero Clause used by lettre's quoted-printable encoder; permissive.
+    "0BSD",
+]
+confidence-threshold = 0.93
+# No crate is exempt from the allowlist. If a dependency cannot meet the policy,
+# replace it rather than exempting it.
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+# Nothing may pull a dependency from git, a path outside this repository or an
+# unmaintained release while the project is in bootstrap.
+deny = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

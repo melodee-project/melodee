@@ -1,0 +1,37 @@
+[package]
+name = "melodee-domain"
+version.workspace = true
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+description = "Pure Melodee Catalog domain contracts: identities, credits, membership and validation"
+readme = "../../README.md"
+publish = false
+
+# This crate is the compile-time proof of the layering rule in AGENTS.md: domain
+# code must not depend on the HTTP application, a database driver, a filesystem or
+# an authentication client. Nothing below may pull axum, tokio or sqlx in.
+[dependencies]
+# v7 UUIDs for stable public identifiers. `uuid` is dependency-free in the
+# feature set used here (no getrandom: timestamps and randomness come from the
+# standard library), so the domain crate stays pure.
+uuid = { version = "1.18.1", features = ["v7"] }
+# Unicode NFKC normalization for search keys. Identity is never inferred from a
+# normalized name; the key only narrows candidate lookup.
+unicode-normalization = "0.1.24"
+
+[dev-dependencies]
+# Executes the labelled fixture set in design/evidence/mqs-labeled-vectors.json.
+# Test-only: the domain crate has no runtime serialization dependency.
+serde_json = "1.0.154"
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"

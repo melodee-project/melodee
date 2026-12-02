@@ -1,0 +1,30 @@
+# Build artifacts
+/target/
+
+# Local environment overrides. Never commit a real environment file: it would
+# contain credentials for a live instance. `.env.example` carries no secrets.
+/.env
+/.env.local
+.env.*
+!.env.example
+
+# Local developer notes and untracked design drafts. Engineering documentation
+# belongs in design/, user documentation in docs/.
+/scratch/
+*.local.md
+
+# Python tooling caches (scripts/ is Python; the gate must not leave artifacts)
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Editor and OS noise
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local test/measurement output
+/bench-results/
+/design/evidence/local/

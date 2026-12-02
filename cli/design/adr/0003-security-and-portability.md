@@ -1,0 +1,5 @@
+# ADR 0003 — Secure, recoverable portability
+
+Status: inherited behavioral constraints; local limits exercised. Upstream ADRs 0004–0006.
+
+Store no credentials in profiles. Require validated TLS for remote authenticated operations, OS credential protection and server authorization. Inspect untrusted files read-only under bounds and never extract legacy ZIPs. Do not output personal row contents or adopt credential/role data. Verify schema and integrity before apply; durable server plan/revision/operation receipts preserve ambiguous items and intended repetitions. No silent destructive replace. Local schema-1 integrity verification (unsigned manifest, checksums/counts, observed schemas, evidence links) is implemented read-only. C3 automation tokens are read from the environment or a private file, sent only over loopback/HTTPS and never persisted. C4 device login stores a scoped credential with Linux user-scoped systemd-creds and revokes it through the published endpoint; browser approval, non-Linux storage, account mapping and apply remain external/C5.

@@ -1,0 +1,29 @@
+Distribution static/unit prechecks (website-supporting regression)
+Date: 2026-12-01
+Command: python3 scripts/do-prechecks.py
+
+RESULT: PASS
+- Ran 29 Python tests in 0.410s; 25 passed, 4 skipped because nginx/openssl are
+  unavailable in this environment.
+- PASS: local Markdown links (44 files).
+- PASS: real Docker Compose interpolation (no pull/start).
+- PASS: static/unit checks; edge routing skipped (nginx/openssl unavailable).
+- NOT RUN: nginx configuration and Auth UI nginx-template syntax; not a
+  runtime/release qualification.
+
+This supporting gate does not replace the website's `npm run prechecks`, which
+ran 18 mandatory checks including local/preview/canonical builds. No container
+was pulled, started or published.
+
+CI note: GitHub Actions run 46673293638 failed the edge-routing tests because
+nginx opened `/var/log/nginx/error.log` before applying the disposable config.
+The harness now passes `-e <prefix>/error.log` and rewrites the template's
+server-level `error_log /var/log/nginx/error.log crit;` into the disposable prefix
+in both the test and static renderer. Verified as a non-root Ubuntu 24.04/nginx
+1.24.0 user (4 edge tests and `--require-nginx` pass). A new Actions run is still
+required. See `nginx-harness-ubuntu24.md` and
+`github-actions-failure-46673293638.md`.
+
+Related: the Website quality and Pages workflow passed and deployed the preview at
+https://melodee-project.github.io/melodee/ from the same commit `a0950dd…`
+(run 46673293925). That is separate from this distribution prechecks failure.

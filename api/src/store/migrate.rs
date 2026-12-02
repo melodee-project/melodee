@@ -1,0 +1,536 @@
+//! Forward-only migration runner.
+//!
+//! Deliberately small and repository-owned rather than delegated to a driver's
+//! migrator. The reason is the absolute storage rule: the `SQLx` migration ledger
+//! stores its checksum in a `BYTEA` column, and Melodee databases may not contain
+//! binary columns even for bookkeeping. This runner records a hexadecimal digest
+//! in a text column instead, so the rule has no exception.
+//!
+//! Behavior:
+//!
+//! * migrations are embedded with `include_str!`, so the binary can only apply the
+//!   migration set it was built from;
+//! * a session advisory lock serializes concurrent deployers;
+//! * each migration and its ledger row commit in one transaction;
+//! * an applied migration whose text changed is a hard error, not a silent
+//!   divergence;
+//! * versions are applied in ascending order and never re-run.
+
+use sqlx::{Connection, PgConnection, PgPool};
+use std::collections::HashMap;
+
+/// One forward migration.
+struct Migration {
+    version: i64,
+    description: &'static str,
+    sql: &'static str,
+}
+
+/// The migration set, compiled into the binary.
+const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        description: "catalog_identity",
+        sql: include_str!("../../migrations/0001_catalog_identity.sql"),
+    },
+    Migration {
+        version: 2,
+        description: "reporting_capture",
+        sql: include_str!("../../migrations/0002_reporting_capture.sql"),
+    },
+    Migration {
+        version: 3,
+        description: "storage_publication",
+        sql: include_str!("../../migrations/0003_storage_publication.sql"),
+    },
+    Migration {
+        version: 4,
+        description: "jobs",
+        sql: include_str!("../../migrations/0004_jobs.sql"),
+    },
+    Migration {
+        version: 5,
+        description: "accounts_favorites",
+        sql: include_str!("../../migrations/0005_accounts_favorites.sql"),
+    },
+    Migration {
+        version: 6,
+        description: "media_evidence",
+        sql: include_str!("../../migrations/0006_media_evidence.sql"),
+    },
+    Migration {
+        version: 7,
+        description: "ingestion_review",
+        sql: include_str!("../../migrations/0007_ingestion_review.sql"),
+    },
+    Migration {
+        version: 8,
+        description: "listening_event_scope",
+        sql: include_str!("../../migrations/0008_listening_event_scope.sql"),
+    },
+    Migration {
+        version: 9,
+        description: "identity_correction",
+        sql: include_str!("../../migrations/0009_identity_correction.sql"),
+    },
+    Migration {
+        version: 10,
+        description: "multivolume_lifecycle",
+        sql: include_str!("../../migrations/0010_multivolume_lifecycle.sql"),
+    },
+    Migration {
+        version: 11,
+        description: "metadata_provider",
+        sql: include_str!("../../migrations/0011_metadata_provider.sql"),
+    },
+    Migration {
+        version: 12,
+        description: "operations",
+        sql: include_str!("../../migrations/0012_operations.sql"),
+    },
+    Migration {
+        version: 13,
+        description: "release_revision",
+        sql: include_str!("../../migrations/0013_release_revision.sql"),
+    },
+    Migration {
+        version: 14,
+        description: "reporting_rollups",
+        sql: include_str!("../../migrations/0014_reporting_rollups.sql"),
+    },
+    Migration {
+        version: 15,
+        description: "auth_sessions",
+        sql: include_str!("../../migrations/0015_auth_sessions.sql"),
+    },
+    Migration {
+        version: 16,
+        description: "auth_automation",
+        sql: include_str!("../../migrations/0016_auth_automation.sql"),
+    },
+    Migration {
+        version: 17,
+        description: "auth_magic_link",
+        sql: include_str!("../../migrations/0017_auth_magic_link.sql"),
+    },
+    Migration {
+        version: 18,
+        description: "auth_contact_verification",
+        sql: include_str!("../../migrations/0018_auth_contact_verification.sql"),
+    },
+    Migration {
+        version: 19,
+        description: "auth_events",
+        sql: include_str!("../../migrations/0019_auth_events.sql"),
+    },
+    Migration {
+        version: 20,
+        description: "artwork",
+        sql: include_str!("../../migrations/0020_artwork.sql"),
+    },
+    Migration {
+        version: 21,
+        description: "auth_recovery",
+        sql: include_str!("../../migrations/0021_auth_recovery.sql"),
+    },
+    Migration {
+        version: 22,
+        description: "auth_external_identity",
+        sql: include_str!("../../migrations/0022_auth_external_identity.sql"),
+    },
+    Migration {
+        version: 23,
+        description: "quality_assessment",
+        sql: include_str!("../../migrations/0023_quality_assessment.sql"),
+    },
+    Migration {
+        version: 24,
+        description: "air_decision",
+        sql: include_str!("../../migrations/0024_air_decision.sql"),
+    },
+    Migration {
+        version: 25,
+        description: "report_job",
+        sql: include_str!("../../migrations/0025_report_job.sql"),
+    },
+    Migration {
+        version: 26,
+        description: "report_snapshot",
+        sql: include_str!("../../migrations/0026_report_snapshot.sql"),
+    },
+    Migration {
+        version: 27,
+        description: "report_timezone",
+        sql: include_str!("../../migrations/0027_report_timezone.sql"),
+    },
+    Migration {
+        version: 28,
+        description: "auth_passkey",
+        sql: include_str!("../../migrations/0028_auth_passkey.sql"),
+    },
+    Migration {
+        version: 29,
+        description: "asset_lineage",
+        sql: include_str!("../../migrations/0029_asset_lineage.sql"),
+    },
+    Migration {
+        version: 30,
+        description: "google_nonce",
+        sql: include_str!("../../migrations/0030_google_nonce.sql"),
+    },
+    Migration {
+        version: 31,
+        description: "google_flow",
+        sql: include_str!("../../migrations/0031_google_flow.sql"),
+    },
+    Migration {
+        version: 32,
+        description: "google_sign_in_flow",
+        sql: include_str!("../../migrations/0032_google_sign_in_flow.sql"),
+    },
+    Migration {
+        version: 33,
+        description: "passkey_ceremony",
+        sql: include_str!("../../migrations/0033_passkey_ceremony.sql"),
+    },
+    Migration {
+        version: 34,
+        description: "passkey_sign_in_ceremony",
+        sql: include_str!("../../migrations/0034_passkey_sign_in_ceremony.sql"),
+    },
+    Migration {
+        version: 35,
+        description: "device_authorization",
+        sql: include_str!("../../migrations/0035_device_authorization.sql"),
+    },
+    Migration {
+        version: 36,
+        description: "device_attempt_budget",
+        sql: include_str!("../../migrations/0036_device_attempt_budget.sql"),
+    },
+    Migration {
+        version: 37,
+        description: "job_argument",
+        sql: include_str!("../../migrations/0037_job_argument.sql"),
+    },
+    Migration {
+        version: 38,
+        description: "provider_circuit",
+        sql: include_str!("../../migrations/0038_provider_circuit.sql"),
+    },
+    Migration {
+        version: 39,
+        description: "job_schedule_payload",
+        sql: include_str!("../../migrations/0039_job_schedule_payload.sql"),
+    },
+    Migration {
+        version: 40,
+        description: "asset_quarantine",
+        sql: include_str!("../../migrations/0040_asset_quarantine.sql"),
+    },
+    Migration {
+        version: 41,
+        description: "automation_admin_scopes",
+        sql: include_str!("../../migrations/0041_automation_admin_scopes.sql"),
+    },
+    Migration {
+        version: 42,
+        description: "schedule_retirement",
+        sql: include_str!("../../migrations/0042_schedule_retirement.sql"),
+    },
+    Migration {
+        version: 43,
+        description: "admin_job_inventory",
+        sql: include_str!("../../migrations/0043_admin_job_inventory.sql"),
+    },
+    Migration {
+        version: 44,
+        description: "asset_inventory",
+        sql: include_str!("../../migrations/0044_asset_inventory.sql"),
+    },
+    Migration {
+        version: 45,
+        description: "search_trigram_indexes",
+        sql: include_str!("../../migrations/0045_search_trigram_indexes.sql"),
+    },
+    Migration {
+        version: 46,
+        description: "search_prefix_indexes",
+        sql: include_str!("../../migrations/0046_search_prefix_indexes.sql"),
+    },
+    Migration {
+        version: 47,
+        description: "notification_delivery",
+        sql: include_str!("../../migrations/0047_notification_delivery.sql"),
+    },
+    Migration {
+        version: 48,
+        description: "auth_passkey_metadata",
+        sql: include_str!("../../migrations/0048_auth_passkey_metadata.sql"),
+    },
+    Migration {
+        version: 49,
+        description: "installation_bootstrap",
+        sql: include_str!("../../migrations/0049_installation_bootstrap.sql"),
+    },
+    Migration {
+        version: 50,
+        description: "google_sign_in_nonce",
+        sql: include_str!("../../migrations/0050_google_sign_in_nonce.sql"),
+    },
+    Migration {
+        version: 51,
+        description: "listener_state_genres",
+        sql: include_str!("../../migrations/0051_listener_state_genres.sql"),
+    },
+    Migration {
+        version: 52,
+        description: "playlists",
+        sql: include_str!("../../migrations/0052_playlists.sql"),
+    },
+    Migration {
+        version: 53,
+        description: "user_state_portability",
+        sql: include_str!("../../migrations/0053_user_state_portability.sql"),
+    },
+    Migration {
+        version: 54,
+        description: "public_shares",
+        sql: include_str!("../../migrations/0054_public_shares.sql"),
+    },
+    Migration {
+        version: 55,
+        description: "notification_channels",
+        sql: include_str!("../../migrations/0055_notification_channels.sql"),
+    },
+    Migration {
+        version: 56,
+        description: "compatibility_credentials",
+        sql: include_str!("../../migrations/0056_compatibility_credentials.sql"),
+    },
+    Migration {
+        version: 57,
+        description: "listening_report_index",
+        sql: include_str!("../../migrations/0057_listening_report_index.sql"),
+    },
+    Migration {
+        version: 58,
+        description: "public_share_playback",
+        sql: include_str!("../../migrations/0058_public_share_playback.sql"),
+    },
+];
+
+/// Bootstrap DDL for the ledger itself.
+const LEDGER_DDL: &str = include_str!("../../migrations/0000_migration_ledger.sql");
+
+/// Advisory-lock class for migration application (distinct from identity scopes).
+const MIGRATION_LOCK_CLASS: i32 = 7_000_001;
+/// Advisory-lock sub-key for migration application.
+const MIGRATION_LOCK_KEY: i32 = 1;
+
+/// Failure reasons for migration application.
+#[derive(Debug)]
+pub enum MigrationError {
+    /// The database rejected the ledger or a migration statement.
+    Database(sqlx::Error),
+    /// An already applied migration's text differs from the compiled set.
+    ChecksumMismatch {
+        /// The migration version whose text changed.
+        version: i64,
+    },
+    /// The ledger records a version this binary does not contain (a downgrade).
+    UnknownAppliedVersion {
+        /// The version found in the ledger.
+        version: i64,
+    },
+}
+
+impl core::fmt::Display for MigrationError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Database(error) => write!(formatter, "database error: {error}"),
+            Self::ChecksumMismatch { version } => write!(
+                formatter,
+                "migration {version} was edited after it was applied; add a new forward migration \
+                 instead of rewriting history"
+            ),
+            Self::UnknownAppliedVersion { version } => write!(
+                formatter,
+                "the database has migration {version}, which this binary does not contain; \
+                 refusing to run a downgrade"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for MigrationError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Database(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<sqlx::Error> for MigrationError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Database(error)
+    }
+}
+
+/// Preflight result for an upgrade.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preflight {
+    /// Whether the ledger exists.
+    pub ledger_present: bool,
+    /// Applied migration count.
+    pub applied: usize,
+    /// Pending migrations in order (version, description).
+    pub pending: Vec<(i64, &'static str)>,
+}
+
+/// Inspect the schema without applying anything.
+///
+/// Detects an edited applied migration (checksum mismatch) and a downgrade
+/// (a ledger version this binary does not contain) before an upgrade starts.
+///
+/// # Errors
+/// Returns [`MigrationError`] for a checksum mismatch, an unknown applied version
+/// or database failure.
+pub async fn preflight(pool: &PgPool) -> Result<Preflight, MigrationError> {
+    let mut connection = pool.acquire().await?;
+    let ledger: (Option<String>,) =
+        sqlx::query_as("SELECT to_regclass('public.schema_migration')::text")
+            .fetch_one(&mut *connection)
+            .await?;
+    let ledger_present = ledger.0.is_some();
+    if !ledger_present {
+        return Ok(Preflight {
+            ledger_present: false,
+            applied: 0,
+            pending: MIGRATIONS
+                .iter()
+                .map(|migration| (migration.version, migration.description))
+                .collect(),
+        });
+    }
+    let recorded: Vec<(i64, String)> =
+        sqlx::query_as("SELECT version, checksum_sha256 FROM schema_migration ORDER BY version")
+            .fetch_all(&mut *connection)
+            .await?;
+    let recorded: HashMap<i64, String> = recorded.into_iter().collect();
+    let mut pending = Vec::new();
+    for migration in MIGRATIONS {
+        match recorded.get(&migration.version) {
+            Some(recorded_checksum) => {
+                let current = checksum(connection.as_mut(), migration.sql).await?;
+                if current != *recorded_checksum {
+                    return Err(MigrationError::ChecksumMismatch {
+                        version: migration.version,
+                    });
+                }
+            }
+            None => pending.push((migration.version, migration.description)),
+        }
+    }
+    if let Some(version) = recorded
+        .keys()
+        .find(|version| !MIGRATIONS.iter().any(|m| m.version == **version))
+    {
+        return Err(MigrationError::UnknownAppliedVersion { version: *version });
+    }
+    Ok(Preflight {
+        ledger_present,
+        applied: recorded.len(),
+        pending,
+    })
+}
+
+/// Apply every pending migration.
+///
+/// # Errors
+/// Returns [`MigrationError`] on a checksum mismatch, a downgrade, or a rejected
+/// statement. A failed migration leaves its own transaction rolled back.
+pub async fn apply(pool: &PgPool) -> Result<(), MigrationError> {
+    let mut connection = pool.acquire().await?;
+
+    // Session-level lock: held until explicitly released or the connection drops.
+    sqlx::query("SELECT pg_advisory_lock($1::int, $2::int)")
+        .bind(MIGRATION_LOCK_CLASS)
+        .bind(MIGRATION_LOCK_KEY)
+        .execute(&mut *connection)
+        .await?;
+
+    let result = apply_locked(&mut connection).await;
+
+    let _ = sqlx::query("SELECT pg_advisory_unlock($1::int, $2::int)")
+        .bind(MIGRATION_LOCK_CLASS)
+        .bind(MIGRATION_LOCK_KEY)
+        .execute(&mut *connection)
+        .await;
+
+    result
+}
+
+async fn apply_locked(connection: &mut PgConnection) -> Result<(), MigrationError> {
+    sqlx::query(LEDGER_DDL).execute(&mut *connection).await?;
+
+    let applied: HashMap<i64, String> =
+        sqlx::query_as::<_, (i64, String)>("SELECT version, checksum_sha256 FROM schema_migration")
+            .fetch_all(&mut *connection)
+            .await?
+            .into_iter()
+            .collect();
+
+    for version in applied.keys() {
+        if !MIGRATIONS
+            .iter()
+            .any(|migration| migration.version == *version)
+        {
+            return Err(MigrationError::UnknownAppliedVersion { version: *version });
+        }
+    }
+
+    for migration in MIGRATIONS {
+        if let Some(recorded) = applied.get(&migration.version) {
+            let current = checksum(connection, migration.sql).await?;
+            if current != *recorded {
+                return Err(MigrationError::ChecksumMismatch {
+                    version: migration.version,
+                });
+            }
+            continue;
+        }
+
+        let digest = checksum(connection, migration.sql).await?;
+        let mut transaction = connection.begin().await?;
+        // One statement per migration file: PostgreSQL accepts a multi-statement
+        // script through the simple query protocol, which `raw_sql` uses.
+        sqlx::raw_sql(migration.sql)
+            .execute(&mut *transaction)
+            .await?;
+        sqlx::query(
+            "INSERT INTO schema_migration (version, description, checksum_sha256) \
+             VALUES ($1, $2, $3)",
+        )
+        .bind(migration.version)
+        .bind(migration.description)
+        .bind(digest)
+        .execute(&mut *transaction)
+        .await?;
+        transaction.commit().await?;
+    }
+
+    Ok(())
+}
+
+/// Compute the hexadecimal SHA-256 of a migration's text in the database.
+///
+/// Hashing in PostgreSQL avoids a second digest implementation; `encode(...,'hex')`
+/// produces text, so nothing binary is stored.
+async fn checksum(connection: &mut PgConnection, sql: &str) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar("SELECT encode(sha256(convert_to($1, 'UTF8')), 'hex')")
+        .bind(sql)
+        .fetch_one(&mut *connection)
+        .await
+}

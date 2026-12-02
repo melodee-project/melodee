@@ -1,0 +1,21 @@
+{
+  "oldVersion": "1.6.2",
+  "newVersion": "1.7.0",
+  "oldSha256": "78db671ecada66155acf852872eedf872b0985bb7681ebab0d0c4edfb9d5bea1",
+  "newSha256": "25238f52c728033d1dee8fd0450d39f9a5d23b771d41fdf2b5bb85a36faa6a0e",
+  "oldOperations": 114,
+  "newOperations": 121,
+  "addedOperations": [
+    "GET /api/v1/admin/jobs",
+    "GET /api/v1/admin/notifications",
+    "GET /api/v1/admin/reviews/{review_id}",
+    "GET /api/v1/admin/storage/assets",
+    "GET /api/v1/admin/storage/inbound",
+    "POST /api/v1/admin/notifications/test",
+    "POST /api/v1/auth/refresh"
+  ],
+  "removedOperations": [],
+  "changedOperations": [],
+  "breakingChanges": [],
+  "urlMajor": "1"
+}

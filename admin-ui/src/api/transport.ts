@@ -1,0 +1,456 @@
+import { ApiError } from "./errors";
+import { describeValidationFailure, validateResponse } from "./validate";
+import { emitSessionExpired } from "../shared/session-events";
+
+const API_PREFIX = "/api/";
+const REFRESH_URL = "/api/v1/auth/refresh";
+const CSRF_COOKIE = "melodee_csrf";
+const CSRF_HEADER = "X-CSRF-Token";
+const MAX_REQUEST_ID = 128;
+
+export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+
+function readCookie(name: string): string | null {
+  try {
+    const prefix = `${name}=`;
+    for (const part of document.cookie.split(";")) {
+      const trimmed = part.trim();
+      if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
+    }
+  } catch {
+    // No cookie jar means no CSRF header; the API remains authoritative.
+  }
+  return null;
+}
+
+function requestId(response: Response): string | null {
+  const value = response.headers.get("x-request-id");
+  return value && value.length <= MAX_REQUEST_ID ? value : null;
+}
+
+async function readErrorCode(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "error" in body &&
+      typeof body.error === "object" &&
+      body.error !== null
+    ) {
+      const code = (body.error as { code?: unknown }).code;
+      if (typeof code === "string" && code.length <= 200) return code;
+    }
+  } catch {
+    // Non-JSON error bodies are intentionally not surfaced.
+  }
+  return `http_${response.status}`;
+}
+
+function assertAllowedUrl(url: string): void {
+  if (!url.startsWith(API_PREFIX) && url !== "/healthz") {
+    throw new ApiError({
+      kind: "contract",
+      status: 0,
+      code: "unsupported_endpoint",
+    });
+  }
+  if (url.startsWith("//") || url.includes("\\")) {
+    throw new ApiError({ kind: "contract", status: 0, code: "unsupported_endpoint" });
+  }
+}
+
+async function execute(
+  method: HttpMethod,
+  url: string,
+  options: {
+    body?: BodyInit | undefined;
+    signal?: AbortSignal | undefined;
+    headers?: Record<string, string>;
+    onUnauthorizedRefresh: boolean;
+  },
+): Promise<Response> {
+  assertAllowedUrl(url);
+  const headers = new Headers(options.headers);
+  headers.set("Accept", "application/json");
+  if (options.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (method !== "GET") {
+    const csrf = readCookie(CSRF_COOKIE);
+    if (csrf) headers.set(CSRF_HEADER, csrf);
+  }
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers,
+      credentials: "include",
+      redirect: "error",
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      body: options.body ?? null,
+      signal: options.signal ?? null,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw new ApiError({ kind: "aborted", status: 0, code: "aborted", cause: error });
+    }
+    throw new ApiError({
+      kind: "network",
+      status: 0,
+      code: "network_error",
+      cause: error,
+    });
+  }
+  if (response.status === 401 && options.onUnauthorizedRefresh) {
+    try {
+      await refreshSession();
+    } catch {
+      emitSessionExpired();
+      throw new ApiError({
+        kind: "http",
+        status: 401,
+        code: "unauthenticated",
+        requestId: requestId(response),
+      });
+    }
+    return execute(method, url, { ...options, onUnauthorizedRefresh: false });
+  }
+  if (response.status === 401) emitSessionExpired();
+  return response;
+}
+
+async function ensureOk(response: Response): Promise<Response> {
+  if (response.ok) return response;
+  const code = await readErrorCode(response);
+  throw new ApiError({
+    kind: "http",
+    status: response.status,
+    code,
+    requestId: requestId(response),
+  });
+}
+
+async function readJson(response: Response, operationId: string): Promise<unknown> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "unexpected_content_type",
+      requestId: requestId(response),
+    });
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (error) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "invalid_json",
+      requestId: requestId(response),
+      cause: error,
+    });
+  }
+  const failures = validateResponse(operationId, response.status, body);
+  if (failures.length > 0) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "unexpected_response",
+      requestId: requestId(response),
+      validation: failures.map(describeValidationFailure),
+    });
+  }
+  return body;
+}
+
+/** Probe one administrative read and return only its HTTP status.
+ *
+ * This is the authorization boundary's status-only read: the API response body
+ * is cancelled without parsing, so a protected payload never enters application
+ * state. It still uses the normal transport path, including the single bounded
+ * 401 refresh and session-expiry signal. */
+export async function probeStatus(
+  url: string,
+  signal?: AbortSignal,
+): Promise<{ status: number; requestId: string | null }> {
+  assertAllowedUrl(url);
+  const response = await execute("GET", url, {
+    signal,
+    onUnauthorizedRefresh: true,
+  });
+  const header = requestId(response);
+  await response.body?.cancel().catch(() => undefined);
+  return { status: response.status, requestId: header };
+}
+
+/** Read a documented JSON response. The registered contract schema is enforced. */
+export async function getJson<T>(
+  operationId: string,
+  url: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await ensureOk(
+    await execute("GET", url, {
+      signal,
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** Read a text response (Prometheus metrics, CSV export, OpenAPI document). */
+export async function getText(url: string, signal?: AbortSignal): Promise<string> {
+  const response = await ensureOk(
+    await execute("GET", url, { signal, onUnauthorizedRefresh: true }),
+  );
+  try {
+    return await response.text();
+  } catch (error) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "invalid_text",
+      requestId: requestId(response),
+      cause: error,
+    });
+  }
+}
+
+export async function postJson<T>(
+  operationId: string,
+  url: string,
+  body: unknown,
+): Promise<T> {
+  const response = await ensureOk(
+    await execute("POST", url, {
+      body: JSON.stringify(body),
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+export async function putJson<T>(
+  operationId: string,
+  url: string,
+  body: unknown,
+): Promise<T> {
+  const response = await ensureOk(
+    await execute("PUT", url, {
+      body: JSON.stringify(body),
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** A mutation whose success carries no body (204, or 200/201/202 with no body).
+ * Accepts the documented response-code drift recorded in `contract-gaps.md`. */
+export async function postNoContent(url: string, body?: unknown): Promise<void> {
+  const response = await ensureOk(
+    await execute("POST", url, {
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  if (![200, 201, 202, 204].includes(response.status)) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "unexpected_response",
+      requestId: requestId(response),
+    });
+  }
+  await response.body?.cancel().catch(() => undefined);
+}
+
+export async function putNoContent(url: string, body?: unknown): Promise<void> {
+  const response = await ensureOk(
+    await execute("PUT", url, {
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  if (![200, 201, 204].includes(response.status)) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "unexpected_response",
+      requestId: requestId(response),
+    });
+  }
+  await response.body?.cancel().catch(() => undefined);
+}
+
+export async function deleteNoContent(url: string): Promise<void> {
+  const response = await ensureOk(
+    await execute("DELETE", url, { onUnauthorizedRefresh: true }),
+  );
+  if (![200, 202, 204].includes(response.status)) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "unexpected_response",
+      requestId: requestId(response),
+    });
+  }
+  await response.body?.cancel().catch(() => undefined);
+}
+
+/** DELETE where the implementation returns a small JSON summary. */
+export async function deleteJson<T>(operationId: string, url: string): Promise<T> {
+  const response = await ensureOk(
+    await execute("DELETE", url, { onUnauthorizedRefresh: true }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** Raw single-file upload. The API accepts image/jpeg and image/png bytes. */
+export async function postBinary<T>(
+  operationId: string,
+  url: string,
+  file: Blob,
+  contentType: string,
+): Promise<T> {
+  const response = await ensureOk(
+    await execute("POST", url, {
+      body: file,
+      headers: { "Content-Type": contentType },
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** Fetch an artwork derivative as a Blob. This is the only binary read; artwork
+ * bytes are never stored in application state beyond a revocable object URL. */
+export async function getBlob(url: string, signal?: AbortSignal): Promise<Blob> {
+  assertAllowedUrl(url);
+  const response = await ensureOk(
+    await execute("GET", url, { signal, onUnauthorizedRefresh: true }),
+  );
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.startsWith("image/")) {
+    throw new ApiError({
+      kind: "contract",
+      status: response.status,
+      code: "unexpected_content_type",
+      requestId: requestId(response),
+    });
+  }
+  return response.blob();
+}
+
+// ---------------------------------------------------------------------------
+// Browser session
+// ---------------------------------------------------------------------------
+
+export type SessionMetadata = {
+  accountId?: string;
+  rotationDeadline?: number;
+  absoluteExpiry?: number;
+};
+
+let inFlightRefresh: Promise<void> | null = null;
+
+async function performRefresh(): Promise<void> {
+  const response = await fetch(REFRESH_URL, {
+    method: "POST",
+    credentials: "include",
+    redirect: "error",
+    cache: "no-store",
+    referrerPolicy: "no-referrer",
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new ApiError({
+      kind: "http",
+      status: response.status,
+      code: "refresh_failed",
+      requestId: requestId(response),
+    });
+  }
+  // The browser refresh rotates HttpOnly cookies. The body is deliberately not
+  // read: no browser bearer is ever exposed to this application.
+  await response.body?.cancel().catch(() => undefined);
+}
+
+/**
+ * Refresh the browser session once per tab. Web Locks make the one-time refresh
+ * cross-tab so two documents cannot race it. A refresh never stores a token.
+ */
+export function refreshSession(): Promise<void> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = (async () => {
+      try {
+        const locks = navigator.locks;
+        if (locks && typeof locks.request === "function") {
+          await locks.request("melodee-admin-session-refresh", performRefresh);
+        } else {
+          await performRefresh();
+        }
+      } finally {
+        inFlightRefresh = null;
+      }
+    })();
+  }
+  return inFlightRefresh;
+}
+
+export type SseHandle = { close: () => void };
+
+/**
+ * Subscribe to the documented job progress SSE stream. EventSource is bound to
+ * the same origin and sends the HttpOnly cookie automatically. Reconnection uses
+ * bounded exponential backoff; no progress is inferred when disconnected.
+ */
+export function subscribeJobEvents(
+  jobId: string,
+  handlers: {
+    onSnapshot: (data: unknown) => void;
+    onOpen: () => void;
+    onError: () => void;
+  },
+): SseHandle {
+  const encoded = encodeURIComponent(jobId);
+  const source = new EventSource(`/api/v1/admin/jobs/${encoded}/events`);
+  let closed = false;
+  let attempts = 0;
+  let retryTimer: number | null = null;
+
+  const attach = () => {
+    source.addEventListener("open", () => {
+      attempts = 0;
+      handlers.onOpen();
+    });
+    source.addEventListener("progress", (event) => {
+      if (!(event instanceof MessageEvent)) return;
+      try {
+        handlers.onSnapshot(JSON.parse(String(event.data)));
+      } catch {
+        handlers.onError();
+      }
+    });
+    source.addEventListener("error", () => {
+      handlers.onError();
+      if (closed) return;
+      source.close();
+      attempts += 1;
+      const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+      retryTimer = window.setTimeout(attach, delay);
+    });
+  };
+  attach();
+
+  return {
+    close: () => {
+      closed = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      source.close();
+    },
+  };
+}

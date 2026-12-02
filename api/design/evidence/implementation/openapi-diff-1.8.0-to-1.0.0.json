@@ -1,0 +1,72 @@
+{
+  "comparison": "release-baseline-reset",
+  "oldRef": "99148fd3fb5b76ea63e3c65ad60fe618e7037148",
+  "oldVersion": "1.8.0",
+  "newVersion": "1.0.0",
+  "oldSha256": "95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0",
+  "newSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "oldBytes": 438378,
+  "newBytes": 438851,
+  "oldCounts": {
+    "paths": 159,
+    "operations": 183,
+    "administrativeOperations": 76
+  },
+  "newCounts": {
+    "paths": 159,
+    "operations": 183,
+    "administrativeOperations": 76
+  },
+  "functionalIdentical": true,
+  "oldFunctionalSha256": "4d7c9b53656ca39f67faff1666cd2652632d31408b3152524be9c1ddaa9cab9d",
+  "newFunctionalSha256": "4d7c9b53656ca39f67faff1666cd2652632d31408b3152524be9c1ddaa9cab9d",
+  "functionalChanges": [],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Version 1.8.0 adds public authentication capability discovery, one-time installation bootstrap, passkey step-up and label metadata, and separates the browser cookie session boundary from native bearer sessions. URL major remains /api/v1.",
+      "new": "Melodee native API. Release baseline 1.0.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.license",
+      "old": {
+        "name": "Proprietary"
+      },
+      "new": {
+        "name": "MIT",
+        "identifier": "MIT"
+      }
+    },
+    {
+      "field": "info.version",
+      "old": "1.8.0",
+      "new": "1.0.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "contractVersion": "1.6.1",
+        "change": "scope registry reconciliation"
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "99148fd3fb5b76ea63e3c65ad60fe618e7037148",
+        "contractVersion": "1.0.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.8.0",
+        "previousArtifactSha256": "95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      }
+    },
+    {
+      "field": "x-melodee-contract-status",
+      "old": "published",
+      "new": "release-baseline"
+    }
+  ],
+  "addedOperations": [],
+  "removedOperations": [],
+  "changedOperations": []
+}

@@ -1,0 +1,742 @@
+//! Media inspection, normalization and publication (S1-02 / V12).
+//!
+//! Executes the accepted media policy with real tooling:
+//!
+//! * inspect with `ffprobe` (container, codec, duration, bitrate, rate, channels);
+//! * verify decodability with a bounded `ffmpeg` decode to the null muxer, so a
+//!   header-only probe is not treated as proof;
+//! * **preserve** an existing valid MP3 without re-encoding;
+//! * **normalize** accepted non-MP3 audio to MP3 320 kbps CBR at 48 kHz with
+//!   libmp3lame, then verify the output before publication;
+//! * publish the verified bytes through the storage boundary and report its digest.
+//!
+//! Packaging/redistribution of `FFmpeg` remains a distribution decision (V20); this
+//! module only invokes the installed executables. Tests use generated synthetic
+//! audio, never real music.
+
+pub mod fingerprint;
+pub mod tags;
+
+use crate::cancel::CancellationToken;
+use crate::storage::{MediaFormat, PublishedObject, StorageError, Volume};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::time::Duration;
+
+const HEX: &[u8; 16] = b"0123456789abcdef";
+
+/// Accepted stored profile for normalized audio.
+pub const TARGET_BITRATE_KBPS: u16 = 320;
+/// Accepted stored sample rate.
+pub const TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
+/// Tolerance when comparing source and output duration.
+pub const DURATION_TOLERANCE_MS: u64 = 750;
+/// Bound for probe/decode subprocesses.
+const INSPECT_TIMEOUT: Duration = Duration::from_secs(120);
+/// Bound for a normalization subprocess.
+const NORMALIZE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Failure reasons for media work.
+#[derive(Debug)]
+pub enum MediaError {
+    /// The external tool is not installed.
+    ToolMissing {
+        /// Tool name.
+        tool: &'static str,
+    },
+    /// A tool failed.
+    ToolFailed {
+        /// What was attempted.
+        operation: &'static str,
+        /// Bounded stderr tail.
+        detail: String,
+    },
+    /// The file is not supported/decodable audio.
+    Unsupported {
+        /// Why.
+        detail: String,
+    },
+    /// The normalized output did not match the accepted profile.
+    OutputInvalid {
+        /// Why.
+        detail: String,
+    },
+    /// The fingerprint tool produced unusable evidence.
+    FingerprintInvalid {
+        /// Why the evidence was refused.
+        detail: String,
+    },
+    /// Filesystem failure.
+    Io(std::io::Error),
+    /// Storage publication failure.
+    Storage(StorageError),
+}
+
+impl MediaError {
+    fn io(operation: &'static str, path: Option<&Path>, source: &std::io::Error) -> Self {
+        // Keep the path in the message bounded; media errors reach structured logs.
+        let detail = match path {
+            Some(path) => format!("{operation}: {}: {source}", path.display()),
+            None => format!("{operation}: {source}"),
+        };
+        Self::Io(std::io::Error::other(detail))
+    }
+
+    /// Stable, log-safe reason code.
+    #[must_use]
+    pub fn reason_code(&self) -> &'static str {
+        match self {
+            Self::ToolMissing { .. } => "media.tool_missing",
+            Self::ToolFailed { .. } => "media.tool_failed",
+            Self::Unsupported { .. } => "media.unsupported",
+            Self::OutputInvalid { .. } => "media.output_invalid",
+            Self::FingerprintInvalid { .. } => "media.fingerprint_invalid",
+            Self::Io(_) => "media.io",
+            Self::Storage(_) => "media.storage",
+        }
+    }
+}
+
+impl core::fmt::Display for MediaError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::ToolMissing { tool } => write!(formatter, "{tool} is not installed"),
+            Self::ToolFailed { operation, detail } => {
+                write!(formatter, "{operation} failed: {detail}")
+            }
+            Self::Unsupported { detail } => write!(formatter, "unsupported media: {detail}"),
+            Self::OutputInvalid { detail } => write!(formatter, "invalid output: {detail}"),
+            Self::FingerprintInvalid { detail } => {
+                write!(formatter, "invalid audio fingerprint: {detail}")
+            }
+            Self::Io(error) => write!(formatter, "media I/O error: {error}"),
+            Self::Storage(error) => write!(formatter, "storage error: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for MediaError {}
+
+impl From<std::io::Error> for MediaError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl From<StorageError> for MediaError {
+    fn from(error: StorageError) -> Self {
+        Self::Storage(error)
+    }
+}
+
+/// Verified facts about one audio file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaFacts {
+    /// Container/format name reported by the probe.
+    pub container: String,
+    /// Audio codec name.
+    pub codec: String,
+    /// Measured duration in milliseconds.
+    pub duration_ms: u64,
+    /// Nominal bitrate in kbps.
+    pub bitrate_kbps: Option<u16>,
+    /// Sample rate in Hz.
+    pub sample_rate_hz: Option<u32>,
+    /// Channel count.
+    pub channel_count: Option<u8>,
+    /// Measured byte size of the inspected file.
+    pub byte_size: u64,
+    /// Whether a bounded full decode succeeded.
+    pub decode_verified: bool,
+    /// Observed genre tag text (bounded source evidence, not canonical identity).
+    pub genre: Option<String>,
+}
+
+impl MediaFacts {
+    /// Whether the file is an MP3 that the policy preserves.
+    #[must_use]
+    pub fn is_mp3(&self) -> bool {
+        // The codec is authoritative; a container token alone would mislabel a
+        // stream whose codec is not MP3.
+        self.codec == "mp3"
+    }
+
+    /// Whether the stored facts already match the accepted output profile.
+    #[must_use]
+    pub fn matches_target_profile(&self) -> bool {
+        self.is_mp3()
+            && self
+                .bitrate_kbps
+                .is_some_and(|rate| rate.abs_diff(TARGET_BITRATE_KBPS) <= 2)
+            && self.sample_rate_hz == Some(TARGET_SAMPLE_RATE_HZ)
+    }
+}
+
+/// What the policy decides to do with a source file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Preparation {
+    /// A valid existing MP3: keep its bytes, do not re-encode.
+    Preserve,
+    /// Accepted non-MP3: normalize to the stored profile.
+    Normalize,
+    /// Not publishable audio.
+    Reject,
+}
+
+/// Decide the media action from verified facts.
+#[must_use]
+pub fn plan(facts: &MediaFacts) -> Preparation {
+    if !facts.decode_verified || facts.duration_ms == 0 {
+        return Preparation::Reject;
+    }
+    if facts.is_mp3() {
+        Preparation::Preserve
+    } else {
+        Preparation::Normalize
+    }
+}
+
+fn run_tool_with_cancel<F>(
+    command: Command,
+    tool: &'static str,
+    operation: &'static str,
+    timeout: Duration,
+    cancelled: &F,
+) -> Result<Output, MediaError>
+where
+    F: Fn() -> bool,
+{
+    let bounded = crate::subprocess::run(
+        command,
+        crate::subprocess::OutputLimits {
+            stdout: 4 * 1024 * 1024,
+            stderr: 64 * 1024,
+        },
+        timeout,
+        cancelled,
+    )
+    .map_err(|error| match error {
+        crate::subprocess::BoundedError::Io(error)
+            if error.kind() == std::io::ErrorKind::NotFound =>
+        {
+            MediaError::ToolMissing { tool }
+        }
+        crate::subprocess::BoundedError::Io(error) => MediaError::Io(error),
+        crate::subprocess::BoundedError::Cancelled => MediaError::ToolFailed {
+            operation,
+            detail: "cancelled at a subprocess boundary".to_owned(),
+        },
+        crate::subprocess::BoundedError::Timeout => MediaError::ToolFailed {
+            operation,
+            detail: format!("subprocess exceeded {} ms", timeout.as_millis()),
+        },
+        crate::subprocess::BoundedError::DrainTimeout => MediaError::ToolFailed {
+            operation,
+            detail: "subprocess output pipe did not close".to_owned(),
+        },
+    })?;
+    if bounded.truncated {
+        return Err(MediaError::ToolFailed {
+            operation,
+            detail: "subprocess output exceeded the bounded retention limit".to_owned(),
+        });
+    }
+    Ok(bounded.into_output())
+}
+
+/// Inspect a file with `ffprobe` and verify it decodes.
+///
+/// # Errors
+/// Returns [`MediaError`] for a missing tool, unreadable/unprobeable input, or a
+/// failed decode.
+pub fn inspect(path: &Path) -> Result<MediaFacts, MediaError> {
+    inspect_with_cancel(path, &|| false)
+}
+
+/// Inspect/decode with a cancellation predicate checked while the child runs.
+///
+/// # Errors
+/// Returns [`MediaError`] for a missing tool, bad media, timeout or cancellation.
+pub fn inspect_with_cancel<F>(path: &Path, cancelled: &F) -> Result<MediaFacts, MediaError>
+where
+    F: Fn() -> bool,
+{
+    let mut command = Command::new("ffprobe");
+    command
+        .args([
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_format",
+            "-show_streams",
+        ])
+        .arg(path);
+    let output = run_tool_with_cancel(command, "ffprobe", "inspect", INSPECT_TIMEOUT, cancelled)?;
+    if !output.status.success() {
+        return Err(MediaError::Unsupported {
+            detail: stderr_tail(&output.stderr),
+        });
+    }
+    let document: Value =
+        serde_json::from_slice(&output.stdout).map_err(|error| MediaError::Unsupported {
+            detail: format!("probe output is not JSON: {error}"),
+        })?;
+    let streams = document["streams"].as_array().cloned().unwrap_or_default();
+    let audio = streams
+        .iter()
+        .find(|stream| stream["codec_type"] == "audio")
+        .ok_or_else(|| MediaError::Unsupported {
+            detail: "no audio stream".to_owned(),
+        })?;
+    let format = &document["format"];
+    let duration_ms = format["duration"]
+        .as_str()
+        .and_then(|value| value.parse::<f64>().ok())
+        .and_then(|seconds| std::time::Duration::try_from_secs_f64(seconds).ok())
+        .map_or(0, |duration| {
+            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+        });
+    let bitrate_kbps = audio["bit_rate"]
+        .as_str()
+        .and_then(|value| value.parse::<u64>().ok())
+        .or_else(|| {
+            format["bit_rate"]
+                .as_str()
+                .and_then(|value| value.parse::<u64>().ok())
+        })
+        .and_then(|bits| u16::try_from((bits + 500) / 1_000).ok());
+    let byte_size = std::fs::metadata(path)
+        .map_err(|error| MediaError::io("stat media source", Some(path), &error))?
+        .len();
+    let tags = &format["tags"];
+    let genre = ["genre", "GENRE", "Genre"]
+        .iter()
+        .find_map(|key| tags[*key].as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| value.chars().take(200).collect::<String>());
+    let facts = MediaFacts {
+        container: format["format_name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        codec: audio["codec_name"].as_str().unwrap_or_default().to_owned(),
+        duration_ms,
+        bitrate_kbps,
+        sample_rate_hz: audio["sample_rate"]
+            .as_str()
+            .and_then(|value| value.parse::<u32>().ok()),
+        channel_count: audio["channels"]
+            .as_u64()
+            .and_then(|value| u8::try_from(value).ok()),
+        byte_size,
+        decode_verified: verify_decode(path, cancelled)?,
+        genre,
+    };
+    Ok(facts)
+}
+
+fn verify_decode<F>(path: &Path, cancelled: &F) -> Result<bool, MediaError>
+where
+    F: Fn() -> bool,
+{
+    let mut command = Command::new("ffmpeg");
+    command
+        .args(["-v", "error", "-xerror", "-i"])
+        .arg(path)
+        .args(["-f", "null", "-"]);
+    let output = run_tool_with_cancel(command, "ffmpeg", "decode", INSPECT_TIMEOUT, cancelled)?;
+    Ok(output.status.success())
+}
+
+/// Normalize a source to the accepted stored profile and verify the output.
+///
+/// # Errors
+/// Returns [`MediaError`] when the tool fails or the output does not match the
+/// accepted profile/duration.
+pub fn normalize(source: &Path, destination: &Path) -> Result<MediaFacts, MediaError> {
+    normalize_with_cancel(source, destination, &|| false)
+}
+
+/// Normalize with a cancellation predicate checked while the child runs.
+///
+/// # Errors
+/// Returns [`MediaError`] for tool/profile/timeout/cancellation failures.
+pub fn normalize_with_cancel<F>(
+    source: &Path,
+    destination: &Path,
+    cancelled: &F,
+) -> Result<MediaFacts, MediaError>
+where
+    F: Fn() -> bool,
+{
+    let mut command = Command::new("ffmpeg");
+    command
+        .args(["-v", "error", "-y", "-i"])
+        .arg(source)
+        .args([
+            "-map",
+            "0:a:0",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "320k",
+            "-ar",
+            "48000",
+        ])
+        .arg(destination);
+    let output =
+        run_tool_with_cancel(command, "ffmpeg", "normalize", NORMALIZE_TIMEOUT, cancelled)?;
+    if !output.status.success() {
+        return Err(MediaError::ToolFailed {
+            operation: "normalize",
+            detail: stderr_tail(&output.stderr),
+        });
+    }
+    let facts = inspect(destination)?;
+    if !facts.matches_target_profile() {
+        return Err(MediaError::OutputInvalid {
+            detail: format!(
+                "expected mp3 {TARGET_BITRATE_KBPS} kbps / {TARGET_SAMPLE_RATE_HZ} Hz, got {} kbps / {:?} Hz",
+                facts.bitrate_kbps.unwrap_or(0),
+                facts.sample_rate_hz
+            ),
+        });
+    }
+    let source_facts = inspect(source)?;
+    if source_facts.duration_ms.abs_diff(facts.duration_ms) > DURATION_TOLERANCE_MS {
+        return Err(MediaError::OutputInvalid {
+            detail: "output duration differs from the source".to_owned(),
+        });
+    }
+    Ok(facts)
+}
+
+/// Publish a file's bytes through the storage boundary and return its facts.
+///
+/// # Errors
+/// Returns [`MediaError`] for I/O, digest computation or storage failure.
+pub fn publish_file(
+    volume: &Volume,
+    owner_epoch: u64,
+    path: &Path,
+    format: MediaFormat,
+) -> Result<(PublishedObject, String), MediaError> {
+    let digest = digest_of(path)?;
+    let handle = File::open(path)?;
+    let published = volume.publish(owner_epoch, &digest, format, handle)?;
+    Ok((published, digest))
+}
+
+/// Lowercase SHA-256 hex of a file.
+///
+/// # Errors
+/// Returns [`MediaError::Io`] when the file cannot be read.
+pub fn digest_of(path: &Path) -> Result<String, MediaError> {
+    let mut file = File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    let digest = hasher.finalize();
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push(char::from(HEX[usize::from(byte >> 4)]));
+        out.push(char::from(HEX[usize::from(byte & 0x0f)]));
+    }
+    Ok(out)
+}
+
+/// Outcome of one media preparation/publish step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaStep {
+    /// Verified facts of the source.
+    pub source: MediaFacts,
+    /// Verified facts of the published object.
+    pub published_facts: MediaFacts,
+    /// Published object reference.
+    pub published: PublishedObject,
+    /// Content digest of the published bytes.
+    pub digest: String,
+    /// Content digest of the inspected source (before any conversion).
+    pub source_digest: String,
+    /// Whether normalization ran (false means existing MP3 was preserved).
+    pub normalized: bool,
+    /// Measured wall time of the step in milliseconds.
+    pub elapsed_ms: u64,
+}
+
+/// Inspect a source, apply the media policy and publish the verified result.
+///
+/// Existing valid MP3 is published without re-encoding; accepted non-MP3 is
+/// normalized into `workspace` and then published. The result carries both source
+/// and output facts plus the measured step duration for capture/metrics.
+///
+/// # Errors
+/// Returns [`MediaError`] for unsupported/damaged input, tool or output failure,
+/// or storage publication failure.
+pub fn prepare_and_publish(
+    volume: &Volume,
+    owner_epoch: u64,
+    source: &Path,
+    workspace: &WorkDir,
+) -> Result<MediaStep, MediaError> {
+    prepare_and_publish_in(volume, owner_epoch, source, workspace.path())
+}
+
+/// Inspect, apply the media policy and publish using a plain workspace path.
+///
+/// This is the blocking core used by [`prepare_and_publish`] and the worker's
+/// `spawn_blocking` boundary; the [`WorkDir`] owner remains responsible for
+/// cleanup.
+///
+/// # Errors
+/// Same as [`prepare_and_publish`].
+pub fn prepare_and_publish_in(
+    volume: &Volume,
+    owner_epoch: u64,
+    source: &Path,
+    workspace: &Path,
+) -> Result<MediaStep, MediaError> {
+    let started = std::time::Instant::now();
+    let source_digest = digest_of(source)?;
+    let source_facts = inspect(source)?;
+    let (published, digest, published_facts, normalized) = match plan(&source_facts) {
+        Preparation::Reject => {
+            return Err(MediaError::Unsupported {
+                detail: "input is not publishable audio under the policy".to_owned(),
+            });
+        }
+        Preparation::Preserve => {
+            let (published, digest) = publish_file(volume, owner_epoch, source, MediaFormat::Mp3)?;
+            (published, digest, source_facts.clone(), false)
+        }
+        Preparation::Normalize => {
+            let output = workspace.join("normalized.mp3");
+            let published_facts = normalize(source, &output)?;
+            let (published, digest) = publish_file(volume, owner_epoch, &output, MediaFormat::Mp3)?;
+            (published, digest, published_facts, true)
+        }
+    };
+    Ok(MediaStep {
+        source: source_facts,
+        published_facts,
+        published,
+        digest,
+        source_digest,
+        normalized,
+        elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+    })
+}
+
+fn join_error(operation: &'static str, error: &tokio::task::JoinError) -> MediaError {
+    MediaError::Io(std::io::Error::other(format!(
+        "blocking {operation} task failed: {error}"
+    )))
+}
+
+/// Inspect a file on the blocking pool, observing cancellation.
+///
+/// # Errors
+/// Same as [`inspect_with_cancel`] plus a blocking-task join failure.
+pub async fn inspect_task(
+    path: PathBuf,
+    cancelled: CancellationToken,
+) -> Result<MediaFacts, MediaError> {
+    tokio::task::spawn_blocking(move || inspect_with_cancel(&path, &|| cancelled.is_cancelled()))
+        .await
+        .map_err(|error| join_error("media inspection", &error))?
+}
+
+/// Hash a file on the blocking pool.
+///
+/// # Errors
+/// Same as [`digest_of`] plus a blocking-task join failure.
+pub async fn digest_of_task(path: PathBuf) -> Result<String, MediaError> {
+    tokio::task::spawn_blocking(move || digest_of(&path))
+        .await
+        .map_err(|error| join_error("digest", &error))?
+}
+
+/// Normalize a file on the blocking pool, observing cancellation.
+///
+/// # Errors
+/// Same as [`normalize_with_cancel`] plus a blocking-task join failure.
+pub async fn normalize_task(
+    source: PathBuf,
+    destination: PathBuf,
+    cancelled: CancellationToken,
+) -> Result<MediaFacts, MediaError> {
+    tokio::task::spawn_blocking(move || {
+        normalize_with_cancel(&source, &destination, &|| cancelled.is_cancelled())
+    })
+    .await
+    .map_err(|error| join_error("normalization", &error))?
+}
+
+/// Inspect, plan and publish on the blocking pool.
+///
+/// The async job task stays free to heartbeat its lease while hashing, probing,
+/// decoding, normalizing and publishing happen here.
+///
+/// # Errors
+/// Same as [`prepare_and_publish_in`] plus a blocking-task join failure.
+pub async fn prepare_and_publish_task(
+    volume: Volume,
+    owner_epoch: u64,
+    source: PathBuf,
+    workspace: PathBuf,
+) -> Result<MediaStep, MediaError> {
+    tokio::task::spawn_blocking(move || {
+        prepare_and_publish_in(&volume, owner_epoch, &source, &workspace)
+    })
+    .await
+    .map_err(|error| join_error("media publication", &error))?
+}
+
+/// A temporary media working directory that cleans itself up.
+#[derive(Debug)]
+pub struct WorkDir {
+    path: PathBuf,
+}
+
+impl WorkDir {
+    /// Create a unique working directory.
+    ///
+    /// # Errors
+    /// Returns [`MediaError::Io`] when the directory cannot be created.
+    pub fn create(tag: &str) -> Result<Self, MediaError> {
+        let path = std::env::temp_dir().join(format!(
+            "melodee-media-{tag}-{}-{}",
+            std::process::id(),
+            melodee_domain::public_id::PublicId::<melodee_domain::kind::StorageVolume>::generate()
+        ));
+        std::fs::create_dir_all(&path)?;
+        Ok(Self { path })
+    }
+
+    /// The directory path.
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// A child path.
+    #[must_use]
+    pub fn join(&self, name: &str) -> PathBuf {
+        self.path.join(name)
+    }
+}
+
+impl Drop for WorkDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn stderr_tail(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let trimmed = text.trim();
+    trimmed
+        .chars()
+        .rev()
+        .take(400)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn facts(codec: &str, bitrate: u16, rate: u32, decoded: bool) -> MediaFacts {
+        MediaFacts {
+            container: "mp3".to_owned(),
+            codec: codec.to_owned(),
+            duration_ms: 2_000,
+            bitrate_kbps: Some(bitrate),
+            sample_rate_hz: Some(rate),
+            channel_count: Some(2),
+            byte_size: 4096,
+            decode_verified: decoded,
+            genre: None,
+        }
+    }
+
+    #[test]
+    fn policy_preserves_mp3_and_normalizes_other_formats() {
+        assert_eq!(
+            plan(&facts("mp3", 320, 48_000, true)),
+            Preparation::Preserve
+        );
+        assert_eq!(
+            plan(&facts("mp3", 128, 44_100, true)),
+            Preparation::Preserve
+        );
+        let mut flac = facts("flac", 900, 44_100, true);
+        flac.container = "flac".to_owned();
+        assert_eq!(plan(&flac), Preparation::Normalize);
+        assert_eq!(plan(&facts("mp3", 320, 48_000, false)), Preparation::Reject);
+    }
+
+    #[test]
+    fn target_profile_is_explicit() {
+        assert!(facts("mp3", 320, 48_000, true).matches_target_profile());
+        assert!(!facts("mp3", 128, 48_000, true).matches_target_profile());
+        assert!(!facts("flac", 320, 48_000, true).matches_target_profile());
+    }
+}
+
+#[cfg(test)]
+mod subprocess_tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_subprocess_is_killed_and_reported() {
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        let started = std::time::Instant::now();
+        let error =
+            run_tool_with_cancel(command, "sleep", "test", Duration::from_secs(30), &|| true)
+                .expect_err("must cancel");
+        assert!(matches!(
+            error,
+            MediaError::ToolFailed {
+                operation: "test",
+                ..
+            }
+        ));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[test]
+    fn timed_out_subprocess_is_killed_and_reported() {
+        let mut command = Command::new("sleep");
+        command.arg("30");
+        let started = std::time::Instant::now();
+        let error =
+            run_tool_with_cancel(command, "sleep", "test", Duration::from_millis(50), &|| {
+                false
+            })
+            .expect_err("must time out");
+        assert!(matches!(
+            error,
+            MediaError::ToolFailed {
+                operation: "test",
+                ..
+            }
+        ));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+}

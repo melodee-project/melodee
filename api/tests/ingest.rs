@@ -1,0 +1,1556 @@
+//! S1-04 ingestion suite: end-to-end CMA/MQS canonical slice.
+//!
+//! Requires a disposable PostgreSQL database (`MELODEE_TEST_DATABASE_URL`) and
+//! real `ffmpeg`/`ffprobe`/`fpcalc` tooling. Fixtures are generated sine tones, so
+//! no music or private data is committed.
+
+use melodee_api::ingest::pipeline::{
+    self, CreditLine, MainArtistInput, ReleaseInput, TrackAction, TrackInput,
+};
+use melodee_api::ingest::source;
+use melodee_api::media::WorkDir;
+use melodee_api::storage::Volume;
+use melodee_api::store::Database;
+use melodee_api::store::fingerprint as fingerprint_store;
+use melodee_api::store::reporting::RecordOutcome;
+use melodee_api::store::review as review_store;
+use melodee_api::store::storage as storage_store;
+use melodee_api::store::storage::NewVolume;
+use melodee_domain::artist::ArtistKind;
+use melodee_domain::credit::CreditRole;
+use melodee_domain::membership::{DiscNumber, TrackNumber};
+use melodee_domain::public_id::PublicId;
+use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
+use melodee_domain::reporting::{OperationId, SourceGeneration, Timestamp};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{AssertSqlSafe, PgPool};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+struct TestDb {
+    name: String,
+    admin: PgPool,
+    pool: PgPool,
+}
+
+impl TestDb {
+    async fn create() -> Self {
+        let base = std::env::var("MELODEE_TEST_DATABASE_URL").expect(
+            "MELODEE_TEST_DATABASE_URL must point at a disposable PostgreSQL database \
+             (run `make test-database` or `scripts/dev-db.sh run --test ingest`)",
+        );
+        let options: PgConnectOptions = base
+            .parse()
+            .expect("MELODEE_TEST_DATABASE_URL must be a PostgreSQL connection string");
+        let base_name = options.get_database().unwrap_or_default().to_owned();
+        assert!(
+            base_name.starts_with("melodee_test"),
+            "refusing to use database {base_name:?}: the disposable test fence requires a name \
+             starting with `melodee_test`"
+        );
+        let unique = format!(
+            "{}_{}_{}",
+            base_name,
+            std::process::id(),
+            COUNTER.fetch_add(1, Ordering::Relaxed)
+        );
+        let admin_options = options.clone().database("postgres");
+        let admin = PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(admin_options)
+            .await
+            .expect("connect to the harness database");
+        sqlx::query(AssertSqlSafe(format!("CREATE DATABASE \"{unique}\"")))
+            .execute(&admin)
+            .await
+            .expect("create isolated test database");
+        let pool = PgPoolOptions::new()
+            .max_connections(8)
+            .connect_with(options.database(&unique))
+            .await
+            .expect("connect to isolated test database");
+        Database::from_pool(pool.clone())
+            .apply_migrations()
+            .await
+            .expect("apply migrations");
+        Self {
+            name: unique,
+            admin,
+            pool,
+        }
+    }
+
+    async fn cleanup(self) {
+        self.pool.close().await;
+        let drop = format!("DROP DATABASE IF EXISTS \"{}\" WITH (FORCE)", self.name);
+        let mut last_error = None;
+        for attempt in 0..3 {
+            match sqlx::query(AssertSqlSafe(drop.clone()))
+                .execute(&self.admin)
+                .await
+            {
+                Ok(_) => {
+                    last_error = None;
+                    break;
+                }
+                Err(error) => {
+                    last_error = Some(error);
+                    if attempt < 2 {
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                }
+            }
+        }
+        if let Some(error) = last_error {
+            panic!("drop isolated test database: {error}");
+        }
+        self.admin.close().await;
+    }
+}
+
+struct Space {
+    root: PathBuf,
+    volume: Volume,
+    volume_id: i64,
+}
+
+impl Space {
+    async fn create(db: &TestDb, tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-ingest-{tag}-{}-{}",
+            std::process::id(),
+            PublicId::<melodee_domain::kind::StorageVolume>::generate()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("fixture root");
+        let volume = Volume::initialise(&root, PublicId::generate()).expect("volume");
+        let volume_id = match storage_store::register_volume(
+            &db.pool,
+            &NewVolume {
+                public_id: volume.public_id(),
+                name: "ingest-test",
+                kind: "local",
+                mount_path: "/srv/melodee",
+                identity_marker: ".melodee-volume",
+                filesystem_device: Some("8:1"),
+            },
+        )
+        .await
+        .expect("register volume")
+        {
+            RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+        };
+        Self {
+            root,
+            volume,
+            volume_id,
+        }
+    }
+
+    fn tone(&self, name: &str, frequency: u32, seconds: u32) -> PathBuf {
+        let path = self.root.join(name);
+        let target = path.to_string_lossy().to_string();
+        let source = format!("sine=frequency={frequency}:duration={seconds}:sample_rate=44100");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-v", "error", "-y", "-f", "lavfi", "-i", &source, "-ac", "2", &target,
+            ])
+            .status()
+            .expect("ffmpeg must be installed for the ingest suite");
+        assert!(status.success(), "ffmpeg failed generating {name}");
+        path
+    }
+
+    /// Generate an MP3 carrying embedded ID3 tags (tag evidence for MQS-06).
+    fn tagged_mp3(directory: &Path, name: &str, frequency: u32, tags: &[(&str, &str)]) -> PathBuf {
+        std::fs::create_dir_all(directory).expect("tag directory");
+        let path = directory.join(name);
+        let target = path.to_string_lossy().to_string();
+        let source = format!("sine=frequency={frequency}:duration=1:sample_rate=44100");
+        let mut command = Command::new("ffmpeg");
+        command.args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            &source,
+            "-ac",
+            "2",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
+        ]);
+        for (key, value) in tags {
+            command.args(["-metadata", &format!("{key}={value}")]);
+        }
+        let status = command
+            .arg(&target)
+            .status()
+            .expect("ffmpeg must be installed for the ingest suite");
+        assert!(status.success(), "ffmpeg failed generating tagged {name}");
+        path
+    }
+}
+
+impl Drop for Space {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+fn year(value: u16) -> ReleaseYear {
+    ReleaseYear::year_only(value, 2026).expect("valid year")
+}
+
+fn position(value: u16) -> TrackNumber {
+    TrackNumber::new(value).expect("valid position")
+}
+
+fn credit(name: &str) -> CreditLine {
+    CreditLine {
+        billing: name.to_owned(),
+        role: CreditRole::PrimaryArtist,
+        kind: ArtistKind::Group,
+    }
+}
+
+fn track(
+    source: &Path,
+    title: &str,
+    number: u16,
+    artists: &[&str],
+    is_addition: bool,
+) -> TrackInput {
+    TrackInput {
+        source: source.to_path_buf(),
+        title: title.to_owned(),
+        disc: DiscNumber::single(),
+        position: position(number),
+        credits: artists.iter().map(|name| credit(name)).collect(),
+        is_addition,
+        display_title: None,
+        source_edition: None,
+    }
+}
+
+fn release(
+    operation: OperationId,
+    title: &str,
+    kind: ReleaseKind,
+    classification: ReleaseClassification,
+    main_artist: MainArtistInput,
+    release_year: u16,
+    tracks: Vec<TrackInput>,
+) -> ReleaseInput {
+    ReleaseInput {
+        operation,
+        generation: SourceGeneration::first(),
+        source_namespace: "suite".to_owned(),
+        title: title.to_owned(),
+        kind,
+        classification,
+        main_artist,
+        year: year(release_year),
+        tracks,
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn original_reissue_delta_and_virtual_release_are_canonical_and_idempotent() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "canonical").await;
+    let workspace = WorkDir::create("canonical").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    let tone_a = space.tone("a.wav", 440, 2);
+    let tone_b = space.tone("b.wav", 550, 2);
+    let tone_c = space.tone("c.wav", 660, 2);
+
+    let original = release(
+        OperationId::generate(),
+        "Canonical Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Album Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&tone_a, "First Song", 1, &["Album Artist"], false),
+            track(&tone_b, "Second Song", 2, &["Album Artist"], false),
+            track(&tone_c, "Third Song", 3, &["Album Artist"], false),
+        ],
+    );
+    let first = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &original,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("original ingest");
+    let canonical = first.release.clone().expect("canonical release");
+    assert_eq!(first.tracks.len(), 3);
+    assert!(
+        first
+            .tracks
+            .iter()
+            .all(|track| track.action == TrackAction::Published)
+    );
+    assert_eq!(first.effects.tracks_created, 3);
+    assert_eq!(first.effects.assets_created, 3);
+    assert_eq!(first.effects.memberships_added, 3);
+    assert_eq!(first.effects.releases_created, 1);
+    assert_eq!(first.effects.artists_created, 1);
+    assert_eq!(first.reviews.len(), 0, "no review cases for admitted input");
+
+    // Reimport: exact bytes are reused; no new identity, asset or membership.
+    let reimport = release(
+        OperationId::generate(),
+        "Canonical Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Album Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&tone_a, "First Song", 1, &["Album Artist"], false),
+            track(&tone_b, "Second Song", 2, &["Album Artist"], false),
+            track(&tone_c, "Third Song", 3, &["Album Artist"], false),
+        ],
+    );
+    let second = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &reimport,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("reimport");
+    assert_eq!(second.effects.tracks_created, 0);
+    assert_eq!(second.effects.assets_created, 0);
+    assert_eq!(second.effects.memberships_added, 0);
+    assert_eq!(second.effects.tracks_reused, 3);
+    assert_eq!(second.effects.assets_reused, 3);
+    assert_eq!(
+        second.outcome.terminal,
+        melodee_domain::reporting::TerminalOutcome::EquivalentReused
+    );
+    assert_eq!(
+        second.release.expect("reused release").id,
+        canonical.id,
+        "reimport resolves the same canonical Release"
+    );
+
+    // Reissue: equivalent originals plus two studio additions. The canonical
+    // original year is preserved and the existing Tracks/memberships are reused.
+    let tone_d = space.tone("d.wav", 770, 2);
+    let tone_e = space.tone("e.wav", 880, 2);
+    let reissue = release(
+        OperationId::generate(),
+        "Canonical Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Album Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2010,
+        vec![
+            track(&tone_a, "First Song", 1, &["Album Artist"], false),
+            track(&tone_b, "Second Song", 2, &["Album Artist"], false),
+            track(&tone_c, "Third Song", 3, &["Album Artist"], false),
+            track(&tone_d, "Delta One", 4, &["Album Artist"], true),
+            track(&tone_e, "Delta Two", 5, &["Album Artist"], true),
+        ],
+    );
+    let third = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &reissue,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("reissue");
+    let reissued = third.release.clone().expect("reissue release");
+    assert_eq!(
+        reissued.id, canonical.id,
+        "reissue is the same canonical Release"
+    );
+    assert_eq!(
+        reissued.original_year, 2001,
+        "reissue year never replaces the original"
+    );
+    assert_eq!(third.effects.releases_created, 0);
+    assert_eq!(third.effects.tracks_created, 2);
+    assert_eq!(third.effects.tracks_reused, 3);
+    assert_eq!(third.effects.assets_created, 2);
+    assert_eq!(third.effects.assets_reused, 3);
+    assert_eq!(third.effects.memberships_added, 2);
+    assert_eq!(
+        third.outcome.terminal,
+        melodee_domain::reporting::TerminalOutcome::NewPublication
+    );
+
+    // Virtual Release: five owned Tracks plus two exclusives, with the reserved
+    // Various Artists identity. No audio is copied per membership.
+    let exclusive_one = space.tone("virt1.wav", 330, 2);
+    let exclusive_two = space.tone("virt2.wav", 392, 2);
+    let virtual_release = release(
+        OperationId::generate(),
+        "Canonical Anthology",
+        ReleaseKind::Virtual,
+        ReleaseClassification::Compilation,
+        MainArtistInput::VariousArtists,
+        2005,
+        vec![
+            track(&tone_a, "First Song", 1, &["Album Artist"], false),
+            track(&tone_b, "Second Song", 2, &["Album Artist"], false),
+            track(&tone_c, "Third Song", 3, &["Album Artist"], false),
+            track(&tone_d, "Delta One", 4, &["Album Artist"], false),
+            track(&tone_e, "Delta Two", 5, &["Album Artist"], false),
+            track(&exclusive_one, "Exclusive One", 6, &["Other Artist"], false),
+            track(&exclusive_two, "Exclusive Two", 7, &["Other Artist"], false),
+        ],
+    );
+    let virtual_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &virtual_release,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("virtual release");
+    let virtual_ref = virtual_report.release.clone().expect("virtual release");
+    assert_eq!(virtual_report.effects.memberships_added, 7);
+    assert_eq!(virtual_report.effects.tracks_reused, 5);
+    assert_eq!(virtual_report.effects.tracks_created, 2);
+    assert_eq!(virtual_report.effects.assets_reused, 5);
+    assert_eq!(virtual_report.effects.assets_created, 2);
+    assert_eq!(
+        virtual_report.tracks.len(),
+        7,
+        "every membership has its own committed occurrence"
+    );
+
+    let membership_count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release_membership WHERE release_id = $1")
+            .bind(virtual_ref.id.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("memberships");
+    assert_eq!(membership_count, 7);
+    let distinct_tracks: i64 = sqlx::query_scalar(
+        "SELECT count(DISTINCT track_id) FROM release_membership WHERE release_id = $1",
+    )
+    .bind(virtual_ref.id.raw())
+    .fetch_one(&db.pool)
+    .await
+    .expect("distinct tracks");
+    assert_eq!(distinct_tracks, 7);
+
+    // The canonical original Release still has exactly its original Tracks plus
+    // the accepted delta, and the Virtual Release did not duplicate audio.
+    let asset_count: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("assets");
+    assert_eq!(
+        asset_count, 7,
+        "five original/delta assets plus two exclusives"
+    );
+    let canonical_memberships: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release_membership WHERE release_id = $1")
+            .bind(canonical.id.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("canonical memberships");
+    assert_eq!(canonical_memberships, 5);
+
+    let main_artist: String = sqlx::query_scalar(
+        "SELECT a.display_name FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.id = $1",
+    )
+    .bind(virtual_ref.id.raw())
+    .fetch_one(&db.pool)
+    .await
+    .expect("main artist");
+    assert_eq!(main_artist, "Various Artists");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn required_field_failure_is_retained_for_review_without_fabrication() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "review").await;
+    let workspace = WorkDir::create("review").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = space.tone("review.wav", 440, 2);
+
+    let input = release(
+        OperationId::generate(),
+        "Review Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Review Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&tone, "", 1, &["Review Artist"], false)],
+    );
+    let operation = input.operation;
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("review ingest");
+    assert_eq!(
+        report.outcome.terminal,
+        melodee_domain::reporting::TerminalOutcome::ReviewRequired
+    );
+    assert_eq!(report.tracks[0].action, TrackAction::Review);
+    assert!(report.release.is_none(), "no empty Release is fabricated");
+    assert!(report.effects.is_empty());
+
+    let open = review_store::open_reviews(&db.pool, operation)
+        .await
+        .expect("open reviews");
+    assert_eq!(open.len(), 1);
+    assert!(
+        open[0].missing_fields.contains(&"track_title".to_owned()),
+        "{:?}",
+        open[0].missing_fields
+    );
+
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(tracks, 0);
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&db.pool)
+        .await
+        .expect("releases");
+    assert_eq!(releases, 0);
+    let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("assets");
+    assert_eq!(assets, 0);
+
+    // A retry of the same operation generation replays the review instead of
+    // opening a duplicate case.
+    let replay = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("review replay");
+    assert_eq!(replay.reviews.len(), 1);
+    let open_again = review_store::open_reviews(&db.pool, operation)
+        .await
+        .expect("open reviews");
+    assert_eq!(open_again.len(), 1, "review cases are idempotent");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn same_title_with_a_different_performance_artist_is_a_new_track() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "homonym").await;
+    let workspace = WorkDir::create("homonym").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let one = space.tone("one.wav", 440, 2);
+    let two = space.tone("two.wav", 550, 2);
+
+    for (artist, source) in [("Artist One", &one), ("Artist Two", &two)] {
+        let input = release(
+            OperationId::generate(),
+            "Split Album",
+            ReleaseKind::Real,
+            ReleaseClassification::Studio,
+            MainArtistInput::Billing {
+                name: artist.to_owned(),
+                kind: ArtistKind::Group,
+            },
+            2001,
+            vec![track(source, "Shared Title", 1, &[artist], false)],
+        );
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &input,
+            &workspace,
+            now,
+        )
+        .await
+        .expect("ingest");
+    }
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(
+        tracks, 2,
+        "title equality alone never merges different Artists"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_imports_converge_on_one_identity() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "concurrent").await;
+    let workspace = WorkDir::create("concurrent").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = space.tone("same.wav", 440, 2);
+
+    let make = || {
+        release(
+            OperationId::generate(),
+            "Concurrent Album",
+            ReleaseKind::Real,
+            ReleaseClassification::Studio,
+            MainArtistInput::Billing {
+                name: "Concurrent Artist".to_owned(),
+                kind: ArtistKind::Group,
+            },
+            2001,
+            vec![track(
+                &tone,
+                "Concurrent Song",
+                1,
+                &["Concurrent Artist"],
+                false,
+            )],
+        )
+    };
+    let first = make();
+    let second = make();
+    let (left, right) = tokio::join!(
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &first,
+            &workspace,
+            now,
+        ),
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &second,
+            &workspace,
+            now,
+        )
+    );
+    left.expect("left ingest");
+    right.expect("right ingest");
+
+    for (table, query) in [
+        ("track", "SELECT count(*) FROM track"),
+        ("release", "SELECT count(*) FROM release"),
+        ("media_asset", "SELECT count(*) FROM media_asset"),
+        (
+            "release_membership",
+            "SELECT count(*) FROM release_membership",
+        ),
+    ] {
+        let count: i64 = sqlx::query_scalar(query)
+            .fetch_one(&db.pool)
+            .await
+            .expect("count");
+        assert_eq!(count, 1, "{table} must converge to one row");
+    }
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn published_audio_records_fingerprint_evidence_outside_the_database() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "fingerprint").await;
+    let workspace = WorkDir::create("fingerprint").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = space.tone("long.wav", 440, 10);
+
+    let input = release(
+        OperationId::generate(),
+        "Fingerprint Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Fingerprint Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&tone, "Long Song", 1, &["Fingerprint Artist"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("fingerprint ingest");
+    let asset = report.tracks[0].asset_id.expect("published asset");
+
+    let evidence = fingerprint_store::fingerprint_for_asset(&db.pool, asset)
+        .await
+        .expect("read evidence")
+        .expect("fingerprint evidence recorded");
+    assert_eq!(evidence.algorithm, "chromaprint");
+    assert_ne!(evidence.algorithm_version, "");
+    assert!(evidence.payload_byte_size > 0);
+    assert!(
+        evidence
+            .payload_relative_path
+            .starts_with("objects/aux/fingerprint/")
+    );
+    let path = space
+        .volume
+        .object_path(&evidence.payload_relative_path)
+        .expect("payload path");
+    let payload = std::fs::read_to_string(&path).expect("read payload");
+    assert_eq!(
+        payload.len(),
+        usize::try_from(evidence.payload_byte_size).expect("size")
+    );
+
+    // The evidence row is scalar/reference data only; the payload lives on disk.
+    let columns: Vec<(String, String)> = sqlx::query_as(
+        "SELECT column_name, data_type FROM information_schema.columns \
+         WHERE table_name = 'media_fingerprint' ORDER BY ordinal_position",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("columns");
+    assert!(
+        columns.iter().all(|(_, data_type)| data_type != "bytea"),
+        "{columns:?}"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn pipeline_outcome_commits_one_capture_effect() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "capture").await;
+    let workspace = WorkDir::create("capture").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = space.tone("capture.wav", 440, 2);
+
+    let input = release(
+        OperationId::generate(),
+        "Capture Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Capture Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&tone, "Captured Song", 1, &["Capture Artist"], false)],
+    );
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        melodee_domain::jobs::JobId::generate(),
+        melodee_domain::jobs::JobKind::Probe,
+        5,
+        &[melodee_domain::jobs::ResourceClass::Subprocess],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let capture = melodee_api::ingest::CaptureContext {
+        operation: input.operation,
+        generation: input.generation,
+        policy_revision: 1,
+        registry_version: 1,
+    };
+    let started = melodee_api::ingest::begin(&db.pool, "worker", capture, now, 30_000)
+        .await
+        .expect("begin")
+        .expect("claimed");
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest");
+    assert!(matches!(
+        melodee_api::ingest::complete_success(&db.pool, &started, &report.outcome, now)
+            .await
+            .expect("commit capture"),
+        RecordOutcome::Recorded(_)
+    ));
+    assert!(matches!(
+        melodee_api::ingest::complete_success(&db.pool, &started, &report.outcome, now)
+            .await
+            .expect("replay"),
+        RecordOutcome::AlreadyRecorded(_)
+    ));
+    let effects: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_effect")
+        .fetch_one(&db.pool)
+        .await
+        .expect("effects");
+    assert_eq!(effects, 1);
+    let state: String = sqlx::query_scalar("SELECT state FROM job WHERE id = $1")
+        .bind(started.job_id)
+        .fetch_one(&db.pool)
+        .await
+        .expect("state");
+    assert_eq!(state, "succeeded");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn tagged_directory_discovery_feeds_the_ingestion_pipeline() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "tagged").await;
+    let workspace = WorkDir::create("tagged").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let directory = space.root.join("Tagged Release");
+    let first = Space::tagged_mp3(
+        &directory,
+        "01 First Tagged.mp3",
+        440,
+        &[
+            ("title", "First Tagged"),
+            ("artist", "Tag Artist"),
+            ("album", "Tagged Album"),
+            ("album_artist", "Tag Album Artist"),
+            ("track", "1/2"),
+            ("date", "2011"),
+        ],
+    );
+    Space::tagged_mp3(
+        &directory,
+        "02 Second Tagged.mp3",
+        550,
+        &[
+            ("title", "Second Tagged"),
+            ("artist", "Tag Artist"),
+            ("album", "Tagged Album"),
+            ("album_artist", "Tag Album Artist"),
+            ("track", "2/2"),
+            ("date", "2011"),
+        ],
+    );
+
+    let discovered = source::describe(&directory).expect("describe tagged directory");
+    assert_eq!(discovered.title.as_deref(), Some("Tagged Album"));
+    assert_eq!(discovered.main_artist.as_deref(), Some("Tag Album Artist"));
+    assert_eq!(discovered.year, Some(2011));
+    assert_eq!(discovered.tracks.len(), 2);
+    assert_eq!(discovered.tracks[0].title.as_deref(), Some("First Tagged"));
+    assert_eq!(discovered.tracks[0].position, Some(position(1)));
+    assert_eq!(discovered.tracks[1].position, Some(position(2)));
+    assert!(discovered.tracks[0].evidence.contains(&"tags"));
+    assert!(discovered.tracks[0].evidence.contains(&"filename"));
+    assert_eq!(discovered.conflicts.len(), 0, "{:?}", discovered.conflicts);
+
+    let input = discovered
+        .to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "tagged",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        )
+        .expect("complete source");
+    assert_eq!(input.tracks.len(), 2);
+    assert_eq!(input.tracks[0].source, first);
+
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest tagged source");
+    assert_eq!(report.tracks.len(), 2);
+    assert!(
+        report
+            .tracks
+            .iter()
+            .all(|track| track.action == TrackAction::Published)
+    );
+    assert_eq!(report.effects.tracks_created, 2);
+    assert_eq!(report.effects.releases_created, 1);
+    assert_eq!(report.effects.memberships_added, 2);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn contradictory_sidecar_evidence_is_reviewed_not_guessed() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "contradiction").await;
+    let directory = space.root.join("Contradiction Release");
+    Space::tagged_mp3(
+        &directory,
+        "01 Tagged Song.mp3",
+        440,
+        &[
+            ("title", "Tagged Song"),
+            ("artist", "Tag Artist"),
+            ("album", "Tagged Album"),
+            ("album_artist", "Tag Album Artist"),
+            ("track", "1/1"),
+            ("date", "2011"),
+        ],
+    );
+    std::fs::write(
+        directory.join("album.cue"),
+        "REM DATE 1999\nPERFORMER \"Cue Artist\"\nTITLE \"Cue Album\"\n\
+         FILE \"01 Tagged Song.mp3\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Cue Song\"\n",
+    )
+    .expect("cue");
+
+    let discovered = source::describe(&directory).expect("describe contradiction");
+    assert_eq!(discovered.title.as_deref(), Some("Cue Album"));
+    assert_eq!(discovered.year, Some(1999));
+    assert!(
+        discovered.conflicts.contains(&"release_title"),
+        "{:?}",
+        discovered.conflicts
+    );
+    assert!(
+        discovered.tracks[0].conflicts.contains(&"track_title"),
+        "{:?}",
+        discovered.tracks[0].conflicts
+    );
+
+    let error = discovered
+        .to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "contradiction",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        )
+        .expect_err("contradictory required fields must not be guessed");
+    match error {
+        source::SourceError::Incomplete { missing } => {
+            assert!(missing.contains(&"track_title"), "{missing:?}");
+            assert!(missing.contains(&"release_year"), "{missing:?}");
+        }
+        other => panic!("expected incomplete source, got {other:?}"),
+    }
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn featured_billing_creates_distinct_artists_and_preserves_the_billing() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "billing").await;
+    let workspace = WorkDir::create("billing").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let directory = space.root.join("Duets Release");
+    Space::tagged_mp3(
+        &directory,
+        "01 The Duet.mp3",
+        440,
+        &[
+            ("title", "The Duet"),
+            ("artist", "Elton John ft. Dua Lipa"),
+            ("album", "Duets"),
+            ("album_artist", "Elton John"),
+            ("track", "1/1"),
+            ("date", "2020"),
+        ],
+    );
+    let discovered = source::describe(&directory).expect("describe");
+    let input = discovered
+        .to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "billing",
+            2026,
+            ArtistKind::Person,
+            ArtistKind::Person,
+        )
+        .expect("complete source");
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("billing ingest");
+
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT a.display_name, c.role, c.billing_text \
+         FROM track_artist_credit c JOIN artist a ON a.id = c.artist_id \
+         ORDER BY c.role, c.position",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("credits");
+    assert_eq!(rows.len(), 2, "primary and featured are separate credits");
+    assert!(
+        rows.iter()
+            .any(|(name, role, _)| name == "Elton John" && role == "primary_artist")
+    );
+    assert!(
+        rows.iter()
+            .any(|(name, role, _)| name == "Dua Lipa" && role == "featured_artist")
+    );
+    assert!(
+        rows.iter()
+            .all(|(_, _, billing)| billing.as_deref() == Some("Elton John ft. Dua Lipa")),
+        "the source billing is preserved on both relationships"
+    );
+    let composite: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artist WHERE display_name = 'Elton John ft. Dua Lipa'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("composite count");
+    assert_eq!(composite, 0, "no composite Artist is fabricated");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn ingestion_observes_cancellation_at_a_safe_boundary() {
+    use melodee_api::ingest::pipeline::IngestError;
+
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "cancel").await;
+    let workspace = WorkDir::create("cancel").expect("workspace");
+    let tone = space.tone("cancel.wav", 440, 1);
+    let input = release(
+        OperationId::generate(),
+        "Cancelled Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Cancel Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![track(&tone, "Cancelled Song", 1, &["Cancel Artist"], false)],
+    );
+    let cancel = melodee_api::cancel::CancellationToken::new();
+    cancel.cancel();
+    let error = pipeline::ingest_release_with_cancel(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+        cancel,
+    )
+    .await
+    .expect_err("must cancel");
+    assert!(matches!(error, IngestError::Cancelled));
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&db.pool)
+        .await
+        .expect("releases");
+    assert_eq!(releases, 0, "cancellation must not publish a Release");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn corrupt_empty_and_missing_sources_are_reviewed_without_partial_release() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "resilience").await;
+    let workspace = WorkDir::create("resilience").expect("workspace");
+    let empty = space.volume.root().join("empty.mp3");
+    std::fs::write(&empty, b"").expect("empty file");
+    let missing = space.volume.root().join("missing.mp3");
+    let corrupt = space.volume.root().join("corrupt.mp3");
+    std::fs::write(&corrupt, b"not audio at all").expect("corrupt file");
+    let input = release(
+        OperationId::generate(),
+        "Resilience Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Resilience Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![
+            track(&empty, "Empty", 1, &["Resilience Artist"], false),
+            track(&missing, "Missing", 2, &["Resilience Artist"], false),
+            track(&corrupt, "Corrupt", 3, &["Resilience Artist"], false),
+        ],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("pipeline survives invalid sources");
+    assert!(
+        report.release.is_none(),
+        "no partial Release may be published"
+    );
+    assert!(
+        report
+            .tracks
+            .iter()
+            .all(|track| track.action != TrackAction::Published),
+        "invalid sources must never publish"
+    );
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&db.pool)
+        .await
+        .expect("releases");
+    assert_eq!(releases, 0);
+    let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("assets");
+    assert_eq!(assets, 0);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn unicode_quoted_source_paths_publish_without_corruption() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "unicode").await;
+    let workspace = WorkDir::create("unicode").expect("workspace");
+    let source = space
+        .volume
+        .root()
+        .join("Hoppípolla 'live' — 日本語 \\\\ quote.wav");
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=1:sample_rate=44100",
+            "-ac",
+            "2",
+        ])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(status.success());
+    let input = release(
+        OperationId::generate(),
+        "Unicode Album — 日本語 'quoted'",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Sigur Rós".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![track(
+            &source,
+            "Hoppípolla 'live' — 日本語",
+            1,
+            &["Sigur Rós"],
+            false,
+        )],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("unicode ingest");
+    assert_eq!(report.tracks.len(), 1);
+    assert_eq!(report.tracks[0].action, TrackAction::Published);
+    let title: String = sqlx::query_scalar(
+        "SELECT t.title FROM track t JOIN release_membership m ON m.track_id = t.id LIMIT 1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("title");
+    assert_eq!(title, "Hoppípolla 'live' — 日本語");
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn live_material_is_labelled_and_kept_distinct_from_the_studio_track() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "live-label").await;
+    let workspace = WorkDir::create("live-label").expect("workspace");
+    let studio = space.tone("studio.wav", 440, 1);
+    let live = space.tone("live.wav", 550, 1);
+    let studio_input = release(
+        OperationId::generate(),
+        "Live Label Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Live Label Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![track(
+            &studio,
+            "Same Song",
+            1,
+            &["Live Label Artist"],
+            false,
+        )],
+    );
+    let first = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &studio_input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("studio");
+    let studio_track = first.tracks[0].track.as_ref().expect("studio track");
+    let live_input = release(
+        OperationId::generate(),
+        "Live Label Album — Live",
+        ReleaseKind::Real,
+        ReleaseClassification::Live,
+        MainArtistInput::Billing {
+            name: "Live Label Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![track(&live, "Same Song", 1, &["Live Label Artist"], false)],
+    );
+    let second = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &live_input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("live");
+    let live_track = second.tracks[0].track.as_ref().expect("live track");
+    assert_ne!(studio_track.id, live_track.id);
+    assert_eq!(live_track.title, "Same Song (LIVE)");
+    let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM track ORDER BY id")
+        .fetch_all(&db.pool)
+        .await
+        .expect("titles");
+    assert_eq!(
+        titles,
+        vec!["Same Song".to_owned(), "Same Song (LIVE)".to_owned()]
+    );
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn reversed_original_reissue_order_preserves_the_earliest_original_year() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "reversed").await;
+    let workspace = WorkDir::create("reversed").expect("workspace");
+    let tone_a = space.tone("rev-a.wav", 440, 1);
+    let tone_b = space.tone("rev-b.wav", 550, 1);
+    let tone_c = space.tone("rev-c.wav", 660, 1);
+    let reissue = release(
+        OperationId::generate(),
+        "Reversed Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Reversed Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2010,
+        vec![
+            track(&tone_a, "One", 1, &["Reversed Artist"], false),
+            track(&tone_b, "Two", 2, &["Reversed Artist"], false),
+            track(&tone_c, "Bonus", 3, &["Reversed Artist"], true),
+        ],
+    );
+    let first = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &reissue,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("reissue first");
+    let release_id = first.release.expect("release").id;
+    let original = release(
+        OperationId::generate(),
+        "Reversed Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Reversed Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&tone_a, "One", 1, &["Reversed Artist"], false),
+            track(&tone_b, "Two", 2, &["Reversed Artist"], false),
+        ],
+    );
+    let second = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &original,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("original second");
+    let resolved = second.release.expect("same release");
+    assert_eq!(resolved.id, release_id);
+    assert_eq!(resolved.original_year, 2001);
+    let stored: i16 = sqlx::query_scalar("SELECT original_year FROM release WHERE id = $1")
+        .bind(release_id.raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("year");
+    assert_eq!(stored, 2001);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn parallel_original_and_reissue_converge_on_one_canonical_release() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "parallel-editions").await;
+    let workspace = WorkDir::create("parallel-editions").expect("workspace");
+    let tone_a = space.tone("par-a.wav", 440, 1);
+    let tone_b = space.tone("par-b.wav", 550, 1);
+    let tone_c = space.tone("par-c.wav", 660, 1);
+    let original = release(
+        OperationId::generate(),
+        "Parallel Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Parallel Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&tone_a, "One", 1, &["Parallel Artist"], false),
+            track(&tone_b, "Two", 2, &["Parallel Artist"], false),
+        ],
+    );
+    let reissue = release(
+        OperationId::generate(),
+        "Parallel Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Parallel Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2010,
+        vec![
+            track(&tone_a, "One", 1, &["Parallel Artist"], false),
+            track(&tone_b, "Two", 2, &["Parallel Artist"], false),
+            track(&tone_c, "Bonus", 3, &["Parallel Artist"], true),
+        ],
+    );
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let (left, right) = tokio::join!(
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &original,
+            &workspace,
+            now,
+        ),
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &reissue,
+            &workspace,
+            now,
+        )
+    );
+    let left = left.expect("original");
+    let right = right.expect("reissue");
+    let left_release = left.release.expect("release");
+    let right_release = right.release.expect("release");
+    assert_eq!(left_release.id, right_release.id);
+    let (releases, tracks, memberships, year): (i64, i64, i64, i16) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM track), \
+                (SELECT count(*) FROM release_membership), \
+                (SELECT original_year FROM release LIMIT 1)",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("counts");
+    assert_eq!((releases, tracks, memberships, year), (1, 3, 3, 2001));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn deterministic_track_permutations_converge_on_the_same_canonical_membership() {
+    let mut outcomes = Vec::new();
+    for seed in [7_u64, 19, 42] {
+        let mut permutation = [0_usize, 1, 2];
+        let mut state = seed;
+        for index in (1..permutation.len()).rev() {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            let choice =
+                usize::try_from(state % u64::try_from(index + 1).expect("index")).expect("choice");
+            permutation.swap(index, choice);
+        }
+        let db = TestDb::create().await;
+        let space = Space::create(&db, "permuted").await;
+        let workspace = WorkDir::create("permuted").expect("workspace");
+        let tones = [
+            space.tone("perm-a.wav", 440, 1),
+            space.tone("perm-b.wav", 550, 1),
+            space.tone("perm-c.wav", 660, 1),
+        ];
+        let titles = ["One", "Two", "Three"];
+        let tracks = permutation
+            .iter()
+            .map(|index| {
+                track(
+                    &tones[*index],
+                    titles[*index],
+                    u16::try_from(*index + 1).expect("position"),
+                    &["Permuted Artist"],
+                    false,
+                )
+            })
+            .collect();
+        let release = release(
+            OperationId::generate(),
+            "Permuted Album",
+            ReleaseKind::Real,
+            ReleaseClassification::Studio,
+            MainArtistInput::Billing {
+                name: "Permuted Artist".to_owned(),
+                kind: ArtistKind::Group,
+            },
+            2004,
+            tracks,
+        );
+        let report = pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &release,
+            &workspace,
+            Timestamp::from_millis(1_700_000_000_000),
+        )
+        .await
+        .expect("permuted ingest");
+        assert_eq!(report.tracks.len(), 3);
+        let rows: Vec<(String, i16)> = sqlx::query_as(
+            "SELECT t.title, m.position FROM release_membership m \
+             JOIN track t ON t.id = m.track_id ORDER BY m.position",
+        )
+        .fetch_all(&db.pool)
+        .await
+        .expect("membership");
+        outcomes.push(rows);
+        db.cleanup().await;
+    }
+    assert_eq!(outcomes[0], outcomes[1]);
+    assert_eq!(
+        outcomes[0],
+        vec![
+            ("One".to_owned(), 1),
+            ("Two".to_owned(), 2),
+            ("Three".to_owned(), 3)
+        ]
+    );
+}

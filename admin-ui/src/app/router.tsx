@@ -1,0 +1,288 @@
+import { createBrowserRouter } from "react-router";
+import { lazyPage } from "./lazyPage";
+import { AuthBoundary } from "./AuthBoundary";
+const OverviewPage = lazyPage(
+  () => import("../features/overview/OverviewPage"),
+  "OverviewPage",
+);
+const AppearancePage = lazyPage(
+  () => import("../features/settings/AppearancePage"),
+  "AppearancePage",
+);
+const NotFoundPage = lazyPage(
+  () => import("../features/system/NotFoundPage"),
+  "NotFoundPage",
+);
+const SearchPage = lazyPage(
+  () => import("../features/search/SearchPage"),
+  "SearchPage",
+);
+const TracksPage = lazyPage(
+  () => import("../features/catalog/TracksPage"),
+  "TracksPage",
+);
+const TrackDetailPage = lazyPage(
+  () => import("../features/catalog/TrackDetailPage"),
+  "TrackDetailPage",
+);
+const ArtistsPage = lazyPage(
+  () => import("../features/catalog/ArtistsPage"),
+  "ArtistsPage",
+);
+const ArtistDetailPage = lazyPage(
+  () => import("../features/catalog/ArtistDetailPage"),
+  "ArtistDetailPage",
+);
+const ReleasesPage = lazyPage(
+  () => import("../features/catalog/ReleasesPage"),
+  "ReleasesPage",
+);
+const ReleaseDetailPage = lazyPage(
+  () => import("../features/catalog/ReleaseDetailPage"),
+  "ReleaseDetailPage",
+);
+const VirtualReleasesPage = lazyPage(
+  () => import("../features/catalog/VirtualReleasesPage"),
+  "VirtualReleasesPage",
+);
+const MetadataLocksPage = lazyPage(
+  () => import("../features/corrections/MetadataLocksPage"),
+  "MetadataLocksPage",
+);
+const ReviewsPage = lazyPage(
+  () => import("../features/corrections/ReviewsPage"),
+  "ReviewsPage",
+);
+const ReviewDetailPage = lazyPage(
+  () => import("../features/corrections/ReviewDetailPage"),
+  "ReviewDetailPage",
+);
+const MergeTrackPage = lazyPage(
+  () => import("../features/corrections/MergeTrackPage"),
+  "MergeTrackPage",
+);
+const SplitMergePage = lazyPage(
+  () => import("../features/corrections/SplitMergePage"),
+  "SplitMergePage",
+);
+const CorrectionTransferPage = lazyPage(
+  () => import("../features/corrections/CorrectionTransferPage"),
+  "CorrectionTransferPage",
+);
+const TrackQualityPage = lazyPage(
+  () => import("../features/quality/TrackQualityPage"),
+  "TrackQualityPage",
+);
+const InboundPage = lazyPage(
+  () => import("../features/ingest/InboundPage"),
+  "InboundPage",
+);
+const EnqueueIngestPage = lazyPage(
+  () => import("../features/ingest/EnqueueIngestPage"),
+  "EnqueueIngestPage",
+);
+const EnqueueNormalizePage = lazyPage(
+  () => import("../features/ingest/EnqueueNormalizePage"),
+  "EnqueueNormalizePage",
+);
+const JobsPage = lazyPage(() => import("../features/jobs/JobsPage"), "JobsPage");
+const JobDetailPage = lazyPage(
+  () => import("../features/jobs/JobDetailPage"),
+  "JobDetailPage",
+);
+const JobControlsPage = lazyPage(
+  () => import("../features/jobs/JobControlsPage"),
+  "JobControlsPage",
+);
+const SchedulesPage = lazyPage(
+  () => import("../features/jobs/SchedulesPage"),
+  "SchedulesPage",
+);
+const ScheduleEditorPage = lazyPage(
+  () => import("../features/jobs/ScheduleEditorPage"),
+  "ScheduleEditorPage",
+);
+const StorageVolumesPage = lazyPage(
+  () => import("../features/storage/StorageVolumesPage"),
+  "StorageVolumesPage",
+);
+const VolumeEditorPage = lazyPage(
+  () => import("../features/storage/VolumeEditorPage"),
+  "VolumeEditorPage",
+);
+const StorageAssetsPage = lazyPage(
+  () => import("../features/storage/StorageAssetsPage"),
+  "StorageAssetsPage",
+);
+const AssetDetailPage = lazyPage(
+  () => import("../features/storage/AssetDetailPage"),
+  "AssetDetailPage",
+);
+const ArtworkPage = lazyPage(
+  () => import("../features/catalog/ArtworkPage"),
+  "ArtworkPage",
+);
+const ArtworkMaintenancePage = lazyPage(
+  () => import("../features/catalog/ArtworkMaintenancePage"),
+  "ArtworkMaintenancePage",
+);
+const ReportCatalogPage = lazyPage(
+  () => import("../features/reports/ReportCatalogPage"),
+  "ReportCatalogPage",
+);
+const ReportStoragePage = lazyPage(
+  () => import("../features/reports/ReportStoragePage"),
+  "ReportStoragePage",
+);
+const ReportProvidersPage = lazyPage(
+  () => import("../features/reports/ReportProvidersPage"),
+  "ReportProvidersPage",
+);
+const ReportJobsPage = lazyPage(
+  () => import("../features/reports/ReportJobsPage"),
+  "ReportJobsPage",
+);
+const ReportQualityPage = lazyPage(
+  () => import("../features/reports/ReportQualityPage"),
+  "ReportQualityPage",
+);
+const ReportIngestionPage = lazyPage(
+  () => import("../features/reports/ReportIngestionPage"),
+  "ReportIngestionPage",
+);
+const ReportSnapshotsPage = lazyPage(
+  () => import("../features/reports/ReportSnapshotsPage"),
+  "ReportSnapshotsPage",
+);
+const ReportSnapshotDetailPage = lazyPage(
+  () => import("../features/reports/ReportSnapshotDetailPage"),
+  "ReportSnapshotDetailPage",
+);
+const AccountsPage = lazyPage(
+  () => import("../features/access/AccountsPage"),
+  "AccountsPage",
+);
+const AccountDetailPage = lazyPage(
+  () => import("../features/access/AccountDetailPage"),
+  "AccountDetailPage",
+);
+const CompatibilityCredentialsPage = lazyPage(
+  () => import("../features/access/CompatibilityCredentialsPage"),
+  "CompatibilityCredentialsPage",
+);
+const DevicesPage = lazyPage(
+  () => import("../features/devices/DevicesPage"),
+  "DevicesPage",
+);
+const AutomationCredentialsPage = lazyPage(
+  () => import("../features/integrations/AutomationCredentialsPage"),
+  "AutomationCredentialsPage",
+);
+const AutomationIssuePage = lazyPage(
+  () => import("../features/integrations/AutomationIssuePage"),
+  "AutomationIssuePage",
+);
+const CredentialRevokePage = lazyPage(
+  () => import("../features/integrations/CredentialRevokePage"),
+  "CredentialRevokePage",
+);
+const ProviderCircuitsPage = lazyPage(
+  () => import("../features/integrations/ProviderCircuitsPage"),
+  "ProviderCircuitsPage",
+);
+const NotificationDeliveriesPage = lazyPage(
+  () => import("../features/notifications/NotificationDeliveriesPage"),
+  "NotificationDeliveriesPage",
+);
+const NotificationPreferencesPage = lazyPage(
+  () => import("../features/notifications/NotificationPreferencesPage"),
+  "NotificationPreferencesPage",
+);
+const LegacyPage = lazyPage(
+  () => import("../features/legacy/LegacyPage"),
+  "LegacyPage",
+);
+const LegacyReconcilePage = lazyPage(
+  () => import("../features/legacy/LegacyReconcilePage"),
+  "LegacyReconcilePage",
+);
+const SystemStatusPage = lazyPage(
+  () => import("../features/system/SystemStatusPage"),
+  "SystemStatusPage",
+);
+
+const basename = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+export const router = createBrowserRouter(
+  [
+    {
+      element: <AuthBoundary />,
+      children: [
+        { index: true, element: <OverviewPage /> },
+        { path: "search", element: <SearchPage /> },
+        { path: "library/tracks", element: <TracksPage /> },
+        { path: "library/tracks/:trackId", element: <TrackDetailPage /> },
+        { path: "library/tracks/:trackId/quality", element: <TrackQualityPage /> },
+        { path: "library/artists", element: <ArtistsPage /> },
+        { path: "library/artists/:artistId", element: <ArtistDetailPage /> },
+        { path: "library/releases", element: <ReleasesPage /> },
+        { path: "library/releases/virtual", element: <VirtualReleasesPage /> },
+        { path: "library/releases/:releaseId", element: <ReleaseDetailPage /> },
+        {
+          path: "corrections/locks/:entityKind/:entityId",
+          element: <MetadataLocksPage />,
+        },
+        { path: "corrections/reviews", element: <ReviewsPage /> },
+        { path: "corrections/reviews/:reviewId", element: <ReviewDetailPage /> },
+        { path: "corrections/merge", element: <MergeTrackPage /> },
+        { path: "corrections/split", element: <SplitMergePage /> },
+        { path: "corrections/transfer", element: <CorrectionTransferPage /> },
+        { path: "ingest/inbound", element: <InboundPage /> },
+        { path: "ingest/new", element: <EnqueueIngestPage /> },
+        { path: "ingest/normalize", element: <EnqueueNormalizePage /> },
+        { path: "operations/jobs", element: <JobsPage /> },
+        { path: "operations/jobs/:jobId", element: <JobDetailPage /> },
+        { path: "operations/job-controls", element: <JobControlsPage /> },
+        { path: "operations/schedules", element: <SchedulesPage /> },
+        { path: "operations/schedules/new", element: <ScheduleEditorPage /> },
+        { path: "operations/schedules/:scheduleId", element: <ScheduleEditorPage /> },
+        { path: "storage/volumes", element: <StorageVolumesPage /> },
+        { path: "storage/volumes/:volumeId", element: <VolumeEditorPage /> },
+        { path: "storage/assets", element: <StorageAssetsPage /> },
+        { path: "storage/assets/:assetId", element: <AssetDetailPage /> },
+        { path: "library/artwork/maintenance", element: <ArtworkMaintenancePage /> },
+        { path: "library/artwork/:ownerKind/:ownerId", element: <ArtworkPage /> },
+        { path: "reports/catalog", element: <ReportCatalogPage /> },
+        { path: "reports/storage", element: <ReportStoragePage /> },
+        { path: "reports/providers", element: <ReportProvidersPage /> },
+        { path: "reports/jobs", element: <ReportJobsPage /> },
+        { path: "reports/quality", element: <ReportQualityPage /> },
+        { path: "reports/ingestion", element: <ReportIngestionPage /> },
+        { path: "reports/snapshots", element: <ReportSnapshotsPage /> },
+        {
+          path: "reports/snapshots/:snapshotId",
+          element: <ReportSnapshotDetailPage />,
+        },
+        { path: "access/accounts", element: <AccountsPage /> },
+        { path: "access/accounts/:accountId", element: <AccountDetailPage /> },
+        { path: "access/devices", element: <DevicesPage /> },
+        { path: "access/compatibility", element: <CompatibilityCredentialsPage /> },
+        { path: "integrations/automation", element: <AutomationCredentialsPage /> },
+        { path: "integrations/automation/new", element: <AutomationIssuePage /> },
+        {
+          path: "integrations/credentials/:credentialId",
+          element: <CredentialRevokePage />,
+        },
+        { path: "integrations/providers", element: <ProviderCircuitsPage /> },
+        { path: "system/notifications", element: <NotificationDeliveriesPage /> },
+        { path: "settings/notifications", element: <NotificationPreferencesPage /> },
+        { path: "system/legacy", element: <LegacyPage /> },
+        { path: "system/legacy/reconcile", element: <LegacyReconcilePage /> },
+        { path: "system/status", element: <SystemStatusPage /> },
+        { path: "settings/appearance", element: <AppearancePage /> },
+        { path: "*", element: <NotFoundPage /> },
+      ],
+    },
+  ],
+  { basename: basename === "" ? "/" : basename },
+);

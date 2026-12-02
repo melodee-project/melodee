@@ -1,0 +1,282 @@
+{
+  "schema": 1,
+  "repository": "melodee-project/melodee-net",
+  "sourceCommit": "82f2d53eca65c60483bf9a59f77da137181d381d",
+  "sourceCommitDate": "2026-07-11T22:59:39-05:00",
+  "sourceCommitSubject": "Merge pull request #76 from melodee-project/sph.2026-07-11.01",
+  "sitePath": "docs",
+  "publicOrigin": "https://melodee.org",
+  "cname": "melodee.org",
+  "jekyllVersion": "3.10.0",
+  "githubPages": {
+    "source": {
+      "branch": "main",
+      "path": "/docs"
+    },
+    "buildType": "legacy",
+    "status": "built",
+    "cname": "melodee.org",
+    "checkedAt": "2026-12-01"
+  },
+  "domainBehavior": {
+    "apex": "https://melodee.org/ serves the legacy documentation root",
+    "www": "https://www.melodee.org/ redirects to https://melodee.org/",
+    "http": "http://melodee.org/ redirects to https://melodee.org/"
+  },
+  "sitemap": {
+    "source": "https://melodee.org/sitemap.xml",
+    "fetchedAt": "2026-12-01T13:52:00Z",
+    "sha256": "e5701a5fcd890e1385531390d5456b60ed700800d8ed4f925c6a6aca46cbf0a5",
+    "urls": [
+      "https://melodee.org/",
+      "https://melodee.org/2026/melodee-1-8-0-released/",
+      "https://melodee.org/2026/melodee-2-0-0-released/",
+      "https://melodee.org/2026/melodee-2-1-0-released/",
+      "https://melodee.org/2026/melodee-2-2-0-released/",
+      "https://melodee.org/about/",
+      "https://melodee.org/api-jellyfin/",
+      "https://melodee.org/api-opensubsonic/",
+      "https://melodee.org/api/",
+      "https://melodee.org/apis/",
+      "https://melodee.org/archive/",
+      "https://melodee.org/assets/css/main.css",
+      "https://melodee.org/assets/css/palette.css",
+      "https://melodee.org/assets/css/style.css",
+      "https://melodee.org/backup/",
+      "https://melodee.org/changelog/",
+      "https://melodee.org/charts/",
+      "https://melodee.org/cli-remote-mode/",
+      "https://melodee.org/cli/",
+      "https://melodee.org/cli/album/",
+      "https://melodee.org/cli/artist/",
+      "https://melodee.org/cli/backup/",
+      "https://melodee.org/cli/configuration/",
+      "https://melodee.org/cli/doctor/",
+      "https://melodee.org/cli/file/",
+      "https://melodee.org/cli/import/",
+      "https://melodee.org/cli/job/",
+      "https://melodee.org/cli/library/",
+      "https://melodee.org/cli/parser/",
+      "https://melodee.org/cli/search/",
+      "https://melodee.org/cli/system/",
+      "https://melodee.org/cli/tags/",
+      "https://melodee.org/cli/user/",
+      "https://melodee.org/cli/validate/",
+      "https://melodee.org/configuration-reference/",
+      "https://melodee.org/configuration/",
+      "https://melodee.org/custom-blocks/",
+      "https://melodee.org/decentdb/",
+      "https://melodee.org/docs/",
+      "https://melodee.org/hardware/",
+      "https://melodee.org/homelab/",
+      "https://melodee.org/installing/",
+      "https://melodee.org/jobs/",
+      "https://melodee.org/jukebox/",
+      "https://melodee.org/libraries/",
+      "https://melodee.org/mql/",
+      "https://melodee.org/news/",
+      "https://melodee.org/opensubsonic-matrix/",
+      "https://melodee.org/party-mode/",
+      "https://melodee.org/playlists/",
+      "https://melodee.org/podcasts/",
+      "https://melodee.org/quickstart/",
+      "https://melodee.org/requests/",
+      "https://melodee.org/scripting/",
+      "https://melodee.org/scrobbling/",
+      "https://melodee.org/shares/",
+      "https://melodee.org/theming/",
+      "https://melodee.org/upgrade/",
+      "https://melodee.org/user-device-profiles/"
+    ],
+    "fetchedCount": 59
+  },
+  "releases": [
+    {
+      "tag": "v2.2.0",
+      "name": "v2.2.0",
+      "publishedAt": "2026-07-11T15:08:00Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v2.2.0",
+      "assets": []
+    },
+    {
+      "tag": "v2.1.4",
+      "name": "v2.1.4",
+      "publishedAt": "2026-06-16T15:57:11Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v2.1.4",
+      "assets": []
+    },
+    {
+      "tag": "v2.1.0",
+      "name": "v.2.1.0",
+      "publishedAt": "2026-05-25T03:55:12Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v2.1.0",
+      "assets": []
+    },
+    {
+      "tag": "v2.0.1",
+      "name": "v2.0.1",
+      "publishedAt": "2026-05-02T03:55:31Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v2.0.1",
+      "assets": []
+    },
+    {
+      "tag": "v2.0.0",
+      "name": "v2.0.0",
+      "publishedAt": "2026-05-01T18:46:20Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v2.0.0",
+      "assets": []
+    },
+    {
+      "tag": "v1.8.0",
+      "name": "v1.8.0",
+      "publishedAt": "2026-01-12T19:56:47Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v1.8.0",
+      "assets": []
+    },
+    {
+      "tag": "v1.7.6",
+      "name": "v1.7.6",
+      "publishedAt": "2026-01-09T03:50:56Z",
+      "url": "https://github.com/melodee-project/melodee-net/releases/tag/v1.7.6",
+      "assets": []
+    }
+  ],
+  "historicalVersionMenu": [
+    "2.2.0",
+    "2.1.0",
+    "2.0.0",
+    "1.8.0",
+    "1.7.0"
+  ],
+  "releaseNotes": [
+    "/2026/melodee-1-8-0-released/",
+    "/2026/melodee-2-0-0-released/",
+    "/2026/melodee-2-1-0-released/",
+    "/2026/melodee-2-2-0-released/"
+  ],
+  "externalLinksCheckedAt": "2026-12-01",
+  "externalLinks": [
+    {
+      "url": "https://github.com/melodee-project/melodee-net",
+      "status": 200,
+      "note": "Repository reference rewritten from the reused melodee name."
+    },
+    {
+      "url": "https://github.com/melodee-project/melodee-net/releases",
+      "status": 200
+    },
+    {
+      "url": "https://github.com/melodee-project/melodee-net/issues",
+      "status": 200
+    },
+    {
+      "url": "https://github.com/melodee-project/melodee-net/discussions",
+      "status": 200
+    },
+    {
+      "url": "https://discord.gg/bfMnEUrvbp",
+      "status": 200
+    },
+    {
+      "url": "https://decentdb.org/user-guide/migration/",
+      "status": 200
+    },
+    {
+      "url": "https://github.com/melodee-project/meloamp",
+      "status": 200
+    },
+    {
+      "url": "https://github.com/melodee-project/melodee-player",
+      "status": 200
+    },
+    {
+      "url": "https://keepachangelog.com/en/1.0.0/",
+      "status": 200
+    },
+    {
+      "url": "https://semver.org/spec/v2.0.0.html",
+      "status": 200
+    },
+    {
+      "url": "https://opensubsonic.netlify.app/docs/endpoints/",
+      "status": 200
+    },
+    {
+      "url": "https://github.com/orgs/melodee-project/packages",
+      "status": 200
+    },
+    {
+      "url": "https://github.com/sphildreth/decentdb/releases",
+      "status": 200
+    },
+    {
+      "url": "https://demo.melodee.org/",
+      "status": "unreachable-from-preparation-environment",
+      "note": "Preserved as historical external reference; no availability claim."
+    },
+    {
+      "url": "https://twitter.com/sphildreth",
+      "status": 404,
+      "note": "Historical social link; preserved in the archive footer, not asserted available."
+    }
+  ],
+  "vendoredAssets": [
+    {
+      "name": "popper",
+      "version": "1.14.3",
+      "path": "legacy/vendor/popper-1.14.3.min.js",
+      "source": "https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.3/umd/popper.min.js",
+      "license": "MIT",
+      "sha256": "f7cbc01a310318defd4e31e4616543e2cf3baef5a47562c73ece4c0b716f157e"
+    },
+    {
+      "name": "bootstrap",
+      "version": "4.1.3",
+      "path": "legacy/vendor/bootstrap-4.1.3.min.js",
+      "source": "https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/js/bootstrap.min.js",
+      "license": "MIT",
+      "sha256": "56c12a125b021d21a69e61d7190cefa168d6c28ce715265cea1b3b0112d169c4"
+    },
+    {
+      "name": "mermaid",
+      "version": "10.9.8",
+      "path": "legacy/vendor/mermaid-10.9.8.min.js",
+      "source": "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js",
+      "license": "MIT",
+      "sha256": "8d607d7ef1d077a8aa202e18e62212bfa992c68bfeabc5cf45d51a128fe6675d"
+    }
+  ],
+  "vendoredFonts": [
+    {
+      "name": "Open Sans italic",
+      "style": "italic",
+      "weight": "300 700",
+      "path": "legacy/vendor/fonts/open-sans/open-sans-italic-latin.woff2",
+      "source": "https://fonts.gstatic.com/s/opensans/v44/memtYaGs126MiZpBA-UFUIcVXSCEkx2cmqvXlWqWuU6F.woff2",
+      "license": "OFL-1.1",
+      "sha256": "186836b74ceac07b2764c07c0379420e3014efb30fe918461c235e0ef6cbc4a2",
+      "bytes": 50216
+    },
+    {
+      "name": "Open Sans normal",
+      "style": "normal",
+      "weight": "300 700",
+      "path": "legacy/vendor/fonts/open-sans/open-sans-normal-latin.woff2",
+      "source": "https://fonts.gstatic.com/s/opensans/v44/memvYaGs126MiZpBA-UvWbX2vVnXBbObj2OVTS-muw.woff2",
+      "license": "OFL-1.1",
+      "sha256": "d8e4fe0452aa2076429a9bb5d8757d00a994dd95986cf950e9a1a371b9a072a0",
+      "bytes": 48320
+    }
+  ],
+  "downloads": {
+    "githubReleaseAssets": [],
+    "note": "The seven legacy GitHub releases have no attached binary assets in the GitHub API. Historical distribution was through container images; no release asset downloads were found.",
+    "ghcr": {
+      "namespace": "ghcr.io/melodee-project/melodee",
+      "status": "not-inventoried",
+      "reason": "The read-only GitHub token available to the preparation environment lacks read:packages and anonymous GHCR token exchange was refused. No image was pulled, retagged or published. The namespace is preserved unchanged and is not used by this distribution.",
+      "checkedAt": "2026-12-01"
+    }
+  },
+  "externalLinkScope": "Deduplicated meaningful destinations. Per-page \"edit this page\" and issue-template URLs generated by the legacy theme are rewritten to melodee-net and are not enumerated individually; the live crawl recorded 138 external-link occurrences."
+}

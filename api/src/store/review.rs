@@ -1,0 +1,528 @@
+//! Persistence for the bounded ingestion review queue (S1-04).
+//!
+//! A review case records *why* an input is outstanding and which required fields
+//! are missing. It is not a second copy of the source and it never stores binary
+//! evidence. Replaying the same operation generation and subject returns the
+//! existing case instead of opening a duplicate.
+
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::{OperationId, SourceGeneration};
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use super::StoreError;
+use super::reporting::RecordOutcome;
+
+/// Input for [`record_review`].
+#[derive(Debug, Clone, Copy)]
+pub struct NewReview<'a> {
+    /// Operation that produced the failure.
+    pub operation: OperationId,
+    /// Source generation processed by the operation.
+    pub generation: SourceGeneration,
+    /// Review scope/subject, e.g. `track 3: Title`.
+    pub subject: &'a str,
+    /// Observed source path, when applicable.
+    pub source_path: Option<&'a str>,
+    /// Stable reason code.
+    pub reason_code: &'a str,
+    /// Missing required field names from [`melodee_domain::quality::FieldName`].
+    pub missing_fields: &'a [&'a str],
+}
+
+/// A stored review case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewItem {
+    /// Internal key.
+    pub id: i64,
+    /// Public identifier.
+    pub public_id: PublicId<melodee_domain::kind::Review>,
+    /// Subject string.
+    pub subject: String,
+    /// Stable reason.
+    pub reason_code: String,
+    /// Missing required fields, ordered.
+    pub missing_fields: Vec<String>,
+    /// Lifecycle state.
+    pub state: String,
+}
+
+/// Open or replay a review case for one operation generation.
+///
+/// Missing-field rows are appended idempotently, so a retry cannot duplicate them.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an unknown reason/field or a blank
+/// subject and [`StoreError::NotFound`] when the operation row is absent.
+pub async fn record_review(
+    pool: &PgPool,
+    input: &NewReview<'_>,
+) -> Result<RecordOutcome<i64>, StoreError> {
+    if input.subject.trim().is_empty() {
+        return Err(StoreError::InvalidInput(
+            "review subject must not be blank".to_owned(),
+        ));
+    }
+    if input.reason_code.trim().is_empty() {
+        return Err(StoreError::InvalidInput(
+            "review reason_code must not be blank".to_owned(),
+        ));
+    }
+    for field in input.missing_fields {
+        if !KNOWN_FIELDS.contains(field) {
+            return Err(StoreError::InvalidInput(format!(
+                "unknown review field {field:?}"
+            )));
+        }
+    }
+    let generation = i32::try_from(input.generation.0)
+        .map_err(|_| StoreError::InvalidInput("generation out of range".to_owned()))?;
+    let public_id = PublicId::<melodee_domain::kind::Review>::generate();
+
+    let mut transaction = pool.begin().await?;
+    let inserted: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO ingestion_review \
+         (public_id, operation_id, source_generation, subject, source_path, reason_code) \
+         SELECT $1, id, $3, $4, $5, $6 FROM ingestion_operation WHERE public_id = $2 \
+         ON CONFLICT (operation_id, source_generation, subject, reason_code) DO NOTHING \
+         RETURNING id",
+    )
+    .bind(public_id.as_uuid())
+    .bind(input.operation.public_id().as_uuid())
+    .bind(generation)
+    .bind(input.subject)
+    .bind(input.source_path)
+    .bind(input.reason_code)
+    .fetch_optional(&mut *transaction)
+    .await?;
+
+    let (id, created) = if let Some((id,)) = inserted {
+        (id, true)
+    } else {
+        let existing: Option<(i64,)> = sqlx::query_as(
+            "SELECT r.id FROM ingestion_review r \
+             JOIN ingestion_operation o ON o.id = r.operation_id \
+             WHERE o.public_id = $1 AND r.source_generation = $2 \
+               AND r.subject = $3 AND r.reason_code = $4",
+        )
+        .bind(input.operation.public_id().as_uuid())
+        .bind(generation)
+        .bind(input.subject)
+        .bind(input.reason_code)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        (existing.ok_or(StoreError::NotFound)?.0, false)
+    };
+
+    for field in input.missing_fields {
+        sqlx::query(
+            "INSERT INTO ingestion_review_field (review_id, field) VALUES ($1, $2) \
+             ON CONFLICT (review_id, field) DO NOTHING",
+        )
+        .bind(id)
+        .bind(*field)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await?;
+    if created {
+        Ok(RecordOutcome::Recorded(id))
+    } else {
+        Ok(RecordOutcome::AlreadyRecorded(id))
+    }
+}
+
+/// Open review cases for one operation, oldest first.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn open_reviews(
+    pool: &PgPool,
+    operation: OperationId,
+) -> Result<Vec<ReviewItem>, StoreError> {
+    let rows: Vec<(i64, Uuid, String, String, String)> = sqlx::query_as(
+        "SELECT r.id, r.public_id, r.subject, r.reason_code, r.state \
+         FROM ingestion_review r JOIN ingestion_operation o ON o.id = r.operation_id \
+         WHERE o.public_id = $1 AND r.state = 'open' ORDER BY r.created_at, r.id",
+    )
+    .bind(operation.public_id().as_uuid())
+    .fetch_all(pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for (id, public_id, subject, reason_code, state) in rows {
+        let fields: Vec<(String,)> = sqlx::query_as(
+            "SELECT field FROM ingestion_review_field WHERE review_id = $1 ORDER BY field",
+        )
+        .bind(id)
+        .fetch_all(pool)
+        .await?;
+        items.push(ReviewItem {
+            id,
+            public_id: PublicId::from_uuid(public_id),
+            subject,
+            reason_code,
+            missing_fields: fields.into_iter().map(|(field,)| field).collect(),
+            state,
+        });
+    }
+    Ok(items)
+}
+
+/// Resolve or reject one open review case.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an unknown state,
+/// [`StoreError::NotFound`] when the case is not open, and [`StoreError`] for
+/// database failure.
+pub async fn resolve_review(
+    pool: &PgPool,
+    id: i64,
+    state: &str,
+    note: &str,
+) -> Result<(), StoreError> {
+    if !matches!(state, "resolved" | "rejected") {
+        return Err(StoreError::InvalidInput(format!(
+            "review state must be 'resolved' or 'rejected', got {state:?}"
+        )));
+    }
+    let updated = sqlx::query(
+        "UPDATE ingestion_review SET state = $2, resolved_at = now(), resolution_note = $3 \
+         WHERE id = $1 AND state = 'open'",
+    )
+    .bind(id)
+    .bind(state)
+    .bind(note)
+    .execute(pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+const KNOWN_FIELDS: [&str; 9] = [
+    "track_title",
+    "track_number",
+    "release_title",
+    "release_year",
+    "main_artist",
+    "track_credits",
+    "audio",
+    "duration",
+    "fingerprint",
+];
+
+/// One open review case for the administrative queue.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewPageItem {
+    /// Internal key.
+    pub id: i64,
+    /// Review public id.
+    pub public_id: PublicId<kind::Review>,
+    /// Originating operation.
+    pub operation: PublicId<kind::Operation>,
+    /// Source generation.
+    pub generation: i32,
+    /// Subject.
+    pub subject: String,
+    /// Stable reason.
+    pub reason_code: String,
+    /// Missing fields.
+    pub missing_fields: Vec<String>,
+    /// State.
+    pub state: String,
+}
+
+/// List open review cases across operations with a public-id cursor.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn open_reviews_page(
+    pool: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ReviewPageItem>, StoreError> {
+    let rows: Vec<(i64, Uuid, Uuid, i32, String, String, String)> = sqlx::query_as(
+        "SELECT r.id, r.public_id, o.public_id, r.source_generation, r.subject, \
+                r.reason_code, r.state \
+         FROM ingestion_review r JOIN ingestion_operation o ON o.id = r.operation_id \
+         WHERE r.state = 'open' \
+           AND ($1::uuid IS NULL OR r.id > (SELECT id FROM ingestion_review WHERE public_id = $1)) \
+         ORDER BY r.id LIMIT $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    let mut items = Vec::with_capacity(rows.len());
+    for (id, public_id, operation, generation, subject, reason_code, state) in rows {
+        let fields: Vec<(String,)> = sqlx::query_as(
+            "SELECT field FROM ingestion_review_field WHERE review_id = $1 ORDER BY field",
+        )
+        .bind(id)
+        .fetch_all(pool)
+        .await?;
+        items.push(ReviewPageItem {
+            id,
+            public_id: PublicId::from_uuid(public_id),
+            operation: PublicId::from_uuid(operation),
+            generation,
+            subject,
+            reason_code,
+            missing_fields: fields.into_iter().map(|(field,)| field).collect(),
+            state,
+        });
+    }
+    Ok(items)
+}
+
+/// Resolve a review case and record the administrative audit entry.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] when the case is not open and
+/// [`StoreError`] for database failure.
+pub async fn resolve_review_audited(
+    pool: &PgPool,
+    id: i64,
+    state: &str,
+    note: &str,
+    actor: &str,
+) -> Result<(), StoreError> {
+    if actor.trim().is_empty() {
+        return Err(StoreError::InvalidInput(
+            "actor must not be blank".to_owned(),
+        ));
+    }
+    resolve_review(pool, id, state, note).await?;
+    super::operations::record_audit(
+        pool,
+        actor,
+        "review.resolve",
+        &format!("ingestion_review:{id}"),
+        &format!("state={state} note={note}"),
+    )
+    .await?;
+    Ok(())
+}
+
+/// Resolve an open review's internal key from its public id.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn review_key(
+    pool: &PgPool,
+    public_id: PublicId<kind::Review>,
+) -> Result<Option<i64>, StoreError> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM ingestion_review WHERE public_id = $1")
+            .bind(public_id.as_uuid())
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// Prior administrative decision for one review record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewDecision {
+    /// Actor.
+    pub actor: String,
+    /// Action.
+    pub action: String,
+    /// Sanitized detail.
+    pub detail: String,
+    /// Decision time.
+    pub at_ms: i64,
+}
+
+/// Available evidence and lifecycle for one review record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewDetail {
+    /// Review public id.
+    pub public_id: PublicId<kind::Review>,
+    /// Originating operation public id.
+    pub operation: PublicId<kind::Operation>,
+    /// Operation kind.
+    pub operation_kind: String,
+    /// Source namespace.
+    pub namespace: String,
+    /// Source generation.
+    pub generation: i32,
+    /// Discovered time.
+    pub discovered_at_ms: i64,
+    /// Subject.
+    pub subject: String,
+    /// Source path.
+    pub source_path: Option<String>,
+    /// Reason code.
+    pub reason_code: String,
+    /// Missing required fields.
+    pub missing_fields: Vec<String>,
+    /// Lifecycle state.
+    pub state: String,
+    /// Creation time.
+    pub created_at_ms: i64,
+    /// Resolution time.
+    pub resolved_at_ms: Option<i64>,
+    /// Resolution note.
+    pub resolution_note: Option<String>,
+    /// Prior audit decisions.
+    pub previous_decisions: Vec<ReviewDecision>,
+}
+
+/// Load bounded factual review detail and prior administrative decisions.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn review_detail(
+    pool: &PgPool,
+    public_id: PublicId<kind::Review>,
+) -> Result<Option<ReviewDetail>, StoreError> {
+    type RawDetail = (
+        i64,
+        Uuid,
+        Uuid,
+        String,
+        String,
+        i32,
+        i64,
+        String,
+        Option<String>,
+        String,
+        String,
+        i64,
+        Option<i64>,
+        Option<String>,
+    );
+    let row: Option<RawDetail> = sqlx::query_as(
+        "SELECT r.id, r.public_id, o.public_id, o.operation_kind, o.source_namespace, \
+                o.source_generation, (EXTRACT(EPOCH FROM o.discovered_at) * 1000)::bigint, \
+                r.subject, r.source_path, r.reason_code, r.state, \
+                (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint, \
+                (EXTRACT(EPOCH FROM r.resolved_at) * 1000)::bigint, r.resolution_note \
+           FROM ingestion_review r JOIN ingestion_operation o ON o.id = r.operation_id \
+          WHERE r.public_id = $1",
+    )
+    .bind(public_id.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    let Some((
+        id,
+        review_public,
+        operation,
+        operation_kind,
+        namespace,
+        generation,
+        discovered_at_ms,
+        subject,
+        source_path,
+        reason_code,
+        state,
+        created_at_ms,
+        resolved_at_ms,
+        resolution_note,
+    )) = row
+    else {
+        return Ok(None);
+    };
+    let fields: Vec<(String,)> = sqlx::query_as(
+        "SELECT field FROM ingestion_review_field WHERE review_id = $1 ORDER BY field",
+    )
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    let decisions: Vec<(String, String, String, i64)> = sqlx::query_as(
+        "SELECT actor, action, detail, (EXTRACT(EPOCH FROM created_at) * 1000)::bigint \
+           FROM operations_audit WHERE target = $1 ORDER BY id",
+    )
+    .bind(format!("ingestion_review:{id}"))
+    .fetch_all(pool)
+    .await?;
+    Ok(Some(ReviewDetail {
+        public_id: PublicId::from_uuid(review_public),
+        operation: PublicId::from_uuid(operation),
+        operation_kind,
+        namespace,
+        generation,
+        discovered_at_ms,
+        subject,
+        source_path,
+        reason_code,
+        missing_fields: fields.into_iter().map(|(field,)| field).collect(),
+        state,
+        created_at_ms,
+        resolved_at_ms,
+        resolution_note,
+        previous_decisions: decisions
+            .into_iter()
+            .map(|(actor, action, detail, at_ms)| ReviewDecision {
+                actor,
+                action,
+                detail,
+                at_ms,
+            })
+            .collect(),
+    }))
+}
+
+/// One bounded catalog text-match candidate for review context.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogCandidate {
+    /// Public id.
+    pub id: Uuid,
+    /// Display label.
+    pub label: String,
+    /// Entity kind.
+    pub kind: &'static str,
+}
+
+/// Find catalog entries whose normalized title/name contains the review subject
+/// term. These are factual text matches, not identity evidence or confidence.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn catalog_text_candidates(
+    pool: &PgPool,
+    subject: &str,
+) -> Result<Vec<CatalogCandidate>, StoreError> {
+    let term = subject
+        .rsplit_once(':')
+        .map_or(subject, |(_, tail)| tail)
+        .trim()
+        .to_lowercase();
+    if term.is_empty() || term.len() > 200 {
+        return Ok(Vec::new());
+    }
+    let pattern = format!(
+        "%{}%",
+        term.replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    );
+    let rows: Vec<(Uuid, String, String)> = sqlx::query_as(
+        "SELECT public_id, label, kind FROM ( \
+           SELECT public_id, display_name AS label, 'artist' AS kind, id \
+             FROM artist WHERE retired_at IS NULL AND name_key LIKE $1 ESCAPE '\\' \
+           UNION ALL \
+           SELECT public_id, title AS label, 'release' AS kind, id \
+             FROM release WHERE retired_at IS NULL AND title_key LIKE $1 ESCAPE '\\' \
+           UNION ALL \
+           SELECT public_id, title AS label, 'track' AS kind, id \
+             FROM track WHERE retired_at IS NULL AND title_key LIKE $1 ESCAPE '\\' \
+         ) candidates ORDER BY kind, id LIMIT 15",
+    )
+    .bind(pattern)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, label, kind)| CatalogCandidate {
+            id,
+            label,
+            kind: match kind.as_str() {
+                "artist" => "artist",
+                "release" => "release",
+                _ => "track",
+            },
+        })
+        .collect())
+}

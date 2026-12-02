@@ -1,0 +1,143 @@
+# Website quality and Pages deployment for the consolidated repository.
+#
+# The site imports its inputs from this repository: distribution docs at the root,
+# component documentation from api/, admin-ui/, auth-ui/ and cli/, and the
+# authoritative OpenAPI artifact from api/openapi/v1/. No sibling checkout exists.
+#
+# Deployment stays gated behind the repository variables MELODEE_WEBSITE_DEPLOY
+# and MELODEE_WEBSITE_MODE; this workflow never changes DNS, Pages settings or the
+# custom domain.
+
+name: Website quality and Pages
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'docs/**'
+      - 'design/**'
+      - 'graphics/**'
+      - 'api/openapi/**'
+      - 'api/docs/**'
+      - 'api/README.md'
+      - 'admin-ui/docs/**'
+      - 'admin-ui/README.md'
+      - 'auth-ui/docs/**'
+      - 'auth-ui/README.md'
+      - 'cli/docs/**'
+      - 'cli/README.md'
+      - 'VERSION'
+      - 'versions.lock.json'
+      - 'scripts/contracts.py'
+      - '.github/workflows/website.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'docs/**'
+      - 'design/**'
+      - 'graphics/**'
+      - 'api/openapi/**'
+      - 'api/docs/**'
+      - 'api/README.md'
+      - 'admin-ui/docs/**'
+      - 'admin-ui/README.md'
+      - 'auth-ui/docs/**'
+      - 'auth-ui/README.md'
+      - 'cli/docs/**'
+      - 'cli/README.md'
+      - 'VERSION'
+      - 'versions.lock.json'
+      - 'scripts/contracts.py'
+      - '.github/workflows/website.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MELODEE_WEBSITE_MODE: ${{ vars.MELODEE_WEBSITE_MODE || 'preview' }}
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: website/.nvmrc
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - name: Contract drift
+        working-directory: .
+        run: python3 scripts/contracts.py check
+      - name: Install from committed lockfile
+        run: npm ci
+      - name: Configure apt retries for the browser dependencies
+        run: |
+          sudo tee /etc/apt/apt.conf.d/99-melodee-retries >/dev/null <<'EOF'
+          Acquire::Retries "5";
+          Acquire::http::Timeout "60";
+          Acquire::https::Timeout "60";
+          EOF
+          sudo apt-get update
+      - name: Install Chromium for browser checks
+        timeout-minutes: 15
+        run: |
+          # The runner's Ubuntu mirrors occasionally time out while fetching
+          # Playwright's font/lib dependencies. Retry once after refreshing apt,
+          # then fall back to the runner's preinstalled Google Chrome rather than
+          # failing the website gate on an apt mirror outage.
+          if npx playwright install --with-deps chromium; then
+            echo 'Using Playwright Chromium.'
+            exit 0
+          fi
+          echo 'Playwright dependency install failed; refreshing apt and retrying once.'
+          sudo apt-get update
+          if npx playwright install --with-deps chromium; then
+            echo 'Using Playwright Chromium after retry.'
+            exit 0
+          fi
+          if command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1; then
+            echo 'Using the runner preinstalled Google Chrome.'
+            echo 'PLAYWRIGHT_CHANNEL=chrome' >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo 'No usable browser is available for the mandatory browser checks.' >&2
+          exit 1
+      - name: Mandatory dependency, build, link and browser prechecks
+        run: npm run prechecks
+      - name: Build deployment artifact in the selected mode
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
+        env:
+          DOCUSAURUS_NO_PERSISTENT_CACHE: "1"
+        run: npm run build
+      - name: Upload Pages artifact after mandatory checks
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
+        uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4.0.0
+        with:
+          path: website/build
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.MELODEE_WEBSITE_DEPLOY == 'true' && (vars.MELODEE_WEBSITE_MODE == 'preview' || vars.MELODEE_WEBSITE_MODE == 'canonical')
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified artifact
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5

@@ -1,0 +1,48 @@
+{
+  "schema": "melodee-auth-ui-google-integration/1",
+  "generatedAt": "2026-11-30T23:43:33.520Z",
+  "fixture": "disposable PostgreSQL 18, Mailpit, real API v1.0.0, real nginx HTTPS front door, Chromium 159",
+  "apiContract": "1.0.0",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
+  "upstreamCli": {
+    "commit": "aaaeb46",
+    "status": "CLI contract pin predates API 1.0.0 and rejects it; joint CLI test remains upstream work"
+  },
+  "node": "v22.23.1",
+  "playwright": "Version 1.65.1",
+  "hardwareAuthenticator": "NOT RUN (Chromium virtual authenticator only)",
+  "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
+  "provider": "controlled OpenID Connect fixture (not live Google)",
+  "liveGoogleQualification": "NOT RUN",
+  "durationSeconds": 2.1,
+  "checks": [
+    {
+      "id": "AC-35a",
+      "result": "PASS",
+      "detail": "explicitly linked a Google identity through a server nonce and verified ID token"
+    },
+    {
+      "id": "AC-35b",
+      "result": "PASS",
+      "detail": "browser Google sign-in used the authorization-code flow and set only a cookie session"
+    },
+    {
+      "id": "AC-36",
+      "result": "PASS",
+      "detail": "a provider identity linked to another account was refused; email alone linked nothing"
+    },
+    {
+      "id": "AC-35c",
+      "result": "PASS",
+      "detail": "provider cancellation created no session; callback error remains a JSON API response (documented UI limitation)"
+    },
+    {
+      "id": "AC-36b",
+      "result": "PASS",
+      "detail": "Google identity was unlinked explicitly"
+    }
+  ],
+  "result": "PASS_WITH_LIVE_GOOGLE_NOT_RUN"
+}

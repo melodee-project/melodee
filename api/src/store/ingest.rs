@@ -1,0 +1,554 @@
+//! Atomic Catalog commit for one accepted Track asset (S1-04).
+//!
+//! Publication (file bytes) happens before this call and is a separate recoverable
+//! step. Everything that makes the published object a Catalog fact — canonical
+//! Track, credits, media asset, storage location, preferred reference and Release
+//! membership — commits in **one** PostgreSQL transaction. A crash cannot leave a
+//! half-registered Track that looks playable.
+//!
+//! Race handling:
+//!
+//! * a Track-identity advisory lock covers `(title_key, performance Artists)`;
+//!   competing workers that both believed a Track was new re-check inside the lock
+//!   and converge on one identity;
+//! * the asset digest unique constraint decides exact-byte reuse;
+//! * the membership position unique constraint keeps one occurrence per position.
+//!
+//! No binary content is written here: the asset is digest text plus scalars.
+
+use melodee_domain::credit::{CreditPosition, CreditRole};
+use melodee_domain::ids::{MediaAssetId, MembershipId, ReleaseId, TrackId};
+use melodee_domain::membership::{DiscNumber, TrackNumber};
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::text::{DisplayText, search_key};
+use melodee_domain::track::Track;
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use super::{StoreError, constraints, is_constraint};
+
+/// Advisory-lock class for Track title/performance-Artist resolution.
+pub const TRACK_RESOLUTION_LOCK_CLASS: i32 = 1_000_003;
+
+/// One resolved Artist credit to persist with a new Track.
+#[derive(Debug, Clone)]
+pub struct NewTrackCredit<'a> {
+    /// Resolved canonical Artist.
+    pub artist_id: melodee_domain::ids::ArtistId,
+    /// Controlled role.
+    pub role: CreditRole,
+    /// Presentation position within the role.
+    pub position: CreditPosition,
+    /// Source billing text retained as evidence.
+    pub billing: Option<&'a DisplayText>,
+}
+
+/// The Track a commit targets.
+#[derive(Debug, Clone)]
+pub enum TrackTarget<'a> {
+    /// A Track resolved to an existing canonical identity.
+    Existing(TrackId),
+    /// A candidate new Track with its resolved credits.
+    New {
+        /// Validated display title.
+        title: &'a DisplayText,
+        /// Credits resolved before the commit.
+        credits: Vec<NewTrackCredit<'a>>,
+    },
+}
+
+/// Scalar media-asset facts for the commit.
+#[derive(Debug, Clone, Copy)]
+pub struct AssetFacts<'a> {
+    /// Digest algorithm (currently `sha256`).
+    pub digest_algorithm: &'a str,
+    /// Lowercase hex digest.
+    pub content_digest: &'a str,
+    /// Byte size.
+    pub byte_size: i64,
+    /// Stored format identifier.
+    pub media_format: &'a str,
+    /// Verified sample rate.
+    pub sample_rate_hz: Option<i32>,
+    /// Verified channel count.
+    pub channel_count: Option<i16>,
+    /// Verified duration.
+    pub duration_ms: Option<i64>,
+    /// Nominal bitrate when the format defines one.
+    pub bitrate_kbps: Option<i16>,
+    /// Measured source lineage (`verified_lossless`, `verified_encoded`, etc.).
+    pub source_lineage: Option<&'a str>,
+}
+
+/// A storage location already written by the publication step.
+#[derive(Debug, Clone, Copy)]
+pub struct LocationInput<'a> {
+    /// Registered volume key.
+    pub volume_id: i64,
+    /// Deterministic relative object path.
+    pub relative_path: &'a str,
+    /// Verified byte size.
+    pub byte_size: i64,
+    /// Asset generation.
+    pub generation: i32,
+    /// Volume owner epoch presented by the worker.
+    pub owner_epoch: i64,
+}
+
+/// Release membership to ensure.
+#[derive(Debug, Clone)]
+pub struct MembershipInput<'a> {
+    /// Containing Release.
+    pub release_id: ReleaseId,
+    /// Disc context.
+    pub disc: DiscNumber,
+    /// Position within the disc.
+    pub position: TrackNumber,
+    /// Whether this is an accepted addition beyond the original sequence.
+    pub is_addition: bool,
+    /// Justified contextual title override.
+    pub display_title: Option<&'a DisplayText>,
+    /// Compact source-edition provenance.
+    pub source_edition: Option<&'a str>,
+}
+
+/// The complete commit request for one accepted Track.
+#[derive(Debug, Clone)]
+pub struct CommitTrackInput<'a> {
+    /// Existing or new Track target.
+    pub target: TrackTarget<'a>,
+    /// Published asset facts.
+    pub asset: AssetFacts<'a>,
+    /// Published object location.
+    pub location: LocationInput<'a>,
+    /// Release membership.
+    pub membership: MembershipInput<'a>,
+    /// Whether a Track without a preferred asset may adopt this one. An incumbent
+    /// preferred asset is never replaced here (automatic upgrades are disabled).
+    pub adopt_if_unset: bool,
+}
+
+/// Result of one committed Track asset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommittedTrack {
+    /// Canonical Track.
+    pub track: Track,
+    /// Immutable asset.
+    pub asset_id: MediaAssetId,
+    /// Location row key.
+    pub location_id: i64,
+    /// Membership row key.
+    pub membership_id: MembershipId,
+    /// Whether the Track was created by this call.
+    pub created_track: bool,
+    /// Whether the asset was created by this call.
+    pub created_asset: bool,
+    /// Whether a new membership occurrence was added.
+    pub membership_added: bool,
+}
+
+/// Commit a published Track asset and its relationships atomically.
+///
+/// # Errors
+/// Returns [`StoreError::TrackAmbiguous`] when a concurrent/new candidate is
+/// ambiguous, [`StoreError::DuplicateAsset`] when the bytes already belong to a
+/// different Track, [`StoreError::MembershipPositionTaken`] when another Track
+/// occupies the position, and [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one transaction boundary, kept visible as one unit
+pub async fn commit_track(
+    pool: &PgPool,
+    input: &CommitTrackInput<'_>,
+) -> Result<CommittedTrack, StoreError> {
+    let mut transaction = pool.begin().await?;
+
+    let (track_id, track_public_id, track_title, created_track) = match &input.target {
+        TrackTarget::Existing(id) => {
+            let (public_id, title): (Uuid, String) = sqlx::query_as(
+                "SELECT public_id, title FROM track WHERE id = $1 AND retired_at IS NULL",
+            )
+            .bind(id.raw())
+            .fetch_optional(&mut *transaction)
+            .await?
+            .ok_or(StoreError::NotFound)?;
+            (*id, PublicId::from_uuid(public_id), title, false)
+        }
+        TrackTarget::New { title, credits } => {
+            let key = search_key(title.as_str()).ok_or_else(|| {
+                StoreError::InvalidInput("track title has no usable search key".to_owned())
+            })?;
+            let artist_ids: Vec<i64> = credits
+                .iter()
+                .map(|credit| credit.artist_id.raw())
+                .collect();
+            let mut sorted = artist_ids.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            let scope = format!(
+                "{key}|{}",
+                sorted
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            sqlx::query("SELECT pg_advisory_xact_lock($1::int, hashtext($2)::int)")
+                .bind(TRACK_RESOLUTION_LOCK_CLASS)
+                .bind(scope.as_str())
+                .execute(&mut *transaction)
+                .await?;
+
+            // Re-check inside the lock: another worker may have created the Track
+            // after the pre-publication lookup returned no candidate.
+            let existing: Vec<(i64, Uuid)> = sqlx::query_as(
+                "SELECT t.id, t.public_id FROM track t \
+                 WHERE t.title_key = $1 AND t.retired_at IS NULL \
+                   AND EXISTS ( \
+                     SELECT 1 FROM track_artist_credit c \
+                     WHERE c.track_id = t.id AND c.artist_id = ANY($2) \
+                       AND c.role IN ('primary_artist', 'featured_artist') \
+                   ) \
+                 ORDER BY t.id LIMIT 2",
+            )
+            .bind(key.as_str())
+            .bind(&artist_ids)
+            .fetch_all(&mut *transaction)
+            .await?;
+            match existing.as_slice() {
+                [] => {
+                    let public_id = PublicId::<kind::Track>::generate();
+                    let (id,): (i64,) = sqlx::query_as(
+                        "INSERT INTO track (public_id, title, title_key) \
+                         VALUES ($1, $2, $3) RETURNING id",
+                    )
+                    .bind(public_id.as_uuid())
+                    .bind(title.as_str())
+                    .bind(key.as_str())
+                    .fetch_one(&mut *transaction)
+                    .await?;
+                    for credit in credits {
+                        sqlx::query(
+                            "INSERT INTO track_artist_credit \
+                             (track_id, artist_id, role, position, billing_text) \
+                             VALUES ($1, $2, $3, $4, $5)",
+                        )
+                        .bind(id)
+                        .bind(credit.artist_id.raw())
+                        .bind(credit.role.as_str())
+                        .bind(i16::try_from(credit.position.get()).map_err(|_| {
+                            StoreError::InvalidInput("credit position out of range".to_owned())
+                        })?)
+                        .bind(credit.billing.map(DisplayText::as_str))
+                        .execute(&mut *transaction)
+                        .await?;
+                    }
+                    (
+                        TrackId::new(id)
+                            .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                        public_id,
+                        title.as_str().to_owned(),
+                        true,
+                    )
+                }
+                [(id, public_id)] => (
+                    TrackId::new(*id)
+                        .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                    PublicId::from_uuid(*public_id),
+                    title.as_str().to_owned(),
+                    false,
+                ),
+                _ => {
+                    return Err(StoreError::TrackAmbiguous {
+                        candidates: existing.len(),
+                    });
+                }
+            }
+        }
+    };
+
+    // Asset identity is decided by the digest unique constraint, not by in-memory
+    // state.
+    let inserted_asset: Option<(i64, Uuid)> = sqlx::query_as(
+        "INSERT INTO media_asset \
+         (public_id, track_id, digest_algorithm, content_digest, byte_size, media_format, \
+          sample_rate_hz, channel_count, duration_ms, bitrate_kbps, source_lineage, \
+          published_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) \
+         ON CONFLICT (digest_algorithm, content_digest) DO NOTHING RETURNING id, public_id",
+    )
+    .bind(PublicId::<kind::MediaAsset>::generate().as_uuid())
+    .bind(track_id.raw())
+    .bind(input.asset.digest_algorithm)
+    .bind(input.asset.content_digest)
+    .bind(input.asset.byte_size)
+    .bind(input.asset.media_format)
+    .bind(input.asset.sample_rate_hz)
+    .bind(input.asset.channel_count)
+    .bind(input.asset.duration_ms)
+    .bind(input.asset.bitrate_kbps)
+    .bind(input.asset.source_lineage)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let (asset_id, created_asset) = if let Some((id, _)) = inserted_asset {
+        (
+            MediaAssetId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            true,
+        )
+    } else {
+        let existing: Option<(i64, i64, String)> = sqlx::query_as(
+            "SELECT id, track_id, lifecycle_state FROM media_asset \
+             WHERE digest_algorithm = $1 AND content_digest = $2",
+        )
+        .bind(input.asset.digest_algorithm)
+        .bind(input.asset.content_digest)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let (id, owning_track, lifecycle) = existing.ok_or_else(|| {
+            StoreError::InvalidInput("asset conflict without an existing row".to_owned())
+        })?;
+        if lifecycle != "available" {
+            return Err(StoreError::AssetNotAvailable { state: lifecycle });
+        }
+        if owning_track != track_id.raw() {
+            return Err(StoreError::DuplicateAsset {
+                digest_algorithm: input.asset.digest_algorithm.to_owned(),
+                content_digest: input.asset.content_digest.to_owned(),
+            });
+        }
+        (
+            MediaAssetId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            false,
+        )
+    };
+
+    let inserted_location: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO asset_location \
+         (asset_id, volume_id, relative_path, byte_size, state, generation, owner_epoch) \
+         VALUES ($1, $2, $3, $4, 'staged', $5, $6) \
+         ON CONFLICT (asset_id, generation) DO NOTHING RETURNING id",
+    )
+    .bind(asset_id.raw())
+    .bind(input.location.volume_id)
+    .bind(input.location.relative_path)
+    .bind(input.location.byte_size)
+    .bind(input.location.generation)
+    .bind(input.location.owner_epoch)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let location_id = if let Some((id,)) = inserted_location {
+        // The object was digest-verified before this transaction; record the
+        // durable transition instead of claiming an earlier state.
+        sqlx::query(
+            "UPDATE asset_location SET state = 'verified', verified_at = now(), \
+             published_at = COALESCE(published_at, now()) \
+             WHERE id = $1 AND state = 'staged'",
+        )
+        .bind(id)
+        .execute(&mut *transaction)
+        .await?;
+        id
+    } else {
+        let existing: Option<(i64, String)> = sqlx::query_as(
+            "SELECT id, relative_path FROM asset_location WHERE asset_id = $1 AND generation = $2",
+        )
+        .bind(asset_id.raw())
+        .bind(input.location.generation)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let (id, path) = existing.ok_or_else(|| {
+            StoreError::InvalidInput("location conflict without an existing row".to_owned())
+        })?;
+        if path != input.location.relative_path {
+            return Err(StoreError::LocationConflict {
+                existing_path: path,
+            });
+        }
+        id
+    };
+
+    if input.adopt_if_unset {
+        sqlx::query(
+            "UPDATE track SET preferred_asset_id = COALESCE(preferred_asset_id, $1), \
+             updated_at = now() WHERE id = $2",
+        )
+        .bind(asset_id.raw())
+        .bind(track_id.raw())
+        .execute(&mut *transaction)
+        .await?;
+    }
+
+    let membership_public_id = PublicId::<kind::Membership>::generate();
+    let inserted_membership: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO release_membership \
+         (public_id, release_id, track_id, disc_number, position, is_addition, \
+          display_title, source_edition) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+         ON CONFLICT (release_id, disc_number, position) DO NOTHING RETURNING id",
+    )
+    .bind(membership_public_id.as_uuid())
+    .bind(input.membership.release_id.raw())
+    .bind(track_id.raw())
+    .bind(
+        i16::try_from(input.membership.disc.get())
+            .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?,
+    )
+    .bind(
+        i16::try_from(input.membership.position.get())
+            .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?,
+    )
+    .bind(input.membership.is_addition)
+    .bind(input.membership.display_title.map(DisplayText::as_str))
+    .bind(input.membership.source_edition)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| {
+        if is_constraint(&error, &[constraints::MEMBERSHIP_POSITION_UNIQUE]) {
+            StoreError::MembershipPositionTaken {
+                release_id: input.membership.release_id.raw(),
+                disc_number: i16::try_from(input.membership.disc.get()).unwrap_or(i16::MAX),
+                position: i16::try_from(input.membership.position.get()).unwrap_or(i16::MAX),
+            }
+        } else {
+            StoreError::Database(error)
+        }
+    })?;
+    let (membership_id, membership_added) = if let Some((id,)) = inserted_membership {
+        (
+            MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            true,
+        )
+    } else {
+        let existing: Option<(i64, i64)> =
+            sqlx::query_as(
+                "SELECT id, track_id FROM release_membership \
+             WHERE release_id = $1 AND disc_number = $2 AND position = $3",
+            )
+            .bind(input.membership.release_id.raw())
+            .bind(i16::try_from(input.membership.disc.get()).map_err(|_| {
+                StoreError::InvalidInput("disc number out of storage range".to_owned())
+            })?)
+            .bind(i16::try_from(input.membership.position.get()).map_err(|_| {
+                StoreError::InvalidInput("position out of storage range".to_owned())
+            })?)
+            .fetch_optional(&mut *transaction)
+            .await?;
+        let (id, existing_track) = existing.ok_or_else(|| {
+            StoreError::InvalidInput("membership conflict without an existing row".to_owned())
+        })?;
+        if existing_track != track_id.raw() {
+            return Err(StoreError::MembershipPositionTaken {
+                release_id: input.membership.release_id.raw(),
+                disc_number: i16::try_from(input.membership.disc.get()).unwrap_or(i16::MAX),
+                position: i16::try_from(input.membership.position.get()).unwrap_or(i16::MAX),
+            });
+        }
+        (
+            MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            false,
+        )
+    };
+
+    transaction.commit().await?;
+
+    let track = Track::new(track_id, track_public_id, track_title.as_str())
+        .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+
+    // `ReleaseMembership` is not returned here, but its public identifier is
+    // generated above and the row is durable. The caller uses the key.
+    let _ = membership_public_id;
+    Ok(CommittedTrack {
+        track,
+        asset_id,
+        location_id,
+        membership_id,
+        created_track,
+        created_asset,
+        membership_added,
+    })
+}
+
+/// Ensure one Release membership occurrence without requiring a new asset.
+///
+/// Used when exact audio bytes are reused: the only Catalog effect may be a new
+/// membership (for example a compilation referencing owned Tracks).
+///
+/// # Errors
+/// Returns [`StoreError::MembershipPositionTaken`] when another Track occupies the
+/// position and [`StoreError`] for database failure.
+pub async fn ensure_membership(
+    pool: &PgPool,
+    membership: &MembershipInput<'_>,
+    track_id: TrackId,
+) -> Result<(MembershipId, bool), StoreError> {
+    let disc = i16::try_from(membership.disc.get())
+        .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?;
+    let position = i16::try_from(membership.position.get())
+        .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?;
+    let inserted: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO release_membership \
+         (public_id, release_id, track_id, disc_number, position, is_addition, \
+          display_title, source_edition) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+         ON CONFLICT (release_id, disc_number, position) DO NOTHING RETURNING id",
+    )
+    .bind(PublicId::<kind::Membership>::generate().as_uuid())
+    .bind(membership.release_id.raw())
+    .bind(track_id.raw())
+    .bind(disc)
+    .bind(position)
+    .bind(membership.is_addition)
+    .bind(membership.display_title.map(DisplayText::as_str))
+    .bind(membership.source_edition)
+    .fetch_optional(pool)
+    .await?;
+    if let Some((id,)) = inserted {
+        return Ok((
+            MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            true,
+        ));
+    }
+    let existing: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT id, track_id FROM release_membership \
+         WHERE release_id = $1 AND disc_number = $2 AND position = $3",
+    )
+    .bind(membership.release_id.raw())
+    .bind(disc)
+    .bind(position)
+    .fetch_optional(pool)
+    .await?;
+    let (id, existing_track) = existing.ok_or_else(|| {
+        StoreError::InvalidInput("membership conflict without an existing row".to_owned())
+    })?;
+    if existing_track != track_id.raw() {
+        return Err(StoreError::MembershipPositionTaken {
+            release_id: membership.release_id.raw(),
+            disc_number: disc,
+            position,
+        });
+    }
+    Ok((
+        MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+        false,
+    ))
+}
+
+/// Read a canonical Track reference by key.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] when the Track is absent/retired.
+pub async fn track_ref(
+    pool: &PgPool,
+    track: TrackId,
+) -> Result<super::catalog::TrackRef, StoreError> {
+    let row: Option<(i64, Uuid, String)> = sqlx::query_as(
+        "SELECT id, public_id, title FROM track WHERE id = $1 AND retired_at IS NULL",
+    )
+    .bind(track.raw())
+    .fetch_optional(pool)
+    .await?;
+    let (id, public_id, title) = row.ok_or(StoreError::NotFound)?;
+    Ok(super::catalog::TrackRef {
+        id: TrackId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+        public_id: PublicId::from_uuid(public_id),
+        title,
+    })
+}

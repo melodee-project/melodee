@@ -1,0 +1,918 @@
+import {
+  deleteJson,
+  deleteNoContent,
+  getBlob,
+  getJson,
+  getText,
+  postBinary,
+  postJson,
+  postNoContent,
+  putJson,
+  putNoContent,
+} from "./transport";
+import type {
+  AccountCapability,
+  AccountSession,
+  AdminAccount,
+  AdminAccountPage,
+  ArtworkResponse,
+  Assessment,
+  AuthCapabilities,
+  AutomationScope,
+  AutomationToken,
+  AutomationTokenIssued,
+  CalibrationReport,
+  Capabilities,
+  CompatibilityCredential,
+  CompatibilityCredentialCreated,
+  CompatibilityCredentialList,
+  CompatibilityProtocol,
+  CorrectionDocument,
+  CorrectionImportReport,
+  GenreRegistry,
+  InboundEntry,
+  InboxNotification,
+  JobControl,
+  JobInventoryPage,
+  JobSchedule,
+  JobSnapshot,
+  LegacyInventory,
+  LegacyPreview,
+  Liveness,
+  Lock,
+  MergeResult,
+  MoveJobResult,
+  MoveResult,
+  NotificationDelivery,
+  NotificationInbox,
+  NotificationMarked,
+  NotificationSubscriptionList,
+  NotificationTest,
+  PageArtist,
+  PageRelease,
+  PageTrack,
+  PreferredAsset,
+  ProviderCircuit,
+  QueuedJob,
+  ReassessResult,
+  ReconcileReport,
+  ReleaseDetail,
+  ReportCatalog,
+  ReportIngestion,
+  ReportJobs,
+  ReportProviders,
+  ReportQuality,
+  ReportSnapshotMeta,
+  ReportStorage,
+  ReviewDetail,
+  ReviewPage,
+  Revision,
+  SearchResponse,
+  SnapshotCreated,
+  SnapshotKind,
+  StorageAssetPage,
+  StorageVolume,
+  TrackDetail,
+  TrackLocks,
+} from "./types";
+
+const enc = encodeURIComponent;
+
+function query(
+  params: Record<string, string | number | boolean | undefined | null>,
+): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+// ---------------------------------------------------------------------------
+// Session, health and discovery
+// ---------------------------------------------------------------------------
+
+export const getCapabilities = (signal?: AbortSignal): Promise<Capabilities> =>
+  getJson("getCapabilities", "/api/v1/capabilities", signal);
+
+export const getAuthCapabilities = (signal?: AbortSignal): Promise<AuthCapabilities> =>
+  getJson("getAuthCapabilities", "/api/v1/auth/capabilities", signal);
+
+export const getHealth = (signal?: AbortSignal): Promise<Liveness> =>
+  getJson("healthz", "/healthz", signal);
+
+export const logout = (): Promise<void> => postNoContent("/api/v1/auth/logout");
+
+/** Fetch the served OpenAPI document as text for the drift comparison. */
+export const getServedOpenApi = (signal?: AbortSignal): Promise<string> =>
+  getText("/api/v1/openapi.json", signal);
+
+export const getMetrics = (signal?: AbortSignal): Promise<string> =>
+  getText("/api/v1/admin/metrics", signal);
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+export const searchCatalog = (
+  q: string,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<SearchResponse> =>
+  getJson("search", `/api/v1/search${query({ q, limit })}`, signal);
+
+export const listTracks = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<PageTrack> =>
+  getJson("listTracks", `/api/v1/tracks${query({ limit, cursor })}`, signal);
+
+export const getTrack = (trackId: string, signal?: AbortSignal): Promise<TrackDetail> =>
+  getJson("getTrack", `/api/v1/tracks/${enc(trackId)}`, signal);
+
+export const listArtists = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<PageArtist> =>
+  getJson("listArtists", `/api/v1/artists${query({ limit, cursor })}`, signal);
+
+export const listReleases = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<PageRelease> =>
+  getJson("listReleases", `/api/v1/releases${query({ limit, cursor })}`, signal);
+
+export const getRelease = (
+  releaseId: string,
+  signal?: AbortSignal,
+): Promise<ReleaseDetail> =>
+  getJson("getRelease", `/api/v1/releases/${enc(releaseId)}`, signal);
+
+export const listGenres = (signal?: AbortSignal): Promise<GenreRegistry> =>
+  getJson("listGenres", "/api/v1/genres", signal);
+
+// ---------------------------------------------------------------------------
+// Editorial corrections, locks, quality and artwork
+// ---------------------------------------------------------------------------
+
+export type LockField = {
+  field: string;
+  value: string;
+  reason: string;
+  actor?: string;
+};
+
+export const getTrackLocks = (
+  trackId: string,
+  signal?: AbortSignal,
+): Promise<TrackLocks> =>
+  getJson("adminTrackLocks", `/api/v1/admin/tracks/${enc(trackId)}/locks`, signal);
+
+export const setTrackLock = (
+  trackId: string,
+  field: string,
+  value: string,
+  reason: string,
+) =>
+  putNoContent(`/api/v1/admin/tracks/${enc(trackId)}/locks/${enc(field)}`, {
+    value,
+    reason,
+  });
+
+export const releaseTrackLock = (trackId: string, field: string) =>
+  deleteNoContent(`/api/v1/admin/tracks/${enc(trackId)}/locks/${enc(field)}`);
+
+export const lockTrackAsset = (trackId: string, reason: string) =>
+  putNoContent(`/api/v1/admin/tracks/${enc(trackId)}/asset-lock`, { reason });
+
+export const releaseTrackAsset = (trackId: string) =>
+  deleteNoContent(`/api/v1/admin/tracks/${enc(trackId)}/asset-lock`);
+
+export const getReleaseLocks = (
+  releaseId: string,
+  signal?: AbortSignal,
+): Promise<Lock[]> =>
+  getJson(
+    "adminReleaseLocks",
+    `/api/v1/admin/releases/${enc(releaseId)}/locks`,
+    signal,
+  );
+
+export const setReleaseLock = (
+  releaseId: string,
+  field: string,
+  value: string,
+  reason: string,
+) =>
+  putNoContent(`/api/v1/admin/releases/${enc(releaseId)}/locks/${enc(field)}`, {
+    value,
+    reason,
+  });
+
+export const releaseReleaseLock = (releaseId: string, field: string) =>
+  deleteNoContent(`/api/v1/admin/releases/${enc(releaseId)}/locks/${enc(field)}`);
+
+export const getArtistLocks = (
+  artistId: string,
+  signal?: AbortSignal,
+): Promise<Lock[]> =>
+  getJson("adminArtistLocks", `/api/v1/admin/artists/${enc(artistId)}/locks`, signal);
+
+export const setArtistLock = (
+  artistId: string,
+  field: string,
+  value: string,
+  reason: string,
+) =>
+  putNoContent(`/api/v1/admin/artists/${enc(artistId)}/locks/${enc(field)}`, {
+    value,
+    reason,
+  });
+
+export const releaseArtistLock = (artistId: string, field: string) =>
+  deleteNoContent(`/api/v1/admin/artists/${enc(artistId)}/locks/${enc(field)}`);
+
+export const createArtistAlias = (artistId: string, name: string, scope: string) =>
+  postNoContent(`/api/v1/admin/artists/${enc(artistId)}/aliases`, { name, scope });
+
+export const recordMatchDecision = (body: {
+  scopeNamespace: string;
+  scopeValue: string;
+  subjectKind: "artist" | "release" | "track";
+  subjectId: string;
+  decision: "accept" | "reject";
+  evidenceRef?: string | null;
+  reason: string;
+}): Promise<{ id: string; decision: string }> =>
+  postJson("adminRecordMatchDecision", "/api/v1/admin/match-decisions", body);
+
+export const listReviews = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ReviewPage> =>
+  getJson(
+    "adminListReviews",
+    `/api/v1/admin/reviews${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const getReview = (
+  reviewId: string,
+  signal?: AbortSignal,
+): Promise<ReviewDetail> =>
+  getJson("adminGetReview", `/api/v1/admin/reviews/${enc(reviewId)}`, signal);
+
+export const resolveReview = (
+  reviewId: string,
+  state: "resolved" | "rejected",
+  note: string,
+) => postNoContent(`/api/v1/admin/reviews/${enc(reviewId)}/resolve`, { state, note });
+
+export const getTrackQuality = (
+  trackId: string,
+  signal?: AbortSignal,
+): Promise<Assessment> =>
+  getJson("adminTrackQuality", `/api/v1/admin/tracks/${enc(trackId)}/quality`, signal);
+
+/** The reassess endpoint accepts a bounded filter object. Only the documented
+ * empty request and a single Track id are used by this UI. */
+export const reassessQuality = (body: Record<string, never> | { trackId: string }) =>
+  postJson<ReassessResult>(
+    "adminReassessQuality",
+    "/api/v1/admin/quality/reassess",
+    body,
+  );
+
+export const getQualityCalibration = (
+  signal?: AbortSignal,
+): Promise<CalibrationReport> =>
+  getJson("adminQualityCalibration", "/api/v1/admin/quality/calibration", signal);
+
+export const mergeTrack = (
+  sourceTrackId: string,
+  targetTrackId: string,
+  reason: string,
+): Promise<MergeResult> =>
+  postJson("adminMergeTrack", `/api/v1/admin/tracks/${enc(sourceTrackId)}/merge`, {
+    targetTrackId,
+    reason,
+  });
+
+export const splitMerge = (mergeId: string, reason: string) =>
+  postNoContent(`/api/v1/admin/merges/${enc(mergeId)}/split`, { reason });
+
+export const setReleaseClassification = (
+  releaseId: string,
+  classification: string,
+  expectedRevision: number,
+  reason: string,
+): Promise<Revision> =>
+  putJson(
+    "adminSetReleaseClassification",
+    `/api/v1/admin/releases/${enc(releaseId)}/classification`,
+    { classification, expectedRevision, reason },
+  );
+
+export const setPreferredAsset = (trackId: string, assetId: string) =>
+  postNoContent(`/api/v1/admin/tracks/${enc(trackId)}/preferred`, { assetId });
+
+export const setTrackGenres = (trackId: string, genres: string[]): Promise<string[]> =>
+  putJson("setTrackGenres", `/api/v1/admin/tracks/${enc(trackId)}/genres`, { genres });
+
+export const exportCorrections = (signal?: AbortSignal): Promise<CorrectionDocument> =>
+  getJson("adminExportCorrections", "/api/v1/admin/corrections/export", signal);
+
+/**
+ * Import a portable correction document. The committed API accepts
+ * `?dryRun=true|false`, but the pinned OpenAPI does not publish that query
+ * parameter. The UI exposes the validated dry run and keeps the applying import
+ * disabled until the contract documents preview semantics (`contract-gaps.md`).
+ */
+export const importCorrections = (
+  document: CorrectionDocument,
+  dryRun: boolean,
+): Promise<CorrectionImportReport> =>
+  postJson(
+    "adminImportCorrections",
+    `/api/v1/admin/corrections/import${query({ dryRun })}`,
+    document,
+  );
+
+export const uploadArtwork = (
+  ownerKind: string,
+  ownerId: string,
+  file: Blob,
+  contentType: "image/jpeg" | "image/png",
+): Promise<ArtworkResponse> =>
+  postBinary(
+    "adminUploadArtwork",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}`,
+    file,
+    contentType,
+  );
+
+export const fetchProviderArtwork = (
+  ownerKind: string,
+  ownerId: string,
+  url: string,
+): Promise<ArtworkResponse> =>
+  postJson(
+    "adminFetchProviderArtwork",
+    `/api/v1/admin/artworks/${enc(ownerKind)}/${enc(ownerId)}/fetch`,
+    { url },
+  );
+
+export const getArtworkVariant = (
+  basePath: string,
+  size: number,
+  signal?: AbortSignal,
+): Promise<Blob> => getBlob(`${basePath}/${size}`, signal);
+
+export const pruneArtwork = (keepRevisions: number) =>
+  postJson<{ keepRevisions: number; removed: number; filesRemoved: number }>(
+    "adminPruneArtwork",
+    "/api/v1/admin/artworks/prune",
+    { keepRevisions },
+  );
+
+export const pruneArtworkCache = (maxBytes: number) =>
+  postJson<{
+    maxBytes: number;
+    beforeBytes: number;
+    afterBytes: number;
+    removedVariants: number;
+    filesRemoved: number;
+  }>("adminPruneArtworkCache", "/api/v1/admin/artworks/prune-cache", { maxBytes });
+
+// ---------------------------------------------------------------------------
+// Jobs, schedules and controls
+// ---------------------------------------------------------------------------
+
+export type JobFilters = {
+  state?: string;
+  kind?: string;
+  schedule?: string;
+  volume?: string;
+  active?: boolean;
+  fromMillis?: number;
+  toMillis?: number;
+};
+
+export const listJobs = (
+  limit: number,
+  cursor: string | null,
+  filters: JobFilters,
+  signal?: AbortSignal,
+): Promise<JobInventoryPage> =>
+  getJson(
+    "adminListJobs",
+    `/api/v1/admin/jobs${query({ limit, cursor, ...filters })}`,
+    signal,
+  );
+
+export const getJob = (jobId: string, signal?: AbortSignal): Promise<JobSnapshot> =>
+  getJson("adminGetJob", `/api/v1/admin/jobs/${enc(jobId)}`, signal);
+
+export const cancelJob = (jobId: string, reason: string): Promise<JobSnapshot> =>
+  postJson("adminCancelJob", `/api/v1/admin/jobs/${enc(jobId)}/cancel`, { reason });
+
+export const retryJob = (jobId: string, reason: string): Promise<JobSnapshot> =>
+  postJson("adminRetryJob", `/api/v1/admin/jobs/${enc(jobId)}/retry`, { reason });
+
+export const enqueueIngest = (body: {
+  volume: string;
+  sourcePath: string;
+  generation: number;
+  currentYear: number;
+  mainArtistKind: string;
+  creditKind: string;
+}): Promise<QueuedJob> => postJson("enqueueIngest", "/api/v1/admin/jobs/ingest", body);
+
+export const enqueueNormalize = (body: {
+  volume: string;
+  sourcePath: string;
+  outputPath: string;
+}): Promise<QueuedJob> =>
+  postJson("enqueueNormalize", "/api/v1/admin/jobs/normalize", body);
+
+export const listJobControls = (signal?: AbortSignal): Promise<JobControl[]> =>
+  getJson("adminListJobControls", "/api/v1/admin/job-controls", signal);
+
+export const updateJobControl = (
+  kind: string,
+  body: {
+    enabled: boolean;
+    paused: boolean;
+    maxRunning: number;
+    priorityDelta: number;
+    timeoutMs: number;
+    maxAttempts: number;
+    retryDelayMs: number;
+    batchSize: number;
+    expectedRevision: number;
+  },
+): Promise<Revision> =>
+  putJson("adminUpdateJobControl", `/api/v1/admin/job-controls/${enc(kind)}`, body);
+
+export const listJobSchedules = (signal?: AbortSignal): Promise<JobSchedule[]> =>
+  getJson("adminListJobSchedules", "/api/v1/admin/job-schedules", signal);
+
+export const createJobSchedule = (body: {
+  kind: string;
+  intervalMs: number;
+  nextRunAtMillis: number;
+  overlapPolicy?: string;
+  payload?: string | null;
+}): Promise<JobSchedule> =>
+  postJson("adminCreateJobSchedule", "/api/v1/admin/job-schedules", body);
+
+export const updateJobSchedule = (
+  scheduleId: string,
+  enabled: boolean,
+  expectedRevision: number,
+): Promise<Revision> =>
+  putJson("adminUpdateJobSchedule", `/api/v1/admin/job-schedules/${enc(scheduleId)}`, {
+    enabled,
+    expectedRevision,
+  });
+
+export const deleteJobSchedule = (scheduleId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/admin/job-schedules/${enc(scheduleId)}`);
+
+export const runDueJobSchedules = (): Promise<{ enqueued: number }> =>
+  postJson("adminRunDueJobSchedules", "/api/v1/admin/job-schedules/run-due", {});
+
+// ---------------------------------------------------------------------------
+// Storage
+// ---------------------------------------------------------------------------
+
+export const listStorageVolumes = (signal?: AbortSignal): Promise<StorageVolume[]> =>
+  getJson("adminListStorageVolumes", "/api/v1/admin/storage/volumes", signal);
+
+export const updateStorageVolume = (
+  volumeId: string,
+  body: {
+    status: string;
+    priority: number;
+    minFreeBytes?: number;
+    expectedOwnerEpoch: number;
+  },
+): Promise<StorageVolume> =>
+  putJson(
+    "adminUpdateStorageVolume",
+    `/api/v1/admin/storage/volumes/${enc(volumeId)}`,
+    body,
+  );
+
+export type AssetFilters = {
+  volume?: string;
+  format?: string;
+  availability?: string;
+  integrity?: string;
+  preferred?: boolean;
+  quarantined?: boolean;
+  locked?: boolean;
+  track?: string;
+  fromMillis?: number;
+  toMillis?: number;
+};
+
+export const listStorageAssets = (
+  limit: number,
+  cursor: string | null,
+  filters: AssetFilters,
+  signal?: AbortSignal,
+): Promise<StorageAssetPage> =>
+  getJson(
+    "adminListStorageAssets",
+    `/api/v1/admin/storage/assets${query({ limit, cursor, ...filters })}`,
+    signal,
+  );
+
+export const browseInbound = (
+  volume: string,
+  path: string,
+  limit: number,
+  signal?: AbortSignal,
+): Promise<InboundEntry[]> =>
+  getJson(
+    "adminBrowseInbound",
+    `/api/v1/admin/storage/inbound${query({ volume, path, limit })}`,
+    signal,
+  );
+
+export const enqueueStorageMove = (
+  assetId: string,
+  targetVolumeId: string,
+): Promise<MoveJobResult> =>
+  postJson(
+    "adminEnqueueStorageMove",
+    `/api/v1/admin/storage/assets/${enc(assetId)}/move-jobs`,
+    { targetVolumeId },
+  );
+
+/** Direct synchronous move. The UI prefers the durable move-job endpoint and
+ * exposes this only with a documented warning. */
+export const moveAssetDirect = (
+  assetId: string,
+  targetVolumeId: string,
+  targetOwnerEpoch: number,
+): Promise<MoveResult> =>
+  postJson("adminMoveAsset", `/api/v1/admin/storage/assets/${enc(assetId)}/move`, {
+    targetVolumeId,
+    targetOwnerEpoch,
+  });
+
+export const quarantineAsset = (assetId: string): Promise<void> =>
+  postNoContent(`/api/v1/admin/storage/assets/${enc(assetId)}/quarantine`);
+
+export const releaseAssetQuarantine = (assetId: string): Promise<void> =>
+  postNoContent(`/api/v1/admin/storage/assets/${enc(assetId)}/release-quarantine`);
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+export type ReportRange = {
+  fromMillis?: number;
+  toMillis?: number;
+  timezone?: string;
+};
+
+function reportParams(range: ReportRange): string {
+  return query({
+    format: "json",
+    fromMillis: range.fromMillis,
+    toMillis: range.toMillis,
+    timezone: range.timezone,
+  });
+}
+
+export const getReportCatalog = (signal?: AbortSignal): Promise<ReportCatalog> =>
+  getJson(
+    "adminReportCatalog",
+    `/api/v1/admin/reports/catalog${query({ format: "json" })}`,
+    signal,
+  );
+
+export const getReportStorage = (signal?: AbortSignal): Promise<ReportStorage> =>
+  getJson(
+    "adminReportStorage",
+    `/api/v1/admin/reports/storage${query({ format: "json" })}`,
+    signal,
+  );
+
+export const getReportProviders = (signal?: AbortSignal): Promise<ReportProviders> =>
+  getJson(
+    "adminReportProviders",
+    `/api/v1/admin/reports/providers${query({ format: "json" })}`,
+    signal,
+  );
+
+export const getReportJobs = (signal?: AbortSignal): Promise<ReportJobs> =>
+  getJson(
+    "adminReportJobs",
+    `/api/v1/admin/reports/jobs${query({ format: "json" })}`,
+    signal,
+  );
+
+export const getReportQuality = (signal?: AbortSignal): Promise<ReportQuality> =>
+  getJson(
+    "adminReportQuality",
+    `/api/v1/admin/reports/quality${query({ format: "json" })}`,
+    signal,
+  );
+
+export const getReportIngestion = (
+  range: ReportRange,
+  signal?: AbortSignal,
+): Promise<ReportIngestion> =>
+  getJson(
+    "adminReportIngestion",
+    `/api/v1/admin/reports/ingestion${reportParams(range)}`,
+    signal,
+  );
+
+export const fetchReportCsv = (
+  kind: "catalog" | "storage" | "providers" | "jobs" | "quality" | "ingestion",
+  range: ReportRange = {},
+): Promise<string> =>
+  getText(
+    `/api/v1/admin/reports/${kind}${query({
+      format: "csv",
+      fromMillis: range.fromMillis,
+      toMillis: range.toMillis,
+      timezone: range.timezone,
+    })}`,
+  );
+
+export const listReportSnapshots = (
+  signal?: AbortSignal,
+): Promise<ReportSnapshotMeta[]> =>
+  getJson("adminListReportSnapshots", "/api/v1/admin/reports/snapshots", signal);
+
+export const captureReportSnapshot = (kind: SnapshotKind): Promise<SnapshotCreated> =>
+  postJson("adminCaptureReportSnapshot", "/api/v1/admin/reports/snapshots", { kind });
+
+/** Snapshot payloads are a generic object in the pinned contract. The caller
+ * renders a bounded JSON fallback rather than inventing a schema. */
+export const getReportSnapshot = (
+  snapshotId: string,
+  signal?: AbortSignal,
+): Promise<Record<string, unknown>> =>
+  getJson(
+    "adminGetReportSnapshot",
+    `/api/v1/admin/reports/snapshots/${enc(snapshotId)}`,
+    signal,
+  );
+
+// ---------------------------------------------------------------------------
+// Accounts, sessions and credentials
+// ---------------------------------------------------------------------------
+
+export const listAdminAccounts = (
+  limit: number,
+  cursor: string | null,
+  q: string,
+  signal?: AbortSignal,
+): Promise<AdminAccountPage> =>
+  getJson(
+    "listAdminAccounts",
+    `/api/v1/admin/accounts${query({ limit, cursor, q })}`,
+    signal,
+  );
+
+export const getAdminAccount = (
+  accountId: string,
+  signal?: AbortSignal,
+): Promise<AdminAccount> =>
+  getJson("getAdminAccount", `/api/v1/admin/accounts/${enc(accountId)}`, signal);
+
+export const setAdminAccountStatus = (
+  accountId: string,
+  status: "active" | "disabled",
+): Promise<AdminAccount> =>
+  putJson("setAdminAccountStatus", `/api/v1/admin/accounts/${enc(accountId)}/status`, {
+    status,
+  });
+
+export const grantAdminAccountCapability = (
+  accountId: string,
+  capability: AccountCapability,
+): Promise<void> =>
+  putNoContent(
+    `/api/v1/admin/accounts/${enc(accountId)}/capabilities/${enc(capability)}`,
+  );
+
+export const revokeAdminAccountCapability = (
+  accountId: string,
+  capability: AccountCapability,
+): Promise<void> =>
+  deleteNoContent(
+    `/api/v1/admin/accounts/${enc(accountId)}/capabilities/${enc(capability)}`,
+  );
+
+export const revokeAdminAccountSessions = (
+  accountId: string,
+): Promise<{ revoked: number }> =>
+  deleteJson(
+    "revokeAdminAccountSessions",
+    `/api/v1/admin/accounts/${enc(accountId)}/sessions`,
+  );
+
+export const listSessions = (signal?: AbortSignal): Promise<AccountSession[]> =>
+  getJson("listSessions", "/api/v1/auth/sessions", signal);
+
+export const revokeSession = (sessionId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/auth/sessions/${enc(sessionId)}`);
+
+/** Returns the server-reported count when present; never used for authorization. */
+export const revokeOtherSessions = async (): Promise<number> => {
+  await deleteNoContent("/api/v1/auth/sessions");
+  return 0;
+};
+
+export const listAutomationTokens = (
+  signal?: AbortSignal,
+): Promise<AutomationToken[]> =>
+  getJson("listAutomationTokens", "/api/v1/auth/automation-tokens", signal);
+
+export const issueAutomationToken = (body: {
+  name: string;
+  purpose: string;
+  expiresAtMillis: number;
+  scopes: AutomationScope[];
+}): Promise<AutomationTokenIssued> =>
+  postJson("issueAutomationToken", "/api/v1/auth/automation-tokens", body);
+
+export const revokeAutomationToken = (tokenId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/auth/automation-tokens/${enc(tokenId)}`);
+
+export const listCompatibilityCredentials = (
+  protocol: CompatibilityProtocol | null,
+  signal?: AbortSignal,
+): Promise<CompatibilityCredential[]> =>
+  getJson<CompatibilityCredentialList>(
+    "listCompatibilityCredentials",
+    `/api/v1/auth/compatibility-credentials${query({ protocol })}`,
+    signal,
+  ).then((page) => page.items);
+
+export const createCompatibilityCredential = (
+  protocol: CompatibilityProtocol,
+  label: string,
+): Promise<CompatibilityCredentialCreated> =>
+  postJson("createCompatibilityCredential", "/api/v1/auth/compatibility-credentials", {
+    protocol,
+    label,
+  });
+
+export const revokeCompatibilityCredential = (credentialId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/auth/compatibility-credentials/${enc(credentialId)}`);
+
+export const listProviderCircuits = (
+  signal?: AbortSignal,
+): Promise<ProviderCircuit[]> =>
+  getJson("adminListProviderCircuits", "/api/v1/admin/providers/circuits", signal);
+
+export const resetProviderCircuit = (host: string): Promise<void> =>
+  deleteNoContent(`/api/v1/admin/providers/circuits/${enc(host)}`);
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+export const listNotificationDeliveries = (
+  limit: number,
+  signal?: AbortSignal,
+): Promise<NotificationDelivery[]> =>
+  getJson(
+    "adminListNotifications",
+    `/api/v1/admin/notifications${query({ limit })}`,
+    signal,
+  );
+
+export const testNotification = (): Promise<NotificationTest> =>
+  postJson("adminTestNotification", "/api/v1/admin/notifications/test", {});
+
+export const getNotificationSubscriptions = (
+  signal?: AbortSignal,
+): Promise<NotificationSubscriptionList> =>
+  getJson(
+    "getNotificationSubscriptions",
+    "/api/v1/auth/notification-subscriptions",
+    signal,
+  );
+
+export const setNotificationSubscriptions = (
+  items: NotificationSubscriptionList["items"],
+): Promise<NotificationSubscriptionList> =>
+  putJson("setNotificationSubscriptions", "/api/v1/auth/notification-subscriptions", {
+    items,
+  });
+
+export const listInbox = (
+  limit: number,
+  unreadOnly: boolean,
+  signal?: AbortSignal,
+): Promise<NotificationInbox> =>
+  getJson(
+    "listInboxNotifications",
+    `/api/v1/notifications${query({ limit, unreadOnly })}`,
+    signal,
+  );
+
+export const markNotificationRead = (notificationId: string): Promise<void> =>
+  putNoContent(`/api/v1/notifications/${enc(notificationId)}/read`);
+
+export const markAllNotificationsRead = (): Promise<NotificationMarked> =>
+  putJson("markAllNotificationsRead", "/api/v1/notifications/read-all", {});
+
+// ---------------------------------------------------------------------------
+// Legacy migration preview
+// ---------------------------------------------------------------------------
+
+export const getLegacyTrackFields = (signal?: AbortSignal): Promise<LegacyInventory> =>
+  getJson("adminLegacyTrackFields", "/api/v1/admin/legacy/track-fields", signal);
+
+export const previewLegacy = (
+  document: Record<string, unknown>,
+): Promise<LegacyPreview> =>
+  postJson("adminLegacyPreview", "/api/v1/admin/legacy/preview", document);
+
+export const reconcileLegacy = (
+  document: Record<string, unknown>,
+): Promise<ReconcileReport> =>
+  postJson("adminLegacyReconcile", "/api/v1/admin/legacy/reconcile", document);
+
+export type {
+  AccountCapability,
+  AccountSession,
+  AdminAccount,
+  AdminAccountPage,
+  ArtworkResponse,
+  Assessment,
+  AuthCapabilities,
+  AutomationScope,
+  AutomationToken,
+  AutomationTokenIssued,
+  CalibrationReport,
+  Capabilities,
+  CompatibilityCredential,
+  CompatibilityCredentialCreated,
+  CompatibilityCredentialList,
+  CompatibilityProtocol,
+  CorrectionDocument,
+  CorrectionImportReport,
+  GenreRegistry,
+  InboundEntry,
+  InboxNotification,
+  JobControl,
+  JobInventoryPage,
+  JobSchedule,
+  JobSnapshot,
+  LegacyInventory,
+  LegacyPreview,
+  Liveness,
+  Lock,
+  MergeResult,
+  MoveJobResult,
+  MoveResult,
+  NotificationDelivery,
+  NotificationInbox,
+  NotificationMarked,
+  NotificationSubscriptionList,
+  NotificationTest,
+  PageArtist,
+  PageRelease,
+  PageTrack,
+  PreferredAsset,
+  ProviderCircuit,
+  QueuedJob,
+  ReassessResult,
+  ReconcileReport,
+  ReleaseDetail,
+  ReportCatalog,
+  ReportIngestion,
+  ReportJobs,
+  ReportProviders,
+  ReportQuality,
+  ReportSnapshotMeta,
+  ReportStorage,
+  ReviewDetail,
+  ReviewPage,
+  Revision,
+  SearchResponse,
+  SnapshotCreated,
+  SnapshotKind,
+  StorageAssetPage,
+  StorageVolume,
+  TrackDetail,
+  TrackLocks,
+};

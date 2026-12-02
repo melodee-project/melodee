@@ -1,0 +1,27 @@
+.env
+.env.*
+!.env.example
+config/api.env
+secrets/
+data/
+cli-work/
+backups/
+compose.override.yaml
+compose.override.yml
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.prechecks-report.json
+artifacts/
+*.zip
+*.pem
+*.key
+*.crt
+*.dump
+.review-tmp/
+.ruff_cache/
+.venv/
+
+# Local development runtime state (credentials, TLS, volumes, fixtures).
+# Anchored: config/dev/ holds reviewed development templates and is committed.
+/dev/

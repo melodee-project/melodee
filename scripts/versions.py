@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Component version consistency for the consolidated repository.
+
+One product version (SemVer) and one version per component: the API is SemVer,
+the Admin UI, Auth UI and CLI are CalVer. This check proves that the root
+product version, the distribution lock, every component `VERSION` file and the
+component package metadata agree. Release tags are `v<SemVer>` for the product
+and `<component>-v<version>` for a component.
+
+    python3 scripts/versions.py check
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SEMVER = re.compile(r"^\d+\.\d+\.\d+$")
+CALVER = re.compile(r"^(?:19|20)\d{2}\.\d{1,2}\.\d+(?:-rc\.\d+)?$")
+COMPONENTS = ("api", "admin-ui", "auth-ui", "cli")
+SCHEMES = {"api": ("SemVer", SEMVER), "admin-ui": ("CalVer", CALVER),
+           "auth-ui": ("CalVer", CALVER), "cli": ("CalVer", CALVER)}
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8").strip()
+
+
+def check() -> list[str]:
+    problems: list[str] = []
+    version = read(ROOT / "VERSION")
+    if not SEMVER.fullmatch(version):
+        problems.append(f"root VERSION {version!r} is not SemVer")
+    lock = json.loads((ROOT / "versions.lock.json").read_text(encoding="utf-8"))
+    if lock.get("distribution_version") != version:
+        problems.append(f"versions.lock.json distribution_version {lock.get('distribution_version')} != VERSION {version}")
+    components = lock.get("components", {})
+    for component in COMPONENTS:
+        scheme, pattern = SCHEMES[component]
+        component_version = read(ROOT / component / "VERSION")
+        if not pattern.fullmatch(component_version):
+            problems.append(f"{component} VERSION {component_version!r} is not {scheme}")
+        locked = components.get(component, {}).get("source_version")
+        if locked != component_version:
+            problems.append(f"versions.lock.json {component} source_version {locked!r} != {component_version!r}")
+
+    api_version = read(ROOT / "api/VERSION")
+    manifest = read(ROOT / "api/Cargo.toml")
+    workspace = re.search(r'^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', manifest, re.MULTILINE | re.DOTALL)
+    if not workspace or workspace.group(1) != api_version:
+        problems.append(f"api Cargo [workspace.package] version does not match api VERSION {api_version}")
+    contract = json.loads((ROOT / "api/openapi/v1/openapi.json").read_text(encoding="utf-8"))
+    if contract.get("info", {}).get("version") != api_version:
+        problems.append(f"OpenAPI info.version {contract.get('info', {}).get('version')} != api VERSION {api_version}")
+
+    for component in ("admin-ui", "auth-ui"):
+        package = json.loads((ROOT / component / "package.json").read_text(encoding="utf-8"))
+        component_version = read(ROOT / component / "VERSION")
+        if package.get("version") != component_version:
+            problems.append(f"{component} package.json version {package.get('version')} != VERSION {component_version}")
+
+    cli_version = read(ROOT / "cli/VERSION")
+    cli_manifest = read(ROOT / "cli/Cargo.toml")
+    package_version = re.search(r'^version\s*=\s*"([^"]+)"', cli_manifest, re.MULTILINE)
+    if not package_version or package_version.group(1) != cli_version:
+        problems.append(f"cli Cargo package version does not match cli VERSION {cli_version}")
+
+    if problems:
+        for problem in problems:
+            print(f"FAIL: {problem}", file=sys.stderr)
+    else:
+        print(
+            f"PASS: product {version} (SemVer); api {api_version} (SemVer); "
+            f"admin-ui {read(ROOT / 'admin-ui/VERSION')}, auth-ui {read(ROOT / 'auth-ui/VERSION')}, "
+            f"cli {cli_version} (CalVer)"
+        )
+    return problems
+
+
+def main() -> int:
+    return 1 if check() else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

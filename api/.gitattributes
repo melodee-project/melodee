@@ -1,0 +1,14 @@
+# Normalize line endings for source and documentation, keep binaries untouched.
+* text=auto eol=lf
+
+*.rs text eol=lf
+*.toml text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf
+
+# Never treat generated artifacts as text.
+Cargo.lock text eol=lf
+*.png binary
+*.jpg binary
+*.mp3 binary

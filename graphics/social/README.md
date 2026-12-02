@@ -1,0 +1,3 @@
+# Social preview
+
+`melodee-1280x640.png` is the initial GitHub social preview and website Open Graph image. It uses the owner-supplied official circular Spectrum badge (seven bars with the two outer bars tallest) without redrawing it. The source image is `website/static/img/melodee-badge-original.webp`. The text layout is a proposed composition; the badge is not a new logo. The website copy must be identical to this file. Upload in the new `melodee` repository under Settings > General > Social preview. Do not replace the `melodee-net` historical mark. Maintain 1280 × 640 pixels and keep under 1 MB. Future component-specific variants require approved naming and artwork.

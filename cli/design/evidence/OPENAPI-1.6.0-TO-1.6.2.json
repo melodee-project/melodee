@@ -1,0 +1,482 @@
+{
+  "schema": "melodee-openapi-diff/1",
+  "from": {
+    "revision": "185adb6",
+    "version": "1.6.0"
+  },
+  "to": {
+    "revision": "480eb9e",
+    "version": "1.6.2"
+  },
+  "counts": {
+    "paths": [
+      102,
+      102
+    ],
+    "operations": [
+      114,
+      114
+    ],
+    "schemas": [
+      89,
+      92
+    ]
+  },
+  "paths_added": [],
+  "paths_removed": [],
+  "operations_added": [],
+  "operations_removed": [],
+  "changed_operations": {
+    "DELETE /api/v1/admin/job-schedules/{schedule_id}": [
+      {
+        "field": "response 404",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Not found",
+            "new": "Unknown schedule"
+          }
+        ]
+      }
+    ],
+    "GET /api/v1/admin/reports/ingestion": [
+      {
+        "field": "query parameter fromMillis",
+        "change": "added",
+        "new": {
+          "name": "fromMillis",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Defaults to toMillis minus 30 days; range maximum 366 days."
+          },
+          "description": "Inclusive range start epoch milliseconds; defaults to now minus 30 days."
+        }
+      },
+      {
+        "field": "query parameter timezone",
+        "change": "added",
+        "new": {
+          "name": "timezone",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "default": "UTC",
+            "description": "IANA timezone name, e.g. America/New_York"
+          },
+          "description": "IANA reporting timezone used to map instants to local calendar days; defaults to UTC."
+        }
+      },
+      {
+        "field": "query parameter toMillis",
+        "change": "added",
+        "new": {
+          "name": "toMillis",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Defaults to the current server instant; fromMillis must not exceed it."
+          },
+          "description": "Inclusive range end epoch milliseconds; defaults to now."
+        }
+      },
+      {
+        "field": "response 422",
+        "change": "added",
+        "new": {
+          "description": "Invalid timezone or report input",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "GET /api/v1/artworks/{artwork_id}/{revision}/{size}": [
+      {
+        "field": "path parameter revision",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/schema/minimum",
+            "change": "added",
+            "new": 1
+          },
+          {
+            "path": "/schema/type",
+            "change": "value",
+            "old": "string",
+            "new": "integer"
+          }
+        ]
+      },
+      {
+        "field": "path parameter size",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/schema/enum",
+            "change": "added",
+            "new": [
+              100,
+              250,
+              500
+            ]
+          },
+          {
+            "path": "/schema/type",
+            "change": "value",
+            "old": "string",
+            "new": "integer"
+          }
+        ]
+      },
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Immutable JPEG variant"
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/admin/artworks/{owner_kind}/{owner_id}": [
+      {
+        "field": "response 201",
+        "change": "added",
+        "new": {
+          "description": "Artwork revision created",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkResponse"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 413",
+        "change": "added",
+        "new": {
+          "description": "Body exceeds the 10 MiB limit"
+        }
+      },
+      {
+        "field": "response 503",
+        "change": "added",
+        "new": {
+          "description": "No writable storage volume"
+        }
+      },
+      {
+        "field": "request content types",
+        "change": "changed",
+        "old": [
+          "application/json"
+        ],
+        "new": [
+          "image/jpeg",
+          "image/png"
+        ]
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json",
+            "change": "removed",
+            "old": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          {
+            "path": "/content/image/jpeg",
+            "change": "added",
+            "new": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          {
+            "path": "/content/image/png",
+            "change": "added",
+            "new": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "added",
+            "new": "Raw JPEG or PNG body, 1 byte..10 MiB. Decoded dimensions must be <=12000 and <=80,000,000 pixels."
+          },
+          {
+            "path": "/required",
+            "change": "value",
+            "old": false,
+            "new": true
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch": [
+      {
+        "field": "response 201",
+        "change": "added",
+        "new": {
+          "description": "Artwork revision created",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtworkResponse"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json/schema/$ref",
+            "change": "added",
+            "new": "#/components/schemas/ArtworkFetchRequest"
+          },
+          {
+            "path": "/content/application/json/schema/type",
+            "change": "removed",
+            "old": "object"
+          },
+          {
+            "path": "/required",
+            "change": "value",
+            "old": false,
+            "new": true
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/automation-tokens": [
+      {
+        "field": "response 422",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Stable error envelope",
+            "new": "Unknown or invalid scope"
+          }
+        ]
+      }
+    ]
+  },
+  "schemas_added": [
+    "ArtworkFetchRequest",
+    "ArtworkResponse",
+    "AutomationScope"
+  ],
+  "schemas_removed": [],
+  "changed_schemas": {
+    "ArtworkFetchRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      }
+    },
+    "ArtworkResponse": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "width",
+          "height",
+          "sizes",
+          "basePath"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "basePath": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "AutomationScope": {
+      "change": "added",
+      "new": {
+        "type": "string",
+        "enum": [
+          "catalog.read",
+          "catalog.favorite.write",
+          "playback.report",
+          "reporting.read",
+          "operations.read",
+          "operations.write",
+          "catalog.admin.read",
+          "catalog.admin.write"
+        ]
+      }
+    },
+    "AutomationToken": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/properties/scopes/items/$ref",
+          "change": "added",
+          "new": "#/components/schemas/AutomationScope"
+        },
+        {
+          "path": "/properties/scopes/items/type",
+          "change": "removed",
+          "old": "string"
+        }
+      ]
+    },
+    "AutomationTokenIssued": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/properties/scopes/items/$ref",
+          "change": "added",
+          "new": "#/components/schemas/AutomationScope"
+        },
+        {
+          "path": "/properties/scopes/items/type",
+          "change": "removed",
+          "old": "string"
+        }
+      ]
+    },
+    "AutomationTokenRequest": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/properties/scopes/items/$ref",
+          "change": "added",
+          "new": "#/components/schemas/AutomationScope"
+        },
+        {
+          "path": "/properties/scopes/items/enum",
+          "change": "removed",
+          "old": [
+            "catalog.read",
+            "catalog.favorite.write",
+            "playback.report"
+          ]
+        },
+        {
+          "path": "/properties/scopes/items/type",
+          "change": "removed",
+          "old": "string"
+        }
+      ]
+    },
+    "DeviceApproval": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/properties/scopes/items/$ref",
+          "change": "added",
+          "new": "#/components/schemas/AutomationScope"
+        },
+        {
+          "path": "/properties/scopes/items/type",
+          "change": "removed",
+          "old": "string"
+        }
+      ]
+    },
+    "DeviceTokenResponse": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/properties/scopes/items/$ref",
+          "change": "added",
+          "new": "#/components/schemas/AutomationScope"
+        },
+        {
+          "path": "/properties/scopes/items/type",
+          "change": "removed",
+          "old": "string"
+        }
+      ]
+    }
+  },
+  "security_schemes_changed": false
+}

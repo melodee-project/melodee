@@ -1,0 +1,357 @@
+import { useEffect, useRef, useState } from "react";
+import { useParams } from "react-router";
+import { TextInput } from "@mantine/core";
+import { IconAlertTriangle, IconPhoto, IconUpload } from "@tabler/icons-react";
+import {
+  fetchProviderArtwork,
+  getArtworkVariant,
+  uploadArtwork,
+} from "../../api/endpoints";
+import type { ArtworkResponse } from "../../api/types";
+import { useMutation } from "../../shared/useMutation";
+import { useCapabilities } from "../capabilities/CapabilitiesProvider";
+import { usePageTitle } from "../../shared/usePageTitle";
+import { useToast } from "../../design-system/Toast";
+import { PageHeader, Panel, Notice, KeyValueList } from "../../design-system/layout";
+import { MutationError } from "../../design-system/AsyncBoundary";
+import { Button, LinkButton } from "../../design-system/Button";
+import { ApiError } from "../../api/errors";
+
+const OWNER_KINDS = ["artist", "release", "track", "playlist"] as const;
+type OwnerKind = (typeof OWNER_KINDS)[number];
+const MAX_BYTES = 10 * 1024 * 1024;
+
+function isOwnerKind(value: string): value is OwnerKind {
+  return (OWNER_KINDS as readonly string[]).includes(value);
+}
+
+function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const created = useRef<string[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let disposed = false;
+    Promise.all(
+      artwork.sizes.map(async (size) => {
+        const blob = await getArtworkVariant(artwork.basePath, size, controller.signal);
+        return { size, url: URL.createObjectURL(blob) };
+      }),
+    )
+      .then((entries) => {
+        if (disposed) {
+          for (const entry of entries) URL.revokeObjectURL(entry.url);
+          return;
+        }
+        created.current = entries.map((entry) => entry.url);
+        setUrls(
+          Object.fromEntries(entries.map((entry) => [String(entry.size), entry.url])),
+        );
+      })
+      .catch((caught) => {
+        if (disposed || (caught instanceof ApiError && caught.kind === "aborted"))
+          return;
+        setError("The artwork derivative could not be read from the API.");
+      });
+    return () => {
+      disposed = true;
+      controller.abort();
+      for (const url of created.current) URL.revokeObjectURL(url);
+      created.current = [];
+    };
+  }, [artwork.basePath, artwork.revision, artwork.sizes]);
+
+  return (
+    <div className="stack-sm">
+      {error ? (
+        <Notice tone="warning" title="Preview unavailable">
+          {error}
+        </Notice>
+      ) : null}
+      <div className="button-row" style={{ alignItems: "flex-start" }}>
+        {artwork.sizes.map((size) => (
+          <figure key={size} style={{ margin: 0 }}>
+            {urls[String(size)] ? (
+              <img
+                src={urls[String(size)]}
+                width={Math.min(size, 160)}
+                height={Math.min(size, 160)}
+                alt={`Artwork derivative at ${size} pixels`}
+                style={{
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
+                  objectFit: "cover",
+                }}
+              />
+            ) : (
+              <div
+                className="skeleton"
+                style={{
+                  width: Math.min(size, 160),
+                  height: Math.min(size, 160),
+                  margin: 0,
+                }}
+              />
+            )}
+            <figcaption
+              className="tiny subtle"
+              style={{ textAlign: "center", marginTop: 4 }}
+            >
+              {size}px
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <KeyValueList
+        items={[
+          {
+            term: "Artwork id",
+            value: <span className="mono-block">{artwork.id}</span>,
+          },
+          { term: "Revision", value: artwork.revision },
+          { term: "Source size", value: `${artwork.width} × ${artwork.height}` },
+          { term: "Derivatives", value: artwork.sizes.join(", ") },
+          {
+            term: "Base path",
+            value: <span className="mono-block">{artwork.basePath}</span>,
+          },
+        ]}
+      />
+    </div>
+  );
+}
+
+export function ArtworkPage() {
+  const params = useParams();
+  const ownerKind = params.ownerKind ?? "";
+  const ownerId = params.ownerId ?? "";
+  usePageTitle("Artwork Management");
+  const capabilities = useCapabilities();
+  const catalogDenied = capabilities.check("admin_catalog") === "denied";
+  const { notify } = useToast();
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [artwork, setArtwork] = useState<ArtworkResponse | null>(null);
+  const [providerUrl, setProviderUrl] = useState("");
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const upload = useMutation(
+    (input: { blob: Blob; type: "image/jpeg" | "image/png" }) =>
+      uploadArtwork(ownerKind, ownerId, input.blob, input.type),
+  );
+  const fetchProvider = useMutation((url: string) =>
+    fetchProviderArtwork(ownerKind, ownerId, url),
+  );
+
+  if (!isOwnerKind(ownerKind)) {
+    return (
+      <>
+        <PageHeader title="Artwork Management" />
+        <Notice tone="danger" title="Unsupported owner kind">
+          The route accepts only <span className="mono">{OWNER_KINDS.join(", ")}</span>.
+          Received <span className="mono">{ownerKind || "none"}</span>.
+        </Notice>
+      </>
+    );
+  }
+
+  const ownerLink =
+    ownerKind === "track"
+      ? `/library/tracks/${ownerId}`
+      : ownerKind === "release"
+        ? `/library/releases/${ownerId}`
+        : ownerKind === "artist"
+          ? `/library/artists/${ownerId}`
+          : null;
+
+  return (
+    <>
+      <PageHeader
+        title="Artwork Management"
+        description={`Manage revisioned artwork for one ${ownerKind}. Uploads are real image bytes; the server writes derivatives through the storage boundary.`}
+        actions={
+          <>
+            {ownerLink ? <LinkButton to={ownerLink}>Open owner</LinkButton> : null}
+            <LinkButton to="/library/artwork/maintenance">Maintenance</LinkButton>
+          </>
+        }
+      />
+      <Notice tone="info" title="No global artwork inventory">
+        The pinned API publishes no artwork-list or owner-artwork lookup operation. This
+        page starts empty on a cold load and shows artwork only from an upload or
+        provider-fetch response in this session. It does not invent existing artwork or
+        a provider allowlist.
+      </Notice>
+      {catalogDenied ? (
+        <Notice tone="warning" title="Artwork editing is restricted">
+          The server reports that this account lacks{" "}
+          <span className="mono">admin_catalog</span>.
+        </Notice>
+      ) : null}
+      <div className="split">
+        <div className="stack">
+          <Panel title="Upload artwork" icon={<IconUpload size={17} />}>
+            <div className="field">
+              <label htmlFor="artwork-file">Image file</label>
+              <input
+                id="artwork-file"
+                type="file"
+                accept="image/jpeg,image/png"
+                disabled={catalogDenied}
+                onChange={(event) => {
+                  setFileError(null);
+                  const selected = event.currentTarget.files?.[0] ?? null;
+                  if (!selected) {
+                    setFile(null);
+                    return;
+                  }
+                  if (selected.type !== "image/jpeg" && selected.type !== "image/png") {
+                    setFileError(
+                      "Only image/jpeg and image/png are accepted by the API.",
+                    );
+                    setFile(null);
+                    return;
+                  }
+                  if (selected.size === 0 || selected.size > MAX_BYTES) {
+                    setFileError("The file must be between 1 byte and 10 MiB.");
+                    setFile(null);
+                    return;
+                  }
+                  setFile(selected);
+                }}
+              />
+              <small>
+                JPEG or PNG, 1 byte–10 MiB. The browser uploads the selected bytes
+                directly to the API.
+              </small>
+            </div>
+            {fileError ? (
+              <Notice
+                tone="danger"
+                icon={<IconAlertTriangle size={16} />}
+                title="File rejected"
+              >
+                {fileError}
+              </Notice>
+            ) : null}
+            {upload.error ? <MutationError error={upload.error} /> : null}
+            <div className="button-row">
+              <Button
+                variant="primary"
+                icon={<IconUpload size={15} />}
+                pending={upload.pending}
+                disabled={!file || catalogDenied}
+                onClick={async () => {
+                  if (!file) return;
+                  const result = await upload.run({
+                    blob: file,
+                    type: file.type === "image/png" ? "image/png" : "image/jpeg",
+                  });
+                  if (result) {
+                    setArtwork(result);
+                    notify({
+                      tone: "success",
+                      title: "Artwork uploaded",
+                      message: `Revision ${result.revision}.`,
+                    });
+                  }
+                }}
+              >
+                Upload artwork
+              </Button>
+            </div>
+          </Panel>
+
+          <Panel
+            title="Fetch from an allowed provider URL"
+            icon={<IconPhoto size={17} />}
+          >
+            <div className="field">
+              <label htmlFor="artwork-url">Provider artwork URL</label>
+              <TextInput
+                id="artwork-url"
+                value={providerUrl}
+                onChange={(event) => {
+                  setProviderUrl(event.currentTarget.value);
+                  setUrlError(null);
+                }}
+                placeholder="https://…"
+                disabled={catalogDenied}
+                aria-invalid={urlError ? true : undefined}
+              />
+              <small>
+                The server enforces its configured provider host allowlist and circuit
+                breaker. The UI does not add arbitrary hosts.
+              </small>
+            </div>
+            {urlError ? (
+              <span className="field-error" role="alert">
+                {urlError}
+              </span>
+            ) : null}
+            {fetchProvider.error ? <MutationError error={fetchProvider.error} /> : null}
+            <div className="button-row">
+              <Button
+                pending={fetchProvider.pending}
+                disabled={catalogDenied}
+                onClick={async () => {
+                  let parsed: URL;
+                  try {
+                    parsed = new URL(providerUrl);
+                  } catch {
+                    setUrlError("Enter a valid absolute http(s) URL.");
+                    return;
+                  }
+                  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+                    setUrlError("Only http(s) URLs are accepted.");
+                    return;
+                  }
+                  const result = await fetchProvider.run(parsed.toString());
+                  if (result) {
+                    setArtwork(result);
+                    notify({
+                      tone: "success",
+                      title: "Provider artwork imported",
+                      message: `Revision ${result.revision}.`,
+                    });
+                  }
+                }}
+              >
+                Fetch provider artwork
+              </Button>
+            </div>
+          </Panel>
+        </div>
+
+        <div className="stack">
+          <Panel title="Artwork" icon={<IconPhoto size={17} />}>
+            {artwork ? (
+              <ArtworkPreview
+                key={`${artwork.id}:${artwork.revision}`}
+                artwork={artwork}
+              />
+            ) : (
+              <div className="inspector-empty">
+                No artwork has been uploaded or fetched in this session. Existing
+                artwork cannot be listed through the pinned contract.
+              </div>
+            )}
+          </Panel>
+          <Panel title="Owner">
+            <KeyValueList
+              items={[
+                { term: "Owner kind", value: ownerKind },
+                {
+                  term: "Owner id",
+                  value: <span className="mono-block">{ownerId}</span>,
+                },
+                { term: "Upload endpoint", value: `adminUploadArtwork` },
+                { term: "Fetch endpoint", value: `adminFetchProviderArtwork` },
+              ]}
+            />
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}

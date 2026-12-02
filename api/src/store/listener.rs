@@ -1,0 +1,482 @@
+//! Canonical listener state: ratings, dislikes, preferences and genres (S4 C3).
+//!
+//! Every fact follows canonical Track identity. Favorite, rating and dislike are
+//! independent facts: a rating does not imply a favorite and a dislike does not
+//! erase a rating. Preferences are per account and genre exclusions only affect
+//! automatic playback selection.
+
+use melodee_domain::ids::TrackId;
+use melodee_domain::public_id::{PublicId, kind};
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use super::StoreError;
+
+/// One canonical genre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Genre {
+    /// Public id.
+    pub public_id: PublicId<kind::Genre>,
+    /// Registry index (0–127 baseline, 128 Christmas extension).
+    pub id3_index: i32,
+    /// Canonical name.
+    pub name: String,
+    /// Whether this is a Melodee extension rather than upstream ID3.
+    pub extension: bool,
+}
+
+/// Per-account playback preferences.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListenerPreference {
+    /// Automatic playback enabled.
+    pub autoplay_enabled: bool,
+    /// Prefer lossless assets when choosing media.
+    pub prefer_lossless: bool,
+    /// Report qualifying plays.
+    pub scrobble_enabled: bool,
+    /// Excluded canonical genre public ids.
+    pub excluded_genres: Vec<PublicId<kind::Genre>>,
+}
+
+impl Default for ListenerPreference {
+    fn default() -> Self {
+        Self {
+            autoplay_enabled: true,
+            prefer_lossless: false,
+            scrobble_enabled: true,
+            excluded_genres: Vec::new(),
+        }
+    }
+}
+
+/// Resolve an account public id to its database key.
+async fn account_key(pool: &PgPool, account: Uuid) -> Result<i64, StoreError> {
+    let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
+        .bind(account)
+        .fetch_optional(pool)
+        .await?;
+    row.map(|(id,)| id).ok_or(StoreError::NotFound)
+}
+
+/// Set or replace a Track rating (1–5), idempotent per account/Track.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account/Track or invalid rating.
+pub async fn set_rating(
+    pool: &PgPool,
+    account: Uuid,
+    track: TrackId,
+    rating: i16,
+    source: &str,
+) -> Result<(), StoreError> {
+    if !(1..=5).contains(&rating) {
+        return Err(StoreError::InvalidInput(
+            "rating must be between 1 and 5".to_owned(),
+        ));
+    }
+    let account_key = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO track_rating (account_id, track_id, rating, source) VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (account_id, track_id) DO UPDATE SET rating = EXCLUDED.rating, \
+             rated_at = now(), source = EXCLUDED.source",
+    )
+    .bind(account_key)
+    .bind(track.raw())
+    .bind(rating)
+    .bind(source)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove a Track rating; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_rating(
+    pool: &PgPool,
+    account: Uuid,
+    track: TrackId,
+) -> Result<bool, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let result = sqlx::query("DELETE FROM track_rating WHERE account_id = $1 AND track_id = $2")
+        .bind(account_key)
+        .bind(track.raw())
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Set or clear a Track dislike, idempotently.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account/Track.
+pub async fn set_dislike(
+    pool: &PgPool,
+    account: Uuid,
+    track: TrackId,
+    source: &str,
+) -> Result<(), StoreError> {
+    let account_key = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO track_dislike (account_id, track_id, source) VALUES ($1, $2, $3) \
+         ON CONFLICT (account_id, track_id) DO NOTHING",
+    )
+    .bind(account_key)
+    .bind(track.raw())
+    .bind(source)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove a Track dislike; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_dislike(
+    pool: &PgPool,
+    account: Uuid,
+    track: TrackId,
+) -> Result<bool, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let result = sqlx::query("DELETE FROM track_dislike WHERE account_id = $1 AND track_id = $2")
+        .bind(account_key)
+        .bind(track.raw())
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Combined per-Track listener state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackListenerState {
+    /// Favorite.
+    pub favorite: bool,
+    /// Rating 1–5.
+    pub rating: Option<i16>,
+    /// Disliked.
+    pub disliked: bool,
+}
+
+/// Read one Track's listener state for an account.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account or database failure.
+pub async fn track_state(
+    pool: &PgPool,
+    account: Uuid,
+    track: TrackId,
+) -> Result<TrackListenerState, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let row: Option<(bool, Option<i16>, bool)> = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM track_favorite f \
+                          WHERE f.account_id = $1 AND f.track_id = $2), \
+                (SELECT r.rating FROM track_rating r \
+                  WHERE r.account_id = $1 AND r.track_id = $2), \
+                EXISTS (SELECT 1 FROM track_dislike d \
+                          WHERE d.account_id = $1 AND d.track_id = $2)",
+    )
+    .bind(account_key)
+    .bind(track.raw())
+    .fetch_optional(pool)
+    .await?;
+    let (favorite, rating, disliked) =
+        row.ok_or(StoreError::InvalidInput("track state".to_owned()))?;
+    Ok(TrackListenerState {
+        favorite,
+        rating,
+        disliked,
+    })
+}
+
+/// Read or create default preferences for an account.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account or database failure.
+pub async fn preferences(pool: &PgPool, account: Uuid) -> Result<ListenerPreference, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let row: Option<(bool, bool, bool)> = sqlx::query_as(
+        "INSERT INTO account_listener_preference (account_id) VALUES ($1) \
+         ON CONFLICT (account_id) DO UPDATE SET account_id = EXCLUDED.account_id \
+         RETURNING autoplay_enabled, prefer_lossless, scrobble_enabled",
+    )
+    .bind(account_key)
+    .fetch_optional(pool)
+    .await?;
+    let (autoplay_enabled, prefer_lossless, scrobble_enabled) = row.ok_or(StoreError::NotFound)?;
+    let excluded: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT g.public_id FROM account_genre_exclusion e \
+         JOIN genre g ON g.id = e.genre_id WHERE e.account_id = $1 ORDER BY g.id3_index",
+    )
+    .bind(account_key)
+    .fetch_all(pool)
+    .await?;
+    Ok(ListenerPreference {
+        autoplay_enabled,
+        prefer_lossless,
+        scrobble_enabled,
+        excluded_genres: excluded
+            .into_iter()
+            .map(|(id,)| PublicId::from_uuid(id))
+            .collect(),
+    })
+}
+
+/// Replace preferences and the complete genre-exclusion set.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account, unknown genre or database
+/// failure.
+pub async fn set_preferences(
+    pool: &PgPool,
+    account: Uuid,
+    preference: &ListenerPreference,
+) -> Result<(), StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO account_listener_preference \
+         (account_id, autoplay_enabled, prefer_lossless, scrobble_enabled) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (account_id) DO UPDATE SET autoplay_enabled = EXCLUDED.autoplay_enabled, \
+             prefer_lossless = EXCLUDED.prefer_lossless, \
+             scrobble_enabled = EXCLUDED.scrobble_enabled, updated_at = now()",
+    )
+    .bind(account_key)
+    .bind(preference.autoplay_enabled)
+    .bind(preference.prefer_lossless)
+    .bind(preference.scrobble_enabled)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM account_genre_exclusion WHERE account_id = $1")
+        .bind(account_key)
+        .execute(&mut *tx)
+        .await?;
+    for genre in &preference.excluded_genres {
+        let inserted = sqlx::query(
+            "INSERT INTO account_genre_exclusion (account_id, genre_id) \
+             SELECT $1, id FROM genre WHERE public_id = $2 \
+             ON CONFLICT (account_id, genre_id) DO NOTHING",
+        )
+        .bind(account_key)
+        .bind(genre.as_uuid())
+        .execute(&mut *tx)
+        .await?;
+        if inserted.rows_affected() == 0 {
+            let existing: Option<(i64,)> =
+                sqlx::query_as("SELECT id FROM genre WHERE public_id = $1")
+                    .bind(genre.as_uuid())
+                    .fetch_optional(&mut *tx)
+                    .await?;
+            if existing.is_none() {
+                return Err(StoreError::NotFound);
+            }
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// List the canonical genre registry in index order.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn genres(pool: &PgPool) -> Result<Vec<Genre>, StoreError> {
+    let rows: Vec<(Uuid, i32, String, bool)> = sqlx::query_as(
+        "SELECT public_id, id3_index, name, is_extension FROM genre ORDER BY id3_index",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(public_id, id3_index, name, extension)| Genre {
+            public_id: PublicId::from_uuid(public_id),
+            id3_index,
+            name,
+            extension,
+        })
+        .collect())
+}
+
+/// Genres assigned to one Track, in registry order.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_genres(pool: &PgPool, track: TrackId) -> Result<Vec<String>, StoreError> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id \
+         WHERE tg.track_id = $1 ORDER BY g.id3_index",
+    )
+    .bind(track.raw())
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(name,)| name).collect())
+}
+
+/// Replace a Track's canonical genres with canonical names resolved through the
+/// closed registry. Unknown names are rejected; `Other` must be explicit.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an unknown genre and [`StoreError`]
+/// for a missing Track or database failure.
+pub async fn set_track_genres(
+    pool: &PgPool,
+    track: Uuid,
+    names: &[String],
+    source: &str,
+) -> Result<(), StoreError> {
+    let mut tx = pool.begin().await?;
+    let track_key: Option<(i64,)> = sqlx::query_as("SELECT id FROM track WHERE public_id = $1")
+        .bind(track)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let (track_key,) = track_key.ok_or(StoreError::NotFound)?;
+    sqlx::query("DELETE FROM track_genre WHERE track_id = $1")
+        .bind(track_key)
+        .execute(&mut *tx)
+        .await?;
+    for name in names {
+        let inserted = sqlx::query(
+            "INSERT INTO track_genre (track_id, genre_id, source) \
+             SELECT $1, id, $3 FROM genre WHERE name_key = $2 \
+             ON CONFLICT (track_id, genre_id) DO NOTHING",
+        )
+        .bind(track_key)
+        .bind(super::super::genres::normalize_key(name))
+        .bind(source)
+        .execute(&mut *tx)
+        .await?;
+        if inserted.rows_affected() == 0 {
+            let known: Option<(i64,)> = sqlx::query_as("SELECT id FROM genre WHERE name_key = $1")
+                .bind(super::super::genres::normalize_key(name))
+                .fetch_optional(&mut *tx)
+                .await?;
+            if known.is_none() {
+                return Err(StoreError::InvalidInput(format!(
+                    "unknown canonical genre {name:?}"
+                )));
+            }
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Record canonical genres for an ingested Track, mapping observed tag text.
+///
+/// Unknown text is recorded as `Other` only when a claim existed, so a Track with
+/// no genre claim stays distinguishable from one tagged with an unrecognized
+/// value. Returns the canonical names assigned.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn assign_genres_from_tags(
+    pool: &PgPool,
+    track: TrackId,
+    tags: &[String],
+    source: &str,
+) -> Result<Vec<String>, StoreError> {
+    let mut canonical: Vec<&str> = Vec::new();
+    let mut saw_unknown = false;
+    for tag in tags {
+        match crate::genres::canonical_for_tag(tag) {
+            Some(name) => canonical.push(name),
+            None => {
+                if !crate::genres::normalize_key(tag).is_empty() {
+                    saw_unknown = true;
+                }
+            }
+        }
+    }
+    if saw_unknown {
+        canonical.push(crate::genres::other());
+    }
+    canonical.sort_unstable();
+    canonical.dedup();
+    for name in &canonical {
+        sqlx::query(
+            "INSERT INTO track_genre (track_id, genre_id, source) \
+             SELECT $1, id, $3 FROM genre WHERE name_key = $2 \
+             ON CONFLICT (track_id, genre_id) DO NOTHING",
+        )
+        .bind(track.raw())
+        .bind(crate::genres::normalize_key(name))
+        .bind(source)
+        .execute(pool)
+        .await?;
+    }
+    Ok(canonical.into_iter().map(str::to_owned).collect())
+}
+
+/// Record canonical genres for an ingested Track from one observed tag string.
+///
+/// Unknown text resolves to `Other`; a blank tag records nothing. Returns the
+/// canonical names assigned.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn assign_observed_genres(
+    pool: &PgPool,
+    track: TrackId,
+    observed: &str,
+    source: &str,
+) -> Result<Vec<String>, StoreError> {
+    let names = crate::genres::canonical_names_for_observed(observed);
+    for name in &names {
+        sqlx::query(
+            "INSERT INTO track_genre (track_id, genre_id, source) \
+             SELECT $1, id, $3 FROM genre WHERE name_key = $2 \
+             ON CONFLICT (track_id, genre_id) DO NOTHING",
+        )
+        .bind(track.raw())
+        .bind(crate::genres::normalize_key(name))
+        .bind(source)
+        .execute(pool)
+        .await?;
+    }
+    Ok(names.into_iter().map(str::to_owned).collect())
+}
+
+/// Bounded automatic-playback candidates for an account.
+///
+/// Excludes disabled autoplay, disliked Tracks, Tracks carrying an excluded genre
+/// and Tracks whose preferred asset is not currently playable. Explicit search,
+/// detail and playback never use this filter.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn autoplay_candidates(
+    pool: &PgPool,
+    account: Uuid,
+    seed: &str,
+    limit: u32,
+) -> Result<Vec<Uuid>, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let excluded: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM account_genre_exclusion WHERE account_id = $1",
+    )
+    .bind(account_key)
+    .fetch_one(pool)
+    .await?;
+    let rows: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT t.public_id FROM track t \
+         WHERE t.retired_at IS NULL \
+           AND t.preferred_asset_id IS NOT NULL \
+           AND NOT EXISTS (SELECT 1 FROM track_dislike d \
+                            WHERE d.account_id = $1 AND d.track_id = t.id) \
+           AND ($4 = 0 OR NOT EXISTS ( \
+                 SELECT 1 FROM track_genre tg \
+                  JOIN account_genre_exclusion e ON e.genre_id = tg.genre_id \
+                 WHERE tg.track_id = t.id AND e.account_id = $1)) \
+         ORDER BY md5(t.public_id::text || $2) \
+         LIMIT $3",
+    )
+    .bind(account_key)
+    .bind(seed)
+    .bind(i64::from(limit))
+    .bind(excluded)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}

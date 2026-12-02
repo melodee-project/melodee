@@ -1,0 +1,691 @@
+{
+  "schema": 1,
+  "repository": "melodee-project/melodee-net",
+  "sourceCommit": "82f2d53eca65c60483bf9a59f77da137181d381d",
+  "sourceCommitDate": "2026-07-11T22:59:39-05:00",
+  "sourcePath": "docs",
+  "jekyllVersion": "3.10.0",
+  "publicOrigin": "https://melodee.org",
+  "builtAt": "2026-12-01T14:26:09.009Z",
+  "builder": "website/scripts/build-legacy-archive.mjs",
+  "transforms": [
+    "Jekyll build from the exact source commit, not a copied deployment.",
+    "Root-absolute internal links rewritten to depth-relative paths for both / and /melodee/ hosting.",
+    "Obsolete github.com/melodee-project/melodee repository references corrected to melodee-net with the docs/ source path.",
+    "Three CDN scripts vendored from pinned versions and verified by SHA-256.",
+    "Original Google Fonts Open Sans import replaced with embedded Latin WOFF2 faces; no third-party font request remains.",
+    "Live GitHub stars/forks fetch against the reused repository name removed; no external API request remains.",
+    "Broken legacy favicon references corrected; historical version URLs consolidated into docs/historical-versions/.",
+    "Archive banner, noindex, canonical archive URL and install warning injected; original legacy branding retained."
+  ],
+  "removedBuildArtifacts": [
+    "Gemfile",
+    "Gemfile.lock",
+    "VERSION",
+    "CNAME",
+    "sitemap.xml",
+    "_config.yml"
+  ],
+  "vendoredAssets": [
+    {
+      "name": "popper",
+      "version": "1.14.3",
+      "path": "legacy/vendor/popper-1.14.3.min.js",
+      "source": "https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.3/umd/popper.min.js",
+      "license": "MIT",
+      "sha256": "f7cbc01a310318defd4e31e4616543e2cf3baef5a47562c73ece4c0b716f157e"
+    },
+    {
+      "name": "bootstrap",
+      "version": "4.1.3",
+      "path": "legacy/vendor/bootstrap-4.1.3.min.js",
+      "source": "https://stackpath.bootstrapcdn.com/bootstrap/4.1.3/js/bootstrap.min.js",
+      "license": "MIT",
+      "sha256": "56c12a125b021d21a69e61d7190cefa168d6c28ce715265cea1b3b0112d169c4"
+    },
+    {
+      "name": "mermaid",
+      "version": "10.9.8",
+      "path": "legacy/vendor/mermaid-10.9.8.min.js",
+      "source": "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js",
+      "license": "MIT",
+      "sha256": "8d607d7ef1d077a8aa202e18e62212bfa992c68bfeabc5cf45d51a128fe6675d"
+    }
+  ],
+  "totals": {
+    "files": 126,
+    "bytes": 11251337
+  },
+  "files": [
+    {
+      "path": "2026/melodee-1-8-0-released/index.html",
+      "bytes": 47943,
+      "sha256": "f9e60663af07be08ca1006ccd31099f1191ef1bcfdac05d8db756ed1340976bf"
+    },
+    {
+      "path": "2026/melodee-2-0-0-released/index.html",
+      "bytes": 48780,
+      "sha256": "a051f75dec58101f02a288b58a41163ad18814df56def2551a62ec4edcad30e2"
+    },
+    {
+      "path": "2026/melodee-2-1-0-released/index.html",
+      "bytes": 48541,
+      "sha256": "a81dd7978900065a2a641f96dfc9f96b85b6bd4627246d548546f6d7c499df80"
+    },
+    {
+      "path": "2026/melodee-2-2-0-released/index.html",
+      "bytes": 53821,
+      "sha256": "84045225b84261bafb3513c01915aee3058189eee95909337b7d0d4eb7e4c9b2"
+    },
+    {
+      "path": "404.html",
+      "bytes": 45354,
+      "sha256": "0973f106e71365518b9bdd083a1829807979ee838f7bb8c80c21c7e9278dca21"
+    },
+    {
+      "path": "about/index.html",
+      "bytes": 51623,
+      "sha256": "10aee63de7ea65f4f9dc71d538c99a3f0e3e797cdf8ec34245cc57edc5aa6098"
+    },
+    {
+      "path": "api-jellyfin/index.html",
+      "bytes": 54466,
+      "sha256": "61a08a608b7efb1ebf9c80fec82dadf7c8951a973608fa38c5ee84e8f7f8a97c"
+    },
+    {
+      "path": "api-opensubsonic/index.html",
+      "bytes": 52230,
+      "sha256": "e10fbc66f804cee5cc902373af93a20a05fac8144086d1b971bcebfda0b33176"
+    },
+    {
+      "path": "api/index.html",
+      "bytes": 56287,
+      "sha256": "0b73d8c916727f03aab2629486c2f975d3c94ef6134c1cb52d64c5896979c6dc"
+    },
+    {
+      "path": "apis/index.html",
+      "bytes": 49962,
+      "sha256": "a15287fb953bac1dd6cb27208c1ea2427d8d4a1064a46f52c6ff55e98338cb10"
+    },
+    {
+      "path": "archive/index.html",
+      "bytes": 45883,
+      "sha256": "3f5be1c774f1328a10e74277805a22cf3ec18a75f247a87c9127eb42df9f4c29"
+    },
+    {
+      "path": "assets/css/main.css",
+      "bytes": 501731,
+      "sha256": "e3b92b2788bb25e17ea38f03f167dd4cc1071d33696df5ece214441cb1100a27"
+    },
+    {
+      "path": "assets/css/palette.css",
+      "bytes": 3047,
+      "sha256": "7367161a9736acc2fa2eb4553ba37d8fa106378e0e4545ff1635799dce884cf8"
+    },
+    {
+      "path": "assets/css/style.css",
+      "bytes": 136491,
+      "sha256": "b9b42609ac943f59e680bc6b016bfbf83054ef5fc1dbf9b3eebb497bd1cd9843"
+    },
+    {
+      "path": "assets/favicons/android-icon-144x144.png",
+      "bytes": 2611,
+      "sha256": "208a3627abb5a2c759960164d935702e59198cb988b8ee1b69450163e769eeb7"
+    },
+    {
+      "path": "assets/favicons/android-icon-192x192.png",
+      "bytes": 2897,
+      "sha256": "9bdfa8587ec6b59374ffb4cbe3619dfc6f0439ff3a7adb5889a795c09adb31af"
+    },
+    {
+      "path": "assets/favicons/android-icon-36x36.png",
+      "bytes": 1053,
+      "sha256": "af0b430089f04999b4a0cc1837974e0ff65093540a2a4e61459bb61e5f3560c6"
+    },
+    {
+      "path": "assets/favicons/android-icon-48x48.png",
+      "bytes": 1183,
+      "sha256": "5906b6cd74c698b3b9e2fd288e02eff28459849cc3af5eabb3171cbeaf3c6c4c"
+    },
+    {
+      "path": "assets/favicons/android-icon-72x72.png",
+      "bytes": 1344,
+      "sha256": "39ad064e09ecdabdcd4940191ca5116d63e42297ceb5e6e6a0ba881678efdb86"
+    },
+    {
+      "path": "assets/favicons/android-icon-96x96.png",
+      "bytes": 1533,
+      "sha256": "c4c9c4dba0f5bc5fd52577c89c8444159fa2516ab904517844a0486d035797b8"
+    },
+    {
+      "path": "assets/favicons/apple-icon-114x114.png",
+      "bytes": 1705,
+      "sha256": "fd9112c8ae3a9647494a13ca36fa1d55075706c20a6884cbc2b5c3eac54042ad"
+    },
+    {
+      "path": "assets/favicons/apple-icon-120x120.png",
+      "bytes": 1801,
+      "sha256": "806b32a18c10d2fa4e9d8b3785a60aa6dba1a297230a17b9e382b13b05d6b1a9"
+    },
+    {
+      "path": "assets/favicons/apple-icon-144x144.png",
+      "bytes": 2611,
+      "sha256": "208a3627abb5a2c759960164d935702e59198cb988b8ee1b69450163e769eeb7"
+    },
+    {
+      "path": "assets/favicons/apple-icon-152x152.png",
+      "bytes": 2816,
+      "sha256": "d3b673566e9f8bdaf3835ebde17e8ed837a9bd49962172d3a195b574c3437cca"
+    },
+    {
+      "path": "assets/favicons/apple-icon-180x180.png",
+      "bytes": 3326,
+      "sha256": "1c340af0b114b16cff1a647e805785537f4b03d6d2a89dde814547ba4fdb6f3b"
+    },
+    {
+      "path": "assets/favicons/apple-icon-57x57.png",
+      "bytes": 1202,
+      "sha256": "24e128c7a37e016d7bc823c574de1e82fdd4d01a23bb0f8c6fca6080edc7c209"
+    },
+    {
+      "path": "assets/favicons/apple-icon-60x60.png",
+      "bytes": 1291,
+      "sha256": "ee5511c71e3e286761807aad1a455ea8f317abca2e0aa3321c9536ac18ed618d"
+    },
+    {
+      "path": "assets/favicons/apple-icon-72x72.png",
+      "bytes": 1344,
+      "sha256": "39ad064e09ecdabdcd4940191ca5116d63e42297ceb5e6e6a0ba881678efdb86"
+    },
+    {
+      "path": "assets/favicons/apple-icon-76x76.png",
+      "bytes": 1390,
+      "sha256": "a2be54792ba191a35a7fad0d645c0bd07dacc4ac8ba1d678cdfd8330d0fe08a0"
+    },
+    {
+      "path": "assets/favicons/apple-icon-precomposed.png",
+      "bytes": 3386,
+      "sha256": "a5b9327398dabbf8d9a8c79ea82477f1efab4bb11172f4d33b636a4cac78af10"
+    },
+    {
+      "path": "assets/favicons/apple-icon.png",
+      "bytes": 3386,
+      "sha256": "a5b9327398dabbf8d9a8c79ea82477f1efab4bb11172f4d33b636a4cac78af10"
+    },
+    {
+      "path": "assets/favicons/browserconfig.xml",
+      "bytes": 281,
+      "sha256": "13bc647273455808acd0f6605124ab3a78bbae67b532f8b993dc0f8ce2a03d0d"
+    },
+    {
+      "path": "assets/favicons/favicon-16x16.png",
+      "bytes": 832,
+      "sha256": "6888a51c91d763e51f26e0b7075b5fcc45c2e3219a83e828cb8f7e83c59696bc"
+    },
+    {
+      "path": "assets/favicons/favicon-32x32.png",
+      "bytes": 997,
+      "sha256": "95703d60f5199a980da4213d4a3c015b16a66e2b30b20d8d746d3c1dee8d634d"
+    },
+    {
+      "path": "assets/favicons/favicon-96x96.png",
+      "bytes": 1533,
+      "sha256": "c4c9c4dba0f5bc5fd52577c89c8444159fa2516ab904517844a0486d035797b8"
+    },
+    {
+      "path": "assets/favicons/favicon.ico",
+      "bytes": 1150,
+      "sha256": "db1d0dbdd57be276e4389cf53ea08a9a9b1b8fdb7afbdadfe060f8d9850096df"
+    },
+    {
+      "path": "assets/favicons/manifest.json",
+      "bytes": 720,
+      "sha256": "27eca3e8297eb7ff340deb3849b210185a459b3845456aa4d0036f6d966b3518"
+    },
+    {
+      "path": "assets/favicons/ms-icon-144x144.png",
+      "bytes": 2611,
+      "sha256": "208a3627abb5a2c759960164d935702e59198cb988b8ee1b69450163e769eeb7"
+    },
+    {
+      "path": "assets/favicons/ms-icon-150x150.png",
+      "bytes": 2755,
+      "sha256": "bdce8c6a97493e8e4f305f149392c78f4d190b5c976a9c4fc28f439f4157cd17"
+    },
+    {
+      "path": "assets/favicons/ms-icon-310x310.png",
+      "bytes": 6711,
+      "sha256": "66183ca58527b2fd611ad1493a44e7da58afc21d0534394aa7fa170e40c38ee4"
+    },
+    {
+      "path": "assets/favicons/ms-icon-70x70.png",
+      "bytes": 1295,
+      "sha256": "6ee48a2c7b5acee7306c1bbc67927b4e2b8ee68062b2f8b62d19583407471620"
+    },
+    {
+      "path": "assets/img/docker-clear.png",
+      "bytes": 1676,
+      "sha256": "2c5bb04791c9d0a49459c3249faa7def90b8e7dda5b148a7450ea4c195188e01"
+    },
+    {
+      "path": "assets/img/docker.png",
+      "bytes": 2979,
+      "sha256": "233c6d0d92ad9dd138e5d5fccc0966a47957fa7fa07d7973fb90104beeaf8072"
+    },
+    {
+      "path": "assets/img/docsy-jekyll-preview.png",
+      "bytes": 55071,
+      "sha256": "62ab3ac1d776ff752b9655d3be27753f981014b9e00524c5c71af9f8c323e7e7"
+    },
+    {
+      "path": "assets/img/docsy-jekyll-version-search.png",
+      "bytes": 166486,
+      "sha256": "1239c1e066a600ff689cc5ea7873824df561439b19b0763fbf13c37afbe26b40"
+    },
+    {
+      "path": "assets/img/docsy-jekyll.png",
+      "bytes": 237237,
+      "sha256": "17a45903f99be46d13afd78904c527d79a25bf75aef368b88de77802620f0a14"
+    },
+    {
+      "path": "assets/img/favicon.png",
+      "bytes": 521,
+      "sha256": "26c6e1226ada888749098e0ff3dd2bac2fbbc1b2d1cd2d282b334ef5c240d0aa"
+    },
+    {
+      "path": "assets/img/logo.png",
+      "bytes": 9230,
+      "sha256": "db27d2c03367d06456e07cbe5417c2e91fb14266a653a01a183ec682957ed124"
+    },
+    {
+      "path": "assets/img/open-source-halloween-2021.png",
+      "bytes": 32878,
+      "sha256": "190d3c0c89103462305259802388c4ebc1f18c53575c3988a1aa66af19a38621"
+    },
+    {
+      "path": "assets/img/versionalertbeta.png",
+      "bytes": 21159,
+      "sha256": "2cecd568844de3ad3baf86f33a306fefd3616047817829d988dd4cb32d43b7d4"
+    },
+    {
+      "path": "assets/img/versionalertmain.png",
+      "bytes": 21517,
+      "sha256": "b7c35c5f5273b07345215ceb8a6df841cbf4ca662ceae7bc70cb714ab54b7c7b"
+    },
+    {
+      "path": "assets/img/versionalertoutdated.png",
+      "bytes": 17843,
+      "sha256": "e7f62ef978203a000cfd7ba3f5b71323ad33556c49e7accb55d6d1cf4fcef126"
+    },
+    {
+      "path": "assets/js/jquery-3.3.1/jquery-3.3.1.js",
+      "bytes": 271751,
+      "sha256": "d8aa24ecc6cecb1a60515bc093f1c9da38a0392612d9ab8ae0f7f36e6eee1fad"
+    },
+    {
+      "path": "assets/js/jquery-3.3.1/jquery-3.3.1.min.js",
+      "bytes": 86927,
+      "sha256": "160a426ff2894252cd7cebbdd6d6b7da8fcd319c65b70468f10b6690c45d02ef"
+    },
+    {
+      "path": "assets/js/lunr.min.js",
+      "bytes": 15438,
+      "sha256": "28bb10dc87972f8babc4da6a28553e750c45e85c3e4bac821d05b56df0623e98"
+    },
+    {
+      "path": "assets/js/main.js",
+      "bytes": 1969,
+      "sha256": "dde83dd7b7bc905c41a994c5e6d72c4bb3227e7b9039fc21145a452eb652bb93"
+    },
+    {
+      "path": "assets/js/search.js",
+      "bytes": 4046,
+      "sha256": "3bfa3bb0a2726360b8d55121fe8182250dba7ade80d7a9408f2f5e83e7142cca"
+    },
+    {
+      "path": "assets/legacy-archive-notice.css",
+      "bytes": 1196,
+      "sha256": "75e6520e9943e9e16c141575d99fcf302b7ba2d9b14a02299b0a79809cbd9856"
+    },
+    {
+      "path": "assets/vendor/bootstrap-4.1.3.min.js",
+      "bytes": 51039,
+      "sha256": "56c12a125b021d21a69e61d7190cefa168d6c28ce715265cea1b3b0112d169c4"
+    },
+    {
+      "path": "assets/vendor/mermaid-10.9.8.min.js",
+      "bytes": 3337857,
+      "sha256": "8d607d7ef1d077a8aa202e18e62212bfa992c68bfeabc5cf45d51a128fe6675d"
+    },
+    {
+      "path": "assets/vendor/popper-1.14.3.min.js",
+      "bytes": 20337,
+      "sha256": "f7cbc01a310318defd4e31e4616543e2cf3baef5a47562c73ece4c0b716f157e"
+    },
+    {
+      "path": "assets/webfonts/fa-brands-400.eot",
+      "bytes": 129352,
+      "sha256": "931d173390b901b84b133796a2e42e54b82a4d60fc7f0baa23e05742af9793e8"
+    },
+    {
+      "path": "assets/webfonts/fa-brands-400.svg",
+      "bytes": 689922,
+      "sha256": "85eee11562ca8330dd6e3e7b726309ab95110e062d72c759abc83f897b8ed074"
+    },
+    {
+      "path": "assets/webfonts/fa-brands-400.ttf",
+      "bytes": 129048,
+      "sha256": "d7746d2966e30323266a9f7ea24be80940f7a0207a0b91dde1669f3b3bdecd33"
+    },
+    {
+      "path": "assets/webfonts/fa-brands-400.woff",
+      "bytes": 87352,
+      "sha256": "ef7234f1e9d303d2e42a209c547c217b90afa49d60502d04f1b14c906efc02d1"
+    },
+    {
+      "path": "assets/webfonts/fa-brands-400.woff2",
+      "bytes": 74508,
+      "sha256": "1f49b8706547682e2c5ed6642a2f2dcbd287da458314b967c60d774aa7edb473"
+    },
+    {
+      "path": "assets/webfonts/fa-regular-400.eot",
+      "bytes": 34388,
+      "sha256": "da05e5ee7c75c965efb151a6e87ab5589b8023f246f698c1d14946414bc31c90"
+    },
+    {
+      "path": "assets/webfonts/fa-regular-400.svg",
+      "bytes": 144451,
+      "sha256": "e14de0404bcbe28ac413bd4c992f552af250da30823e635ab9a7656e50e77bc8"
+    },
+    {
+      "path": "assets/webfonts/fa-regular-400.ttf",
+      "bytes": 34092,
+      "sha256": "4e2fc1d3828b93e7e943c8017a542b0ad00f6333d28748658bb0697de23fd52e"
+    },
+    {
+      "path": "assets/webfonts/fa-regular-400.woff",
+      "bytes": 16804,
+      "sha256": "684157e40f7ee2429707a23d5b77d2c71c5d23f26a9d82839275ff984d13053b"
+    },
+    {
+      "path": "assets/webfonts/fa-regular-400.woff2",
+      "bytes": 13580,
+      "sha256": "6a16c04229bc2b4da226eb97e68d94f49ba6437b7b5e16c14a101b21a29384e9"
+    },
+    {
+      "path": "assets/webfonts/fa-solid-900.eot",
+      "bytes": 192116,
+      "sha256": "d5342ae679d7064d475403ce5fe05d80f1a0abe5881f729ee0e3272a9c355f3b"
+    },
+    {
+      "path": "assets/webfonts/fa-solid-900.svg",
+      "bytes": 839388,
+      "sha256": "4ee1b170ff51b7fda11acef551d1ef492c0ebc1aff8e5712d3e30fcbb835776d"
+    },
+    {
+      "path": "assets/webfonts/fa-solid-900.ttf",
+      "bytes": 191832,
+      "sha256": "9313de7304bef452ff5ac93e0f9ca48c3971d2fbb502c3fa1e2c2ea1f91ad853"
+    },
+    {
+      "path": "assets/webfonts/fa-solid-900.woff",
+      "bytes": 98020,
+      "sha256": "c1450cddfd98668e6e593e2d26f11b4c43faaccb5f033b0b50ea6f1ce7bf4b58"
+    },
+    {
+      "path": "assets/webfonts/fa-solid-900.woff2",
+      "bytes": 75440,
+      "sha256": "cd398be1a91817126cef10224738e624358edf6f08043abad7e60c1aaeccc8d0"
+    },
+    {
+      "path": "backup/index.html",
+      "bytes": 61580,
+      "sha256": "ff502dd1a84df49b897068d75e2ff08e90d076d5d1356b145b58fa4ae179f182"
+    },
+    {
+      "path": "changelog/index.html",
+      "bytes": 81575,
+      "sha256": "1f222b6b167194fd4bbcc1a6532e38d6fe77ce2e6483b2e075d040f4b56bbde5"
+    },
+    {
+      "path": "charts/index.html",
+      "bytes": 54168,
+      "sha256": "ed213682c0904bc103704906944ec4b14a1583606d1b07db7d786639a3b1d469"
+    },
+    {
+      "path": "cli-remote-mode/index.html",
+      "bytes": 55590,
+      "sha256": "e4ea47e4c787a54fbb7597227fbcaad7349aff8889b751431a6a6fcc8434d88a"
+    },
+    {
+      "path": "cli/album/index.html",
+      "bytes": 50111,
+      "sha256": "8617b70afe13efe63261ed62e4ac42e2ac4d45853fcf88a135fc700a558de243"
+    },
+    {
+      "path": "cli/artist/index.html",
+      "bytes": 49523,
+      "sha256": "bc43e9e372cfccbbf70a701725878a31247e49c5b5ec5377b14d02cae6eb1ffa"
+    },
+    {
+      "path": "cli/backup/index.html",
+      "bytes": 48350,
+      "sha256": "4af4646922a01e30f151dce8ddfb47de1e8829b687cfc8b882c5463cff647bd8"
+    },
+    {
+      "path": "cli/configuration/index.html",
+      "bytes": 49035,
+      "sha256": "9dc9aad470bef449a199dfef9dff69b57e4fa752ad7254536a6e883cf91ef4ba"
+    },
+    {
+      "path": "cli/doctor/index.html",
+      "bytes": 48148,
+      "sha256": "5ded3fabba420699790310dc918f611f079e85bd87b03f227a76c275ad0fc2c7"
+    },
+    {
+      "path": "cli/file/index.html",
+      "bytes": 46893,
+      "sha256": "0b2fe24c3933474167ae08fc244737cdf4f889de26447abf07e1850746536e99"
+    },
+    {
+      "path": "cli/import/index.html",
+      "bytes": 47160,
+      "sha256": "c838196e63f41bff6d95be159057af1917c7c2185b39e34ac306bf88a27e26be"
+    },
+    {
+      "path": "cli/index.html",
+      "bytes": 56436,
+      "sha256": "c5654cb98b6a2574ab3d50063f5bafe165afa78d705c6f284b48525093c70699"
+    },
+    {
+      "path": "cli/job/index.html",
+      "bytes": 48175,
+      "sha256": "7e0fbb579a3a6f6594e7a079c8b64ee90233c7674f73dad0e210d74edbde2bb7"
+    },
+    {
+      "path": "cli/library/index.html",
+      "bytes": 52714,
+      "sha256": "58dfee431b204486f14edee02c3cf1eb283f8d9eee279752d469ac56419bc637"
+    },
+    {
+      "path": "cli/parser/index.html",
+      "bytes": 46942,
+      "sha256": "95b09dc2f88b663b0041491ebb0abc0a35997f3900da2d56a565c5eaf6fb8747"
+    },
+    {
+      "path": "cli/search/index.html",
+      "bytes": 47853,
+      "sha256": "ad96ba2e3581257beb241fd8773f8e77857d766f2cc6a6e7528e3ed9caa35305"
+    },
+    {
+      "path": "cli/system/index.html",
+      "bytes": 47376,
+      "sha256": "d92998b843c8f9b0e1015436e1844a16d7be0cf9d1fee66b42a6658aab71f80e"
+    },
+    {
+      "path": "cli/tags/index.html",
+      "bytes": 47186,
+      "sha256": "db1b61002cc95d59afcc5d8307fe93e5ffd2cad723b26e365799580f7ccb2aa1"
+    },
+    {
+      "path": "cli/user/index.html",
+      "bytes": 48833,
+      "sha256": "b1791ce108d86586ce76c0e053c229b6ba14cae88a8f1ca940a775212710006a"
+    },
+    {
+      "path": "cli/validate/index.html",
+      "bytes": 48332,
+      "sha256": "60454b96e37160101caa755c3394ddffee32dbc26b02213d7c6d1476da032d44"
+    },
+    {
+      "path": "configuration-reference/index.html",
+      "bytes": 67036,
+      "sha256": "3554d803e123402f792ab3ebbd7107ae0aedcd768e32ad9b5b0c31d5bf9ca8ce"
+    },
+    {
+      "path": "configuration/index.html",
+      "bytes": 56629,
+      "sha256": "a438debe43fdee3696a242fd382539ad2980670d41d3dd44c90578feded54c73"
+    },
+    {
+      "path": "custom-blocks/index.html",
+      "bytes": 56158,
+      "sha256": "80506c7bdc52c94c10bc9a6dcb6f66fcfc0d544fc00880293259371399b87772"
+    },
+    {
+      "path": "decentdb/index.html",
+      "bytes": 61841,
+      "sha256": "0b6171f74018e014f03e930ef57b181bb2ef881df9c7808b8a55d79db2d238d7"
+    },
+    {
+      "path": "docs/historical-versions/index.html",
+      "bytes": 3644,
+      "sha256": "9530ec1d545d63247dbe56d2588f89eee15f30e7942ab67876530089cdb5430a"
+    },
+    {
+      "path": "docs/index.html",
+      "bytes": 50191,
+      "sha256": "e276964fe6061e2613d14e4b997b8066f9bf8c2049f5878129f81df10899552b"
+    },
+    {
+      "path": "feed.xml",
+      "bytes": 17015,
+      "sha256": "2d94a6481f17f200593d24bdc714ef67aecaed1bb60c09f56b32628def30683e"
+    },
+    {
+      "path": "hardware/index.html",
+      "bytes": 52420,
+      "sha256": "352584537c2c57a4ae78897e565b4e12437a9f8d0913362f6d8891f5495467cc"
+    },
+    {
+      "path": "homelab/index.html",
+      "bytes": 56723,
+      "sha256": "e2b6e2f7c2f3ad15ec779cd27d3c92de15f98a60b700fe2be3d07cfab0f02a4c"
+    },
+    {
+      "path": "index.html",
+      "bytes": 48993,
+      "sha256": "e2446790cf75bc9cbda85f3e8d218d1d1c024dbe6f2da8e46475b352eef4f22b"
+    },
+    {
+      "path": "installing/index.html",
+      "bytes": 58853,
+      "sha256": "db49b69c581d6415355e1ca80207228f06c533ef51a75a491b867fcbdd2b8c35"
+    },
+    {
+      "path": "jobs/index.html",
+      "bytes": 58875,
+      "sha256": "e012be43979b6823dbfddb99730f239bb0e9af22618900a90bca8422eb372742"
+    },
+    {
+      "path": "jukebox/index.html",
+      "bytes": 58447,
+      "sha256": "0f38174c35a032f1e6128929cf97563f798e30ce92daeb42a4efbd64c5cfc983"
+    },
+    {
+      "path": "libraries/index.html",
+      "bytes": 56058,
+      "sha256": "ebd4dcd0dc064cdf3f25aa201c63baa4b2a3f88c03e07dddeec8c463abf8e17b"
+    },
+    {
+      "path": "mql/index.html",
+      "bytes": 64104,
+      "sha256": "3d0bb167be9a770afd8c65884189335fe996fda2b4630a499e3e947ff61af12f"
+    },
+    {
+      "path": "news/index.html",
+      "bytes": 47215,
+      "sha256": "6c5c986be4e6c802da3fa42c5bbe8155e138b739565353ab70b04f4ac8d6b3d9"
+    },
+    {
+      "path": "opensubsonic-matrix/index.html",
+      "bytes": 62025,
+      "sha256": "0cb73646363200fe72d4c8db52b87ba8303351d92367ff8d49cc64b63eeed466"
+    },
+    {
+      "path": "party-mode/index.html",
+      "bytes": 53937,
+      "sha256": "c399186d1488f87cd7864a589ae99b44f999874b6ad20df3b0e7278271340cd3"
+    },
+    {
+      "path": "playlists/index.html",
+      "bytes": 54147,
+      "sha256": "e0732d4220d90e2cf89e635e9205addc04371acaf257752ef9cf69c5e5e84d78"
+    },
+    {
+      "path": "podcasts/index.html",
+      "bytes": 56695,
+      "sha256": "38cb7baf1f3f60159247a935054f493309679d5e7bb440ade5c5a8e0f8a7b03c"
+    },
+    {
+      "path": "quickstart/index.html",
+      "bytes": 53359,
+      "sha256": "0de34cdc4b595dfbef7b67bed4f8b366ae3014c99428d7e66f4bc296570fde7f"
+    },
+    {
+      "path": "requests/index.html",
+      "bytes": 53109,
+      "sha256": "1198304d283cd14405f2c659775a874cefc5ad5610f4e7676967af8e2a2453e2"
+    },
+    {
+      "path": "scripting/index.html",
+      "bytes": 62051,
+      "sha256": "87d49721c1f67330e4ef428844ad6ac0fc6fdae287360b6ce127969478c05415"
+    },
+    {
+      "path": "scrobbling/index.html",
+      "bytes": 53687,
+      "sha256": "361338f91a4a928ff8cb534fa1a3483a67df3895b41accd63c2ae2cf591e9ea1"
+    },
+    {
+      "path": "search/index.html",
+      "bytes": 297761,
+      "sha256": "9fd48924253744fe254ef2037a2f90aeca5af66a69817d1c558561d78204d3f3"
+    },
+    {
+      "path": "shares/index.html",
+      "bytes": 52692,
+      "sha256": "2985d5794839099097f68bc4331643b9eacc85b5e628273468f3c84ce15b58de"
+    },
+    {
+      "path": "tags/index.html",
+      "bytes": 81375,
+      "sha256": "93359286c085d56ac45ed8d777263e911c3a9c6909df3b39bf8ad5127a784dfe"
+    },
+    {
+      "path": "theming/index.html",
+      "bytes": 59738,
+      "sha256": "aaa46319242c7d26b0704d9fa482f87c766f4783c5faabe155174fc355eb5ca5"
+    },
+    {
+      "path": "upgrade/index.html",
+      "bytes": 52151,
+      "sha256": "4ca3bfbc3f9c391cded9859aa80e7aeba418c5eb4d26f40779d05c4dc836a1f9"
+    },
+    {
+      "path": "user-device-profiles/index.html",
+      "bytes": 51055,
+      "sha256": "42e131b23f79aa7c75ef547d79e6e8c632f6022bcc955e18c943f6501b8caa77"
+    }
+  ]
+}

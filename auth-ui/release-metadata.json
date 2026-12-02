@@ -1,0 +1,32 @@
+{
+  "schema": "melodee-auth-ui-release-metadata/1",
+  "application": "melodee-auth-ui",
+  "version": "2026.11.0-rc.0",
+  "versionScheme": "CalVer YYYY.M.PATCH; `-rc.N` until an actual release date is assigned",
+  "releaseStatus": "release-candidate",
+  "releaseDate": null,
+  "supportedApiContract": ">=1.0.0 <2.0.0",
+  "contractBaseline": {
+    "version": "1.0.1",
+    "tag": null,
+    "commit": "0267c458207082337d9baf1130deeb65f43c9d4a",
+    "artifactSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+  },
+  "requiredCapabilities": [
+    "auth.capabilities",
+    "browser.sessions",
+    "auth.magic_link",
+    "auth.recovery",
+    "auth.passkey",
+    "auth.device_authorization",
+    "auth.contacts",
+    "auth.identities",
+    "auth.sessions",
+    "auth.automation_tokens",
+    "auth.compatibility_credentials",
+    "auth.bootstrap"
+  ],
+  "runtime": "static OCI image served by nginx; no Node.js runtime",
+  "browserTransport": "same-origin relative /api/v1 requests with credentials: include",
+  "notes": "Application versioning is independent of the API version. The supported API range and capabilities are declared separately and are not inferred from the CalVer value. This candidate is not published, deployed or tagged."
+}

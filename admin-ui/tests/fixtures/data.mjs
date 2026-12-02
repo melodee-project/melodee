@@ -1,0 +1,834 @@
+// Deterministic synthetic fixture data for the test-only mock API and browser
+// acceptance runs. No real collection metadata, accounts, credentials, media,
+// private paths or production values appear here. IDs are fixed UUIDs so route
+// deep links and cursor pagination are reproducible.
+
+const uuid = (n) => {
+  const head = ((n * 2654435761) >>> 0).toString(16).padStart(8, "0");
+  return `${head}-0000-4000-8000-${String(n).padStart(12, "0")}`;
+};
+
+export const ids = {
+  tracks: Array.from({ length: 12 }, (_, i) => uuid(100 + i)),
+  artists: Array.from({ length: 6 }, (_, i) => uuid(200 + i)),
+  releases: Array.from({ length: 8 }, (_, i) => uuid(300 + i)),
+  volumes: [uuid(400), uuid(401)],
+  assets: Array.from({ length: 9 }, (_, i) => uuid(500 + i)),
+  jobs: Array.from({ length: 9 }, (_, i) => uuid(600 + i)),
+  schedules: [uuid(700), uuid(701)],
+  reviews: Array.from({ length: 3 }, (_, i) => uuid(800 + i)),
+  accounts: [uuid(900), uuid(901), uuid(902), uuid(903)],
+  sessions: [uuid(950), uuid(951), uuid(952)],
+  tokens: [uuid(960), uuid(961)],
+  compat: [uuid(970), uuid(971)],
+  snapshots: [uuid(980), uuid(981)],
+  artwork: uuid(990),
+  merge: uuid(995),
+};
+
+const artistNames = [
+  "Blue District",
+  "Tidal Forms",
+  "Nova Ensemble",
+  "The Quiet Hours",
+  "Mira Vale",
+  "Harbor Choir",
+];
+const releaseTitles = [
+  "Tidal Forms",
+  "Blue District",
+  "Low Light",
+  "Field Notes",
+  "Winter Rooms",
+  "Collected Signals",
+  "Live at the Harbor",
+  "Night Archive",
+];
+const trackTitles = [
+  "Tidal Forms",
+  "Low Tide",
+  "Blue District",
+  "Harbor Lights",
+  "Field Notes",
+  "Quiet Hours",
+  "Winter Rooms",
+  "Signals",
+  "Night Archive",
+  "Long Way Home",
+  "Glass Morning",
+  "Tidal Forms (Live)",
+];
+const genres = [
+  "Ambient",
+  "Electronic",
+  "Jazz",
+  "Rock",
+  "Classical",
+  "Folk",
+  "Soul",
+  "Soundtrack",
+];
+
+export const artists = artistNames.map((name, i) => ({
+  id: ids.artists[i],
+  name,
+  kind: i === 0 ? "group" : i === 2 ? "ensemble" : "person",
+}));
+
+export const releases = releaseTitles.map((title, i) => ({
+  id: ids.releases[i],
+  title,
+  kind: i === 7 ? "virtual" : "real",
+  classification: i === 6 ? "live" : i === 5 ? "compilation" : "studio",
+  originalYear: 1998 + i,
+  revision: i + 1,
+  mainArtist: artists[i % artists.length],
+}));
+
+export const tracks = trackTitles.map((title, i) => ({
+  id: ids.tracks[i],
+  title,
+  durationMs: 180_000 + i * 13_000,
+  favorite: i % 3 === 0,
+  genres: [genres[i % genres.length], genres[(i + 2) % genres.length]],
+  membershipReleaseId: ids.releases[i % ids.releases.length],
+  position: (i % 7) + 1,
+  disc: 1,
+}));
+
+export const trackDetails = Object.fromEntries(
+  tracks.map((track, i) => [
+    track.id,
+    {
+      id: track.id,
+      title: track.title,
+      durationMs: track.durationMs,
+      favorite: track.favorite,
+      genres: track.genres,
+      preferredAsset:
+        i < 8
+          ? {
+              id: ids.assets[i],
+              format: "flac",
+              digest: `sha256:${String(i).padStart(4, "0")}${"a".repeat(60)}`,
+              playable: i !== 6,
+              streamUrl: `/api/v1/tracks/${track.id}/stream`,
+            }
+          : undefined,
+    },
+  ]),
+);
+
+export const releaseDetails = Object.fromEntries(
+  releases.map((release, i) => [
+    release.id,
+    {
+      ...release,
+      tracks: tracks
+        .filter((track) => track.membershipReleaseId === release.id)
+        .map((track, position) => ({
+          id: uuid(1000 + i * 10 + position),
+          discNumber: 1,
+          position: position + 1,
+          isAddition: false,
+          displayTitle: track.title,
+          track: { id: track.id, title: track.title },
+        })),
+    },
+  ]),
+);
+
+export const volumes = [
+  {
+    id: ids.volumes[0],
+    name: "music-primary",
+    kind: "local",
+    mountPath: "/srv/melodee/music",
+    status: "active",
+    ownerEpoch: 7,
+    priority: 100,
+    minFreeBytes: 20_000_000_000,
+  },
+  {
+    id: ids.volumes[1],
+    name: "music-archive",
+    kind: "local",
+    mountPath: "/srv/melodee/archive",
+    status: "locked",
+    ownerEpoch: 3,
+    priority: 50,
+    minFreeBytes: 10_000_000_000,
+  },
+];
+
+const lifecycle = [
+  "available",
+  "available",
+  "available",
+  "quarantined",
+  "available",
+  "staged",
+  "available",
+  "retired",
+  "available",
+];
+export const assets = ids.assets.map((id, i) => ({
+  id,
+  trackId: ids.tracks[i % ids.tracks.length],
+  mediaFormat: i % 3 === 0 ? "flac" : i % 3 === 1 ? "mp3" : "opus",
+  digestAlgorithm: "sha256",
+  contentDigest: `${"b".repeat(60)}${i}`,
+  storageVolumeId: ids.volumes[i % 2],
+  relativePath: `artist/${i}/track-${i}.${i % 3 === 0 ? "flac" : i % 3 === 1 ? "mp3" : "opus"}`,
+  byteSize: 20_000_000 + i * 1_000_000,
+  durationMs: 180_000 + i * 5_000,
+  sampleRateHz: i % 2 === 0 ? 44100 : 48000,
+  channelCount: 2,
+  bitrateKbps: i % 3 === 0 ? 900 : 320,
+  lifecycleState: lifecycle[i],
+  locationState: i === 7 ? "retired" : "published",
+  preferred: i < 8 && i % 2 === 0,
+  quarantined: lifecycle[i] === "quarantined",
+  locked: i === 2,
+  available: lifecycle[i] === "available",
+  createdAtMs: Date.UTC(2026, 9, 1 + i),
+  locationCreatedAtMs: Date.UTC(2026, 9, 2 + i),
+  verifiedAtMs: Date.UTC(2026, 9, 3 + i),
+  quarantinedAtMs: lifecycle[i] === "quarantined" ? Date.UTC(2026, 9, 4 + i) : null,
+}));
+
+const jobStates = [
+  "running",
+  "running",
+  "queued",
+  "queued",
+  "queued",
+  "succeeded",
+  "succeeded",
+  "failed",
+  "cancelled",
+];
+const jobKinds = [
+  "ingest",
+  "normalize",
+  "probe",
+  "publish",
+  "report",
+  "ingest",
+  "cleanup",
+  "ingest",
+  "reconcile",
+];
+export const jobs = ids.jobs.map((id, i) => ({
+  id,
+  kind: jobKinds[i],
+  state: jobStates[i],
+  priority: i % 4,
+  createdAtMs: Date.UTC(2026, 10, 30, 8, i * 5),
+  runAfterMs: Date.UTC(2026, 10, 30, 8, i * 5),
+  startedAtMs: ["running", "succeeded", "failed", "cancelled"].includes(jobStates[i])
+    ? Date.UTC(2026, 10, 30, 8, i * 5 + 1)
+    : null,
+  completedAtMs: ["succeeded", "failed", "cancelled"].includes(jobStates[i])
+    ? Date.UTC(2026, 10, 30, 8, i * 5 + 10)
+    : null,
+  updatedAtMs: Date.UTC(2026, 10, 30, 9, i),
+  stage:
+    jobStates[i] === "running"
+      ? i === 0
+        ? "discover"
+        : "encode"
+      : jobStates[i] === "queued"
+        ? "admit"
+        : "done",
+  percent:
+    i === 0
+      ? 78
+      : i === 1
+        ? 46
+        : ["succeeded", "failed"].includes(jobStates[i])
+          ? 100
+          : null,
+  processedBytes: i * 1_000_000,
+  processedItems: i * 3,
+  totalItems: i < 2 ? 20 : null,
+  attempts: i === 7 ? 3 : 1,
+  maxAttempts: 5,
+  retryEligible: jobStates[i] === "failed",
+  cancelEligible: ["running", "queued"].includes(jobStates[i]),
+  scheduleId: i === 4 ? ids.schedules[0] : null,
+  storageVolumeId: i < 5 ? ids.volumes[0] : null,
+  failureClass: jobStates[i] === "failed" ? "permanent" : null,
+  failureSummary:
+    jobStates[i] === "failed" ? "Required field missing in source metadata" : null,
+  correlationId: jobStates[i] === "failed" ? `req-fixture-${i}` : null,
+}));
+
+export const jobSnapshots = Object.fromEntries(
+  jobs.map((job) => [
+    job.id,
+    {
+      id: job.id,
+      kind: job.kind,
+      state: job.state,
+      cancelRequested: job.state === "running" && job.id === ids.jobs[1],
+      stage: job.stage,
+      percent: job.percent,
+      bytesProcessed: job.processedBytes,
+    },
+  ]),
+);
+
+export const controls = ["ingest", "normalize", "report"].map((kind, i) => ({
+  kind,
+  enabled: true,
+  paused: i === 2,
+  maxRunning: 2 + i,
+  priorityDelta: i - 1,
+  timeoutMs: 900_000,
+  maxAttempts: 5,
+  retryDelayMs: 30_000,
+  batchSize: 25,
+  revision: 4 + i,
+}));
+
+export const schedules = ids.schedules.map((id, i) => ({
+  id,
+  kind: i === 0 ? "report" : "cleanup",
+  intervalMs: i === 0 ? 86_400_000 : 3_600_000,
+  nextRunAtMs: Date.UTC(2026, 11, 1, 3, 0),
+  enabled: i === 0,
+  overlapPolicy: i === 0 ? "coalesce" : "skip",
+  revision: 2 + i,
+  hasPayload: false,
+}));
+
+export const reviews = ids.reviews.map((id, i) => ({
+  id,
+  operationId: uuid(1100 + i),
+  generation: i + 1,
+  subject: ["Tidal Forms / 01.flac", "Blue District / 04.flac", "Live at the Harbor"][
+    i
+  ],
+  reasonCode: ["required_field_missing", "ambiguous_match", "release_classification"][
+    i
+  ],
+  missingFields: i === 0 ? ["originalYear", "mainArtist"] : [],
+  state: i === 2 ? "resolved" : "open",
+}));
+
+export const reviewDetails = Object.fromEntries(
+  reviews.map((review, i) => [
+    review.id,
+    {
+      ...review,
+      operationKind: i === 1 ? "ingest" : "reconcile",
+      namespace: i === 1 ? "artist.match" : "release.lookup",
+      discoveredAtMs: Date.UTC(2026, 10, 29, 10 + i),
+      sourcePath: `incoming/${i}/release`,
+      createdAtMs: Date.UTC(2026, 10, 29, 10 + i),
+      resolvedAtMs: review.state === "resolved" ? Date.UTC(2026, 10, 30, 9) : null,
+      resolutionNote: review.state === "resolved" ? "Evidence reviewed" : null,
+      evidence: [
+        { kind: "source_path", summary: `incoming/${i}/release` },
+        { kind: "missing_field", summary: review.missingFields.join(", ") || "none" },
+        { kind: "reason_code", summary: review.reasonCode },
+      ],
+      candidateArtists:
+        i === 1 ? [{ id: ids.artists[0], name: "Blue District", score: null }] : [],
+      candidateReleases: [],
+      candidateTracks: [],
+      candidateEvidenceAvailable: i === 1,
+      appliedRules: [review.reasonCode],
+      locks: [],
+      previousDecisions:
+        i === 2
+          ? [
+              {
+                actor: "operator-fixture",
+                action: "resolved",
+                detail: "Reviewed evidence",
+                atMs: Date.UTC(2026, 10, 30, 9),
+              },
+            ]
+          : [],
+      availableActions: review.state === "open" ? ["resolved", "rejected"] : [],
+    },
+  ]),
+);
+
+export const accounts = [
+  {
+    id: ids.accounts[0],
+    displayName: "Library administrator",
+    status: "active",
+    createdAtMillis: Date.UTC(2026, 0, 10),
+    activeSessions: 2,
+    verifiedContacts: 1,
+    passkeys: 1,
+    capabilities: [
+      "admin_jobs",
+      "admin_catalog",
+      "admin_storage",
+      "admin_reports",
+      "admin_accounts",
+    ],
+  },
+  {
+    id: ids.accounts[1],
+    displayName: "Catalog editor",
+    status: "active",
+    createdAtMillis: Date.UTC(2026, 2, 4),
+    activeSessions: 1,
+    verifiedContacts: 1,
+    passkeys: 0,
+    capabilities: ["admin_catalog"],
+  },
+  {
+    id: ids.accounts[2],
+    displayName: "Operations reader",
+    status: "active",
+    createdAtMillis: Date.UTC(2026, 4, 19),
+    activeSessions: 0,
+    verifiedContacts: 1,
+    passkeys: 0,
+    capabilities: ["admin_jobs", "admin_reports"],
+  },
+  {
+    id: ids.accounts[3],
+    displayName: "Retired operator",
+    status: "disabled",
+    createdAtMillis: Date.UTC(2025, 8, 1),
+    activeSessions: 0,
+    verifiedContacts: 1,
+    passkeys: 0,
+    capabilities: [],
+  },
+];
+
+export const sessions = ids.sessions.map((id, i) => ({
+  id,
+  method: i === 0 ? "passkey" : "magic_link",
+  issuedAtMillis: Date.UTC(2026, 10, 29, 7 + i),
+  rotateAtMillis: Date.UTC(2026, 10, 30, 19 + i),
+  absoluteExpiryMillis: Date.UTC(2026, 11, 6, 7 + i),
+  current: i === 0,
+}));
+
+export const tokens = ids.tokens.map((id, i) => ({
+  id,
+  name: i === 0 ? "nightly-backup" : "reporting-script",
+  purpose: i === 0 ? "Backup verification" : "Read-only reporting",
+  scopes: i === 0 ? ["operations.read", "operations.write"] : ["reporting.read"],
+  expiresAtMillis: Date.UTC(2027, 0, 31),
+  revoked: i === 1,
+  lastUsedAtMillis: i === 0 ? Date.UTC(2026, 10, 30, 6) : null,
+}));
+
+export const compatibility = [
+  {
+    id: ids.compat[0],
+    protocol: "subsonic",
+    label: "Living room streamer",
+    createdAtMillis: Date.UTC(2026, 9, 1),
+    lastUsedMillis: Date.UTC(2026, 10, 30, 7),
+    revoked: false,
+  },
+  {
+    id: ids.compat[1],
+    protocol: "jellyfin",
+    label: "TV client",
+    createdAtMillis: Date.UTC(2026, 9, 2),
+    lastUsedMillis: null,
+    revoked: true,
+  },
+];
+
+export const deliveries = [
+  {
+    id: uuid(1200),
+    eventKind: "job.failed",
+    severity: "critical",
+    summary: "Ingest job failed",
+    state: "sent",
+    attempts: 1,
+    lastErrorClass: null,
+    createdAtMs: Date.UTC(2026, 10, 30, 8, 17),
+    sentAtMs: Date.UTC(2026, 10, 30, 8, 17, 3),
+    channel: "telegram",
+    occurrences: 1,
+  },
+  {
+    id: uuid(1201),
+    eventKind: "review.opened",
+    severity: "warning",
+    summary: "3 catalog reviews opened",
+    state: "queued",
+    attempts: 0,
+    lastErrorClass: null,
+    createdAtMs: Date.UTC(2026, 10, 30, 9),
+    sentAtMs: null,
+    channel: "in_app",
+    occurrences: 3,
+  },
+  {
+    id: uuid(1202),
+    eventKind: "provider.circuit_open",
+    severity: "warning",
+    summary: "Provider circuit opened",
+    state: "failed",
+    attempts: 5,
+    lastErrorClass: "timeout",
+    createdAtMs: Date.UTC(2026, 10, 30, 9, 2),
+    sentAtMs: null,
+    channel: "email",
+    occurrences: 1,
+  },
+  {
+    id: uuid(1203),
+    eventKind: "backup.completed",
+    severity: "info",
+    summary: "Backup verification completed",
+    state: "suppressed",
+    attempts: 0,
+    lastErrorClass: null,
+    createdAtMs: Date.UTC(2026, 10, 30, 6),
+    sentAtMs: null,
+    channel: "telegram",
+    occurrences: 1,
+  },
+];
+
+export const circuits = [
+  {
+    host: "provider.example",
+    consecutiveFailures: 5,
+    openedUntilMs: Date.UTC(2026, 10, 30, 12),
+  },
+  { host: "metadata.example", consecutiveFailures: 0, openedUntilMs: null },
+  { host: "artwork.example", consecutiveFailures: 2, openedUntilMs: null },
+];
+
+export const notificationsInbox = [
+  {
+    id: uuid(1300),
+    eventKind: "review.opened",
+    severity: "warning",
+    summary: "3 catalog reviews require attention",
+    occurrences: 3,
+    createdAtMillis: Date.UTC(2026, 10, 30, 9),
+    lastOccurredAtMillis: Date.UTC(2026, 10, 30, 9, 30),
+    readAtMillis: null,
+  },
+  {
+    id: uuid(1301),
+    eventKind: "job.failed",
+    severity: "critical",
+    summary: "Ingest job failed",
+    occurrences: 1,
+    createdAtMillis: Date.UTC(2026, 10, 30, 8, 17),
+    lastOccurredAtMillis: null,
+    readAtMillis: null,
+  },
+  {
+    id: uuid(1302),
+    eventKind: "backup.completed",
+    severity: "info",
+    summary: "Backup verification completed",
+    occurrences: 1,
+    createdAtMillis: Date.UTC(2026, 10, 30, 6),
+    lastOccurredAtMillis: null,
+    readAtMillis: Date.UTC(2026, 10, 30, 7),
+  },
+];
+
+export const subscriptions = [
+  { channel: "in_app", minimumSeverity: "info", enabled: true },
+  { channel: "email", minimumSeverity: "critical", enabled: true },
+  { channel: "telegram", minimumSeverity: "warning", enabled: false },
+];
+
+export const reportCatalog = {
+  artists: artists.length,
+  systemArtists: 1,
+  releases: releases.length,
+  tracks: tracks.length,
+  memberships: tracks.length,
+  playableTracks: 8,
+  unknownDurationTracks: 0,
+  totalDurationMs: tracks.reduce((sum, track) => sum + track.durationMs, 0),
+  dictionaryVersion: 1,
+  generatedAt: "2026-11-30T15:00:00Z",
+};
+
+export const reportStorage = {
+  volumes: { active: 1, locked: 1, missing: 0 },
+  assetsByLifecycle: { available: 6, quarantined: 1, staged: 1, retired: 1 },
+  locationsByState: { published: 7, retired: 1 },
+  availableBytes: 148_000_000_000,
+  retiredLocationBytes: 19_000_000_000,
+  dictionaryVersion: 1,
+  generatedAt: "2026-11-30T15:00:00Z",
+};
+
+export const reportProviders = {
+  snapshotsByStatus: { validated: 30, rejected: 2 },
+  snapshotsByProvider: { "provider.example": 12, "metadata.example": 20 },
+  cacheEntries: 24,
+  negativeCacheEntries: 3,
+  expiredCacheEntries: 2,
+  budgetWindows: 2,
+  circuits: 2,
+  openCircuits: 1,
+  dictionaryVersion: 1,
+  generatedAt: "2026-11-30T15:00:00Z",
+};
+
+export const reportJobs = {
+  byState: { queued: 3, running: 2, succeeded: 2, failed: 1, cancelled: 1 },
+  byKind: {
+    ingest: 3,
+    normalize: 1,
+    probe: 1,
+    publish: 1,
+    report: 1,
+    cleanup: 1,
+    reconcile: 1,
+  },
+  recentAttemptOutcomes: { succeeded: 4, failed: 1, cancelled: 1 },
+  oldestQueuedAgeMs: 1_800_000,
+  retrying: 1,
+  failed: 1,
+  cancelRequested: 1,
+  dictionaryVersion: 1,
+  generatedAt: "2026-11-30T15:00:00Z",
+};
+
+export const reportQuality = {
+  reviewByState: { open: 2, resolved: 1, rejected: 0 },
+  openReviewByReason: { required_field_missing: 1, ambiguous_match: 1 },
+  openReviews: 2,
+  oldestOpenReviewAgeMs: 86_400_000,
+  attemptOutcomes24h: { succeeded: 3, failed: 1 },
+  effectOutcomes: { published: 5, reused: 2, rejected: 1 },
+  assessmentCoverage: "partial",
+  dictionaryVersion: 1,
+  generatedAt: "2026-11-30T15:00:00Z",
+};
+
+const ingestionDays = Array.from({ length: 7 }, (_, i) => {
+  const day = new Date(Date.UTC(2026, 10, 24 + i)).toISOString().slice(0, 10);
+  return {
+    day,
+    coverage: i === 6 ? "partial" : "complete",
+    metrics: {
+      "ingestion.attempts": 2 + i * 3,
+      "ingestion.committedEffects": 1 + i * 2,
+      "ingestion.assetsCreated": i,
+      "ingestion.assetsReused": 1 + i,
+      "ingestion.tracksCreated": i,
+      "ingestion.tracksReused": 1 + i,
+      "ingestion.membershipsAdded": i,
+      "ingestion.metadataFieldsUpdated": i * 2,
+      "ingestion.reviewCases": i % 3,
+    },
+  };
+});
+export const reportIngestion = {
+  fromDay: ingestionDays[0].day,
+  toDay: ingestionDays[6].day,
+  timezone: "UTC",
+  dictionaryVersion: 1,
+  generatedAt: "2026-11-30T15:00:00Z",
+  sourceWatermark: "2026-11-30T14:59:00Z",
+  coverage: "partial",
+  days: ingestionDays,
+  totals: Object.fromEntries(
+    Object.keys(ingestionDays[0].metrics).map((key) => [
+      key,
+      ingestionDays.reduce((sum, day) => sum + day.metrics[key], 0),
+    ]),
+  ),
+};
+
+export const snapshots = [
+  {
+    id: ids.snapshots[0],
+    kind: "catalog",
+    generatedAt: "2026-11-30T15:00:00Z",
+    dictionaryVersion: 1,
+  },
+  {
+    id: ids.snapshots[1],
+    kind: "storage",
+    generatedAt: "2026-11-29T15:00:00Z",
+    dictionaryVersion: 1,
+  },
+];
+
+export const snapshotPayload = {
+  id: ids.snapshots[0],
+  kind: "catalog",
+  generatedAt: "2026-11-30T15:00:00Z",
+  dictionaryVersion: 1,
+  payload: {
+    artists: artists.length,
+    releases: releases.length,
+    tracks: tracks.length,
+  },
+};
+
+export const qualityAssessment = {
+  coverage: "partial",
+  id: uuid(1400),
+  revision: 3,
+  policyRevision: 1,
+  metadataScore: 62,
+  audioScore: 80,
+  combinedScore: 71,
+  metadataStatus: "review_required",
+  audioStatus: "consistent",
+  eligible: false,
+  evidenceMask: 15,
+  flags: ["required_field_missing"],
+  assessedAtMillis: Date.UTC(2026, 10, 29, 12),
+};
+
+export const calibration = {
+  policyRevision: 1,
+  evidenceScope: "synthetic_reference",
+  cases: 14,
+  passed: 14,
+  failures: [],
+  automaticUpgrades: 0,
+  automaticUpgradeEnabled: false,
+};
+
+export const legacyInventory = {
+  inventoryVersion: 1,
+  fields: [
+    {
+      legacy: "Id",
+      nativeOwnership: "Track identity",
+      disposition: "mapped",
+      note: "Legacy identifier evidence",
+    },
+    {
+      legacy: "ApiKey",
+      nativeOwnership: "none",
+      disposition: "excluded",
+      note: "Not imported",
+    },
+    {
+      legacy: "PlayedCount",
+      nativeOwnership: "listener state",
+      disposition: "deferred",
+      note: "Not part of Track identity",
+    },
+  ],
+};
+
+export const legacyPreview = {
+  schemaVersion: 1,
+  rows: 2,
+  accepted: [
+    {
+      legacyId: "legacy-1",
+      title: "Tidal Forms",
+      albumId: "legacy-album-1",
+      fileName: "01.flac",
+      durationMs: 240000,
+      externalIds: {},
+      deferredFields: ["PlayedCount"],
+      unknownFields: [],
+    },
+    {
+      legacyId: "legacy-2",
+      title: "Low Tide",
+      albumId: null,
+      fileName: null,
+      durationMs: null,
+      externalIds: {},
+      deferredFields: [],
+      unknownFields: [],
+    },
+  ],
+  rejected: [{ index: 2, reasons: ["title is empty"] }],
+  hasUnknownFields: false,
+  writes: false,
+};
+
+export const reconcileReport = {
+  rows: 2,
+  matched: 1,
+  ambiguous: 1,
+  unmatched: 0,
+  outcomes: [
+    {
+      legacyId: "legacy-1",
+      title: "Tidal Forms",
+      status: "matched",
+      candidates: [{ trackId: ids.tracks[0], title: "Tidal Forms", score: null }],
+    },
+    {
+      legacyId: "legacy-2",
+      title: "Low Tide",
+      status: "ambiguous",
+      candidates: [
+        { trackId: ids.tracks[1], title: "Low Tide", score: null },
+        { trackId: ids.tracks[11], title: "Tidal Forms (Live)", score: null },
+      ],
+    },
+  ],
+  writes: false,
+};
+
+export const artwork = {
+  id: ids.artwork,
+  revision: 3,
+  width: 1000,
+  height: 1000,
+  sizes: [100, 250, 500],
+  basePath: `/api/v1/artworks/${ids.artwork}/3`,
+};
+
+export const locks = {
+  trackFields: [],
+  trackAssetLocked: false,
+  release: [],
+  artist: [],
+};
+
+export const correctionDocument = {
+  schemaVersion: 1,
+  exportedAtMs: Date.UTC(2026, 10, 30, 15),
+  aliases: [],
+  decisions: [],
+  fieldLocks: [],
+  assetLocks: [],
+  merges: [],
+};
+
+export const importReport = {
+  dryRun: true,
+  aliases: { created: 0, skipped: 0, conflicts: 0 },
+  decisions: { created: 0, skipped: 0, conflicts: 0 },
+  fieldLocks: { created: 0, skipped: 0, conflicts: 0 },
+  assetLocks: { created: 0, skipped: 0, conflicts: 0 },
+  merges: { created: 0, skipped: 0, conflicts: 0 },
+};
+
+export const inbound = [
+  {
+    name: "new-releases",
+    kind: "directory",
+    size: null,
+    modifiedAtMs: Date.UTC(2026, 10, 30, 8),
+  },
+  {
+    name: "import-notes.txt",
+    kind: "file",
+    size: 1024,
+    modifiedAtMs: Date.UTC(2026, 10, 29, 18),
+  },
+];

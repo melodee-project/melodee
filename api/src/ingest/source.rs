@@ -1,0 +1,1304 @@
+//! Bounded local source discovery and sidecar evidence (S1-04 / MQS-06).
+//!
+//! The source directory is untrusted input. This module:
+//!
+//! * scans only regular, non-symlink files under the supplied release root, with
+//!   file/size/depth bounds;
+//! * reads embedded tags through `ffprobe` (`media::tags`);
+//! * parses CUE, NFO, M3U/M3U8 and SFV sidecars with fixed limits, no command
+//!   execution, no external fetch and no path traversal;
+//! * merges field candidates with an explicit precedence and reports a field as
+//!   **contradictory** when independent evidence disagrees. It never silently
+//!   picks a value for a conflicting required field; the pipeline can turn that
+//!   into review.
+//!
+//! Precedence is deliberate and field-scoped:
+//!
+//! | Field | Order |
+//! |---|---|
+//! | Track title | CUE > embedded tags > filename |
+//! | Track position | CUE > M3U order > embedded tags > filename |
+//! | Performers | CUE > embedded tags |
+//! | Release title | CUE > NFO > embedded tags (majority) > directory |
+//! | Main artist | CUE > NFO > embedded album artist > the only tag artist |
+//! | Year | CUE `REM DATE` > NFO > embedded tags |
+//!
+//! SFV is inventory/integrity evidence only: its CRC is not used to derive a
+//! title, Artist or year. A single-file CUE describing several segments is not
+//! applied to separate files; segment extraction is not validated yet.
+
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+
+use melodee_domain::artist::ArtistKind;
+use melodee_domain::credit::CreditRole;
+use melodee_domain::membership::{DiscNumber, TrackNumber};
+use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
+use melodee_domain::reporting::{OperationId, SourceGeneration};
+
+use crate::ingest::pipeline::{CreditLine, MainArtistInput, ReleaseInput, TrackInput};
+use crate::media::tags;
+
+/// Largest sidecar file this parser will read.
+pub const MAX_SIDECAR_BYTES: u64 = 256 * 1024;
+/// Largest number of files considered in one release root.
+pub const MAX_SOURCE_FILES: usize = 2_000;
+/// Deepest directory nesting below the release root.
+pub const MAX_SOURCE_DEPTH: usize = 3;
+/// Largest number of tracks accepted from one CUE sheet.
+pub const MAX_CUE_TRACKS: usize = 1_000;
+/// Largest number of M3U entries accepted.
+pub const MAX_PLAYLIST_ENTRIES: usize = 2_000;
+/// Largest single parsed line.
+pub const MAX_LINE_CHARS: usize = 4_096;
+
+const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "flac", "m4a", "ogg", "opus", "wav"];
+
+/// Source discovery/parse failure.
+#[derive(Debug)]
+pub enum SourceError {
+    /// The root is not a readable directory.
+    RootUnreadable {
+        /// Rejected path.
+        path: PathBuf,
+    },
+    /// A sidecar exceeded the bounded size.
+    OversizedSidecar {
+        /// Sidecar file.
+        path: PathBuf,
+        /// Measured size.
+        bytes: u64,
+    },
+    /// A sidecar parser rejected malformed input.
+    Malformed {
+        /// Sidecar kind (`cue`, `nfo`, `m3u`, `sfv`).
+        kind: &'static str,
+        /// Bounded reason.
+        detail: String,
+    },
+    /// A file path escaped the release root or was not a regular file.
+    UnsafePath {
+        /// Rejected relative path.
+        path: String,
+    },
+    /// Filesystem failure while scanning.
+    Io(std::io::Error),
+    /// Too many files/entries for the accepted bound.
+    TooManyEntries {
+        /// The accepted maximum.
+        limit: usize,
+    },
+    /// The source cannot form a publishable Release input because required
+    /// fields are absent.
+    Incomplete {
+        /// Missing field names.
+        missing: Vec<&'static str>,
+    },
+}
+
+impl SourceError {
+    /// Stable reason code for logs/review.
+    #[must_use]
+    pub fn reason_code(&self) -> &'static str {
+        match self {
+            Self::RootUnreadable { .. } => "source.root_unreadable",
+            Self::OversizedSidecar { .. } => "source.sidecar_too_large",
+            Self::Malformed { .. } => "source.sidecar_malformed",
+            Self::UnsafePath { .. } => "source.unsafe_path",
+            Self::Io(_) => "source.io",
+            Self::TooManyEntries { .. } => "source.too_many_entries",
+            Self::Incomplete { .. } => "source.incomplete",
+        }
+    }
+}
+
+impl core::fmt::Display for SourceError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::RootUnreadable { path } => {
+                write!(formatter, "{} is not a directory", path.display())
+            }
+            Self::OversizedSidecar { path, bytes } => write!(
+                formatter,
+                "{} is {bytes} bytes; the sidecar limit is {MAX_SIDECAR_BYTES}",
+                path.display()
+            ),
+            Self::Malformed { kind, detail } => write!(formatter, "{kind} is malformed: {detail}"),
+            Self::UnsafePath { path } => write!(formatter, "unsafe source path {path:?}"),
+            Self::Io(error) => write!(formatter, "source I/O error: {error}"),
+            Self::TooManyEntries { limit } => {
+                write!(formatter, "source exceeds the bound of {limit} entries")
+            }
+            Self::Incomplete { missing } => {
+                write!(formatter, "source is missing required fields: {missing:?}")
+            }
+        }
+    }
+}
+
+impl core::error::Error for SourceError {}
+
+impl From<std::io::Error> for SourceError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// A CUE sheet (metadata evidence only).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CueSheet {
+    /// Album title.
+    pub title: Option<String>,
+    /// Album performer.
+    pub performer: Option<String>,
+    /// `REM DATE` value.
+    pub year: Option<u16>,
+    /// Tracks in sheet order.
+    pub tracks: Vec<CueTrack>,
+    /// True when several TRACK entries share one FILE (segment extraction is not
+    /// applied to separate files yet).
+    pub single_file: bool,
+}
+
+/// One CUE track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CueTrack {
+    /// Number from `TRACK`.
+    pub number: u16,
+    /// Track title.
+    pub title: Option<String>,
+    /// Track performer.
+    pub performer: Option<String>,
+    /// Referenced file name (basename only for matching).
+    pub file: Option<String>,
+}
+
+/// Bounded NFO release metadata.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct NfoInfo {
+    /// Release title.
+    pub title: Option<String>,
+    /// Release artist.
+    pub artist: Option<String>,
+    /// Release year.
+    pub year: Option<u16>,
+}
+
+/// Parsed M3U order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct M3uPlaylist {
+    /// Relative entries in order.
+    pub entries: Vec<M3uEntry>,
+}
+
+/// One M3U entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct M3uEntry {
+    /// Safe relative path (forward slashes).
+    pub relative_path: String,
+    /// Optional display title from `#EXTINF`.
+    pub title: Option<String>,
+}
+
+/// Parsed SFV inventory.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SfvInventory {
+    /// Entries in file order.
+    pub entries: Vec<SfvEntry>,
+}
+
+/// One SFV entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SfvEntry {
+    /// Relative file name.
+    pub relative_path: String,
+    /// Expected CRC-32, lowercase hex.
+    pub crc32: String,
+}
+
+/// Filename-derived hints.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FilenameGuess {
+    /// Leading track number, when present and valid.
+    pub position: Option<u16>,
+    /// Remaining stem, preserved as display text.
+    pub title: Option<String>,
+}
+
+/// One discovered Track with merged evidence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceTrack {
+    /// Absolute source path (not exposed over an API).
+    pub path: PathBuf,
+    /// Safe path relative to the release root.
+    pub relative_path: String,
+    /// Merged title candidate.
+    pub title: Option<String>,
+    /// Merged position candidate.
+    pub position: Option<TrackNumber>,
+    /// Merged disc candidate.
+    pub disc: Option<DiscNumber>,
+    /// Performance billing strings.
+    pub performers: Vec<String>,
+    /// Evidence sources that contributed (`cue`, `tags`, `m3u`, `filename`).
+    pub evidence: Vec<&'static str>,
+    /// Fields with contradictory evidence.
+    pub conflicts: Vec<&'static str>,
+}
+
+/// Merged Release-level source description.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceRelease {
+    /// Release root.
+    pub root: PathBuf,
+    /// Release title candidate.
+    pub title: Option<String>,
+    /// Main artist billing candidate.
+    pub main_artist: Option<String>,
+    /// Original year candidate.
+    pub year: Option<u16>,
+    /// Tracks in file order.
+    pub tracks: Vec<SourceTrack>,
+    /// Release-level contradictory fields.
+    pub conflicts: Vec<&'static str>,
+    /// Sidecars observed.
+    pub sidecars: SidecarPresence,
+}
+
+/// Which sidecars were present and parsed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // a presence record, not a state machine
+pub struct SidecarPresence {
+    /// A CUE sheet was parsed.
+    pub cue: bool,
+    /// An NFO was parsed.
+    pub nfo: bool,
+    /// An M3U/M3U8 was parsed.
+    pub m3u: bool,
+    /// An SFV was parsed.
+    pub sfv: bool,
+}
+
+/// Discover and merge local evidence for one release directory.
+///
+/// # Errors
+/// Returns [`SourceError`] for an unreadable root, unsafe/bounded entries or a
+/// malformed sidecar. Missing metadata is reported in the returned struct and by
+/// [`SourceRelease::to_release_input`], not guessed here.
+#[allow(clippy::too_many_lines)] // one bounded scan/merge pass, visible as one unit
+pub fn describe(root: &Path) -> Result<SourceRelease, SourceError> {
+    let metadata = std::fs::symlink_metadata(root)?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err(SourceError::RootUnreadable {
+            path: root.to_path_buf(),
+        });
+    }
+
+    let mut audio: Vec<(PathBuf, String)> = Vec::new();
+    let mut sidecars: BTreeMap<String, PathBuf> = BTreeMap::new();
+    collect(root, root, 0, &mut audio, &mut sidecars)?;
+    if audio.len() > MAX_SOURCE_FILES {
+        return Err(SourceError::TooManyEntries {
+            limit: MAX_SOURCE_FILES,
+        });
+    }
+    audio.sort_by(|left, right| left.1.cmp(&right.1));
+
+    let cue = sidecars
+        .get("cue")
+        .map(|path| parse_cue(&read_sidecar(path, "cue")?))
+        .transpose()?;
+    let nfo = sidecars
+        .get("nfo")
+        .map(|path| parse_nfo(&read_sidecar(path, "nfo")?))
+        .transpose()?;
+    let m3u = sidecars
+        .get("m3u")
+        .map(|path| parse_m3u(&read_sidecar(path, "m3u")?))
+        .transpose()?;
+    let sfv = sidecars
+        .get("sfv")
+        .map(|path| parse_sfv(&read_sidecar(path, "sfv")?))
+        .transpose()?;
+
+    let cue_applicable = cue.as_ref().filter(|sheet| !sheet.single_file);
+    let mut release_conflicts: Vec<&'static str> = Vec::new();
+    let mut tracks = Vec::with_capacity(audio.len());
+
+    for (index, (path, relative)) in audio.iter().enumerate() {
+        let file_name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        let guess = infer_filename(&file_name);
+        let embedded = tags::probe(path).unwrap_or_default();
+        let cue_track = cue_applicable.and_then(|sheet| {
+            if let Some(matched) = sheet.tracks.iter().find(|track| {
+                track
+                    .file
+                    .as_deref()
+                    .is_some_and(|file| file.eq_ignore_ascii_case(&file_name))
+            }) {
+                return Some(matched);
+            }
+            // Index fallback only when the sheet references no FILE at all; a
+            // partially named sheet must not shift titles onto the wrong files.
+            if sheet.tracks.iter().all(|track| track.file.is_none()) {
+                sheet.tracks.get(index)
+            } else {
+                None
+            }
+        });
+        let m3u_match = m3u.as_ref().and_then(|playlist| {
+            playlist.entries.iter().enumerate().find(|(_, entry)| {
+                entry.relative_path.eq_ignore_ascii_case(relative)
+                    || entry
+                        .relative_path
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|name| name.eq_ignore_ascii_case(&file_name))
+            })
+        });
+        let m3u_entry = m3u_match.map(|(_, entry)| entry);
+
+        let mut conflicts: Vec<&'static str> = Vec::new();
+        let mut evidence: Vec<&'static str> = Vec::new();
+        if cue_track.is_some() {
+            evidence.push("cue");
+        }
+        if !embedded.is_empty() {
+            evidence.push("tags");
+        }
+        if m3u_entry.is_some() {
+            evidence.push("m3u");
+        }
+        if guess.position.is_some() || guess.title.is_some() {
+            evidence.push("filename");
+        }
+
+        // CUE and embedded tags are comparable evidence; filename/M3U order are
+        // lower-confidence fallbacks, so a difference there is not a contradiction.
+        let title = choose(
+            "track_title",
+            [
+                ("cue", cue_track.and_then(|track| track.title.clone())),
+                ("tags", embedded.title.clone()),
+            ],
+            &mut conflicts,
+        )
+        .or(guess.title.clone());
+        let position = choose(
+            "track_number",
+            [
+                ("cue", cue_track.map(|track| track.number)),
+                ("tags", embedded.track_number),
+            ],
+            &mut conflicts,
+        )
+        .or(m3u_match.and_then(|(index, _)| u16::try_from(index + 1).ok()))
+        .or(guess.position);
+        let position = position.and_then(|value| TrackNumber::new(value).ok());
+        let disc = embedded
+            .disc_number
+            .and_then(|value| DiscNumber::new(value).ok());
+        let perf_candidates: Vec<(&str, Option<String>)> = vec![
+            (
+                "cue",
+                cue_track
+                    .and_then(|track| track.performer.clone())
+                    .or_else(|| cue_applicable.and_then(|sheet| sheet.performer.clone())),
+            ),
+            ("tags", embedded.artist.clone()),
+        ];
+        let performers = choose_performers(perf_candidates, &mut conflicts);
+        if embedded.invalid.contains(&"track_number") {
+            conflicts.push("track_number");
+        }
+        if embedded.invalid.contains(&"disc_number") {
+            conflicts.push("disc_number");
+        }
+        if embedded.invalid.contains(&"year") {
+            release_conflicts.push("release_year");
+        }
+        tracks.push(SourceTrack {
+            path: path.clone(),
+            relative_path: relative.clone(),
+            title,
+            position,
+            disc,
+            performers,
+            evidence,
+            conflicts,
+        });
+    }
+
+    // Release-level fields are merged from CUE > NFO > tags > directory.
+    let mut album_claims: Vec<String> = Vec::new();
+    let mut year_claims: Vec<u16> = Vec::new();
+    let mut main_artist_claims: Vec<String> = Vec::new();
+    let mut track_artists: Vec<String> = Vec::new();
+    for (path, _) in &audio {
+        let embedded = tags::probe(path).unwrap_or_default();
+        if let Some(album) = embedded.album {
+            album_claims.push(album);
+        }
+        if let Some(year) = embedded.year {
+            year_claims.push(year);
+        }
+        if let Some(artist) = embedded.album_artist.clone() {
+            main_artist_claims.push(artist);
+        }
+        if let Some(artist) = embedded.artist {
+            track_artists.push(artist);
+        }
+    }
+    // A compilation with different track Artists has no single main Artist from
+    // tags; only a unanimous Artist can be promoted, and Various Artists is never
+    // inferred from disagreement.
+    if main_artist_claims.is_empty() && !track_artists.is_empty() {
+        let first = track_artists[0].clone();
+        if track_artists.iter().all(|artist| artist == &first) {
+            main_artist_claims.push(first);
+        }
+    }
+    let directory_title = root
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(ToOwned::to_owned);
+
+    let title = choose(
+        "release_title",
+        [
+            ("cue", cue_applicable.and_then(|sheet| sheet.title.clone())),
+            ("nfo", nfo.as_ref().and_then(|info| info.title.clone())),
+            ("tags", dominant(album_claims)),
+        ],
+        &mut release_conflicts,
+    )
+    .or(directory_title);
+    let main_artist = choose(
+        "main_artist",
+        [
+            (
+                "cue",
+                cue_applicable.and_then(|sheet| sheet.performer.clone()),
+            ),
+            ("nfo", nfo.as_ref().and_then(|info| info.artist.clone())),
+            ("tags", dominant(main_artist_claims)),
+        ],
+        &mut release_conflicts,
+    );
+    let year = choose(
+        "release_year",
+        [
+            ("cue", cue_applicable.and_then(|sheet| sheet.year)),
+            ("nfo", nfo.as_ref().and_then(|info| info.year)),
+            ("tags", dominant(year_claims.clone())),
+        ],
+        &mut release_conflicts,
+    );
+    if let Some(year) = year
+        && ReleaseYear::year_only(year, 2200).is_err()
+    {
+        release_conflicts.push("release_year");
+    }
+
+    let _ = sfv;
+    Ok(SourceRelease {
+        root: root.to_path_buf(),
+        title,
+        main_artist,
+        year,
+        tracks,
+        conflicts: dedup(release_conflicts),
+        sidecars: SidecarPresence {
+            cue: sidecars.contains_key("cue"),
+            nfo: sidecars.contains_key("nfo"),
+            m3u: sidecars.contains_key("m3u"),
+            sfv: sidecars.contains_key("sfv"),
+        },
+    })
+}
+
+impl SourceRelease {
+    /// Build a pipeline [`ReleaseInput`] from complete discovered evidence.
+    ///
+    /// Callers choose the Artist kind and classification because a source
+    /// directory does not establish either. Missing or contradictory required
+    /// fields return [`SourceError::Incomplete`] and must become a review case,
+    /// never a fabricated value.
+    ///
+    /// # Errors
+    /// Returns [`SourceError::Incomplete`] when a required field is absent or
+    /// contradictory, and [`SourceError`] for an invalid year/position.
+    pub fn to_release_input(
+        &self,
+        operation: OperationId,
+        generation: SourceGeneration,
+        source_namespace: &str,
+        current_year: u16,
+        main_artist_kind: ArtistKind,
+        credit_kind: ArtistKind,
+    ) -> Result<ReleaseInput, SourceError> {
+        let mut missing: Vec<&'static str> = Vec::new();
+        if self.title.is_none() || self.conflicts.contains(&"release_title") {
+            missing.push("release_title");
+        }
+        if self.main_artist.is_none() || self.conflicts.contains(&"main_artist") {
+            missing.push("main_artist");
+        }
+        let year = self.year.and_then(|year| {
+            ReleaseYear::year_only(year, current_year)
+                .ok()
+                .filter(|_| !self.conflicts.contains(&"release_year"))
+        });
+        if year.is_none() {
+            missing.push("release_year");
+        }
+
+        let mut tracks = Vec::with_capacity(self.tracks.len());
+        for track in &self.tracks {
+            if track.title.is_none() || track.conflicts.contains(&"track_title") {
+                missing.push("track_title");
+            }
+            if track.position.is_none() || track.conflicts.contains(&"track_number") {
+                missing.push("track_number");
+            }
+            let Some(title) = track.title.clone() else {
+                continue;
+            };
+            if track.conflicts.contains(&"track_title") {
+                continue;
+            }
+            let Some(position) = track.position else {
+                continue;
+            };
+            if track.conflicts.contains(&"track_number") {
+                continue;
+            }
+            let mut credits: Vec<CreditLine> = track
+                .performers
+                .iter()
+                .filter(|billing| !billing.trim().is_empty())
+                .map(|billing| CreditLine {
+                    billing: billing.clone(),
+                    role: CreditRole::PrimaryArtist,
+                    kind: credit_kind,
+                })
+                .collect();
+            if credits.is_empty()
+                && let Some(main) = &self.main_artist
+            {
+                credits.push(CreditLine {
+                    billing: main.clone(),
+                    role: CreditRole::PrimaryArtist,
+                    kind: credit_kind,
+                });
+            }
+            tracks.push(TrackInput {
+                source: track.path.clone(),
+                title,
+                disc: track.disc.unwrap_or_else(DiscNumber::single),
+                position,
+                credits,
+                is_addition: false,
+                display_title: None,
+                source_edition: None,
+            });
+        }
+        if tracks.is_empty() {
+            missing.push("track");
+        }
+        missing.sort_unstable();
+        missing.dedup();
+        if !missing.is_empty() {
+            return Err(SourceError::Incomplete { missing });
+        }
+        Ok(ReleaseInput {
+            operation,
+            generation,
+            source_namespace: source_namespace.to_owned(),
+            title: self.title.clone().expect("checked"),
+            kind: ReleaseKind::Real,
+            classification: ReleaseClassification::Studio,
+            main_artist: MainArtistInput::Billing {
+                name: self.main_artist.clone().expect("checked"),
+                kind: main_artist_kind,
+            },
+            year: year.expect("checked"),
+            tracks,
+        })
+    }
+}
+
+fn collect(
+    root: &Path,
+    directory: &Path,
+    depth: usize,
+    audio: &mut Vec<(PathBuf, String)>,
+    sidecars: &mut BTreeMap<String, PathBuf>,
+) -> Result<(), SourceError> {
+    if depth > MAX_SOURCE_DEPTH {
+        return Ok(());
+    }
+    let mut entries: Vec<_> = std::fs::read_dir(directory)?.collect::<Result<_, _>>()?;
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        if audio.len() > MAX_SOURCE_FILES {
+            return Err(SourceError::TooManyEntries {
+                limit: MAX_SOURCE_FILES,
+            });
+        }
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect(root, &path, depth + 1, audio, sidecars)?;
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| SourceError::UnsafePath {
+                path: path.to_string_lossy().to_string(),
+            })?;
+        let relative = safe_relative(relative)?;
+        let extension = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if AUDIO_EXTENSIONS.contains(&extension.as_str()) {
+            audio.push((path, relative));
+        } else if matches!(extension.as_str(), "cue" | "nfo" | "m3u" | "m3u8" | "sfv") {
+            let key = if extension == "m3u8" {
+                "m3u".to_owned()
+            } else {
+                extension
+            };
+            sidecars.entry(key).or_insert(path);
+        }
+    }
+    Ok(())
+}
+
+fn safe_relative(path: &Path) -> Result<String, SourceError> {
+    let mut parts: Vec<&str> = Vec::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(value) => {
+                let value = value.to_str().ok_or_else(|| SourceError::UnsafePath {
+                    path: path.to_string_lossy().to_string(),
+                })?;
+                parts.push(value);
+            }
+            _ => {
+                return Err(SourceError::UnsafePath {
+                    path: path.to_string_lossy().to_string(),
+                });
+            }
+        }
+    }
+    Ok(parts.join("/"))
+}
+
+fn read_sidecar(path: &Path, kind: &'static str) -> Result<String, SourceError> {
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.is_file() {
+        return Err(SourceError::Malformed {
+            kind,
+            detail: "not a regular file".to_owned(),
+        });
+    }
+    if metadata.len() > MAX_SIDECAR_BYTES {
+        return Err(SourceError::OversizedSidecar {
+            path: path.to_path_buf(),
+            bytes: metadata.len(),
+        });
+    }
+    let bytes = std::fs::read(path)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Parse a CUE sheet with fixed bounds.
+///
+/// # Errors
+/// Returns [`SourceError::Malformed`] for an unterminated quote, an invalid
+/// number or too many tracks/lines.
+pub fn parse_cue(input: &str) -> Result<CueSheet, SourceError> {
+    let mut sheet = CueSheet::default();
+    let mut current: Option<CueTrack> = None;
+    let mut files_per_track: Vec<Option<String>> = Vec::new();
+    let mut current_file: Option<String> = None;
+    for (line_number, raw) in input.lines().enumerate() {
+        if raw.chars().count() > MAX_LINE_CHARS {
+            return Err(malformed("cue", line_number, "line too long"));
+        }
+        let line = raw.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() {
+            continue;
+        }
+        let upper = line.to_ascii_uppercase();
+        if upper.starts_with("REM DATE") {
+            if sheet.year.is_none()
+                && let Some(value) = line.split_whitespace().nth(2)
+                && let Some(year) = parse_year(value.trim_matches('"'))
+            {
+                sheet.year = Some(year);
+            }
+        } else if upper.starts_with("FILE ") {
+            let file = quoted(&line[5..], line_number)?;
+            let base = Path::new(&file)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_string());
+            current_file = base;
+        } else if upper.starts_with("TRACK ") {
+            if let Some(track) = current.take() {
+                files_per_track.push(track.file.clone());
+                sheet.tracks.push(track);
+                if sheet.tracks.len() > MAX_CUE_TRACKS {
+                    return Err(malformed("cue", line_number, "too many tracks"));
+                }
+            }
+            let number = line[6..]
+                .split_whitespace()
+                .next()
+                .and_then(|value| value.parse::<u16>().ok())
+                .ok_or_else(|| malformed("cue", line_number, "invalid TRACK number"))?;
+            if number == 0 || number > 5_000 {
+                return Err(malformed("cue", line_number, "TRACK number out of range"));
+            }
+            current = Some(CueTrack {
+                number,
+                title: None,
+                performer: None,
+                file: current_file.clone(),
+            });
+        } else if upper.starts_with("TITLE ") {
+            let value = quoted(&line[6..], line_number)?;
+            if let Some(track) = current.as_mut() {
+                track.title = Some(value);
+            } else {
+                sheet.title = Some(value);
+            }
+        } else if upper.starts_with("PERFORMER ") {
+            let value = quoted(&line[10..], line_number)?;
+            if let Some(track) = current.as_mut() {
+                track.performer = Some(value);
+            } else {
+                sheet.performer = Some(value);
+            }
+        }
+    }
+    if let Some(track) = current.take() {
+        files_per_track.push(track.file.clone());
+        sheet.tracks.push(track);
+    }
+    if sheet.tracks.is_empty() {
+        return Err(malformed("cue", 0, "no TRACK entries"));
+    }
+    // Several tracks sharing one FILE is a single-file sheet; segment handling is
+    // not validated yet, so it is not applied to separate files.
+    if files_per_track.first().is_some_and(Option::is_some) {
+        let first = files_per_track.first().cloned().flatten();
+        sheet.single_file = files_per_track
+            .iter()
+            .filter(|file| **file == first)
+            .count()
+            > 1;
+    }
+    Ok(sheet)
+}
+
+/// Parse a bounded Kodi-style NFO. Unknown markup is ignored; DTD/entity
+/// declarations are rejected rather than expanded.
+///
+/// # Errors
+/// Returns [`SourceError::Malformed`] for DTD/entity declarations or oversized
+/// lines.
+pub fn parse_nfo(input: &str) -> Result<NfoInfo, SourceError> {
+    let lower = input.to_ascii_lowercase();
+    if lower.contains("<!doctype") || lower.contains("<!entity") {
+        return Err(malformed(
+            "nfo",
+            0,
+            "DTD/entity declarations are not accepted",
+        ));
+    }
+    let mut info = NfoInfo::default();
+    for (line_number, raw) in input.lines().enumerate() {
+        if raw.chars().count() > MAX_LINE_CHARS {
+            return Err(malformed("nfo", line_number, "line too long"));
+        }
+        for tag in ["title", "artist", "album", "year"] {
+            if let Some(value) = simple_tag(raw, tag) {
+                match tag {
+                    "title" | "album" => info.title.get_or_insert(value),
+                    "artist" => info.artist.get_or_insert(value),
+                    "year" => {
+                        if let Some(year) = parse_year(&value) {
+                            info.year.get_or_insert(year);
+                        }
+                        continue;
+                    }
+                    _ => continue,
+                };
+            }
+        }
+    }
+    Ok(info)
+}
+
+fn simple_tag(line: &str, tag: &str) -> Option<String> {
+    let lower = line.to_ascii_lowercase();
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    let start = lower.find(&open)?;
+    let end = lower[start + open.len()..].find(&close)?;
+    let body = &line[start + open.len()..start + open.len() + end];
+    if body.contains('<') {
+        return None;
+    }
+    Some(decode_entities(body.trim()))
+}
+
+fn decode_entities(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(index) = rest.find('&') {
+        out.push_str(&rest[..index]);
+        let tail = &rest[index..];
+        let Some(end) = tail.find(';') else {
+            out.push_str(tail);
+            return out;
+        };
+        let entity = &tail[1..end];
+        let decoded = match entity {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                u32::from_str_radix(&entity[2..], 16)
+                    .ok()
+                    .and_then(char::from_u32)
+            }
+            _ if entity.starts_with('#') => {
+                entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+            }
+            _ => None,
+        };
+        match decoded {
+            Some(character) => out.push(character),
+            None => out.push_str(&tail[..=end]),
+        }
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Parse an M3U/M3U8 order. External URLs and escaping paths are rejected.
+///
+/// # Errors
+/// Returns [`SourceError::Malformed`] for a URL/absolute/escaping entry or too
+/// many entries.
+pub fn parse_m3u(input: &str) -> Result<M3uPlaylist, SourceError> {
+    let mut playlist = M3uPlaylist::default();
+    let mut pending_title: Option<String> = None;
+    for (line_number, raw) in input.lines().enumerate() {
+        if raw.chars().count() > MAX_LINE_CHARS {
+            return Err(malformed("m3u", line_number, "line too long"));
+        }
+        let line = raw.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(info) = line.strip_prefix("#EXTINF:") {
+            pending_title = info
+                .split_once(',')
+                .map(|(_, title)| title.trim().to_owned())
+                .filter(|title| !title.is_empty());
+            continue;
+        }
+        if line.starts_with('#') {
+            continue;
+        }
+        if line.contains("://") || line.starts_with('/') || line.contains('\\') {
+            return Err(SourceError::Malformed {
+                kind: "m3u",
+                detail: format!("line {} is not a relative local path", line_number + 1),
+            });
+        }
+        let normalized = line.trim_start_matches("./");
+        if normalized.is_empty()
+            || Path::new(normalized)
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
+        {
+            return Err(SourceError::Malformed {
+                kind: "m3u",
+                detail: format!("line {} escapes the release root", line_number + 1),
+            });
+        }
+        if playlist.entries.len() >= MAX_PLAYLIST_ENTRIES {
+            return Err(SourceError::Malformed {
+                kind: "m3u",
+                detail: "too many entries".to_owned(),
+            });
+        }
+        playlist.entries.push(M3uEntry {
+            relative_path: normalized.replace('\\', "/"),
+            title: pending_title.take(),
+        });
+    }
+    Ok(playlist)
+}
+
+/// Parse an SFV inventory. CRC values are validated as hex but are not used to
+/// derive any metadata.
+///
+/// # Errors
+/// Returns [`SourceError::Malformed`] for an invalid CRC/line.
+pub fn parse_sfv(input: &str) -> Result<SfvInventory, SourceError> {
+    let mut inventory = SfvInventory::default();
+    for (line_number, raw) in input.lines().enumerate() {
+        let line = raw.trim().trim_start_matches('\u{feff}');
+        if line.is_empty() || line.starts_with(';') {
+            continue;
+        }
+        if raw.chars().count() > MAX_LINE_CHARS {
+            return Err(malformed("sfv", line_number, "line too long"));
+        }
+        let Some((name, crc)) = line.rsplit_once(char::is_whitespace) else {
+            return Err(malformed("sfv", line_number, "missing CRC"));
+        };
+        let name = name.trim();
+        let crc = crc.trim().to_ascii_lowercase();
+        if name.is_empty()
+            || crc.len() != 8
+            || !crc.bytes().all(|byte| byte.is_ascii_hexdigit())
+            || name.contains("://")
+        {
+            return Err(malformed("sfv", line_number, "invalid inventory entry"));
+        }
+        if inventory.entries.len() >= MAX_SOURCE_FILES {
+            return Err(SourceError::TooManyEntries {
+                limit: MAX_SOURCE_FILES,
+            });
+        }
+        inventory.entries.push(SfvEntry {
+            relative_path: name.replace('\\', "/"),
+            crc32: crc,
+        });
+    }
+    Ok(inventory)
+}
+
+/// Infer a leading track number and the remaining title from a file stem.
+///
+/// Only the leading numeric prefix is structural. An `Artist - Title` filename is
+/// **not** split: the whole remainder stays one title candidate, so no Artist is
+/// manufactured from punctuation.
+#[must_use]
+pub fn infer_filename(file_name: &str) -> FilenameGuess {
+    let stem = Path::new(file_name)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(file_name)
+        .trim();
+    let digits: String = stem.chars().take_while(char::is_ascii_digit).collect();
+    if digits.is_empty() || digits.len() > 3 {
+        return FilenameGuess {
+            position: None,
+            title: (!stem.is_empty()).then(|| stem.to_owned()),
+        };
+    }
+    let position = digits.parse::<u16>().ok().filter(|value| *value > 0);
+    let rest = stem[digits.len()..]
+        .trim_start_matches([' ', '-', '.', '_'])
+        .trim();
+    FilenameGuess {
+        position,
+        title: (!rest.is_empty()).then(|| rest.to_owned()),
+    }
+}
+
+fn choose<T: Clone + PartialEq, const N: usize>(
+    field: &'static str,
+    candidates: [(&'static str, Option<T>); N],
+    conflicts: &mut Vec<&'static str>,
+) -> Option<T> {
+    let mut chosen: Option<(T, &'static str)> = None;
+    for (source, value) in candidates {
+        let Some(value) = value else { continue };
+        match &chosen {
+            None => chosen = Some((value, source)),
+            Some((first, _)) if *first != value => {
+                conflicts.push(field);
+                let _ = source;
+            }
+            Some(_) => {}
+        }
+    }
+    chosen.map(|(value, _)| value)
+}
+
+fn choose_performers(
+    candidates: Vec<(&'static str, Option<String>)>,
+    conflicts: &mut Vec<&'static str>,
+) -> Vec<String> {
+    let mut result: Vec<String> = Vec::new();
+    for (_, value) in candidates {
+        let Some(value) = value else { continue };
+        if result.is_empty() {
+            result.push(value);
+            continue;
+        }
+        if !result.iter().any(|existing| existing == &value) {
+            conflicts.push("track_credits");
+        }
+    }
+    result
+}
+
+fn dominant<T: Ord + Clone>(values: Vec<T>) -> Option<T> {
+    let mut counts: BTreeMap<T, usize> = BTreeMap::new();
+    for value in values {
+        *counts.entry(value).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .max_by(|left, right| left.1.cmp(&right.1).then_with(|| right.0.cmp(&left.0)))
+        .map(|(value, _)| value)
+}
+
+fn dedup(values: Vec<&'static str>) -> Vec<&'static str> {
+    let mut values = values;
+    values.sort_unstable();
+    values.dedup();
+    values
+}
+
+fn quoted(input: &str, line_number: usize) -> Result<String, SourceError> {
+    let input = input.trim();
+    if input.len() < 2 || !input.starts_with('"') {
+        return Err(malformed("cue", line_number, "expected a quoted value"));
+    }
+    let mut out = String::new();
+    let mut escaped = false;
+    for character in input[1..].chars() {
+        if escaped {
+            out.push(character);
+            escaped = false;
+        } else if character == '\\' {
+            escaped = true;
+        } else if character == '"' {
+            return Ok(out);
+        } else {
+            out.push(character);
+        }
+        if out.chars().count() > MAX_LINE_CHARS {
+            return Err(malformed("cue", line_number, "quoted value too long"));
+        }
+    }
+    Err(malformed("cue", line_number, "unterminated quote"))
+}
+
+fn malformed(kind: &'static str, line_number: usize, detail: &str) -> SourceError {
+    SourceError::Malformed {
+        kind,
+        detail: format!("line {}: {detail}", line_number.saturating_add(1)),
+    }
+}
+
+fn parse_year(value: &str) -> Option<u16> {
+    let head = value
+        .trim()
+        .split(['-', '/', 'T', ' '])
+        .next()
+        .unwrap_or_default();
+    if head.len() != 4 || !head.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let year: u16 = head.parse().ok()?;
+    (1877..=2200).contains(&year).then_some(year)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use melodee_domain::public_id::PublicId;
+
+    #[test]
+    fn cue_parses_album_tracks_dates_and_quoted_escapes() {
+        let cue = r#"
+REM GENRE "Rock"
+REM DATE 1999
+PERFORMER "The \"Quoted\" Band"
+TITLE "Cue Album"
+FILE "01 - One.wav" WAVE
+  TRACK 01 AUDIO
+    TITLE "Cue One"
+    PERFORMER "Guest Singer"
+FILE "02 - Two.wav" WAVE
+  TRACK 02 AUDIO
+    TITLE "Cue Two"
+"#;
+        let sheet = parse_cue(cue).expect("parse");
+        assert_eq!(sheet.title.as_deref(), Some("Cue Album"));
+        assert_eq!(sheet.performer.as_deref(), Some("The \"Quoted\" Band"));
+        assert_eq!(sheet.year, Some(1999));
+        assert_eq!(sheet.tracks.len(), 2);
+        assert_eq!(sheet.tracks[0].title.as_deref(), Some("Cue One"));
+        assert_eq!(sheet.tracks[0].performer.as_deref(), Some("Guest Singer"));
+        assert_eq!(sheet.tracks[1].file.as_deref(), Some("02 - Two.wav"));
+        assert!(!sheet.single_file);
+    }
+
+    #[test]
+    fn cue_rejects_malformed_quotes_and_detects_single_file_sheets() {
+        assert!(parse_cue("TITLE \"unterminated").is_err());
+        let cue = r#"
+TITLE "One File"
+FILE "album.flac" WAVE
+  TRACK 01 AUDIO
+    TITLE "One"
+  TRACK 02 AUDIO
+    TITLE "Two"
+"#;
+        let sheet = parse_cue(cue).expect("single-file cue");
+        assert!(sheet.single_file, "several TRACKs share one FILE");
+    }
+
+    #[test]
+    fn nfo_reads_allowlisted_tags_and_rejects_entities() {
+        let nfo = r#"
+<?xml version="1.0" encoding="UTF-8"?>
+<musicvideo>
+  <title>Tom &amp; Jerry</title>
+  <artist>Artist</artist>
+  <album>Album</album>
+  <year>2004</year>
+  <plot>Ignored</plot>
+</musicvideo>
+"#;
+        let info = parse_nfo(nfo).expect("nfo");
+        assert_eq!(info.title.as_deref(), Some("Tom & Jerry"));
+        assert_eq!(info.artist.as_deref(), Some("Artist"));
+        assert_eq!(info.year, Some(2004));
+
+        let with_title = "<title>Tom &amp; Jerry &#33;</title>";
+        assert_eq!(
+            parse_nfo(with_title).expect("nfo").title.as_deref(),
+            Some("Tom & Jerry !")
+        );
+        assert!(parse_nfo("<!DOCTYPE x [<!ENTITY y \"z\">]>").is_err());
+    }
+
+    #[test]
+    fn m3u_accepts_relative_entries_and_rejects_external_or_escaping_paths() {
+        let playlist = parse_m3u("#EXTM3U\n#EXTINF:12,First\n./01 One.mp3\n02.mp3\n").expect("m3u");
+        assert_eq!(playlist.entries.len(), 2);
+        assert_eq!(playlist.entries[0].relative_path, "01 One.mp3");
+        assert_eq!(playlist.entries[0].title.as_deref(), Some("First"));
+
+        assert!(parse_m3u("https://example.test/a.mp3").is_err());
+        assert!(parse_m3u("/absolute/a.mp3").is_err());
+        assert!(parse_m3u("../escape.mp3").is_err());
+    }
+
+    #[test]
+    fn sfv_is_inventory_only_and_validates_crc_shape() {
+        let inventory = parse_sfv("01 One.mp3 DEADBEEF\n; comment\n").expect("sfv");
+        assert_eq!(inventory.entries.len(), 1);
+        assert_eq!(inventory.entries[0].crc32, "deadbeef");
+        assert!(parse_sfv("01 One.mp3 zzzz").is_err());
+        assert!(parse_sfv("missing-crc").is_err());
+    }
+
+    #[test]
+    fn filename_inference_never_invents_an_artist() {
+        let guess = infer_filename("01 - Song Name.mp3");
+        assert_eq!(guess.position, Some(1));
+        assert_eq!(guess.title.as_deref(), Some("Song Name"));
+
+        let joint = infer_filename("Artist - Title.flac");
+        assert_eq!(joint.position, None);
+        assert_eq!(joint.title.as_deref(), Some("Artist - Title"));
+
+        assert_eq!(infer_filename("AC-DC.mp3").position, None);
+        assert_eq!(infer_filename("12345.mp3").position, None);
+    }
+
+    #[test]
+    fn describe_merges_sidecars_with_declared_precedence_and_conflicts() {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-source-unit-{}-{}",
+            std::process::id(),
+            PublicId::<melodee_domain::kind::StorageVolume>::generate()
+        ));
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01 - File One.mp3"), b"not real audio").expect("file");
+        std::fs::write(root.join("02 - File Two.mp3"), b"not real audio").expect("file");
+        std::fs::write(
+            root.join("album.cue"),
+            "REM DATE 1999\nPERFORMER \"Cue Artist\"\nTITLE \"Cue Album\"\n\
+             FILE \"01 - File One.mp3\" WAVE\n  TRACK 01 AUDIO\n    TITLE \"Cue One\"\n\
+             FILE \"02 - File Two.mp3\" WAVE\n  TRACK 02 AUDIO\n    TITLE \"Cue Two\"\n",
+        )
+        .expect("cue");
+        std::fs::write(
+            root.join("album.m3u"),
+            "#EXTM3U\n#EXTINF:1,Playlist One\n01 - File One.mp3\n02 - File Two.mp3\n",
+        )
+        .expect("m3u");
+        std::fs::write(root.join("album.sfv"), "01 - File One.mp3 DEADBEEF\n").expect("sfv");
+
+        let source = describe(&root).expect("describe");
+        assert_eq!(source.title.as_deref(), Some("Cue Album"));
+        assert_eq!(source.main_artist.as_deref(), Some("Cue Artist"));
+        assert_eq!(source.year, Some(1999));
+        assert!(source.sidecars.cue && source.sidecars.m3u && source.sidecars.sfv);
+        assert_eq!(source.tracks.len(), 2);
+        assert_eq!(source.tracks[0].title.as_deref(), Some("Cue One"));
+        assert_eq!(
+            source.tracks[0].position,
+            Some(TrackNumber::new(1).unwrap())
+        );
+        assert_eq!(
+            source.tracks[0].conflicts.len(),
+            0,
+            "M3U order/title is a fallback, not a contradiction with CUE: {:?}",
+            source.tracks[0]
+        );
+        assert_eq!(source.tracks[0].performers, vec!["Cue Artist"]);
+
+        let missing = source.to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "unit",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        );
+        // Both tracks are complete here; the fake audio has no tags, but CUE and
+        // filename evidence suffice.
+        assert!(missing.is_ok(), "{missing:?}");
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

@@ -1,0 +1,929 @@
+//! Idempotent reporting rollups and live summaries (S2-06).
+//!
+//! Ingestion rollups are recomputed from durable effects/attempts/reviews for a
+//! bounded UTC day range in one transaction: the bucket rows for that range are
+//! replaced, not appended, so a retry or a late correction produces the same or a
+//! corrected value rather than a duplicate. Each row carries the dictionary
+//! version, coverage and source watermark. Catalog/storage summaries are live
+//! counts with an explicit generation instant and unknowns reported separately.
+//!
+//! No per-request rows are written here; reports read durable business facts.
+
+use std::collections::BTreeMap;
+
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::Timestamp;
+use serde::Serialize;
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use super::StoreError;
+
+/// Dictionary version used for the rollups (mirrors the domain dictionary).
+pub const REPORT_DICTIONARY_VERSION: u16 = 1;
+/// Inclusive maximum report range in days.
+pub const MAX_REPORT_DAYS: i64 = 366;
+
+/// Ingestion metric ids recorded per day.
+pub const INGESTION_METRICS: [&str; 9] = [
+    "ingestion.committedEffects",
+    "ingestion.assetsCreated",
+    "ingestion.assetsReused",
+    "ingestion.tracksCreated",
+    "ingestion.tracksReused",
+    "ingestion.membershipsAdded",
+    "ingestion.metadataFieldsUpdated",
+    "ingestion.attempts",
+    "ingestion.reviewCases",
+];
+
+const COVERAGE_METRIC: &str = "ingestion.coverageDay";
+
+type RawRollup = (String, String, i64, String, Option<String>, Option<String>);
+
+/// One daily ingestion bucket.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IngestionDay {
+    /// UTC day (`YYYY-MM-DD`).
+    pub day: String,
+    /// Metric values, zero-filled for a scanned day with no occurrences.
+    pub metrics: BTreeMap<String, i64>,
+    /// Coverage for this day.
+    pub coverage: String,
+}
+
+/// Aggregated ingestion report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IngestionReport {
+    /// First UTC day.
+    pub from_day: String,
+    /// Last reporting-timezone day.
+    pub to_day: String,
+    /// Reporting timezone name.
+    pub timezone: String,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+    /// Latest rollup computation instant (text, UTC).
+    pub generated_at: Option<String>,
+    /// Latest source instant contributing to the report.
+    pub source_watermark: Option<String>,
+    /// Overall coverage.
+    pub coverage: String,
+    /// Per-day buckets.
+    pub days: Vec<IngestionDay>,
+    /// Sum across the range.
+    pub totals: BTreeMap<String, i64>,
+}
+
+/// Live Catalog summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogSummary {
+    /// Active canonical Artists (including the reserved system identity).
+    pub artists: i64,
+    /// Reserved system Artists (subset of `artists`).
+    pub system_artists: i64,
+    /// Active Releases.
+    pub releases: i64,
+    /// Active Tracks.
+    pub tracks: i64,
+    /// Release membership occurrences.
+    pub memberships: i64,
+    /// Tracks whose preferred asset is available with a verified location.
+    pub playable_tracks: i64,
+    /// Tracks with a preferred asset and no known duration.
+    pub unknown_duration_tracks: i64,
+    /// Sum of known preferred durations.
+    pub total_duration_ms: i64,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+    /// Generation instant (text).
+    pub generated_at: String,
+}
+
+/// Live storage summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageSummary {
+    /// Volumes by status.
+    pub volumes: BTreeMap<String, i64>,
+    /// Assets by lifecycle state.
+    pub assets_by_lifecycle: BTreeMap<String, i64>,
+    /// Locations by state.
+    pub locations_by_state: BTreeMap<String, i64>,
+    /// Recorded bytes of available assets.
+    pub available_bytes: i64,
+    /// Bytes recorded on retired/reclaimed locations (not double-counted from assets).
+    pub retired_location_bytes: i64,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+    /// Generation instant.
+    pub generated_at: String,
+}
+
+/// Recompute ingestion rollups for an inclusive UTC day range.
+///
+/// `from`/`to` are day boundary instants; the SQL uses their UTC dates. Returns the
+/// number of rollup rows written.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an inverted/over-long range and
+/// [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one transactional recompute pass
+pub async fn recompute_ingestion(
+    pool: &PgPool,
+    from: Timestamp,
+    to: Timestamp,
+    timezone: &str,
+) -> Result<u64, StoreError> {
+    if from.as_millis() > to.as_millis() {
+        return Err(StoreError::InvalidInput(
+            "report range start is after its end".to_owned(),
+        ));
+    }
+    let days = i64::try_from((to.as_millis().saturating_sub(from.as_millis())) / 86_400_000)
+        .unwrap_or(i64::MAX);
+    if days > MAX_REPORT_DAYS {
+        return Err(StoreError::InvalidInput(format!(
+            "report range exceeds {MAX_REPORT_DAYS} days"
+        )));
+    }
+    let timezone = timezone.trim();
+    let known: Option<(i32,)> = sqlx::query_as("SELECT 1 FROM pg_timezone_names WHERE name = $1")
+        .bind(timezone)
+        .fetch_optional(pool)
+        .await?;
+    if known.is_none() {
+        return Err(StoreError::InvalidInput(format!(
+            "unknown report timezone {timezone:?}"
+        )));
+    }
+    let from_ms = i64::try_from(from.as_millis()).unwrap_or(i64::MAX);
+    let to_ms = i64::try_from(to.as_millis()).unwrap_or(i64::MAX);
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "DELETE FROM report_rollup WHERE metric_id LIKE 'ingestion.%' AND timezone = $3 \
+         AND bucket_start BETWEEN (to_timestamp($1::bigint / 1000.0) AT TIME ZONE $3)::date \
+                             AND (to_timestamp($2::bigint / 1000.0) AT TIME ZONE $3)::date",
+    )
+    .bind(from_ms)
+    .bind(to_ms)
+    .bind(timezone)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO report_rollup \
+         (metric_id, bucket_start, scope, timezone, value, sample_count, \
+          dictionary_version, coverage, computed_at, source_watermark) \
+         SELECT $3, d::date, 'all', $4, 1, 1, $5, 'complete', now(), NULL \
+         FROM generate_series((to_timestamp($1::bigint / 1000.0) AT TIME ZONE $4)::date, \
+                              (to_timestamp($2::bigint / 1000.0) AT TIME ZONE $4)::date, \
+                              interval '1 day') d",
+    )
+    .bind(from_ms)
+    .bind(to_ms)
+    .bind(COVERAGE_METRIC)
+    .bind(timezone)
+    .bind(i32::from(REPORT_DICTIONARY_VERSION))
+    .execute(&mut *tx)
+    .await?;
+
+    let mut written = 0_u64;
+    let sources: [(&str, &str, &str); 9] = [
+        ("ingestion.committedEffects", "count(*)", "committed_at"),
+        (
+            "ingestion.assetsCreated",
+            "COALESCE(SUM(assets_created), 0)",
+            "committed_at",
+        ),
+        (
+            "ingestion.assetsReused",
+            "COALESCE(SUM(assets_reused), 0)",
+            "committed_at",
+        ),
+        (
+            "ingestion.tracksCreated",
+            "COALESCE(SUM(tracks_created), 0)",
+            "committed_at",
+        ),
+        (
+            "ingestion.tracksReused",
+            "COALESCE(SUM(tracks_reused), 0)",
+            "committed_at",
+        ),
+        (
+            "ingestion.membershipsAdded",
+            "COALESCE(SUM(memberships_added), 0)",
+            "committed_at",
+        ),
+        (
+            "ingestion.metadataFieldsUpdated",
+            "COALESCE(SUM(metadata_fields_updated), 0)",
+            "committed_at",
+        ),
+        ("ingestion.attempts", "count(*)", "started_at"),
+        ("ingestion.reviewCases", "count(*)", "created_at"),
+    ];
+    for (metric, aggregate, timestamp_column) in sources {
+        let table = if metric == "ingestion.attempts" {
+            "ingestion_attempt"
+        } else if metric == "ingestion.reviewCases" {
+            "ingestion_review"
+        } else {
+            "ingestion_effect"
+        };
+        let query = format!(
+            "INSERT INTO report_rollup \
+             (metric_id, bucket_start, scope, timezone, value, sample_count, \
+              dictionary_version, coverage, computed_at, source_watermark) \
+             SELECT $3, ({timestamp_column} AT TIME ZONE $4)::date, 'all', $4, \
+                    {aggregate}, count(*), $5, 'complete', now(), max({timestamp_column}) \
+             FROM {table} \
+             WHERE ({timestamp_column} AT TIME ZONE $4)::date \
+                   BETWEEN (to_timestamp($1::bigint / 1000.0) AT TIME ZONE $4)::date \
+                       AND (to_timestamp($2::bigint / 1000.0) AT TIME ZONE $4)::date \
+             GROUP BY 2"
+        );
+        let result = sqlx::query(sqlx::AssertSqlSafe(query))
+            .bind(from_ms)
+            .bind(to_ms)
+            .bind(metric)
+            .bind(timezone)
+            .bind(i32::from(REPORT_DICTIONARY_VERSION))
+            .execute(&mut *tx)
+            .await?;
+        written = written.saturating_add(result.rows_affected());
+    }
+    tx.commit().await?;
+    Ok(written)
+}
+
+/// Read an ingestion report in one explicit timezone, recomputing it first.
+///
+/// # Errors
+/// Returns [`StoreError`] for an invalid range/timezone or database failure.
+pub async fn ingestion_report(
+    pool: &PgPool,
+    from: Timestamp,
+    to: Timestamp,
+    timezone: &str,
+) -> Result<IngestionReport, StoreError> {
+    recompute_ingestion(pool, from, to, timezone).await?;
+    let from_ms = i64::try_from(from.as_millis()).unwrap_or(i64::MAX);
+    let to_ms = i64::try_from(to.as_millis()).unwrap_or(i64::MAX);
+    let rows: Vec<RawRollup> = sqlx::query_as(
+        "SELECT metric_id, to_char(bucket_start, 'YYYY-MM-DD'), value, coverage, \
+                to_char(computed_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF'), \
+                to_char(source_watermark, 'YYYY-MM-DD\"T\"HH24:MI:SSOF') \
+         FROM report_rollup WHERE metric_id LIKE 'ingestion.%' AND timezone = $3 \
+           AND bucket_start BETWEEN (to_timestamp($1::bigint / 1000.0) AT TIME ZONE $3)::date \
+                               AND (to_timestamp($2::bigint / 1000.0) AT TIME ZONE $3)::date \
+         ORDER BY bucket_start, metric_id",
+    )
+    .bind(from_ms)
+    .bind(to_ms)
+    .bind(timezone)
+    .fetch_all(pool)
+    .await?;
+    let day_rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT to_char(d, 'YYYY-MM-DD') FROM generate_series( \
+           (to_timestamp($1::bigint / 1000.0) AT TIME ZONE $3)::date, \
+           (to_timestamp($2::bigint / 1000.0) AT TIME ZONE $3)::date, interval '1 day') d \
+         ORDER BY d",
+    )
+    .bind(from_ms)
+    .bind(to_ms)
+    .bind(timezone)
+    .fetch_all(pool)
+    .await?;
+    let mut days: BTreeMap<String, IngestionDay> = BTreeMap::new();
+    for (day,) in day_rows {
+        days.insert(
+            day.clone(),
+            IngestionDay {
+                day,
+                metrics: BTreeMap::new(),
+                coverage: "missing".to_owned(),
+            },
+        );
+    }
+    let mut generated_at: Option<String> = None;
+    let mut watermark: Option<String> = None;
+    for (metric, day, value, coverage, computed, source) in rows {
+        if let Some(day) = days.get_mut(&day) {
+            if metric == COVERAGE_METRIC {
+                day.coverage = coverage;
+            } else {
+                day.metrics.insert(metric, value);
+            }
+        }
+        if computed > generated_at {
+            generated_at = computed;
+        }
+        if source > watermark {
+            watermark = source;
+        }
+    }
+    let mut totals: BTreeMap<String, i64> = BTreeMap::new();
+    let mut overall = "complete";
+    for day in days.values() {
+        if day.coverage != "complete" {
+            overall = "partial";
+        }
+        for (metric, value) in &day.metrics {
+            *totals.entry(metric.clone()).or_default() += *value;
+        }
+    }
+    if days.is_empty() {
+        overall = "missing";
+    }
+    let days: Vec<IngestionDay> = days.into_values().collect();
+    Ok(IngestionReport {
+        from_day: days.first().map_or_else(String::new, |day| day.day.clone()),
+        to_day: days.last().map_or_else(String::new, |day| day.day.clone()),
+        timezone: timezone.to_owned(),
+        dictionary_version: REPORT_DICTIONARY_VERSION,
+        generated_at,
+        source_watermark: watermark,
+        coverage: overall.to_owned(),
+        days,
+        totals,
+    })
+}
+
+/// Live Catalog summary.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn catalog_summary(pool: &PgPool) -> Result<CatalogSummary, StoreError> {
+    let (artists, system): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE retired_at IS NULL), \
+                count(*) FILTER (WHERE retired_at IS NULL AND system_key IS NOT NULL) \
+         FROM artist",
+    )
+    .fetch_one(pool)
+    .await?;
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release WHERE retired_at IS NULL")
+        .fetch_one(pool)
+        .await?;
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track WHERE retired_at IS NULL")
+        .fetch_one(pool)
+        .await?;
+    let memberships: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(pool)
+        .await?;
+    let playable: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM track t \
+         JOIN media_asset a ON a.id = t.preferred_asset_id AND a.lifecycle_state = 'available' \
+         WHERE t.retired_at IS NULL \
+           AND EXISTS (SELECT 1 FROM asset_location l \
+                       WHERE l.asset_id = a.id AND l.state IN ('published', 'verified'))",
+    )
+    .fetch_one(pool)
+    .await?;
+    let (total_duration, unknown_duration): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(SUM(a.duration_ms), 0)::bigint, \
+                count(*) FILTER (WHERE a.duration_ms IS NULL) \
+         FROM track t JOIN media_asset a ON a.id = t.preferred_asset_id \
+         WHERE t.retired_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await?;
+    let generated_at: String =
+        sqlx::query_scalar("SELECT to_char(now(), 'YYYY-MM-DD\"T\"HH24:MI:SSOF')")
+            .fetch_one(pool)
+            .await?;
+    Ok(CatalogSummary {
+        artists,
+        system_artists: system,
+        releases,
+        tracks,
+        memberships,
+        playable_tracks: playable,
+        unknown_duration_tracks: unknown_duration,
+        total_duration_ms: total_duration,
+        dictionary_version: REPORT_DICTIONARY_VERSION,
+        generated_at,
+    })
+}
+
+/// Live storage summary.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn storage_summary(pool: &PgPool) -> Result<StorageSummary, StoreError> {
+    let volumes: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT status, count(*) FROM storage_volume GROUP BY status ORDER BY status",
+    )
+    .fetch_all(pool)
+    .await?;
+    let lifecycle: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT lifecycle_state, count(*) FROM media_asset GROUP BY lifecycle_state ORDER BY lifecycle_state",
+    )
+    .fetch_all(pool)
+    .await?;
+    let locations: Vec<(String, i64)> =
+        sqlx::query_as("SELECT state, count(*) FROM asset_location GROUP BY state ORDER BY state")
+            .fetch_all(pool)
+            .await?;
+    let available_bytes: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(byte_size), 0)::bigint FROM media_asset \
+         WHERE lifecycle_state = 'available'",
+    )
+    .fetch_one(pool)
+    .await?;
+    let retired_bytes: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(byte_size), 0)::bigint FROM asset_location WHERE state IN ('retired', 'reclaimed')",
+    )
+    .fetch_one(pool)
+    .await?;
+    let generated_at: String =
+        sqlx::query_scalar("SELECT to_char(now(), 'YYYY-MM-DD\"T\"HH24:MI:SSOF')")
+            .fetch_one(pool)
+            .await?;
+    Ok(StorageSummary {
+        volumes: volumes.into_iter().collect(),
+        assets_by_lifecycle: lifecycle.into_iter().collect(),
+        locations_by_state: locations.into_iter().collect(),
+        available_bytes,
+        retired_location_bytes: retired_bytes,
+        dictionary_version: REPORT_DICTIONARY_VERSION,
+        generated_at,
+    })
+}
+
+/// Render an ingestion report as bounded, formula-safe CSV.
+#[must_use]
+pub fn ingestion_csv(report: &IngestionReport) -> String {
+    use std::fmt::Write;
+    let mut out = String::from("metric,day,value,coverage\n");
+    for day in &report.days {
+        for metric in INGESTION_METRICS {
+            let value = day.metrics.get(metric).copied().unwrap_or(0);
+            let _ = writeln!(
+                out,
+                "{},{},{},{}",
+                csv_cell(metric),
+                csv_cell(&day.day),
+                value,
+                csv_cell(&day.coverage)
+            );
+        }
+    }
+    out
+}
+
+/// Live provider/metadata summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderSummary {
+    /// Snapshots by status.
+    pub snapshots_by_status: BTreeMap<String, i64>,
+    /// Snapshots by provider.
+    pub snapshots_by_provider: BTreeMap<String, i64>,
+    /// Cached candidate rows.
+    pub cache_entries: i64,
+    /// Negative cached rows.
+    pub negative_cache_entries: i64,
+    /// Expired cached rows still retained.
+    pub expired_cache_entries: i64,
+    /// Budget windows retained.
+    pub budget_windows: i64,
+    /// Provider circuit rows.
+    pub circuits: i64,
+    /// Provider circuits currently open.
+    pub open_circuits: i64,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+    /// Generation instant.
+    pub generated_at: String,
+}
+
+/// Live job/operations summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobSummary {
+    /// Jobs by state.
+    pub by_state: BTreeMap<String, i64>,
+    /// Jobs by kind.
+    pub by_kind: BTreeMap<String, i64>,
+    /// Attempt outcomes in the last 24 hours.
+    pub recent_attempt_outcomes: BTreeMap<String, i64>,
+    /// Age of the oldest queued job in milliseconds.
+    pub oldest_queued_age_ms: Option<i64>,
+    /// Jobs currently retrying (attempts > 0 and queued).
+    pub retrying: i64,
+    /// Failed jobs.
+    pub failed: i64,
+    /// Cancellation requests still recorded.
+    pub cancel_requested: i64,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+    /// Generation instant.
+    pub generated_at: String,
+}
+
+/// Live provider summary.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn provider_summary(pool: &PgPool) -> Result<ProviderSummary, StoreError> {
+    let snapshots: Vec<(String, String, i64)> = sqlx::query_as(
+        "SELECT provider, status, count(*) FROM provider_snapshot \
+         GROUP BY provider, status ORDER BY provider, status",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut snapshots_by_status = BTreeMap::new();
+    let mut snapshots_by_provider = BTreeMap::new();
+    for (provider, status, count) in snapshots {
+        *snapshots_by_status.entry(status).or_default() += count;
+        *snapshots_by_provider.entry(provider).or_default() += count;
+    }
+    let (cache_entries, negative, expired): (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE negative), \
+                count(*) FILTER (WHERE expires_at <= now()) FROM provider_cache",
+    )
+    .fetch_one(pool)
+    .await?;
+    let budget_windows: i64 = sqlx::query_scalar("SELECT count(*) FROM provider_budget")
+        .fetch_one(pool)
+        .await?;
+    let (circuits, open_circuits): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE opened_until > now()) FROM provider_circuit",
+    )
+    .fetch_one(pool)
+    .await?;
+    let generated_at = now_text(pool).await?;
+    Ok(ProviderSummary {
+        snapshots_by_status,
+        snapshots_by_provider,
+        cache_entries,
+        negative_cache_entries: negative,
+        expired_cache_entries: expired,
+        budget_windows,
+        circuits,
+        open_circuits,
+        dictionary_version: REPORT_DICTIONARY_VERSION,
+        generated_at,
+    })
+}
+
+/// Live job/operations summary.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn job_summary(pool: &PgPool) -> Result<JobSummary, StoreError> {
+    let states: Vec<(String, i64)> =
+        sqlx::query_as("SELECT state, count(*) FROM job GROUP BY state ORDER BY state")
+            .fetch_all(pool)
+            .await?;
+    let kinds: Vec<(String, i64)> =
+        sqlx::query_as("SELECT kind, count(*) FROM job GROUP BY kind ORDER BY kind")
+            .fetch_all(pool)
+            .await?;
+    let outcomes: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT outcome, count(*) FROM job_attempt \
+         WHERE finished_at > now() - interval '24 hours' AND outcome IS NOT NULL \
+         GROUP BY outcome ORDER BY outcome",
+    )
+    .fetch_all(pool)
+    .await?;
+    let oldest: Option<i64> = sqlx::query_scalar(
+        "SELECT (EXTRACT(EPOCH FROM (now() - min(created_at))) * 1000)::bigint \
+         FROM job WHERE state = 'queued'",
+    )
+    .fetch_one(pool)
+    .await?;
+    let retrying: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM job WHERE state = 'queued' AND attempts > 0")
+            .fetch_one(pool)
+            .await?;
+    let failed: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE state = 'failed'")
+        .fetch_one(pool)
+        .await?;
+    let cancel_requested: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job WHERE cancel_requested_at IS NOT NULL AND state IN ('queued', 'running')",
+    )
+    .fetch_one(pool)
+    .await?;
+    let generated_at = now_text(pool).await?;
+    Ok(JobSummary {
+        by_state: states.into_iter().collect(),
+        by_kind: kinds.into_iter().collect(),
+        recent_attempt_outcomes: outcomes.into_iter().collect(),
+        oldest_queued_age_ms: oldest,
+        retrying,
+        failed,
+        cancel_requested,
+        dictionary_version: REPORT_DICTIONARY_VERSION,
+        generated_at,
+    })
+}
+
+async fn now_text(pool: &PgPool) -> Result<String, StoreError> {
+    Ok(
+        sqlx::query_scalar("SELECT to_char(now(), 'YYYY-MM-DD\"T\"HH24:MI:SSOF')")
+            .fetch_one(pool)
+            .await?,
+    )
+}
+
+/// Live quality/admission summary.
+///
+/// This report covers review cases and committed ingestion outcomes. It does not
+/// claim MQS/AQS assessment coverage: V24 assessment persistence is not implemented,
+/// so `assessment_coverage` is explicitly `missing`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QualitySummary {
+    /// Review cases by state.
+    pub review_by_state: BTreeMap<String, i64>,
+    /// Open review cases by reason code.
+    pub open_review_by_reason: BTreeMap<String, i64>,
+    /// Open review cases.
+    pub open_reviews: i64,
+    /// Age of the oldest open review in milliseconds.
+    pub oldest_open_review_age_ms: Option<i64>,
+    /// Attempt terminal outcomes in the last 24 hours.
+    pub attempt_outcomes_24h: BTreeMap<String, i64>,
+    /// Committed effect terminal outcomes (all time).
+    pub effect_outcomes: BTreeMap<String, i64>,
+    /// MQS/AQS assessment coverage: `current`, `partial` or `missing`.
+    pub assessment_coverage: String,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+    /// Generation instant.
+    pub generated_at: String,
+}
+
+/// Live quality/admission summary.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn quality_summary(pool: &PgPool) -> Result<QualitySummary, StoreError> {
+    let states: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT state, count(*) FROM ingestion_review GROUP BY state ORDER BY state",
+    )
+    .fetch_all(pool)
+    .await?;
+    let reasons: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT reason_code, count(*) FROM ingestion_review WHERE state = 'open' \
+         GROUP BY reason_code ORDER BY reason_code",
+    )
+    .fetch_all(pool)
+    .await?;
+    let open_reviews: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM ingestion_review WHERE state = 'open'")
+            .fetch_one(pool)
+            .await?;
+    let oldest_open: Option<i64> = sqlx::query_scalar(
+        "SELECT (EXTRACT(EPOCH FROM (now() - min(created_at))) * 1000)::bigint \
+         FROM ingestion_review WHERE state = 'open'",
+    )
+    .fetch_one(pool)
+    .await?;
+    let attempts: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT terminal_outcome, count(*) FROM ingestion_attempt \
+         WHERE finished_at > now() - interval '24 hours' AND terminal_outcome IS NOT NULL \
+         GROUP BY terminal_outcome ORDER BY terminal_outcome",
+    )
+    .fetch_all(pool)
+    .await?;
+    let effects: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT terminal_outcome, count(*) FROM ingestion_effect \
+         GROUP BY terminal_outcome ORDER BY terminal_outcome",
+    )
+    .fetch_all(pool)
+    .await?;
+    let (tracks, assessed): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM track WHERE retired_at IS NULL), count(*)          FROM quality_assessment WHERE retired_at IS NULL",
+    )
+    .fetch_one(pool)
+    .await?;
+    let assessment_coverage = if assessed == 0 {
+        "missing"
+    } else if assessed >= tracks {
+        "current"
+    } else {
+        "partial"
+    };
+    let generated_at = now_text(pool).await?;
+    Ok(QualitySummary {
+        review_by_state: states.into_iter().collect(),
+        open_review_by_reason: reasons.into_iter().collect(),
+        open_reviews,
+        oldest_open_review_age_ms: oldest_open,
+        attempt_outcomes_24h: attempts.into_iter().collect(),
+        effect_outcomes: effects.into_iter().collect(),
+        assessment_coverage: assessment_coverage.to_owned(),
+        dictionary_version: REPORT_DICTIONARY_VERSION,
+        generated_at,
+    })
+}
+
+/// Delete rollup rows older than the retention window.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an out-of-range window and
+/// [`StoreError`] for database failure.
+pub async fn cleanup_rollups(pool: &PgPool, keep_days: i64) -> Result<u64, StoreError> {
+    if !(30..=3_650).contains(&keep_days) {
+        return Err(StoreError::InvalidInput(
+            "rollup retention must be between 30 and 3650 days".to_owned(),
+        ));
+    }
+    let deleted =
+        sqlx::query("DELETE FROM report_rollup WHERE bucket_start < (CURRENT_DATE - $1::integer)")
+            .bind(i32::try_from(keep_days).unwrap_or(730))
+            .execute(pool)
+            .await?
+            .rows_affected();
+    Ok(deleted)
+}
+
+/// Report kinds that can be snapshotted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SnapshotKind {
+    /// Catalog summary.
+    Catalog,
+    /// Storage summary.
+    Storage,
+    /// Quality/admission summary.
+    Quality,
+    /// Job/operations summary.
+    Jobs,
+    /// Provider summary.
+    Providers,
+}
+
+impl SnapshotKind {
+    /// Stable name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Catalog => "catalog",
+            Self::Storage => "storage",
+            Self::Quality => "quality",
+            Self::Jobs => "jobs",
+            Self::Providers => "providers",
+        }
+    }
+
+    /// Parse a stable name.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "catalog" => Some(Self::Catalog),
+            "storage" => Some(Self::Storage),
+            "quality" => Some(Self::Quality),
+            "jobs" => Some(Self::Jobs),
+            "providers" => Some(Self::Providers),
+            _ => None,
+        }
+    }
+}
+
+/// Snapshot metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SnapshotMeta {
+    /// Public id.
+    pub id: String,
+    /// Kind.
+    pub kind: String,
+    /// Generated instant.
+    pub generated_at: String,
+    /// Dictionary version.
+    pub dictionary_version: u16,
+}
+
+/// Store a bounded report snapshot.
+///
+/// # Errors
+/// Returns [`StoreError`] for oversized payloads or database failure.
+pub async fn capture_snapshot(
+    pool: &PgPool,
+    kind: SnapshotKind,
+    payload: &serde_json::Value,
+    dictionary_version: u16,
+    now: Timestamp,
+) -> Result<String, StoreError> {
+    let encoded = serde_json::to_string(payload)
+        .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+    if encoded.len() > 2 * 1024 * 1024 {
+        return Err(StoreError::InvalidInput(
+            "report snapshot exceeds 2 MiB".to_owned(),
+        ));
+    }
+    let public_id = PublicId::<kind::ReportSnapshot>::generate();
+    sqlx::query(
+        "INSERT INTO report_snapshot \
+         (public_id, kind, generated_at, dictionary_version, payload) \
+         VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), $4, $5::jsonb)",
+    )
+    .bind(public_id.as_uuid())
+    .bind(kind.as_str())
+    .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+    .bind(i32::from(dictionary_version))
+    .bind(encoded)
+    .execute(pool)
+    .await?;
+    Ok(public_id.to_hyphenated())
+}
+
+/// List snapshot metadata, newest first.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn list_snapshots(pool: &PgPool, limit: i64) -> Result<Vec<SnapshotMeta>, StoreError> {
+    let limit = limit.clamp(1, 100);
+    let rows: Vec<(Uuid, String, String, i32)> = sqlx::query_as(
+        "SELECT public_id, kind, to_char(generated_at, 'YYYY-MM-DD\"T\"HH24:MI:SSOF'), \
+                dictionary_version \
+         FROM report_snapshot ORDER BY generated_at DESC, id DESC LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, kind, generated_at, version)| SnapshotMeta {
+            id: PublicId::<kind::ReportSnapshot>::from_uuid(id).to_hyphenated(),
+            kind,
+            generated_at,
+            dictionary_version: u16::try_from(version).unwrap_or(1),
+        })
+        .collect())
+}
+
+/// Read one snapshot payload.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn get_snapshot(
+    pool: &PgPool,
+    id: PublicId<kind::ReportSnapshot>,
+) -> Result<Option<serde_json::Value>, StoreError> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT payload::text FROM report_snapshot WHERE public_id = $1")
+            .bind(id.as_uuid())
+            .fetch_optional(pool)
+            .await?;
+    match row {
+        Some((payload,)) => serde_json::from_str(&payload)
+            .map(Some)
+            .map_err(|error| StoreError::InvalidInput(error.to_string())),
+        None => Ok(None),
+    }
+}
+
+/// Delete snapshots older than the retention window.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an out-of-range window and
+/// [`StoreError`] for database failure.
+pub async fn cleanup_snapshots(pool: &PgPool, keep_days: i64) -> Result<u64, StoreError> {
+    if !(30..=3_650).contains(&keep_days) {
+        return Err(StoreError::InvalidInput(
+            "snapshot retention must be between 30 and 3650 days".to_owned(),
+        ));
+    }
+    let deleted = sqlx::query(
+        "DELETE FROM report_snapshot WHERE generated_at < now() - ($1::integer * interval '1 day')",
+    )
+    .bind(i32::try_from(keep_days).unwrap_or(730))
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(deleted)
+}
+
+/// Append one formula-safe CSV row (metric, key, value) to a buffer.
+pub fn push_metric_row(out: &mut String, metric: &str, key: &str, value: impl std::fmt::Display) {
+    use std::fmt::Write;
+    let _ = writeln!(
+        out,
+        "{},{},{}",
+        csv_cell(metric),
+        csv_cell(key),
+        csv_cell(&value.to_string())
+    );
+}
+
+/// Formula-safe CSV cell.
+#[must_use]
+pub fn csv_cell(value: &str) -> String {
+    let safe = if value.starts_with(['=', '+', '-', '@']) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
+    if safe.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", safe.replace('"', "\"\""))
+    } else {
+        safe
+    }
+}

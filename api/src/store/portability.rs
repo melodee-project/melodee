@@ -1,0 +1,1985 @@
+//! User-state portability (S4 C4).
+//!
+//! The portable document (`melodee-user-state/1`) carries favorites, ratings,
+//! dislikes, dated listening events, historical cumulative summaries, playlists
+//! and supported preferences. Import is two-phase:
+//!
+//! 1. **Preview** validates the schema and builds an immutable, digest-bound plan
+//!    with a decision per item (apply, skip-newer, conflict, unresolved).
+//! 2. **Apply** executes the plan in bounded batches from a persisted cursor, so a
+//!    large import is resumable, idempotent and auditable.
+//!
+//! Conservative rules:
+//!
+//! * a favorite/dislike is only ever added, never removed by absence;
+//! * a rating is only replaced when the imported instant is strictly newer than
+//!   the local one; unknown chronology keeps the local value and reports a conflict;
+//! * a playlist is never modified; an already-mapped source playlist is a conflict;
+//! * preferences only apply when the account has none;
+//! * historical summaries are a separate fact from dated events and are never
+//!   expanded into synthetic events or added to per-event counts.
+
+use melodee_domain::ids::TrackId;
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::Timestamp;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use super::StoreError;
+
+/// Portable document schema.
+pub const SCHEMA: &str = "melodee-user-state/1";
+/// Maximum plan items.
+pub const MAX_ITEMS: usize = 20_000;
+/// Maximum playlists in one document.
+pub const MAX_PLAYLISTS: usize = 500;
+/// Maximum entries per playlist.
+pub const MAX_PLAYLIST_ENTRIES: usize = 9_999;
+/// Default apply batch.
+pub const DEFAULT_BATCH: u32 = 200;
+/// Maximum apply batch.
+pub const MAX_BATCH: u32 = 1_000;
+
+fn millis(at: Timestamp) -> i64 {
+    i64::try_from(at.as_millis()).unwrap_or(i64::MAX)
+}
+
+fn digest_bytes(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let mut hex = String::with_capacity(64);
+    for byte in hasher.finalize() {
+        use core::fmt::Write;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+/// Source identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct SourceRef {
+    /// Source namespace (for example the legacy application name).
+    pub namespace: String,
+    /// Source instance identity.
+    pub instance: String,
+    /// Export instant epoch milliseconds.
+    pub exported_at_millis: i64,
+}
+
+/// A Track reference: a canonical id or a legacy reference with hints.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TrackRefDoc {
+    /// Canonical Track public id.
+    pub track_id: Option<String>,
+    /// Legacy identifier within the source instance.
+    pub legacy_ref: Option<String>,
+    /// Optional title hint for review.
+    pub title: Option<String>,
+    /// Optional artist hint for review.
+    pub artist: Option<String>,
+    /// Optional duration hint in milliseconds.
+    pub duration_ms: Option<u64>,
+}
+
+/// Favorite fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct FavoriteDoc {
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Favorited instant.
+    pub favorited_at_millis: Option<i64>,
+}
+
+/// Rating fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct RatingDoc {
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Rated instant.
+    pub rated_at_millis: Option<i64>,
+}
+
+/// Dislike fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct DislikeDoc {
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Disliked instant.
+    pub disliked_at_millis: Option<i64>,
+}
+
+/// Dated listening event evidence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct HistoryEventDoc {
+    /// Source event identity.
+    pub id: String,
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Occurrence instant.
+    pub occurred_at_millis: i64,
+    /// Played milliseconds.
+    pub played_ms: u64,
+    /// Original playback source, if known.
+    pub source: Option<String>,
+    /// Original qualification name, if known.
+    pub qualification: Option<String>,
+}
+
+/// Historical cumulative play summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct HistorySummaryDoc {
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Cumulative play count.
+    pub play_count: i64,
+    /// Cumulative played milliseconds, if known.
+    pub played_ms: Option<i64>,
+    /// Last known play instant, if known.
+    pub last_played_at_millis: Option<i64>,
+}
+
+/// History section.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct HistoryDoc {
+    /// Dated events.
+    #[serde(default)]
+    pub events: Vec<HistoryEventDoc>,
+    /// Cumulative summaries.
+    #[serde(default)]
+    pub summaries: Vec<HistorySummaryDoc>,
+}
+
+/// Playlist entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PlaylistEntryDoc {
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Section label.
+    pub section: Option<String>,
+    /// Note.
+    pub note: Option<String>,
+}
+
+/// Concert metadata document.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ConcertDoc {
+    /// Headline Artist public id.
+    pub artist_id: Option<String>,
+    /// ISO date.
+    pub date: Option<String>,
+    /// Venue.
+    pub venue: Option<String>,
+    /// City.
+    pub city: Option<String>,
+}
+
+/// Playlist document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PlaylistDoc {
+    /// Source playlist identity, used for idempotent mapping.
+    pub id: Option<String>,
+    /// Title.
+    pub title: String,
+    /// Description.
+    pub description: Option<String>,
+    /// `static`, `dynamic` or `concert`.
+    pub kind: String,
+    /// `private` or `public`.
+    pub visibility: Option<String>,
+    /// Saved MQL for dynamic playlists.
+    pub mql_query: Option<String>,
+    /// Concert metadata.
+    pub concert: Option<ConcertDoc>,
+    /// Entries in order.
+    #[serde(default)]
+    pub entries: Vec<PlaylistEntryDoc>,
+}
+
+/// Supported preferences.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PreferencesDoc {
+    /// Autoplay.
+    pub autoplay_enabled: bool,
+    /// Prefer lossless.
+    pub prefer_lossless: bool,
+    /// Scrobble.
+    pub scrobble_enabled: bool,
+    /// Excluded canonical genre names.
+    #[serde(default)]
+    pub excluded_genres: Vec<String>,
+}
+
+/// Portable user-state document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct UserStateDocument {
+    /// Exact schema.
+    pub schema: String,
+    /// Source identity.
+    pub source: SourceRef,
+    /// Favorites.
+    #[serde(default)]
+    pub favorites: Vec<FavoriteDoc>,
+    /// Ratings.
+    #[serde(default)]
+    pub ratings: Vec<RatingDoc>,
+    /// Dislikes.
+    #[serde(default)]
+    pub dislikes: Vec<DislikeDoc>,
+    /// History.
+    #[serde(default)]
+    pub history: HistoryDoc,
+    /// Playlists.
+    #[serde(default)]
+    pub playlists: Vec<PlaylistDoc>,
+    /// Preferences.
+    pub preferences: Option<PreferencesDoc>,
+}
+
+/// Explicit legacy-to-canonical mapping supplied by the caller.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct LegacyMapping {
+    /// Source legacy reference.
+    pub legacy_ref: String,
+    /// Canonical Track public id.
+    pub track_id: String,
+}
+
+/// Preview outcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreviewOutcome {
+    /// Plan summary.
+    pub plan: PlanSummary,
+    /// Whether an identical request was replayed from an existing plan.
+    pub replayed: bool,
+}
+
+/// Plan summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanSummary {
+    /// Public id.
+    pub public_id: PublicId<kind::Operation>,
+    /// Target account public id.
+    pub target_account: PublicId<kind::Account>,
+    /// Actor public id string.
+    pub created_by: String,
+    /// Source namespace.
+    pub source_namespace: String,
+    /// Source instance.
+    pub source_instance: String,
+    /// Schema version.
+    pub schema_version: String,
+    /// Content digest.
+    pub content_digest: String,
+    /// Status.
+    pub status: String,
+    /// Items.
+    pub item_count: i32,
+    /// Applied items.
+    pub applied_count: i32,
+    /// Conflicts.
+    pub conflict_count: i32,
+    /// Unresolved items.
+    pub unresolved_count: i32,
+    /// Cursor.
+    pub cursor_ordinal: i32,
+    /// Plan revision.
+    pub plan_revision: i64,
+    /// Created epoch milliseconds.
+    pub created_at_ms: i64,
+    /// Applied epoch milliseconds.
+    pub applied_at_ms: Option<i64>,
+}
+
+/// One plan item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanItem {
+    /// Ordinal.
+    pub ordinal: i32,
+    /// Kind.
+    pub kind: String,
+    /// Decision.
+    pub decision: String,
+    /// Detail.
+    pub detail: Option<String>,
+    /// Source reference.
+    pub source_ref: Option<String>,
+}
+
+/// Plan detail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanDetail {
+    /// Summary.
+    pub plan: PlanSummary,
+    /// Items page.
+    pub items: Vec<PlanItem>,
+    /// Cursor for the next item page.
+    pub next_ordinal: Option<i32>,
+}
+
+/// Apply outcome.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplyOutcome {
+    /// Status after the batch.
+    pub status: String,
+    /// Items applied in this batch.
+    pub applied_now: i32,
+    /// Remaining items with an `apply` decision.
+    pub remaining: i32,
+    /// New plan revision.
+    pub plan_revision: i64,
+    /// Total applied.
+    pub applied_total: i32,
+}
+
+/// Unresolved reference.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvedRef {
+    /// Public id.
+    pub public_id: PublicId<kind::Operation>,
+    /// Legacy reference.
+    pub legacy_ref: String,
+    /// Hints.
+    pub hints: Option<String>,
+    /// First seen epoch milliseconds.
+    pub first_seen_ms: i64,
+    /// Resolved Track public id.
+    pub resolved_track: Option<PublicId<kind::Track>>,
+}
+
+type RawPlanItem = (i32, String, String, Option<String>, Option<String>);
+type RawPlaylist = (
+    Uuid,
+    String,
+    Option<String>,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+);
+type RawUnresolved = (Uuid, String, Option<String>, i64, Option<Uuid>);
+
+type RawPlan = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    String,
+    String,
+    String,
+    String,
+    i32,
+    i32,
+    i32,
+    i32,
+    i32,
+    i64,
+    i64,
+    Option<i64>,
+);
+
+fn plan_from(row: RawPlan) -> PlanSummary {
+    let (
+        public_id,
+        target,
+        created_by,
+        source_namespace,
+        source_instance,
+        schema_version,
+        content_digest,
+        status,
+        item_count,
+        applied_count,
+        conflict_count,
+        unresolved_count,
+        cursor_ordinal,
+        plan_revision,
+        created_at_ms,
+        applied_at_ms,
+    ) = row;
+    PlanSummary {
+        public_id: PublicId::from_uuid(public_id),
+        target_account: PublicId::from_uuid(target),
+        created_by,
+        source_namespace,
+        source_instance,
+        schema_version,
+        content_digest,
+        status,
+        item_count,
+        applied_count,
+        conflict_count,
+        unresolved_count,
+        cursor_ordinal,
+        plan_revision,
+        created_at_ms,
+        applied_at_ms,
+    }
+}
+
+const PLAN_SELECT: &str = "SELECT p.public_id, a.public_id, p.created_by, p.source_namespace, \
+     p.source_instance, p.schema_version, p.content_digest, p.status, p.item_count, \
+     p.applied_count, p.conflict_count, p.unresolved_count, p.cursor_ordinal, \
+     p.plan_revision, (EXTRACT(EPOCH FROM p.created_at) * 1000)::bigint, \
+     (EXTRACT(EPOCH FROM p.applied_at) * 1000)::bigint \
+     FROM user_state_import p JOIN account a ON a.id = p.account_id";
+
+async fn account_key(pool: &PgPool, account: Uuid) -> Result<i64, StoreError> {
+    let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
+        .bind(account)
+        .fetch_optional(pool)
+        .await?;
+    row.map(|(id,)| id).ok_or(StoreError::NotFound)
+}
+
+/// Whether an account holds a capability.
+async fn has_capability(
+    pool: &PgPool,
+    account: Uuid,
+    capability: &str,
+) -> Result<bool, StoreError> {
+    let row: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM account_capability c JOIN account a ON a.id = c.account_id \
+         WHERE a.public_id = $1 AND c.capability = $2 AND c.revoked_at IS NULL",
+    )
+    .bind(account)
+    .bind(capability)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
+}
+
+/// Resolve a canonical Track public id, following one or more redirects.
+async fn canonical_track(pool: &PgPool, public: Uuid) -> Result<Option<TrackId>, StoreError> {
+    let mut current = public;
+    for _ in 0..8 {
+        let row: Option<(i64, bool, Option<Uuid>)> = sqlx::query_as(
+            "SELECT t.id, t.retired_at IS NOT NULL, r.public_id \
+             FROM track t LEFT JOIN track_redirect tr ON tr.from_track_id = t.id \
+             LEFT JOIN track r ON r.id = tr.to_track_id WHERE t.public_id = $1",
+        )
+        .bind(current)
+        .fetch_optional(pool)
+        .await?;
+        let Some((id, retired, redirect)) = row else {
+            return Ok(None);
+        };
+        if !retired {
+            return Ok(Some(
+                TrackId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            ));
+        }
+        let Some(redirect) = redirect else {
+            return Ok(None);
+        };
+        current = redirect;
+    }
+    Ok(None)
+}
+
+fn parse_uuid(value: &str, what: &str) -> Result<Uuid, StoreError> {
+    Uuid::parse_str(value).map_err(|_| StoreError::InvalidInput(format!("{what} is not a UUID")))
+}
+
+fn validate_text(value: &str, what: &str, max: usize) -> Result<(), StoreError> {
+    if value.trim().is_empty() || value.chars().count() > max {
+        return Err(StoreError::InvalidInput(format!(
+            "{what} must be 1-{max} characters"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_document(document: &UserStateDocument) -> Result<(), StoreError> {
+    if document.schema != SCHEMA {
+        return Err(StoreError::InvalidInput(format!(
+            "unsupported schema {:?}; expected {SCHEMA}",
+            document.schema
+        )));
+    }
+    validate_text(&document.source.namespace, "source.namespace", 200)?;
+    validate_text(&document.source.instance, "source.instance", 200)?;
+    let total = document.favorites.len()
+        + document.ratings.len()
+        + document.dislikes.len()
+        + document.history.events.len()
+        + document.history.summaries.len()
+        + document.playlists.len()
+        + usize::from(document.preferences.is_some());
+    if total > MAX_ITEMS {
+        return Err(StoreError::InvalidInput(format!(
+            "a user-state import may contain at most {MAX_ITEMS} items"
+        )));
+    }
+    if document.playlists.len() > MAX_PLAYLISTS {
+        return Err(StoreError::InvalidInput(format!(
+            "a user-state import may contain at most {MAX_PLAYLISTS} playlists"
+        )));
+    }
+    for playlist in &document.playlists {
+        if playlist.entries.len() > MAX_PLAYLIST_ENTRIES {
+            return Err(StoreError::InvalidInput(
+                "a playlist may contain at most 9999 entries".to_owned(),
+            ));
+        }
+        validate_text(&playlist.title, "playlist.title", 200)?;
+        if !matches!(playlist.kind.as_str(), "static" | "dynamic" | "concert") {
+            return Err(StoreError::InvalidInput(
+                "playlist.kind must be static, dynamic or concert".to_owned(),
+            ));
+        }
+    }
+    for rating in &document.ratings {
+        if !(1..=5).contains(&rating.rating) {
+            return Err(StoreError::InvalidInput(
+                "rating must be between 1 and 5".to_owned(),
+            ));
+        }
+    }
+    for event in &document.history.events {
+        if event.id.trim().is_empty() || event.id.chars().count() > 200 {
+            return Err(StoreError::InvalidInput(
+                "history event id must be 1-200 characters".to_owned(),
+            ));
+        }
+        if event.played_ms > 24 * 60 * 60 * 1_000 {
+            return Err(StoreError::InvalidInput(
+                "history playedMs must be at most 24 hours".to_owned(),
+            ));
+        }
+    }
+    for summary in &document.history.summaries {
+        if summary.play_count < 0 || summary.played_ms.is_some_and(|value| value < 0) {
+            return Err(StoreError::InvalidInput(
+                "historical summary counts must be non-negative".to_owned(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn track_ref_label(reference: &TrackRefDoc) -> Option<String> {
+    reference
+        .legacy_ref
+        .clone()
+        .or_else(|| reference.track_id.clone())
+}
+
+fn track_ref_hints(reference: &TrackRefDoc) -> Option<String> {
+    let hints = serde_json::json!({
+        "title": reference.title,
+        "artist": reference.artist,
+        "durationMs": reference.duration_ms,
+    });
+    let text = serde_json::to_string(&hints).unwrap_or_default();
+    (text != "{}").then_some(text)
+}
+
+fn document_digest(
+    document: &UserStateDocument,
+    mappings: &[LegacyMapping],
+    target: Uuid,
+) -> Result<String, StoreError> {
+    let mut sorted: Vec<(String, String)> = mappings
+        .iter()
+        .map(|mapping| (mapping.legacy_ref.clone(), mapping.track_id.clone()))
+        .collect();
+    sorted.sort();
+    let canonical = serde_json::to_vec(&(document, sorted, target.to_string()))
+        .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+    Ok(digest_bytes(&canonical))
+}
+
+struct PendingItem {
+    kind: &'static str,
+    source_ref: Option<String>,
+    decision: &'static str,
+    target_track: Option<i64>,
+    detail: Option<String>,
+    payload: String,
+}
+
+async fn resolve_track(
+    pool: &PgPool,
+    account: Uuid,
+    source: &SourceRef,
+    reference: &TrackRefDoc,
+    mappings: &std::collections::HashMap<String, Uuid>,
+) -> Result<Result<i64, Option<String>>, StoreError> {
+    if let Some(track_id) = &reference.track_id {
+        let uuid = parse_uuid(track_id, "trackId")?;
+        return Ok(match canonical_track(pool, uuid).await? {
+            Some(track) => Ok(track.raw()),
+            None => Err(reference.legacy_ref.clone().or(Some(track_id.clone()))),
+        });
+    }
+    if let Some(legacy) = &reference.legacy_ref {
+        if let Some(track_id) = mappings.get(legacy) {
+            return Ok(match canonical_track(pool, *track_id).await? {
+                Some(track) => Ok(track.raw()),
+                None => Err(Some(legacy.clone())),
+            });
+        }
+        let resolved: Option<(Uuid,)> = sqlx::query_as(
+            "SELECT t.public_id FROM user_state_unresolved u \
+             JOIN account a ON a.id = u.account_id \
+             JOIN track t ON t.id = u.resolved_track_id \
+             WHERE a.public_id = $1 AND u.source_namespace = $2 AND u.source_instance = $3 \
+               AND u.legacy_ref = $4 AND u.resolved_track_id IS NOT NULL",
+        )
+        .bind(account)
+        .bind(&source.namespace)
+        .bind(&source.instance)
+        .bind(legacy)
+        .fetch_optional(pool)
+        .await?;
+        if let Some((track_id,)) = resolved {
+            return Ok(match canonical_track(pool, track_id).await? {
+                Some(track) => Ok(track.raw()),
+                None => Err(Some(legacy.clone())),
+            });
+        }
+        return Ok(Err(Some(legacy.clone())));
+    }
+    Err(StoreError::InvalidInput(
+        "each item requires trackId or legacyRef".to_owned(),
+    ))
+}
+
+/// Build a preview plan.
+///
+/// # Errors
+/// Returns [`StoreError`] for an invalid document, unknown schema, conflicting
+/// idempotency key or database failure.
+#[allow(clippy::too_many_lines)] // one deterministic planning pass
+pub async fn preview(
+    pool: &PgPool,
+    actor: Uuid,
+    target: Uuid,
+    document: &UserStateDocument,
+    mappings: &[LegacyMapping],
+    idempotency_key: Option<&str>,
+    _now: Timestamp,
+) -> Result<PreviewOutcome, StoreError> {
+    validate_document(document)?;
+    if target != actor && !has_capability(pool, actor, "admin_accounts").await? {
+        return Err(StoreError::InvalidInput(
+            "a cross-account import requires the admin_accounts capability".to_owned(),
+        ));
+    }
+    let target_key = account_key(pool, target).await?;
+    let actor_key = actor.to_string();
+    let content_digest = document_digest(document, mappings, target)?;
+    if let Some(key) = idempotency_key {
+        validate_text(key, "idempotencyKey", 200)?;
+        let existing: Option<(String, Uuid)> = sqlx::query_as(
+            "SELECT content_digest, public_id FROM user_state_import \
+             WHERE account_id = $1 AND idempotency_key = $2",
+        )
+        .bind(target_key)
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
+        if let Some((digest, plan_public)) = existing {
+            if digest != content_digest {
+                return Err(StoreError::InvalidInput(
+                    "the idempotency key was used with a different document".to_owned(),
+                ));
+            }
+            let plan = plan_by_public(pool, PublicId::from_uuid(plan_public))
+                .await?
+                .ok_or(StoreError::NotFound)?;
+            return Ok(PreviewOutcome {
+                plan,
+                replayed: true,
+            });
+        }
+    }
+    let mapping_map: std::collections::HashMap<String, Uuid> = mappings
+        .iter()
+        .map(|mapping| {
+            (mapping.legacy_ref.clone(), {
+                Uuid::parse_str(&mapping.track_id).unwrap_or_default()
+            })
+        })
+        .collect();
+    let mut pending: Vec<PendingItem> = Vec::new();
+    let mut unresolved: Vec<(String, Option<String>)> = Vec::new();
+    let mut conflicts = 0_i32;
+
+    // Favorites.
+    for favorite in &document.favorites {
+        match resolve_track(
+            pool,
+            target,
+            &document.source,
+            &favorite.track,
+            &mapping_map,
+        )
+        .await?
+        {
+            Err(legacy) => {
+                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&favorite.track)));
+                pending.push(PendingItem {
+                    kind: "favorite",
+                    source_ref: track_ref_label(&favorite.track),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(track) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM track_favorite WHERE account_id = $1 AND track_id = $2",
+                )
+                .bind(target_key)
+                .bind(track)
+                .fetch_optional(pool)
+                .await?;
+                let decision = if exists.is_some() { "skipped" } else { "apply" };
+                pending.push(PendingItem {
+                    kind: "favorite",
+                    source_ref: track_ref_label(&favorite.track),
+                    decision,
+                    target_track: Some(track),
+                    detail: exists.map(|_| "already a favorite; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "trackId": track,
+                        "favoritedAtMillis": favorite.favorited_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Ratings.
+    for rating in &document.ratings {
+        match resolve_track(pool, target, &document.source, &rating.track, &mapping_map).await? {
+            Err(legacy) => {
+                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&rating.track)));
+                pending.push(PendingItem {
+                    kind: "rating",
+                    source_ref: track_ref_label(&rating.track),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(track) => {
+                let local: Option<(i16, i64)> = sqlx::query_as(
+                    "SELECT rating, (EXTRACT(EPOCH FROM rated_at) * 1000)::bigint \
+                     FROM track_rating WHERE account_id = $1 AND track_id = $2",
+                )
+                .bind(target_key)
+                .bind(track)
+                .fetch_optional(pool)
+                .await?;
+                let (decision, detail) = match (local, rating.rated_at_millis) {
+                    (None, _) => ("apply", None),
+                    (Some(_), None) => (
+                        "conflict",
+                        Some(
+                            "local rating exists and the imported chronology is unknown".to_owned(),
+                        ),
+                    ),
+                    (Some((_, local_ms)), Some(imported_ms)) if imported_ms > local_ms => {
+                        ("apply", Some("the imported rating is newer".to_owned()))
+                    }
+                    (Some(_), Some(_)) => (
+                        "skip_newer",
+                        Some("a newer local rating is kept".to_owned()),
+                    ),
+                };
+                if decision == "conflict" {
+                    conflicts = conflicts.saturating_add(1);
+                }
+                pending.push(PendingItem {
+                    kind: "rating",
+                    source_ref: track_ref_label(&rating.track),
+                    decision,
+                    target_track: Some(track),
+                    detail,
+                    payload: serde_json::json!({
+                        "trackId": track,
+                        "rating": rating.rating,
+                        "ratedAtMillis": rating.rated_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Dislikes.
+    for dislike in &document.dislikes {
+        match resolve_track(pool, target, &document.source, &dislike.track, &mapping_map).await? {
+            Err(legacy) => {
+                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&dislike.track)));
+                pending.push(PendingItem {
+                    kind: "dislike",
+                    source_ref: track_ref_label(&dislike.track),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(track) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM track_dislike WHERE account_id = $1 AND track_id = $2",
+                )
+                .bind(target_key)
+                .bind(track)
+                .fetch_optional(pool)
+                .await?;
+                let decision = if exists.is_some() { "skipped" } else { "apply" };
+                pending.push(PendingItem {
+                    kind: "dislike",
+                    source_ref: track_ref_label(&dislike.track),
+                    decision,
+                    target_track: Some(track),
+                    detail: exists.map(|_| "already disliked".to_owned()),
+                    payload: serde_json::json!({
+                        "trackId": track,
+                        "dislikedAtMillis": dislike.disliked_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Dated history events.
+    for event in &document.history.events {
+        match resolve_track(pool, target, &document.source, &event.track, &mapping_map).await? {
+            Err(legacy) => {
+                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&event.track)));
+                pending.push(PendingItem {
+                    kind: "history_event",
+                    source_ref: Some(event.id.clone()),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(track) => pending.push(PendingItem {
+                kind: "history_event",
+                source_ref: Some(event.id.clone()),
+                decision: "apply",
+                target_track: Some(track),
+                detail: Some("dated evidence; qualification is not assumed".to_owned()),
+                payload: serde_json::json!({
+                    "trackId": track,
+                    "id": event.id,
+                    "occurredAtMillis": event.occurred_at_millis,
+                    "playedMs": event.played_ms,
+                    "source": event.source,
+                    "qualification": event.qualification,
+                })
+                .to_string(),
+            }),
+        }
+    }
+    // Historical summaries.
+    for summary in &document.history.summaries {
+        match resolve_track(pool, target, &document.source, &summary.track, &mapping_map).await? {
+            Err(legacy) => {
+                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&summary.track)));
+                pending.push(PendingItem {
+                    kind: "history_summary",
+                    source_ref: track_ref_label(&summary.track),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(track) => {
+                let exists: Option<(i64, i64)> = sqlx::query_as(
+                    "SELECT play_count, played_ms FROM historical_play_summary \
+                     WHERE account_id = $1 AND track_id = $2 AND source_namespace = $3 \
+                       AND source_instance = $4",
+                )
+                .bind(target_key)
+                .bind(track)
+                .bind(&document.source.namespace)
+                .bind(&document.source.instance)
+                .fetch_optional(pool)
+                .await?;
+                let (decision, detail) = match exists {
+                    None => ("apply", None),
+                    Some(_) => (
+                        "conflict",
+                        Some("a summary already exists for this source and Track".to_owned()),
+                    ),
+                };
+                if decision == "conflict" {
+                    conflicts = conflicts.saturating_add(1);
+                }
+                pending.push(PendingItem {
+                    kind: "history_summary",
+                    source_ref: track_ref_label(&summary.track),
+                    decision,
+                    target_track: Some(track),
+                    detail,
+                    payload: serde_json::json!({
+                        "trackId": track,
+                        "playCount": summary.play_count,
+                        "playedMs": summary.played_ms,
+                        "lastPlayedAtMillis": summary.last_played_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Playlists are create-only; an already-mapped source playlist is a conflict.
+    for playlist in &document.playlists {
+        let mapped: Option<(Uuid,)> = if let Some(source_id) = &playlist.id {
+            sqlx::query_as(
+                "SELECT playlist_public_id FROM user_state_playlist_map \
+                 WHERE account_id = $1 AND source_namespace = $2 AND source_instance = $3 \
+                   AND source_playlist_ref = $4",
+            )
+            .bind(target_key)
+            .bind(&document.source.namespace)
+            .bind(&document.source.instance)
+            .bind(source_id)
+            .fetch_optional(pool)
+            .await?
+        } else {
+            None
+        };
+        let (decision, detail) = match mapped {
+            Some(_) => (
+                "conflict",
+                Some("this source playlist was already imported and is never modified".to_owned()),
+            ),
+            None => ("apply", None),
+        };
+        if decision == "conflict" {
+            conflicts = conflicts.saturating_add(1);
+        }
+        pending.push(PendingItem {
+            kind: "playlist",
+            source_ref: playlist.id.clone(),
+            decision,
+            target_track: None,
+            detail,
+            payload: serde_json::to_string(playlist)
+                .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+        });
+    }
+    // Preferences apply only when the account has none.
+    if let Some(preferences) = &document.preferences {
+        let exists: Option<(i32,)> =
+            sqlx::query_as("SELECT 1 FROM account_listener_preference WHERE account_id = $1")
+                .bind(target_key)
+                .fetch_optional(pool)
+                .await?;
+        let (decision, detail) = if exists.is_some() {
+            (
+                "conflict",
+                Some("local preferences exist and are never overwritten".to_owned()),
+            )
+        } else {
+            ("apply", None)
+        };
+        if decision == "conflict" {
+            conflicts = conflicts.saturating_add(1);
+        }
+        pending.push(PendingItem {
+            kind: "preference",
+            source_ref: None,
+            decision,
+            target_track: None,
+            detail,
+            payload: serde_json::to_string(preferences)
+                .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+        });
+    }
+    let unresolved_count = i32::try_from(unresolved.len()).unwrap_or(i32::MAX);
+    let item_count = i32::try_from(pending.len()).unwrap_or(i32::MAX);
+    let plan_public = PublicId::<kind::Operation>::generate();
+    let mut tx = pool.begin().await?;
+    sqlx::query(
+        "INSERT INTO user_state_import \
+         (public_id, account_id, created_by, source_namespace, source_instance, \
+          schema_version, content_digest, status, item_count, conflict_count, \
+          unresolved_count, idempotency_key) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'preview', $8, $9, $10, $11)",
+    )
+    .bind(plan_public.as_uuid())
+    .bind(target_key)
+    .bind(&actor_key)
+    .bind(&document.source.namespace)
+    .bind(&document.source.instance)
+    .bind(SCHEMA)
+    .bind(&content_digest)
+    .bind(item_count)
+    .bind(conflicts)
+    .bind(unresolved_count)
+    .bind(idempotency_key)
+    .execute(&mut *tx)
+    .await?;
+    let plan_id: (i64,) = sqlx::query_as("SELECT id FROM user_state_import WHERE public_id = $1")
+        .bind(plan_public.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+    for (index, item) in pending.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO user_state_import_item \
+             (plan_id, ordinal, kind, source_ref, decision, target_track_id, detail, payload) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        )
+        .bind(plan_id.0)
+        .bind(i32::try_from(index).unwrap_or(i32::MAX))
+        .bind(item.kind)
+        .bind(item.source_ref.as_deref())
+        .bind(item.decision)
+        .bind(item.target_track)
+        .bind(item.detail.as_deref())
+        .bind(&item.payload)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for (legacy_ref, hints) in unresolved {
+        if legacy_ref.trim().is_empty() {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO user_state_unresolved \
+             (public_id, account_id, source_namespace, source_instance, legacy_ref, hints, last_plan_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7) \
+             ON CONFLICT (account_id, source_namespace, source_instance, legacy_ref) DO UPDATE \
+             SET hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints), \
+                 last_plan_id = EXCLUDED.last_plan_id",
+        )
+        .bind(PublicId::<kind::Operation>::generate().as_uuid())
+        .bind(target_key)
+        .bind(&document.source.namespace)
+        .bind(&document.source.instance)
+        .bind(&legacy_ref)
+        .bind(hints.as_deref())
+        .bind(plan_id.0)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    let plan = plan_by_public(pool, plan_public)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+    Ok(PreviewOutcome {
+        plan,
+        replayed: false,
+    })
+}
+
+/// Fetch a plan summary by public id.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn plan_by_public(
+    pool: &PgPool,
+    plan: PublicId<kind::Operation>,
+) -> Result<Option<PlanSummary>, StoreError> {
+    let rows: Vec<RawPlan> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{PLAN_SELECT} WHERE p.public_id = $1"
+    )))
+    .bind(plan.as_uuid())
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(plan_from).next())
+}
+
+/// List plans for the actor's own account (admins see their own too).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn list_plans(
+    pool: &PgPool,
+    account: Uuid,
+    limit: u32,
+) -> Result<Vec<PlanSummary>, StoreError> {
+    let rows: Vec<RawPlan> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "{PLAN_SELECT} WHERE a.public_id = $1 ORDER BY p.id DESC LIMIT $2"
+    )))
+    .bind(account)
+    .bind(i64::from(limit))
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(plan_from).collect())
+}
+
+/// Plan detail with a bounded item page.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn plan_detail(
+    pool: &PgPool,
+    plan: PublicId<kind::Operation>,
+    after: Option<i32>,
+    limit: u32,
+) -> Result<Option<PlanDetail>, StoreError> {
+    let Some(summary) = plan_by_public(pool, plan).await? else {
+        return Ok(None);
+    };
+    let plan_id: (i64,) = sqlx::query_as("SELECT id FROM user_state_import WHERE public_id = $1")
+        .bind(plan.as_uuid())
+        .fetch_one(pool)
+        .await?;
+    let rows: Vec<RawPlanItem> = sqlx::query_as(
+        "SELECT ordinal, kind, decision, detail, source_ref FROM user_state_import_item \
+         WHERE plan_id = $1 AND ($2::integer IS NULL OR ordinal > $2) \
+         ORDER BY ordinal LIMIT $3",
+    )
+    .bind(plan_id.0)
+    .bind(after)
+    .bind(i64::from(limit) + 1)
+    .fetch_all(pool)
+    .await?;
+    let mut items: Vec<PlanItem> = rows
+        .into_iter()
+        .map(|(ordinal, kind, decision, detail, source_ref)| PlanItem {
+            ordinal,
+            kind,
+            decision,
+            detail,
+            source_ref,
+        })
+        .collect();
+    let next_ordinal = if u32::try_from(items.len()).unwrap_or(0) > limit {
+        items.truncate(limit as usize);
+        items.last().map(|item| item.ordinal)
+    } else {
+        None
+    };
+    Ok(Some(PlanDetail {
+        plan: summary,
+        items,
+        next_ordinal,
+    }))
+}
+
+/// Apply one bounded batch of a plan.
+///
+/// # Errors
+/// Returns [`StoreError::RevisionConflict`] for a stale revision and
+/// [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one transactional batch boundary
+pub async fn apply(
+    pool: &PgPool,
+    plan_public: PublicId<kind::Operation>,
+    expected_revision: i64,
+    limit: u32,
+    now: Timestamp,
+) -> Result<ApplyOutcome, StoreError> {
+    let batch = limit.clamp(1, MAX_BATCH);
+    let mut tx = pool.begin().await?;
+    let row: Option<(i64, i64, String, i64, i32, i32)> = sqlx::query_as(
+        "SELECT p.id, p.plan_revision, p.status, a.id, p.cursor_ordinal, p.applied_count \
+         FROM user_state_import p JOIN account a ON a.id = p.account_id \
+         WHERE p.public_id = $1 FOR UPDATE OF p",
+    )
+    .bind(plan_public.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((plan_id, revision, status, account_key, _cursor, applied_before)) = row else {
+        return Err(StoreError::NotFound);
+    };
+    if revision != expected_revision {
+        return Err(StoreError::RevisionConflict {
+            scope: "user_state_import".to_owned(),
+        });
+    }
+    if status == "applied" {
+        drop(tx);
+        return Ok(ApplyOutcome {
+            status: "applied".to_owned(),
+            applied_now: 0,
+            remaining: 0,
+            plan_revision: revision,
+            applied_total: applied_before,
+        });
+    }
+    let items: Vec<(i64, i32, String, Option<i64>, String)> = sqlx::query_as(
+        "SELECT id, ordinal, kind, target_track_id, payload FROM user_state_import_item \
+         WHERE plan_id = $1 AND decision = 'apply' ORDER BY ordinal LIMIT $2",
+    )
+    .bind(plan_id)
+    .bind(i64::from(batch))
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let account_public: (Uuid,) = sqlx::query_as("SELECT public_id FROM account WHERE id = $1")
+        .bind(account_key)
+        .fetch_one(pool)
+        .await?;
+    let source: (String, String) = sqlx::query_as(
+        "SELECT source_namespace, source_instance FROM user_state_import WHERE id = $1",
+    )
+    .bind(plan_id)
+    .fetch_one(pool)
+    .await?;
+    let mut applied_now = 0_i32;
+    let mut conflicts_now = 0_i32;
+    let mut last_ordinal = 0_i32;
+    for (item_id, ordinal, kind, target_track, payload) in &items {
+        last_ordinal = *ordinal;
+        let value: serde_json::Value = serde_json::from_str(payload)
+            .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+        let outcome = apply_item(
+            pool,
+            account_key,
+            account_public.0,
+            &source,
+            kind,
+            *target_track,
+            &value,
+            now,
+        )
+        .await;
+        let (decision, detail) = match outcome {
+            Ok(detail) => ("applied", detail),
+            Err(ItemError::Conflict(detail)) => {
+                conflicts_now = conflicts_now.saturating_add(1);
+                ("conflict", Some(detail))
+            }
+            Err(ItemError::Skip(detail)) => ("skip_newer", Some(detail)),
+            Err(ItemError::Store(error)) => return Err(error),
+        };
+        sqlx::query("UPDATE user_state_import_item SET decision = $2, detail = $3 WHERE id = $1")
+            .bind(item_id)
+            .bind(decision)
+            .bind(detail)
+            .execute(pool)
+            .await?;
+        if decision == "applied" {
+            applied_now = applied_now.saturating_add(1);
+        }
+    }
+    let remaining: (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM user_state_import_item \
+         WHERE plan_id = $1 AND decision = 'apply'",
+    )
+    .bind(plan_id)
+    .fetch_one(pool)
+    .await?;
+    let remaining = i32::try_from(remaining.0).unwrap_or(i32::MAX);
+    let new_revision = expected_revision + 1;
+    let status = if remaining == 0 { "applied" } else { "preview" };
+    sqlx::query(
+        "UPDATE user_state_import SET cursor_ordinal = GREATEST(cursor_ordinal, $2), \
+                applied_count = applied_count + $3, conflict_count = conflict_count + $4, \
+                plan_revision = plan_revision + 1, status = $5, \
+                applied_at = CASE WHEN $5 = 'applied' THEN to_timestamp($6::bigint / 1000.0) \
+                                  ELSE applied_at END, \
+                updated_at = to_timestamp($6::bigint / 1000.0) \
+         WHERE id = $1",
+    )
+    .bind(plan_id)
+    .bind(last_ordinal)
+    .bind(applied_now)
+    .bind(conflicts_now)
+    .bind(status)
+    .bind(millis(now))
+    .execute(pool)
+    .await?;
+    Ok(ApplyOutcome {
+        status: status.to_owned(),
+        applied_now,
+        remaining,
+        plan_revision: new_revision,
+        applied_total: applied_before.saturating_add(applied_now),
+    })
+}
+
+enum ItemError {
+    Conflict(String),
+    Skip(String),
+    Store(StoreError),
+}
+
+impl From<StoreError> for ItemError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<sqlx::Error> for ItemError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Store(StoreError::Database(error))
+    }
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one explicit per-kind dispatch
+async fn apply_item(
+    pool: &PgPool,
+    account_key: i64,
+    account: Uuid,
+    source: &(String, String),
+    kind: &str,
+    target_track: Option<i64>,
+    value: &serde_json::Value,
+    now: Timestamp,
+) -> Result<Option<String>, ItemError> {
+    let track = target_track.map_or(Ok::<_, ItemError>(0), Ok)?;
+    match kind {
+        "favorite" => {
+            sqlx::query(
+                "INSERT INTO track_favorite (account_id, track_id, favorited_at, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, track_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(track)
+            .bind(value["favoritedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("favorite added".to_owned()))
+        }
+        "rating" => {
+            let rating = value["rating"].as_i64().unwrap_or(0);
+            let rating = i16::try_from(rating).map_err(|_| {
+                ItemError::Store(StoreError::InvalidInput("invalid rating".to_owned()))
+            })?;
+            let imported_at = value["ratedAtMillis"].as_i64();
+            let local: Option<(i64,)> = sqlx::query_as(
+                "SELECT (EXTRACT(EPOCH FROM rated_at) * 1000)::bigint FROM track_rating \
+                 WHERE account_id = $1 AND track_id = $2",
+            )
+            .bind(account_key)
+            .bind(track)
+            .fetch_optional(pool)
+            .await?;
+            if let Some((local_ms,)) = local {
+                match imported_at {
+                    None => {
+                        return Err(ItemError::Conflict(
+                            "local rating exists and the imported chronology is unknown".to_owned(),
+                        ));
+                    }
+                    Some(imported_ms) if imported_ms <= local_ms => {
+                        return Err(ItemError::Skip("a newer local rating is kept".to_owned()));
+                    }
+                    Some(_) => {}
+                }
+            }
+            sqlx::query(
+                "INSERT INTO track_rating (account_id, track_id, rating, rated_at, source) \
+                 VALUES ($1, $2, $3, to_timestamp($4::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, track_id) DO UPDATE SET rating = EXCLUDED.rating, \
+                     rated_at = EXCLUDED.rated_at, source = 'import'",
+            )
+            .bind(account_key)
+            .bind(track)
+            .bind(rating)
+            .bind(imported_at.unwrap_or_else(|| millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("rating applied".to_owned()))
+        }
+        "dislike" => {
+            sqlx::query(
+                "INSERT INTO track_dislike (account_id, track_id, disliked_at, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, track_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(track)
+            .bind(value["dislikedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("dislike added".to_owned()))
+        }
+        "history_event" => {
+            let event_id = value["id"].as_str().unwrap_or_default();
+            let occurred = value["occurredAtMillis"].as_i64().unwrap_or(0);
+            let played = value["playedMs"].as_i64().unwrap_or(0).max(0);
+            let played = u64::try_from(played).unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO listening_event \
+                 (public_id, listener_namespace, listener_id, event_namespace, event_value, \
+                  track_id, occurred_at, played_ms, playback_source, completion_status, \
+                  qualification, policy_revision) \
+                 VALUES (gen_random_uuid(), 'account', $1, $2, $3, $4, \
+                         to_timestamp($5::bigint / 1000.0), $6, 'import', 'unknown', \
+                         'unknown_coverage', 1) \
+                 ON CONFLICT (listener_namespace, listener_id, event_namespace, event_value) \
+                 DO NOTHING",
+            )
+            .bind(account.to_string())
+            .bind(format!("import:{}:{}", source.0, source.1))
+            .bind(event_id)
+            .bind(track)
+            .bind(occurred)
+            .bind(i64::try_from(played).unwrap_or(i64::MAX))
+            .execute(pool)
+            .await?;
+            Ok(Some(
+                "dated event imported as unknown-coverage evidence".to_owned(),
+            ))
+        }
+        "history_summary" => {
+            let play_count = value["playCount"].as_i64().unwrap_or(0);
+            let played_ms = value["playedMs"].as_i64().unwrap_or(0);
+            let last_played = value["lastPlayedAtMillis"].as_i64();
+            let existing: Option<(i64, i64)> = sqlx::query_as(
+                "SELECT play_count, played_ms FROM historical_play_summary \
+                 WHERE account_id = $1 AND track_id = $2 AND source_namespace = $3 \
+                   AND source_instance = $4",
+            )
+            .bind(account_key)
+            .bind(track)
+            .bind(&source.0)
+            .bind(&source.1)
+            .fetch_optional(pool)
+            .await?;
+            if existing.is_some() {
+                return Err(ItemError::Conflict(
+                    "a summary already exists for this source and Track".to_owned(),
+                ));
+            }
+            sqlx::query(
+                "INSERT INTO historical_play_summary \
+                 (account_id, track_id, source_namespace, source_instance, play_count, \
+                  played_ms, last_played_at) \
+                 VALUES ($1, $2, $3, $4, $5, $6, \
+                         CASE WHEN $7::bigint IS NULL THEN NULL \
+                              ELSE to_timestamp($7::bigint / 1000.0) END)",
+            )
+            .bind(account_key)
+            .bind(track)
+            .bind(&source.0)
+            .bind(&source.1)
+            .bind(play_count)
+            .bind(played_ms)
+            .bind(last_played)
+            .execute(pool)
+            .await?;
+            Ok(Some("historical summary retained separately".to_owned()))
+        }
+        "preference" => {
+            let existing: Option<(i32,)> =
+                sqlx::query_as("SELECT 1 FROM account_listener_preference WHERE account_id = $1")
+                    .bind(account_key)
+                    .fetch_optional(pool)
+                    .await?;
+            if existing.is_some() {
+                return Err(ItemError::Conflict(
+                    "local preferences exist and are never overwritten".to_owned(),
+                ));
+            }
+            sqlx::query(
+                "INSERT INTO account_listener_preference \
+                 (account_id, autoplay_enabled, prefer_lossless, scrobble_enabled) \
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(account_key)
+            .bind(value["autoplayEnabled"].as_bool().unwrap_or(true))
+            .bind(value["preferLossless"].as_bool().unwrap_or(false))
+            .bind(value["scrobbleEnabled"].as_bool().unwrap_or(true))
+            .execute(pool)
+            .await?;
+            if let Some(genres) = value["excludedGenres"].as_array() {
+                for genre in genres {
+                    let Some(name) = genre.as_str() else {
+                        continue;
+                    };
+                    let Some(canonical) = crate::genres::canonical_for_tag(name) else {
+                        return Err(ItemError::Conflict(format!(
+                            "unknown canonical genre {name:?}"
+                        )));
+                    };
+                    sqlx::query(
+                        "INSERT INTO account_genre_exclusion (account_id, genre_id) \
+                         SELECT $1, id FROM genre WHERE name_key = $2 \
+                         ON CONFLICT (account_id, genre_id) DO NOTHING",
+                    )
+                    .bind(account_key)
+                    .bind(crate::genres::normalize_key(canonical))
+                    .execute(pool)
+                    .await?;
+                }
+            }
+            Ok(Some("preferences applied".to_owned()))
+        }
+        "playlist" => apply_playlist(pool, account_key, source, value, now).await,
+        other => Err(ItemError::Conflict(format!("unknown item kind {other:?}"))),
+    }
+}
+
+#[allow(clippy::too_many_lines)] // one transactional playlist creation
+async fn apply_playlist(
+    pool: &PgPool,
+    account_key: i64,
+    source: &(String, String),
+    value: &serde_json::Value,
+    now: Timestamp,
+) -> Result<Option<String>, ItemError> {
+    let document: PlaylistDoc = serde_json::from_value(value.clone())
+        .map_err(|error| ItemError::Store(StoreError::InvalidInput(error.to_string())))?;
+    let kind = document.kind.as_str();
+    let public = PublicId::<kind::Playlist>::generate();
+    let mut tx = pool.begin().await?;
+    if let Some(source_id) = &document.id {
+        let mapped: Option<(Uuid,)> = sqlx::query_as(
+            "SELECT playlist_public_id FROM user_state_playlist_map \
+             WHERE account_id = $1 AND source_namespace = $2 AND source_instance = $3 \
+               AND source_playlist_ref = $4",
+        )
+        .bind(account_key)
+        .bind(&source.0)
+        .bind(&source.1)
+        .bind(source_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if mapped.is_some() {
+            return Err(ItemError::Conflict(
+                "this source playlist was already imported".to_owned(),
+            ));
+        }
+    }
+    if kind == "dynamic" {
+        crate::mql::parse(document.mql_query.as_deref().unwrap_or("")).map_err(|errors| {
+            ItemError::Store(StoreError::InvalidInput(format!(
+                "invalid dynamic MQL: {}",
+                errors.first().map_or("empty", |error| error.code)
+            )))
+        })?;
+    }
+    sqlx::query(
+        "INSERT INTO playlist \
+         (public_id, account_id, title, title_key, description, kind, visibility, \
+          mql_query, mql_version, concert_artist_id, concert_date, concert_venue, \
+          concert_city, created_at, updated_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
+                 (SELECT id FROM artist WHERE public_id = $10::uuid), $11::text::date, $12, $13, \
+                 to_timestamp($14::bigint / 1000.0), to_timestamp($14::bigint / 1000.0))",
+    )
+    .bind(public.as_uuid())
+    .bind(account_key)
+    .bind(document.title.trim())
+    .bind(super::playlists::title_key(&document.title))
+    .bind(document.description.as_deref())
+    .bind(kind)
+    .bind(document.visibility.as_deref().unwrap_or("private"))
+    .bind(document.mql_query.as_deref())
+    .bind(document.mql_query.as_ref().map(|_| "mql/1"))
+    .bind(
+        document
+            .concert
+            .as_ref()
+            .and_then(|concert| concert.artist_id.as_deref())
+            .map(|id| Uuid::parse_str(id).unwrap_or_default()),
+    )
+    .bind(
+        document
+            .concert
+            .as_ref()
+            .and_then(|concert| concert.date.as_deref()),
+    )
+    .bind(
+        document
+            .concert
+            .as_ref()
+            .and_then(|concert| concert.venue.as_deref()),
+    )
+    .bind(
+        document
+            .concert
+            .as_ref()
+            .and_then(|concert| concert.city.as_deref()),
+    )
+    .bind(millis(now))
+    .execute(&mut *tx)
+    .await?;
+    let playlist_key: (i64,) = sqlx::query_as("SELECT id FROM playlist WHERE public_id = $1")
+        .bind(public.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+    for (index, entry) in document.entries.iter().enumerate() {
+        let track_public = entry.track.track_id.as_deref().ok_or_else(|| {
+            ItemError::Conflict(
+                "playlist entries must use canonical track ids after reconciliation".to_owned(),
+            )
+        })?;
+        let track_public = Uuid::parse_str(track_public)
+            .map_err(|_| ItemError::Conflict("invalid track id".to_owned()))?;
+        let track = canonical_track(pool, track_public)
+            .await
+            .map_err(ItemError::Store)?
+            .ok_or_else(|| ItemError::Conflict("unknown Track in playlist".to_owned()))?;
+        sqlx::query(
+            "INSERT INTO playlist_entry \
+             (public_id, playlist_id, track_id, position, section, note) \
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5)",
+        )
+        .bind(playlist_key.0)
+        .bind(track.raw())
+        .bind(i32::try_from(index).unwrap_or(0) + 1)
+        .bind(entry.section.as_deref())
+        .bind(entry.note.as_deref())
+        .execute(&mut *tx)
+        .await?;
+    }
+    if let Some(source_id) = &document.id {
+        sqlx::query(
+            "INSERT INTO user_state_playlist_map \
+             (account_id, source_namespace, source_instance, source_playlist_ref, playlist_public_id) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(account_key)
+        .bind(&source.0)
+        .bind(&source.1)
+        .bind(source_id)
+        .bind(public.as_uuid())
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(Some(format!("playlist {public} created")))
+}
+
+/// Export the account's portable state.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one consistent export document
+pub async fn export(
+    pool: &PgPool,
+    account: Uuid,
+    instance: &str,
+    now: Timestamp,
+) -> Result<(UserStateDocument, String), StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let favorites: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT t.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint \
+         FROM track_favorite f JOIN track t ON t.id = f.track_id \
+         WHERE f.account_id = $1 ORDER BY f.favorited_at, f.track_id",
+    )
+    .bind(account_key)
+    .fetch_all(pool)
+    .await?;
+    let ratings: Vec<(Uuid, i16, i64)> = sqlx::query_as(
+        "SELECT t.public_id, r.rating, (EXTRACT(EPOCH FROM r.rated_at) * 1000)::bigint \
+         FROM track_rating r JOIN track t ON t.id = r.track_id \
+         WHERE r.account_id = $1 ORDER BY r.rated_at, r.track_id",
+    )
+    .bind(account_key)
+    .fetch_all(pool)
+    .await?;
+    let dislikes: Vec<(Uuid, i64)> = sqlx::query_as(
+        "SELECT t.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint \
+         FROM track_dislike d JOIN track t ON t.id = d.track_id \
+         WHERE d.account_id = $1 ORDER BY d.disliked_at, d.track_id",
+    )
+    .bind(account_key)
+    .fetch_all(pool)
+    .await?;
+    let events: Vec<(String, String, Uuid, i64, i64, String, String)> = sqlx::query_as(
+        "SELECT e.event_namespace, e.event_value, t.public_id, \
+                (EXTRACT(EPOCH FROM e.occurred_at) * 1000)::bigint, e.played_ms, \
+                e.playback_source, e.qualification \
+         FROM listening_event e JOIN track t ON t.id = e.track_id \
+         WHERE e.listener_namespace = 'account' AND e.listener_id = $1 \
+         ORDER BY e.occurred_at, e.id",
+    )
+    .bind(account.to_string())
+    .fetch_all(pool)
+    .await?;
+    let summaries: Vec<(Uuid, i64, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT t.public_id, s.play_count, s.played_ms, \
+                (EXTRACT(EPOCH FROM s.last_played_at) * 1000)::bigint \
+         FROM historical_play_summary s JOIN track t ON t.id = s.track_id \
+         WHERE s.account_id = $1 ORDER BY s.play_count DESC, t.id",
+    )
+    .bind(account_key)
+    .fetch_all(pool)
+    .await?;
+    let playlists: Vec<RawPlaylist> = sqlx::query_as(
+        "SELECT public_id, title, description, kind, visibility, mql_query, \
+                    to_char(concert_date, 'YYYY-MM-DD') \
+             FROM playlist WHERE account_id = $1 AND retired_at IS NULL ORDER BY id",
+    )
+    .bind(account_key)
+    .fetch_all(pool)
+    .await?;
+    let mut playlist_docs = Vec::with_capacity(playlists.len());
+    for (public, title, description, kind, visibility, mql_query, concert_date) in playlists {
+        let entries: Vec<(Uuid, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT t.public_id, e.section, e.note FROM playlist_entry e \
+             JOIN track t ON t.id = e.track_id WHERE e.playlist_id = \
+                (SELECT id FROM playlist WHERE public_id = $1) ORDER BY e.position",
+        )
+        .bind(public)
+        .fetch_all(pool)
+        .await?;
+        let concert: Option<(Option<Uuid>, Option<String>, Option<String>)> = sqlx::query_as(
+            "SELECT a.public_id, p.concert_venue, p.concert_city FROM playlist p \
+             LEFT JOIN artist a ON a.id = p.concert_artist_id WHERE p.public_id = $1",
+        )
+        .bind(public)
+        .fetch_optional(pool)
+        .await?;
+        let concert = concert.map(|(artist, venue, city)| ConcertDoc {
+            artist_id: artist.map(|id| id.to_string()),
+            date: concert_date.clone(),
+            venue,
+            city,
+        });
+        playlist_docs.push(PlaylistDoc {
+            id: Some(public.to_string()),
+            title,
+            description,
+            kind,
+            visibility: Some(visibility),
+            mql_query,
+            concert,
+            entries: entries
+                .into_iter()
+                .map(|(track, section, note)| PlaylistEntryDoc {
+                    track: TrackRefDoc {
+                        track_id: Some(track.to_string()),
+                        ..TrackRefDoc::default()
+                    },
+                    section,
+                    note,
+                })
+                .collect(),
+        });
+    }
+    let preference: Option<(bool, bool, bool, Vec<String>)> = sqlx::query_as(
+        "SELECT p.autoplay_enabled, p.prefer_lossless, p.scrobble_enabled, \
+                COALESCE((SELECT array_agg(g.name ORDER BY g.id3_index) \
+                          FROM account_genre_exclusion e JOIN genre g ON g.id = e.genre_id \
+                          WHERE e.account_id = p.account_id), '{}') \
+         FROM account_listener_preference p WHERE p.account_id = $1",
+    )
+    .bind(account_key)
+    .fetch_optional(pool)
+    .await?;
+    let document = UserStateDocument {
+        schema: SCHEMA.to_owned(),
+        source: SourceRef {
+            namespace: "melodee-native".to_owned(),
+            instance: instance.to_owned(),
+            exported_at_millis: millis(now),
+        },
+        favorites: favorites
+            .into_iter()
+            .map(|(track, at)| FavoriteDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                favorited_at_millis: Some(at),
+            })
+            .collect(),
+        ratings: ratings
+            .into_iter()
+            .map(|(track, rating, at)| RatingDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                rating,
+                rated_at_millis: Some(at),
+            })
+            .collect(),
+        dislikes: dislikes
+            .into_iter()
+            .map(|(track, at)| DislikeDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                disliked_at_millis: Some(at),
+            })
+            .collect(),
+        history: HistoryDoc {
+            events: events
+                .into_iter()
+                .map(
+                    |(namespace, value, track, at, played, source, qualification)| {
+                        HistoryEventDoc {
+                            id: format!("{namespace}:{value}"),
+                            track: TrackRefDoc {
+                                track_id: Some(track.to_string()),
+                                ..TrackRefDoc::default()
+                            },
+                            occurred_at_millis: at,
+                            played_ms: u64::try_from(played).unwrap_or(0),
+                            source: Some(source),
+                            qualification: Some(qualification),
+                        }
+                    },
+                )
+                .collect(),
+            summaries: summaries
+                .into_iter()
+                .map(|(track, play_count, played_ms, last)| HistorySummaryDoc {
+                    track: TrackRefDoc {
+                        track_id: Some(track.to_string()),
+                        ..TrackRefDoc::default()
+                    },
+                    play_count,
+                    played_ms: Some(played_ms),
+                    last_played_at_millis: last,
+                })
+                .collect(),
+        },
+        playlists: playlist_docs,
+        preferences: preference.map(|(autoplay, lossless, scrobble, genres)| PreferencesDoc {
+            autoplay_enabled: autoplay,
+            prefer_lossless: lossless,
+            scrobble_enabled: scrobble,
+            excluded_genres: genres,
+        }),
+    };
+    let digest = digest_bytes(
+        &serde_json::to_vec(&document)
+            .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+    );
+    Ok((document, digest))
+}
+
+/// List unresolved legacy references for an account.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn unresolved(
+    pool: &PgPool,
+    account: Uuid,
+    include_resolved: bool,
+    limit: u32,
+) -> Result<Vec<UnresolvedRef>, StoreError> {
+    let rows: Vec<RawUnresolved> = sqlx::query_as(
+        "SELECT u.public_id, u.legacy_ref, u.hints, \
+                (EXTRACT(EPOCH FROM u.first_seen_at) * 1000)::bigint, t.public_id \
+         FROM user_state_unresolved u JOIN account a ON a.id = u.account_id \
+         LEFT JOIN track t ON t.id = u.resolved_track_id \
+         WHERE a.public_id = $1 AND ($2 OR u.resolved_track_id IS NULL) \
+         ORDER BY u.first_seen_at DESC, u.id DESC LIMIT $3",
+    )
+    .bind(account)
+    .bind(include_resolved)
+    .bind(i64::from(limit))
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, legacy_ref, hints, first_seen, resolved)| UnresolvedRef {
+                public_id: PublicId::from_uuid(public_id),
+                legacy_ref,
+                hints,
+                first_seen_ms: first_seen,
+                resolved_track: resolved.map(PublicId::from_uuid),
+            },
+        )
+        .collect())
+}
+
+/// Resolve an unresolved legacy reference to a canonical Track.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] for an unknown reference and [`StoreError`]
+/// for database failure.
+pub async fn resolve_unresolved(
+    pool: &PgPool,
+    account: Uuid,
+    unresolved_public: PublicId<kind::Operation>,
+    track: PublicId<kind::Track>,
+    now: Timestamp,
+) -> Result<(), StoreError> {
+    let track_key = canonical_track(pool, track.as_uuid())
+        .await?
+        .ok_or(StoreError::NotFound)?;
+    let updated = sqlx::query(
+        "UPDATE user_state_unresolved u SET resolved_track_id = $3, \
+                resolved_at = to_timestamp($4::bigint / 1000.0) \
+         FROM account a WHERE a.id = u.account_id AND a.public_id = $1 AND u.public_id = $2",
+    )
+    .bind(account)
+    .bind(unresolved_public.as_uuid())
+    .bind(track_key.raw())
+    .bind(millis(now))
+    .execute(pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    Ok(())
+}
+
+/// Delete old import plans and their items (Cleanup job).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn cleanup_plans(pool: &PgPool, keep_days: i32) -> Result<u64, StoreError> {
+    sqlx::query(
+        "DELETE FROM user_state_import_item i USING user_state_import p \
+         WHERE i.plan_id = p.id AND p.created_at < now() - make_interval(days => $1)",
+    )
+    .bind(keep_days)
+    .execute(pool)
+    .await?;
+    let removed = sqlx::query(
+        "DELETE FROM user_state_import WHERE created_at < now() - make_interval(days => $1)",
+    )
+    .bind(keep_days)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(removed)
+}
+
+/// Apply a plan to completion in bounded batches, for the durable job handler.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn apply_to_completion(
+    pool: &PgPool,
+    plan: PublicId<kind::Operation>,
+    batch: u32,
+    now: Timestamp,
+) -> Result<ApplyOutcome, StoreError> {
+    loop {
+        let Some(summary) = plan_by_public(pool, plan).await? else {
+            return Err(StoreError::NotFound);
+        };
+        if summary.status == "applied" {
+            return Ok(ApplyOutcome {
+                status: summary.status,
+                applied_now: 0,
+                remaining: 0,
+                plan_revision: summary.plan_revision,
+                applied_total: summary.applied_count,
+            });
+        }
+        let outcome = apply(pool, plan, summary.plan_revision, batch, now).await?;
+        if outcome.status == "applied" {
+            return Ok(outcome);
+        }
+    }
+}

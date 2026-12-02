@@ -1,0 +1,793 @@
+//! Fast C6 admin/reporting command tests against a controlled loopback server.
+mod common;
+
+use common::*;
+use serde_json::Value;
+
+const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+const JOB: &str = "11111111-1111-4111-8111-111111111111";
+const ASSET: &str = "22222222-2222-4222-8222-222222222222";
+
+fn env() -> Vec<(&'static str, &'static str)> {
+    vec![("MELODEE_AUTOMATION_TOKEN", TOKEN)]
+}
+
+fn request_text(requests: &[Vec<u8>], index: usize) -> String {
+    String::from_utf8_lossy(&requests[index]).into_owned()
+}
+
+#[test]
+fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
+    let out = run(&["-o", "json", "admin", "coverage"]);
+    let value = json_stdout(&out);
+    assert_eq!(value["contract"], "1.0.1");
+    assert_eq!(value["operation_count"], 183);
+    assert_eq!(value["admin_operation_count"], 76);
+    let rows = value["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 76);
+    for row in rows {
+        let command = row["cli_command"].as_str().unwrap();
+        assert!(
+            !command.starts_with("admin api"),
+            "unmapped operation {}",
+            row["operation_id"]
+        );
+        let unscoped_notification = matches!(
+            row["operation_id"].as_str(),
+            Some("adminListJobs" | "adminListNotifications" | "adminTestNotification")
+        );
+        assert!(
+            row["required_scope"].is_string() || unscoped_notification,
+            "unexpected missing scope for {}",
+            row["operation_id"]
+        );
+    }
+}
+
+#[test]
+fn reports_request_the_published_path_and_format() {
+    let mock = serve_one(Response::json(
+        r#"{"artists":2,"systemArtists":0,"releases":1,"tracks":10,"memberships":10,"playableTracks":10,"unknownDurationTracks":0,"totalDurationMs":1000,"dictionaryVersion":1,"generatedAt":"2026-11-29T00:00:00Z"}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "reports",
+            "catalog",
+            "--timezone",
+            "UTC",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["tracks"], 10);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/reports/catalog?"));
+    assert!(request.contains("format=json"));
+    assert!(request.contains("timezone=UTC"));
+    assert!(request.contains(&format!("authorization: Bearer {TOKEN}")));
+}
+
+#[test]
+fn csv_reports_are_streamed_verbatim_to_stdout_or_a_file() {
+    let mock = serve_one(
+        Response::json("metric,value\nartists,2\ntracks,10\n")
+            .without_content_type()
+            .header("Content-Type", "text/csv; charset=utf-8"),
+    );
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "csv", "admin", "reports", "catalog",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(stdout(&out), "metric,value\nartists,2\ntracks,10\n");
+    assert!(!stdout(&out).starts_with('{'));
+    assert!(request_text(&mock.requests(), 0).contains("format=csv"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("catalog.csv");
+    let mock = serve_one(
+        Response::json("metric,value\nartists,2\n")
+            .without_content_type()
+            .header("Content-Type", "text/csv; charset=utf-8"),
+    );
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "csv",
+            "admin",
+            "reports",
+            "catalog",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stdout(&out).is_empty());
+    assert_eq!(
+        std::fs::read_to_string(file).unwrap(),
+        "metric,value\nartists,2\n"
+    );
+}
+
+#[test]
+fn report_json_can_be_written_to_a_file_without_stdout_contamination() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("report.json");
+    let mock = serve_one(Response::json(r#"{"artists":1,"tracks":2}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "reports",
+            "catalog",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert!(stdout(&out).is_empty());
+    let value: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert_eq!(value["tracks"], 2);
+}
+
+#[test]
+fn job_events_parse_sse_once_without_json_contamination() {
+    let mock = serve_one(
+        Response::json(
+            "event: progress\ndata: {\"id\":\"11111111-1111-4111-8111-111111111111\",\"kind\":\"report\",\"state\":\"running\",\"cancelRequested\":false,\"stage\":\"catalog\",\"percent\":50}\n\n",
+        )
+        .without_content_type()
+        .header("Content-Type", "text/event-stream"),
+    );
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "json", "admin", "jobs", "events", JOB,
+        ],
+        &env(),
+        &[],
+    );
+    let value: Value = serde_json::from_slice(&out.stdout).expect("one JSON event");
+    assert_eq!(value["state"], "running");
+    assert_eq!(value["percent"], 50);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.contains(&format!("GET /api/v1/admin/jobs/{JOB}/events?once=true")));
+    assert!(request.contains("accept: text/event-stream"));
+}
+
+#[test]
+fn destructive_operations_require_yes_before_any_request() {
+    let out = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "storage",
+            "quarantine",
+            ASSET,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert!(stderr(&out).contains("CONFIRMATION_REQUIRED"));
+}
+
+#[test]
+fn forbidden_admin_errors_distinguish_missing_scope() {
+    let mock = serve_one(
+        Response::json(
+            r#"{"error":{"code":"forbidden","message":"scope reporting.read is required"}}"#,
+        )
+        .status("403 Forbidden"),
+    );
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "json", "admin", "reports", "catalog",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(6));
+    let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(error["code"], "SCOPE_REQUIRED");
+    assert_eq!(error["server_code"], "forbidden");
+}
+
+#[test]
+fn generic_admin_api_uses_the_generated_operation_metadata() {
+    let mock = serve_one(Response::json(r#"{"revision":2}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "api",
+            "adminCancelJob",
+            "--param",
+            &format!("job_id={JOB}"),
+            "--data",
+            r#"{"reason":"operator request"}"#,
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["revision"], 2);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!("POST /api/v1/admin/jobs/{JOB}/cancel")));
+    assert!(request.contains(r#""reason":"operator request""#));
+}
+
+#[test]
+fn storage_and_job_controls_serialize_typed_requests() {
+    let mock = serve_one(Response::json(
+        r#"[{"id":"22222222-2222-4222-8222-222222222222","name":"main","kind":"local","mountPath":"/srv/media","status":"online","ownerEpoch":3,"priority":10,"minFreeBytes":0}]"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "json", "admin", "storage", "volumes",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value[0]["status"], "online");
+
+    let mock = serve_one(Response::json(r#"{"revision":4}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "jobs",
+            "control",
+            "report",
+            "--disable",
+            "--pause",
+            "--max-running",
+            "1",
+            "--timeout-ms",
+            "1000",
+            "--max-attempts",
+            "2",
+            "--expected-revision",
+            "3",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["revision"], 4);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("PUT /api/v1/admin/job-controls/report"));
+    assert!(request.contains(r#""enabled":false"#));
+    assert!(request.contains(r#""paused":true"#));
+}
+
+#[test]
+fn ingest_and_normalize_enqueue_use_published_bodies() {
+    let mock = serve_one(Response::json(
+        r#"{"jobId":"11111111-1111-4111-8111-111111111111","state":"queued"}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "jobs",
+            "enqueue-ingest",
+            "22222222-2222-4222-8222-222222222222",
+            "--source-path",
+            "inbound/release-a",
+            "--generation",
+            "2",
+            "--current-year",
+            "2026",
+            "--main-artist-kind",
+            "group",
+            "--credit-kind",
+            "person",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(json_stdout(&out)["state"], "queued");
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("POST /api/v1/admin/jobs/ingest"));
+    assert!(request.contains(r#""sourcePath":"inbound/release-a""#));
+    assert!(request.contains(r#""generation":2"#));
+    assert!(request.contains(r#""currentYear":2026"#));
+    assert!(request.contains(r#""creditKind":"person""#));
+
+    let mock = serve_one(Response::json(
+        r#"{"jobId":"11111111-1111-4111-8111-111111111111","state":"queued"}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "jobs",
+            "enqueue-normalize",
+            "22222222-2222-4222-8222-222222222222",
+            "--source-path",
+            "inbound/staged.wav",
+            "--output-path",
+            "inbound/normalized.mp3",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(json_stdout(&out)["state"], "queued");
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("POST /api/v1/admin/jobs/normalize"));
+    assert!(request.contains(r#""sourcePath":"inbound/staged.wav""#));
+    assert!(request.contains(r#""outputPath":"inbound/normalized.mp3""#));
+}
+
+#[test]
+fn enqueue_paths_are_validated_before_any_request() {
+    let out = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "jobs",
+            "enqueue-normalize",
+            "22222222-2222-4222-8222-222222222222",
+            "--source-path",
+            "../escape.wav",
+            "--output-path",
+            "inbound/normalized.mp3",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert!(stderr(&out).contains("INVALID_INPUT"));
+
+    let out = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "jobs",
+            "enqueue-normalize",
+            "22222222-2222-4222-8222-222222222222",
+            "--source-path",
+            "inbound/staged.wav",
+            "--output-path",
+            "inbound/staged.wav",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert!(stderr(&out).contains("INVALID_INPUT"));
+}
+
+#[test]
+fn artwork_variant_is_streamed_to_a_private_file_with_etag_and_no_auth() {
+    let artwork = "33333333-3333-4333-8333-333333333333";
+    let bytes = b"\xff\xd8\xff\xe0synthetic-jpeg-variant";
+    let mock = serve_one(
+        Response::json("")
+            .without_content_type()
+            .header("Content-Type", "image/jpeg")
+            .header("ETag", "\"sha256:abc\"")
+            .header("Cache-Control", "public, max-age=31536000, immutable")
+            .body(bytes),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("art.jpg");
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            artwork,
+            "--revision",
+            "2",
+            "--size",
+            "250",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+        &[],
+        &["MELODEE_AUTOMATION_TOKEN"],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["id"], artwork);
+    assert_eq!(value["revision"], 2);
+    assert_eq!(value["size"], 250);
+    assert_eq!(value["bytes"], bytes.len());
+    assert_eq!(value["etag"], "\"sha256:abc\"");
+    assert_eq!(value["not_modified"], false);
+    assert_eq!(std::fs::read(&file).unwrap(), bytes);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!("GET /api/v1/artworks/{artwork}/2/250")));
+    assert!(!request.to_ascii_lowercase().contains("authorization:"));
+}
+
+#[test]
+fn artwork_variant_conditional_request_reports_not_modified_without_writing() {
+    let artwork = "33333333-3333-4333-8333-333333333333";
+    let mock = serve_one(
+        Response::json("")
+            .status("304 Not Modified")
+            .without_content_type()
+            .header("ETag", "\"sha256:abc\"")
+            .body(b""),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("art.jpg");
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            artwork,
+            "--revision",
+            "1",
+            "--size",
+            "100",
+            "--out",
+            file.to_str().unwrap(),
+            "--if-none-match",
+            "\"sha256:abc\"",
+        ],
+        &[],
+        &["MELODEE_AUTOMATION_TOKEN"],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["not_modified"], true);
+    assert_eq!(value["etag"], "\"sha256:abc\"");
+    assert!(value["path"].is_null());
+    assert!(!file.exists());
+    let request = request_text(&mock.requests(), 0);
+    assert!(
+        request
+            .to_ascii_lowercase()
+            .contains("if-none-match: \"sha256:abc\"")
+    );
+}
+
+#[test]
+fn artwork_variant_and_upload_reject_invalid_input_before_a_request() {
+    let unreachable = "http://127.0.0.1:1";
+    for args in [
+        vec![
+            "--server",
+            unreachable,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            "not-a-uuid",
+            "--revision",
+            "1",
+            "--size",
+            "100",
+            "--out",
+            "/tmp/unused.jpg",
+        ],
+        vec![
+            "--server",
+            unreachable,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            "33333333-3333-4333-8333-333333333333",
+            "--revision",
+            "0",
+            "--size",
+            "100",
+            "--out",
+            "/tmp/unused.jpg",
+        ],
+        vec![
+            "--server",
+            unreachable,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            "33333333-3333-4333-8333-333333333333",
+            "--revision",
+            "1",
+            "--size",
+            "123",
+            "--out",
+            "/tmp/unused.jpg",
+        ],
+    ] {
+        let out = run_with_env(&args, &[], &["MELODEE_AUTOMATION_TOKEN"]);
+        assert_eq!(out.status.code(), Some(4), "{args:?}");
+        assert!(stderr(&out).contains("INVALID_INPUT"));
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("art.png");
+    std::fs::write(&file, b"\x89PNG\r\n\x1a\nnonempty").unwrap();
+    let out = run_with_env(
+        &[
+            "--server",
+            unreachable,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "upload",
+            "artist",
+            "33333333-3333-4333-8333-333333333333",
+            "--file",
+            file.to_str().unwrap(),
+            "--content-type",
+            "image/gif",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert!(stderr(&out).contains("INVALID_INPUT"));
+}
+
+#[test]
+fn artwork_upload_sends_raw_bytes_and_rejects_oversize_files_locally() {
+    let artwork = "44444444-4444-4444-8444-444444444444";
+    let artist = "33333333-3333-4333-8333-333333333333";
+    let bytes = b"\x89PNG\r\n\x1a\nraw-artwork-body";
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("art.png");
+    std::fs::write(&file, bytes).unwrap();
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"id":"{artwork}","revision":1,"width":64,"height":64,"sizes":[100,250,500],"basePath":"/api/v1/artworks/{artwork}/1"}}"#
+    )).status("201 Created"));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "upload",
+            "artist",
+            artist,
+            "--file",
+            file.to_str().unwrap(),
+            "--content-type",
+            "image/png",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0));
+    assert_eq!(json_stdout(&out)["id"], artwork);
+    let request = mock.requests().pop().unwrap();
+    let text = String::from_utf8_lossy(&request);
+    assert!(
+        text.to_ascii_lowercase()
+            .contains("content-type: image/png")
+    );
+    assert!(
+        request.windows(bytes.len()).any(|window| window == bytes),
+        "raw artwork bytes must be the request body"
+    );
+
+    let big = dir.path().join("big.png");
+    let file = std::fs::File::create(&big).unwrap();
+    file.set_len(10 * 1024 * 1024 + 1).unwrap();
+    let out = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "upload",
+            "artist",
+            artist,
+            "--file",
+            big.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert!(stderr(&out).contains("INVALID_INPUT"));
+}
+
+#[test]
+fn report_range_and_timezone_errors_preserve_server_status_and_code() {
+    let mock = serve_one(Response::json(
+        r#"{"error":{"code":"invalid_range","message":"fromMillis must not be after toMillis"}}"#,
+    ).status("400 Bad Request"));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "reports",
+            "ingestion",
+            "--from-millis",
+            "2000",
+            "--to-millis",
+            "1000",
+            "--timezone",
+            "UTC",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(6));
+    let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(error["code"], "REQUEST_REJECTED");
+    assert_eq!(error["server_code"], "invalid_range");
+    assert_eq!(error["http_status"], 400);
+
+    let mock = serve_one(
+        Response::json(r#"{"error":{"code":"invalid_input","message":"unknown timezone"}}"#)
+            .status("422 Unprocessable Entity"),
+    );
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "reports",
+            "ingestion",
+            "--timezone",
+            "Not/AZone",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(6));
+    let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(error["code"], "REQUEST_REJECTED");
+    assert_eq!(error["server_code"], "invalid_input");
+    assert_eq!(error["http_status"], 422);
+}
+
+#[test]
+fn artwork_variant_rejects_wrong_media_type_and_server_errors() {
+    let artwork = "33333333-3333-4333-8333-333333333333";
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("art.bin");
+    let mock = serve_one(
+        Response::json("not an image")
+            .without_content_type()
+            .header("Content-Type", "text/plain"),
+    );
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            artwork,
+            "--revision",
+            "1",
+            "--size",
+            "100",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+        &[],
+        &["MELODEE_AUTOMATION_TOKEN"],
+    );
+    assert_eq!(out.status.code(), Some(7));
+    assert!(stderr(&out).contains("CONTRACT_ERROR"));
+    assert!(!file.exists());
+
+    let mock = serve_one(
+        Response::json(r#"{"error":{"code":"not_found","message":"artwork not found"}}"#)
+            .status("404 Not Found"),
+    );
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "artwork",
+            "show",
+            artwork,
+            "--revision",
+            "1",
+            "--size",
+            "100",
+            "--out",
+            file.to_str().unwrap(),
+        ],
+        &[],
+        &["MELODEE_AUTOMATION_TOKEN"],
+    );
+    assert_eq!(out.status.code(), Some(6));
+    let error: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(error["code"], "NOT_FOUND");
+    assert_eq!(error["http_status"], 404);
+
+    let png = dir.path().join("art.png");
+    std::fs::write(&png, b"\x89PNG\r\n\x1a\nsmall").unwrap();
+    let mock = serve_one(
+        Response::json("")
+            .status("413 Payload Too Large")
+            .without_content_type(),
+    );
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "upload",
+            "artist",
+            artwork,
+            "--file",
+            png.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(6));
+    let error: Value =
+        serde_json::from_str(stderr(&out).lines().last().expect("error line")).unwrap();
+    assert_eq!(error["http_status"], 413);
+}

@@ -1,0 +1,146 @@
+<p align="center"><img src="graphics/logo/png/melodee-circular-badge-256.png" width="120" alt="Melodee logo"></p>
+
+# Melodee
+
+**A self-hosted music management and streaming system.**
+
+This is the official source repository for the new Melodee architecture: the four
+application components, the distribution, the documentation and the website in one
+place. Install one product, not four source repositories. The distribution supplies
+a single-host Docker Compose deployment, configuration, administration tools,
+documentation and system qualification.
+
+> **Consolidated 1.0.0 engineering baseline — not production-qualified.**
+> `1.0.0` is the source-control baseline for the consolidated repository, not a
+> public release. Published component images, compatible runtime contracts,
+> installation qualification and the open independent-review remediation backlog
+> remain release blockers. See [status](design/STATUS.md) before attempting deployment.
+> The established C# implementation remains at [melodee-net](https://github.com/melodee-project/melodee-net).
+> Do not use this repository to upgrade a legacy database or media library in place.
+
+## The product
+
+Melodee's Canonical Music Architecture manages Artists, Releases and Tracks,
+normalizes and ingests audio, maintains canonical listener state, and exposes
+music through native APIs and compatible players. These are component objectives;
+the distribution makes no claim of system-level feature parity or qualification yet.
+
+| Component | Versioning | Responsibility | Docs |
+| --- | --- | --- | --- |
+| [`api/`](api/) | SemVer | Catalog, ingestion, streaming, jobs, authentication and the authoritative OpenAPI contract | [API docs](api/docs/) |
+| [`admin-ui/`](admin-ui/) | CalVer | Operations and administration | [Admin UI docs](admin-ui/docs/) |
+| [`auth-ui/`](auth-ui/) | CalVer | Browser login, bootstrap, authorization and recovery | [Auth UI docs](auth-ui/docs/) |
+| [`cli/`](cli/) | CalVer | Bundled, on-demand command-line interface | [CLI docs](cli/docs/) |
+| PostgreSQL | Persistent Catalog and operational state |
+| nginx | Single HTTPS entry point and routing |
+
+Android / Android Auto, MeloAmp and third-party players are installed independently.
+The CLI is **included by default**; it does not need to run continuously. No
+Android APK or desktop installer is built or deployed by this repository.
+
+```mermaid
+flowchart TD
+    Browser[Browser] --> Edge[HTTPS edge]
+    Clients[Music clients] --> Edge
+    CLI[Bundled CLI - on demand] --> Edge
+    Edge -->|/admin/| Admin[Admin UI]
+    Edge -->|/auth/ and /assets/| Auth[Auth UI]
+    Edge -->|API and compatibility routes| API[Melodee API]
+    API --> DB[(PostgreSQL)]
+    API --> Media[(Storage Volumes)]
+```
+
+## Intended installation experience
+
+After a qualified distribution release is available, the following workflow is
+intended to install it on a single Linux host. **The starter intentionally
+blocks at preflight.** Do not fill missing pins with `latest` or use legacy images.
+
+```sh
+git clone https://github.com/melodee-project/melodee.git
+cd melodee
+python3 scripts/system.py configure --hostname music.example.test
+# Review .env; configure DNS, a trusted TLS certificate and mounted storage.
+python3 scripts/system.py preflight
+python3 scripts/system.py install
+python3 scripts/system.py bootstrap --name 'Administrator'
+```
+
+`status` and `stop` are deliberately outside the qualification gate: they work
+without a qualified lock, image pins or readable TLS material so a broken
+installation can be inspected and shut down. `install --resume` continues a
+partially created project instead of adopting or deleting existing resources.
+
+The first-install helper applies the initial schema explicitly. Subsequent
+starts use `docker compose up -d` with the local configuration and current
+schema. Visit `https://<your-host>/auth/bootstrap` to complete the one-time
+challenge and establish a durable sign-in method. Register the mounted Storage
+Volume with the API's operator command before importing media, and confirm
+readiness:
+
+```sh
+docker compose -p "$COMPOSE_PROJECT_NAME" run --rm api \
+  storage init --name 'Library' --mount /media/library
+curl -fsS https://<your-host>/readyz   # storage must report "ok"
+``` The CLI launcher runs the
+pinned CLI image using the same public HTTPS origin:
+
+```sh
+./melodee --help
+./melodee doctor
+# After enrolling an appropriately scoped automation credential, put the
+# private token file in cli-work (mode 0600), not in the repository:
+./melodee --token-file /workspace/token server capabilities -o json
+```
+
+CLI container interactive credential storage is an unresolved upstream/runtime
+integration issue. The native CLI currently supports Linux `systemd-creds`;
+no plaintext fallback, host keyring mount, or privileged container is included.
+
+## Local development installation
+
+A complete development stack builds the four first-party components from the
+`api/`, `admin-ui/`, `auth-ui/` and `cli/` directories of this repository and runs
+them behind one loopback-only HTTPS origin with real PostgreSQL, Mailpit and a
+persistent Storage Volume:
+
+```sh
+./scripts/dev up
+./scripts/dev bootstrap --name 'Administrator'
+./scripts/dev fixtures
+./scripts/dev verify
+```
+
+See [Local development installation](docs/development-local.md) for prerequisites,
+commands, TLS trust, persistence and reset. It is a development topology, not a
+release installation.
+
+## Documentation
+
+| For operators | For contributors |
+| --- | --- |
+| [Installation](docs/installation.md) | [Design entry point](design/README.md) |
+| [Local development](docs/development-local.md) | [Local dev qualification](design/evidence/local-dev/qualification-2026-12-01.md) |
+| [Configuration and storage](docs/configuration.md) | [Architecture](design/ARCHITECTURE.md) |
+| [Command line](docs/cli.md) | [Runtime contracts](design/COMPONENT-CONTRACTS.md) |
+| [Operations and troubleshooting](docs/operations.md) | [Roadmap and acceptance](design/ROADMAP.md) |
+| [Backup and recovery](docs/backup-restore.md) | [Release and qualification policy](design/RELEASE.md) |
+| [Upgrades and rollback](docs/upgrades.md) | [Implementation status](design/STATUS.md) |
+| [Legacy transition](docs/legacy-migration.md) | [Coding-agent instructions](AGENTS.md) |
+| [Website and component docs](website/README.md) | [Legacy .NET archive](website/legacy/README.md) |
+| [Publication and rollback](website/CUTOVER.md) | [Website verification](website/VERIFICATION.md) |
+
+## Contributing
+
+`make check` runs the distribution checks (unit tests, version and contract
+consistency, Markdown links, nginx template syntax, Compose interpolation with
+non-deployable fixture pins) and then every component's own quality gate.
+`make check-ci` additionally requires Compose and nginx. Neither gate is
+end-to-end qualification. All application code lives in this repository under its
+component directory. Use `docs/` for user-facing documentation and `design/` for
+engineering decisions and evidence.
+
+This repository's distribution artifacts are licensed under the
+[MIT License](LICENSE); bundled components and base images keep their own
+licenses. See [NOTICE.md](NOTICE.md). Combined-distribution licensing review
+remains release blocker D-01.

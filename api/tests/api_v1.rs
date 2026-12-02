@@ -1,0 +1,11539 @@
+//! S1-05 secured native API suite.
+//!
+//! Uses a disposable PostgreSQL database and a generated local audio fixture.
+//! No sockets: the router is exercised in-process through `tower::oneshot`.
+
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::http::{HeaderMap, Method, Request, StatusCode};
+use melodee_api::http::{AppState, BuildInfo, NativeApi, VolumeRegistry, router_with_state};
+use melodee_api::ingest::pipeline::{self, CreditLine, MainArtistInput, ReleaseInput, TrackInput};
+use melodee_api::media::WorkDir;
+use melodee_api::storage::Volume;
+use melodee_api::store::Database;
+use melodee_api::store::favorites;
+use melodee_api::store::reporting::RecordOutcome;
+use melodee_api::store::storage::{self as storage_store, NewVolume};
+use melodee_domain::artist::ArtistKind;
+use melodee_domain::credit::CreditRole;
+use melodee_domain::membership::{DiscNumber, TrackNumber};
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
+use melodee_domain::reporting::{OperationId, SourceGeneration, Timestamp};
+use serde_json::{Value, json};
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::{AssertSqlSafe, PgPool};
+use tower::ServiceExt;
+
+struct TestDb {
+    name: String,
+    admin: PgPool,
+    pool: PgPool,
+}
+
+impl TestDb {
+    async fn create() -> Self {
+        let base = std::env::var("MELODEE_TEST_DATABASE_URL").expect(
+            "MELODEE_TEST_DATABASE_URL must point at a disposable PostgreSQL database \
+             (run `scripts/dev-db.sh run --test api_v1`)",
+        );
+        let options: PgConnectOptions = base.parse().expect("database URL");
+        let base_name = options.get_database().unwrap_or_default().to_owned();
+        assert!(
+            base_name.starts_with("melodee_test"),
+            "refusing database {base_name:?}"
+        );
+        let unique = format!(
+            "{}_{}_{}",
+            base_name,
+            std::process::id(),
+            PublicId::<kind::StorageVolume>::generate().to_hyphenated()
+        );
+        let admin = PgPoolOptions::new()
+            .max_connections(2)
+            .connect_with(options.clone().database("postgres"))
+            .await
+            .expect("admin database");
+        sqlx::query(AssertSqlSafe(format!("CREATE DATABASE \"{unique}\"")))
+            .execute(&admin)
+            .await
+            .expect("create database");
+        let pool = PgPoolOptions::new()
+            .max_connections(8)
+            .connect_with(options.database(&unique))
+            .await
+            .expect("test database");
+        Database::from_pool(pool.clone())
+            .apply_migrations()
+            .await
+            .expect("migrations");
+        Self {
+            name: unique,
+            admin,
+            pool,
+        }
+    }
+
+    async fn cleanup(self) {
+        self.pool.close().await;
+        let drop = format!("DROP DATABASE IF EXISTS \"{}\" WITH (FORCE)", self.name);
+        let mut last_error = None;
+        for attempt in 0..3 {
+            match sqlx::query(AssertSqlSafe(drop.clone()))
+                .execute(&self.admin)
+                .await
+            {
+                Ok(_) => {
+                    last_error = None;
+                    break;
+                }
+                Err(error) => {
+                    last_error = Some(error);
+                    if attempt < 2 {
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    }
+                }
+            }
+        }
+        if let Some(error) = last_error {
+            panic!("drop isolated test database: {error}");
+        }
+        self.admin.close().await;
+    }
+}
+
+struct Space {
+    root: PathBuf,
+    volume: Volume,
+    volume_id: i64,
+}
+
+impl Space {
+    async fn create(db: &TestDb, tag: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-api-v1-{tag}-{}-{}",
+            std::process::id(),
+            PublicId::<kind::StorageVolume>::generate()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).expect("fixture root");
+        let volume = Volume::initialise(&root, PublicId::generate()).expect("volume");
+        let volume_id = match storage_store::register_volume(
+            &db.pool,
+            &NewVolume {
+                public_id: volume.public_id(),
+                name: "api-test",
+                kind: "local",
+                mount_path: volume.root().to_string_lossy().as_ref(),
+                identity_marker: ".melodee-volume",
+                filesystem_device: Some("8:1"),
+            },
+        )
+        .await
+        .expect("register volume")
+        {
+            RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+        };
+        Self {
+            root,
+            volume,
+            volume_id,
+        }
+    }
+
+    fn mp3(&self, name: &str, frequency: u32, seconds: u32) -> PathBuf {
+        let path = self.root.join(name);
+        let target = path.to_string_lossy().to_string();
+        let source = format!("sine=frequency={frequency}:duration={seconds}:sample_rate=44100");
+        let status = Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                &source,
+                "-ac",
+                "2",
+                "-c:a",
+                "libmp3lame",
+                "-b:a",
+                "192k",
+                &target,
+            ])
+            .status()
+            .expect("ffmpeg must be installed for the API suite");
+        assert!(status.success(), "ffmpeg failed generating {name}");
+        path
+    }
+}
+
+impl Drop for Space {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.root);
+    }
+}
+
+struct Harness {
+    db: TestDb,
+    space: Space,
+    app: Router,
+    account_a: PublicId<kind::Account>,
+    token_a: String,
+    token_b: String,
+    second_volume: Volume,
+    second_volume_id: i64,
+    second_root: PathBuf,
+    release_id: PublicId<kind::Release>,
+    track_ids: Vec<PublicId<kind::Track>>,
+}
+
+impl Harness {
+    async fn create(tag: &str, track_seconds: u32, count: u16) -> Self {
+        Self::create_with_delivery(tag, track_seconds, count, None).await
+    }
+
+    async fn create_with_delivery(
+        tag: &str,
+        track_seconds: u32,
+        count: u16,
+        delivery: Option<melodee_api::auth::magic_link::MagicLinkDelivery>,
+    ) -> Self {
+        Self::create_with_options(tag, track_seconds, count, delivery, None).await
+    }
+
+    #[allow(clippy::too_many_lines)]
+    async fn create_with_google(
+        tag: &str,
+        track_seconds: u32,
+        count: u16,
+        google: melodee_api::config::GoogleSettings,
+    ) -> Self {
+        Self::create_full(tag, track_seconds, count, None, None, Some(google)).await
+    }
+
+    async fn create_with_options(
+        tag: &str,
+        track_seconds: u32,
+        count: u16,
+        delivery: Option<melodee_api::auth::magic_link::MagicLinkDelivery>,
+        allowed_aaguids: Option<Vec<String>>,
+    ) -> Self {
+        Self::create_full(tag, track_seconds, count, delivery, allowed_aaguids, None).await
+    }
+
+    #[allow(clippy::too_many_lines)]
+    async fn create_full(
+        tag: &str,
+        track_seconds: u32,
+        count: u16,
+        delivery: Option<melodee_api::auth::magic_link::MagicLinkDelivery>,
+        allowed_aaguids: Option<Vec<String>>,
+        google: Option<melodee_api::config::GoogleSettings>,
+    ) -> Self {
+        let db = TestDb::create().await;
+        let space = Space::create(&db, tag).await;
+        let workspace = WorkDir::create(tag).expect("workspace");
+        let now = Timestamp::from_millis(1_700_000_000_000);
+        let tracks: Vec<TrackInput> = (1..=count)
+            .map(|position| {
+                let source = space.mp3(
+                    &format!("{position:02}.mp3"),
+                    400 + u32::from(position) * 50,
+                    track_seconds,
+                );
+                TrackInput {
+                    source,
+                    title: format!("Api Song {position}"),
+                    disc: DiscNumber::single(),
+                    position: TrackNumber::new(position).expect("position"),
+                    credits: vec![CreditLine {
+                        billing: "Api Artist".to_owned(),
+                        role: CreditRole::PrimaryArtist,
+                        kind: ArtistKind::Group,
+                    }],
+                    is_addition: false,
+                    display_title: None,
+                    source_edition: None,
+                }
+            })
+            .collect();
+        let input = ReleaseInput {
+            operation: OperationId::generate(),
+            generation: SourceGeneration::first(),
+            source_namespace: "api-suite".to_owned(),
+            title: "Api Album".to_owned(),
+            kind: ReleaseKind::Real,
+            classification: ReleaseClassification::Studio,
+            main_artist: MainArtistInput::Billing {
+                name: "Api Artist".to_owned(),
+                kind: ArtistKind::Group,
+            },
+            year: ReleaseYear::year_only(2024, 2026).expect("year"),
+            tracks,
+        };
+        let report = pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &input,
+            &workspace,
+            now,
+        )
+        .await
+        .expect("ingest fixture");
+        let release_id = report.release.as_ref().expect("release").public_id;
+        let track_ids: Vec<PublicId<kind::Track>> = report
+            .tracks
+            .iter()
+            .filter_map(|track| track.track.as_ref().map(|track| track.public_id))
+            .collect();
+        assert_eq!(track_ids.len(), usize::from(count));
+
+        let account_a = PublicId::<kind::Account>::generate();
+        let account_b = PublicId::<kind::Account>::generate();
+        favorites::ensure_account(&db.pool, account_a, "Api Tester A")
+            .await
+            .expect("account a");
+        favorites::ensure_account(&db.pool, account_b, "Api Tester B")
+            .await
+            .expect("account b");
+
+        let second_root = std::env::temp_dir().join(format!(
+            "melodee-api-v1-second-{tag}-{}-{}",
+            std::process::id(),
+            PublicId::<kind::StorageVolume>::generate()
+        ));
+        let _ = std::fs::remove_dir_all(&second_root);
+        let second_volume =
+            Volume::initialise(&second_root, PublicId::generate()).expect("second volume");
+        let second_mount = second_root.to_string_lossy().to_string();
+        let second_volume_id = match storage_store::register_volume(
+            &db.pool,
+            &NewVolume {
+                public_id: second_volume.public_id(),
+                name: "api-second",
+                kind: "local",
+                mount_path: &second_mount,
+                identity_marker: ".melodee-volume",
+                filesystem_device: Some("8:2"),
+            },
+        )
+        .await
+        .expect("register second volume")
+        {
+            RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+        };
+        let mut volumes = VolumeRegistry::new();
+        volumes.register(space.volume_id, space.volume.clone());
+        volumes.register(second_volume_id, second_volume.clone());
+        let mut api = NativeApi::new(db.pool.clone(), volumes);
+        if let Some(delivery) = delivery {
+            api = api.with_magic_link_delivery(delivery);
+        }
+        if let Some(google) = google {
+            api = api.with_google(google);
+        }
+        api = api.with_webauthn(&melodee_api::config::WebauthnSettings {
+            rp_id: "example.test".to_owned(),
+            rp_name: "Melodee Test".to_owned(),
+            origin: "https://example.test".to_owned(),
+            allowed_aaguids: allowed_aaguids.unwrap_or_default(),
+        });
+        api = api.with_provider_artwork_hosts(&["127.0.0.1".to_owned()]);
+        let api = Arc::new(api);
+        let token_a = api
+            .issue_session(account_a, "test", 3_600_000, 86_400_000)
+            .await
+            .expect("session a")
+            .token
+            .expose()
+            .to_owned();
+        let token_b = api
+            .issue_session(account_b, "test", 3_600_000, 86_400_000)
+            .await
+            .expect("session b")
+            .token
+            .expose()
+            .to_owned();
+        let state = AppState::with_api(BuildInfo::new("melodee-api", "test"), Arc::clone(&api));
+        let app = router_with_state(state);
+        Self {
+            db,
+            space,
+            app,
+            account_a,
+            token_a,
+            token_b,
+            second_volume,
+            second_volume_id,
+            second_root,
+            release_id,
+            track_ids,
+        }
+    }
+
+    async fn call(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+        extra: &[(&str, &str)],
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let mut builder = Request::builder()
+            .method(Method::from_bytes(method.as_bytes()).expect("method"))
+            .uri(uri);
+        if let Some(token) = token {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        for (name, value) in extra {
+            builder = builder.header(*name, *value);
+        }
+        let request = if let Some(body) = body {
+            builder
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::to_vec(&body).expect("json")))
+                .expect("request")
+        } else {
+            builder.body(Body::empty()).expect("request")
+        };
+        let response = ServiceExt::<Request<Body>>::oneshot(self.app.clone(), request)
+            .await
+            .expect("in-process response");
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body")
+            .to_vec();
+        (status, headers, bytes)
+    }
+
+    async fn call_raw(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        content_type: &str,
+        body: Vec<u8>,
+    ) -> (StatusCode, HeaderMap, Vec<u8>) {
+        let mut builder = Request::builder()
+            .method(Method::from_bytes(method.as_bytes()).expect("method"))
+            .uri(uri)
+            .header("content-type", content_type);
+        if let Some(token) = token {
+            builder = builder.header("authorization", format!("Bearer {token}"));
+        }
+        let request = builder.body(Body::from(body)).expect("request");
+        let response = ServiceExt::<Request<Body>>::oneshot(self.app.clone(), request)
+            .await
+            .expect("in-process response");
+        let status = response.status();
+        let headers = response.headers().clone();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body")
+            .to_vec();
+        (status, headers, bytes)
+    }
+
+    async fn call_json(&self, uri: &str) -> (StatusCode, Value) {
+        self.json("GET", uri, None, None).await
+    }
+
+    async fn json(
+        &self,
+        method: &str,
+        uri: &str,
+        token: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let (status, _, bytes) = self.call(method, uri, token, body, &[]).await;
+        let value = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null)
+        };
+        (status, value)
+    }
+
+    async fn count(&self, table: &str) -> i64 {
+        let query = format!("SELECT count(*) FROM {table}");
+        sqlx::query_scalar(AssertSqlSafe(query))
+            .fetch_one(&self.db.pool)
+            .await
+            .expect("count")
+    }
+
+    async fn cleanup(self) {
+        let _ = std::fs::remove_dir_all(&self.second_root);
+        self.db.cleanup().await;
+    }
+}
+
+#[tokio::test]
+async fn unauthenticated_and_invalid_tokens_are_rejected_with_correlation_ids() {
+    let harness = Harness::create("auth", 1, 1).await;
+
+    let (status, headers, bytes) = harness.call("GET", "/api/v1/tracks", None, None, &[]).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let error: Value = serde_json::from_slice(&bytes).expect("error json");
+    assert_eq!(error["error"]["code"], "unauthenticated");
+    assert!(headers.contains_key("x-request-id"));
+
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/tracks", Some("not-a-token"), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/tracks", Some(&harness.token_a), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Liveness remains public and unchanged.
+    let (status, body) = harness.json("GET", "/healthz", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["status"], "ok");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn browse_search_detail_and_paging_are_bounded() {
+    let harness = Harness::create("browse", 1, 3).await;
+    let token = harness.token_a.as_str();
+
+    let (status, body) = harness
+        .json("GET", "/api/v1/artists?limit=10", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let artists = body["items"].as_array().expect("artists");
+    let api_artist = artists
+        .iter()
+        .find(|artist| artist["name"] == "Api Artist")
+        .expect("fixture Artist is listed");
+    assert!(api_artist["id"].is_string());
+
+    let (status, first_page) = harness
+        .json("GET", "/api/v1/tracks?limit=1", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first_page["items"].as_array().expect("items").len(), 1);
+    let cursor = first_page["nextCursor"]
+        .as_str()
+        .expect("full page emits a cursor");
+    let (status, second_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks?limit=2&cursor={cursor}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(second_page["items"].as_array().expect("items").len(), 2);
+
+    let release_uri = format!("/api/v1/releases/{}", harness.release_id.to_hyphenated());
+    let (status, release) = harness.json("GET", &release_uri, Some(token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(release["title"], "Api Album");
+    assert_eq!(release["kind"], "real");
+    assert_eq!(release["mainArtist"]["name"], "Api Artist");
+    let tracks = release["tracks"].as_array().expect("memberships");
+    assert_eq!(tracks.len(), 3);
+    assert_eq!(tracks[0]["position"], 1);
+    assert_eq!(tracks[2]["position"], 3);
+
+    let track_uri = format!("/api/v1/tracks/{}", harness.track_ids[0].to_hyphenated());
+    let (status, track) = harness.json("GET", &track_uri, Some(token), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(track["title"], "Api Song 1");
+    assert_eq!(track["favorite"], false);
+    assert_eq!(track["preferredAsset"]["playable"], true);
+    assert_eq!(track["preferredAsset"]["format"], "mp3");
+    let stream_url = track["preferredAsset"]["streamUrl"]
+        .as_str()
+        .expect("explicit immutable revision URL");
+    assert!(stream_url.contains("?asset="), "{stream_url}");
+    let (status, _, body) = harness
+        .call("GET", stream_url, Some(token), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        std::fs::read(harness.space.root.join("01.mp3")).expect("source bytes")
+    );
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/tracks/{}/stream?asset={}",
+                harness.track_ids[0].to_hyphenated(),
+                PublicId::<kind::MediaAsset>::generate().to_hyphenated()
+            ),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, found) = harness
+        .json("GET", "/api/v1/search?q=Api", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(found["artists"].as_array().expect("artists").len(), 1);
+    assert_eq!(found["releases"].as_array().expect("releases").len(), 1);
+    assert_eq!(found["tracks"].as_array().expect("tracks").len(), 3);
+
+    let (status, filtered) = harness
+        .json("GET", "/api/v1/search?q=Api&type=tracks", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["artists"].as_array().expect("artists").len(), 0);
+    assert_eq!(filtered["tracks"].as_array().expect("tracks").len(), 3);
+
+    let (status, _) = harness
+        .json("GET", "/api/v1/search?q=", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks?limit=0", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks/not-a-uuid", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (status, capabilities) = harness
+        .json("GET", "/api/v1/capabilities", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(capabilities["apiVersion"], "v1");
+    assert_eq!(capabilities["authentication"][0], "bearer");
+    assert_eq!(capabilities["rangeStreaming"], true);
+    assert_eq!(capabilities["streamValidator"], "sha256");
+    assert!(capabilities["playPolicyRevision"].as_u64().unwrap_or(0) > 0);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn favorites_are_account_scoped_and_idempotent() {
+    let harness = Harness::create("favorite", 1, 1).await;
+    let track = &harness.track_ids[0];
+    let uri = format!("/api/v1/tracks/{}/favorite", track.to_hyphenated());
+
+    let (status, body) = harness
+        .json("PUT", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorite"], true);
+    let (status, body) = harness
+        .json("PUT", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorite"], true, "PUT is idempotent");
+
+    let (status, body) = harness
+        .json("GET", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorite"], true);
+
+    let (status, body) = harness
+        .json("GET", "/api/v1/favorites", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["items"][0]["id"], track.to_hyphenated());
+    assert_eq!(body["items"][0]["favorite"], true);
+
+    // Another account is isolated and must not see or change this state.
+    let (status, body) = harness
+        .json("GET", &uri, Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorite"], false);
+    let (status, body) = harness
+        .json("GET", "/api/v1/favorites", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["items"].as_array().expect("items").len(), 0);
+
+    let (status, body) = harness
+        .json("DELETE", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorite"], false);
+    let (status, body) = harness
+        .json("DELETE", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["favorite"], false, "DELETE is idempotent");
+    assert_eq!(harness.count("track_favorite").await, 0);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn stream_serves_verified_bytes_ranges_and_conditional_reads() {
+    let harness = Harness::create("stream", 1, 1).await;
+    let track = &harness.track_ids[0];
+    let uri = format!("/api/v1/tracks/{}/stream", track.to_hyphenated());
+    let source = std::fs::read(harness.space.root.join("01.mp3")).expect("source bytes");
+
+    let (status, headers, body) = harness
+        .call("GET", &uri, Some(&harness.token_a), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "audio/mpeg");
+    assert_eq!(headers["accept-ranges"], "bytes");
+    let etag = headers["etag"].to_str().expect("etag").to_owned();
+    assert!(etag.starts_with("\"sha256:"), "{etag}");
+    assert_eq!(body, source);
+
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &uri,
+            Some(&harness.token_a),
+            None,
+            &[("range", "bytes=0-99")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body.len(), 100);
+    assert_eq!(body, &source[..100]);
+    assert_eq!(
+        headers["content-range"],
+        format!("bytes 0-99/{}", source.len())
+    );
+
+    let (status, _, body) = harness
+        .call(
+            "GET",
+            &uri,
+            Some(&harness.token_a),
+            None,
+            &[("range", "bytes=-10")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, &source[source.len() - 10..]);
+
+    let (status, headers, _) = harness
+        .call(
+            "GET",
+            &uri,
+            Some(&harness.token_a),
+            None,
+            &[("range", "bytes=99999999-")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(
+        headers["content-range"],
+        format!("bytes */{}", source.len())
+    );
+
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &uri,
+            Some(&harness.token_a),
+            None,
+            &[("if-none-match", etag.as_str())],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert_eq!(body.len(), 0);
+    assert_eq!(headers["etag"], etag);
+
+    // Streaming bytes is not a play.
+    assert_eq!(harness.count("listening_event").await, 0);
+
+    // A registered database volume that this process has not mounted is
+    // unavailable; the server never falls back to a local path.
+    let (mismatched_root, mismatched_volume) = {
+        let root = harness.space.root.join("unmounted");
+        let volume = Volume::initialise(&root, PublicId::generate()).expect("second volume");
+        (root, volume)
+    };
+    let other_volume_id = match storage_store::register_volume(
+        &harness.db.pool,
+        &NewVolume {
+            public_id: mismatched_volume.public_id(),
+            name: "unmounted",
+            kind: "local",
+            mount_path: "/mnt/unmounted",
+            identity_marker: ".melodee-volume",
+            filesystem_device: Some("8:2"),
+        },
+    )
+    .await
+    .expect("register unmounted volume")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let asset = melodee_api::store::query::playable_location(&harness.db.pool, track.as_uuid())
+        .await
+        .expect("location")
+        .expect("asset");
+    // Move the recorded location to the unmounted volume to prove there is no
+    // fallback, then restore it for cleanup.
+    sqlx::query(
+        "UPDATE asset_location SET volume_id = $1 WHERE asset_id = (SELECT id FROM media_asset WHERE content_digest = $2)",
+    )
+    .bind(other_volume_id)
+    .bind(&asset.digest)
+    .execute(&harness.db.pool)
+    .await
+    .expect("repoint location");
+    let (status, _, _) = harness
+        .call("GET", &uri, Some(&harness.token_a), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    let _ = mismatched_root;
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn play_events_are_qualified_idempotent_and_only_explicit() {
+    let harness = Harness::create("plays", 35, 1).await;
+    let track = &harness.track_ids[0];
+    let track_text = track.to_hyphenated();
+
+    let (status, body) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "evt-1",
+                "trackId": track_text,
+                "playedMs": 35_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["qualification"], "qualified");
+    assert_eq!(body["recorded"], true);
+    assert_eq!(harness.count("listening_event").await, 1);
+
+    let (status, body) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "evt-1",
+                "trackId": track_text,
+                "playedMs": 35_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["recorded"], false);
+    assert_eq!(
+        harness.count("listening_event").await,
+        1,
+        "a replay is the same event, not a second play"
+    );
+
+    let (status, body) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "evt-short",
+                "trackId": track_text,
+                "playedMs": 1_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["qualification"], "not_qualified");
+    assert_eq!(body["reason"], "playback_evidence_insufficient");
+
+    let (status, body) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "evt-bad",
+                "trackId": track_text,
+                "playedMs": 1_000,
+                "completion": "wat",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["error"]["code"], "invalid_play");
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "evt-missing",
+                "trackId": PublicId::<kind::Track>::generate().to_hyphenated(),
+                "playedMs": 35_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Another account's stream/fetch does not create a play either.
+    let uri = format!("/api/v1/tracks/{track_text}/stream");
+    let _ = harness
+        .call("GET", &uri, Some(&harness.token_b), None, &[])
+        .await;
+    assert_eq!(harness.count("listening_event").await, 2);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn startup_volume_loader_opens_mounted_volumes_and_skips_missing_mounts() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "loader").await;
+    let missing = match storage_store::register_volume(
+        &db.pool,
+        &NewVolume {
+            public_id: PublicId::generate(),
+            name: "missing",
+            kind: "local",
+            mount_path: "/mnt/definitely-not-mounted",
+            identity_marker: ".melodee-volume",
+            filesystem_device: Some("8:9"),
+        },
+    )
+    .await
+    .expect("register missing")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let registry = melodee_api::http::api::load_volumes(&db.pool)
+        .await
+        .expect("load volumes");
+    assert!(
+        registry.get(space.volume_id).is_some(),
+        "mounted volume opened"
+    );
+    assert!(registry.get(missing).is_none(), "missing mount is skipped");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn admin_job_controls_schedules_and_capability_are_enforced() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-jobs", 1, 1).await;
+
+    // Without the capability, the admin surface is forbidden even with a valid
+    // session.
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/job-controls",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"]["code"], "forbidden");
+
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_jobs",
+        "test-bootstrap",
+    )
+    .await
+    .expect("grant capability");
+
+    let (status, controls) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/job-controls",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let probe = controls
+        .as_array()
+        .expect("controls")
+        .iter()
+        .find(|control| control["kind"] == "probe")
+        .expect("probe control");
+    let revision = probe["revision"].as_i64().expect("revision");
+    let body = json!({
+        "enabled": true,
+        "paused": false,
+        "maxRunning": 1,
+        "priorityDelta": 0,
+        "timeoutMs": 120_000,
+        "maxAttempts": 2,
+        "retryDelayMs": 1_000,
+        "batchSize": 1,
+        "expectedRevision": revision,
+    });
+    let (status, updated) = harness
+        .json(
+            "PUT",
+            "/api/v1/admin/job-controls/probe",
+            Some(&harness.token_a),
+            Some(body.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["revision"], revision + 1);
+    let (status, error) = harness
+        .json(
+            "PUT",
+            "/api/v1/admin/job-controls/probe",
+            Some(&harness.token_a),
+            Some(body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "revision_conflict");
+
+    // A schedule due in the past enqueues exactly one coalesced occurrence.
+    let (status, schedule) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/job-schedules",
+            Some(&harness.token_a),
+            Some(json!({
+                "kind": "cleanup",
+                "intervalMs": 60_000,
+                "nextRunAtMillis": 1_600_000_000_000_u64,
+                "overlapPolicy": "coalesce",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(schedule["kind"], "cleanup");
+    let (status, ingest_job) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/jobs/ingest",
+            Some(&harness.token_a),
+            Some(json!({
+                "volume": harness.space.volume.public_id().to_hyphenated(),
+                "sourcePath": "release-one",
+                "generation": 1,
+                "currentYear": 2026,
+                "mainArtistKind": "group",
+                "creditKind": "group",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{ingest_job}");
+    assert_eq!(ingest_job["state"], "queued");
+    let (status, run) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/job-schedules/run-due",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(run["enqueued"], 1);
+    let (status, replay) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/job-schedules/run-due",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(replay["enqueued"], 0, "the schedule is idempotent");
+
+    let schedule_id = schedule["id"].as_str().expect("schedule id").to_owned();
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/job-schedules/{schedule_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/job-schedules/{schedule_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "retire is idempotent");
+    let (status, schedules) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/job-schedules",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        schedules
+            .as_array()
+            .expect("schedules")
+            .iter()
+            .all(|value| value["id"] != schedule_id),
+        "retired schedule must be hidden"
+    );
+    let occurrences: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job_schedule_occurrence o \
+         JOIN job_schedule s ON s.id = o.schedule_id WHERE s.public_id = $1",
+    )
+    .bind(sqlx::types::Uuid::parse_str(&schedule_id).expect("schedule uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("occurrences");
+    assert_eq!(occurrences, 1, "occurrence history must be retained");
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            "/api/v1/admin/job-schedules/01900000-0000-7000-8000-000000000000",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let job_public: sqlx::types::Uuid =
+        sqlx::query_scalar("SELECT public_id FROM job WHERE dedupe_key LIKE 'schedule:%'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("scheduled job");
+    let job_id = job_public.to_string();
+    let (status, cancelled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/jobs/{job_id}/cancel"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "not needed" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(cancelled["state"], "cancelled");
+    let (status, retried) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/jobs/{job_id}/retry"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "run now" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(retried["state"], "queued");
+
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/admin/jobs/{job_id}/progress"),
+            Some(&harness.token_a),
+            Some(json!({ "stage": "cleanup", "percent": 50, "bytesProcessed": 512 })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, snapshot) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/jobs/{job_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(snapshot["stage"], "cleanup");
+    assert_eq!(snapshot["percent"], 50);
+
+    // A bounded SSE snapshot closes after one event and reflects the same state.
+    let (status, headers, bytes) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/admin/jobs/{job_id}/events?once=true"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "text/event-stream");
+    let events = String::from_utf8_lossy(&bytes);
+    assert!(events.contains("event: progress"), "{events}");
+    assert!(events.contains("\"stage\":\"cleanup\""), "{events}");
+
+    // A second account without the capability is still forbidden.
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/job-schedules",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn admin_catalog_reviews_locks_merge_and_classification_are_capability_gated() {
+    use melodee_api::store::reporting as reporting_store;
+    use melodee_api::store::review as review_store;
+
+    let harness = Harness::create("admin-catalog", 1, 2).await;
+    let token = harness.token_a.as_str();
+
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/reviews", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    // Review queue lifecycle through the API.
+    let operation = OperationId::generate();
+    reporting_store::create_operation(
+        &harness.db.pool,
+        &reporting_store::NewOperation {
+            operation,
+            kind: "ingest",
+            source_namespace: "api-test",
+            generation: SourceGeneration::first(),
+            discovered_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("operation");
+    let recorded = review_store::record_review(
+        &harness.db.pool,
+        &review_store::NewReview {
+            operation,
+            generation: SourceGeneration::first(),
+            subject: "track 1: Api Song 1",
+            source_path: Some("/inbound/review.flac"),
+            reason_code: "required_field_missing",
+            missing_fields: &["track_title"],
+        },
+    )
+    .await
+    .expect("review");
+    let review_id = match recorded {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let (status, reviews) = harness
+        .json("GET", "/api/v1/admin/reviews", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reviews["items"].as_array().expect("reviews").len(), 1);
+    let review_public = reviews["items"][0]["id"].as_str().expect("id").to_owned();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reviews/{review_public}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["state"], "open");
+    assert_eq!(detail["subject"], "track 1: Api Song 1");
+    assert_eq!(detail["sourcePath"], "review.flac");
+    assert_eq!(detail["missingFields"][0], "track_title");
+    assert_eq!(detail["candidateEvidenceAvailable"], true);
+    assert_eq!(
+        detail["candidateArtists"]
+            .as_array()
+            .expect("artists")
+            .len(),
+        0
+    );
+    assert_eq!(detail["availableActions"][0], "resolve");
+    assert_eq!(detail["availableActions"][1], "reject");
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/api/v1/admin/reviews/{review_public}/resolve"),
+            Some(token),
+            Some(json!({ "state": "resolved", "note": "editor supplied the title" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, resolved) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reviews/{review_public}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(resolved["state"], "resolved");
+    assert_eq!(
+        resolved["availableActions"]
+            .as_array()
+            .expect("actions")
+            .len(),
+        0
+    );
+    assert_eq!(
+        resolved["previousDecisions"]
+            .as_array()
+            .expect("decisions")
+            .len(),
+        1
+    );
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/api/v1/admin/reviews/{review_public}/resolve"),
+            Some(token),
+            Some(json!({ "state": "rejected", "note": "stale duplicate" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let state: String = sqlx::query_scalar("SELECT state FROM ingestion_review WHERE id = $1")
+        .bind(review_id)
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("review state");
+    assert_eq!(state, "resolved");
+
+    // Track field lock set/list/release.
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/locks/title"),
+            Some(token),
+            Some(json!({ "value": "Corrected Api Song", "reason": "manual correction" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, locks) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/tracks/{track}/locks"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(locks["fields"][0]["field"], "title");
+    assert_eq!(locks["fields"][0]["value"], "Corrected Api Song");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/tracks/{track}/locks/title"),
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Conditional classification correction.
+    let release_id = harness.release_id.to_hyphenated();
+    let release_uri = format!("/api/v1/releases/{release_id}");
+    let (_, release) = harness.json("GET", &release_uri, Some(token), None).await;
+    let revision = release["revision"].as_i64().expect("revision");
+    assert_eq!(release["classification"], "studio");
+    let (status, updated) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/releases/{release_id}/classification"),
+            Some(token),
+            Some(json!({
+                "classification": "live",
+                "expectedRevision": revision,
+                "reason": "recorded live",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["revision"], revision + 1);
+    let (_, release) = harness.json("GET", &release_uri, Some(token), None).await;
+    assert_eq!(release["classification"], "live");
+    // A stale revision is a conflict.
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/releases/{release_id}/classification"),
+            Some(token),
+            Some(json!({
+                "classification": "studio",
+                "expectedRevision": revision,
+                "reason": "stale",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "revision_conflict");
+    // A different locked value blocks the correction.
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/admin/releases/{release_id}/locks/classification"),
+            Some(token),
+            Some(json!({ "value": "studio", "reason": "keep studio" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let current_revision = release["revision"].as_i64().expect("revision");
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/releases/{release_id}/classification"),
+            Some(token),
+            Some(json!({
+                "classification": "compilation",
+                "expectedRevision": current_revision,
+                "reason": "locked",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "lock_conflict");
+
+    // Merge then split through the API.
+    let source = harness.track_ids[1].to_hyphenated();
+    let (status, merged) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/tracks/{source}/merge"),
+            Some(token),
+            Some(json!({ "targetTrackId": track, "reason": "same recording" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(merged["to"], track);
+    let merge_id = merged["mergeId"].as_str().expect("merge id").to_owned();
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/api/v1/admin/merges/{merge_id}/split"),
+            Some(token),
+            Some(json!({ "reason": "wrong merge" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let live_tracks: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM track WHERE retired_at IS NULL")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("live tracks");
+    assert_eq!(live_tracks, 2);
+    // Merge journals are exported as evidence but never replayed by import.
+    let (status, exported_merges) = harness
+        .json("GET", "/api/v1/admin/corrections/export", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        exported_merges["merges"].as_array().expect("merges").len(),
+        1
+    );
+    let (status, imported) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/corrections/import",
+            Some(token),
+            Some(exported_merges),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(imported["merges"]["skipped"], 1);
+    assert_eq!(imported["merges"]["created"], 0);
+    let still_live: i64 = sqlx::query_scalar("SELECT count(*) FROM track WHERE retired_at IS NULL")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("live tracks");
+    assert_eq!(still_live, 2);
+
+    // Scoped match decision and alias.
+    let (status, decision) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/match-decisions",
+            Some(token),
+            Some(json!({
+                "scopeNamespace": "synthetic",
+                "scopeValue": "candidate-1",
+                "subjectKind": "track",
+                "subjectId": track,
+                "decision": "reject",
+                "reason": "different performance",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(decision["decision"], "reject");
+    let artist = release["mainArtist"]["id"]
+        .as_str()
+        .expect("artist")
+        .to_owned();
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/api/v1/admin/artists/{artist}/aliases"),
+            Some(token),
+            Some(json!({ "name": "Api Alias", "scope": "provider.synthetic" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // Another account has no capability.
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/reviews", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
+    use melodee_api::ingest::{self, CaptureContext};
+    use melodee_api::store::jobs as jobs_store;
+    use melodee_api::store::operations;
+    use melodee_api::store::review as review_store;
+    use melodee_domain::jobs::{FailureClass, JobId as DomainJobId, JobKind, ResourceClass};
+    use melodee_domain::reporting::{
+        AudioDisposition, CommittedEffects, IngestionOutcome, MembershipAction, MetadataEffect,
+        TerminalOutcome,
+    };
+
+    let harness = Harness::create("reports", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("catalog capability");
+
+    // One durable committed effect to report.
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let capture = CaptureContext {
+        operation: OperationId::generate(),
+        generation: SourceGeneration::first(),
+        policy_revision: 1,
+        registry_version: 1,
+    };
+    jobs_store::enqueue(
+        &harness.db.pool,
+        DomainJobId::generate(),
+        JobKind::Probe,
+        0,
+        &[ResourceClass::Subprocess],
+        now,
+    )
+    .await
+    .expect("enqueue");
+    let started = ingest::begin(&harness.db.pool, "reports", capture, now, 30_000)
+        .await
+        .expect("begin")
+        .expect("claim");
+    let outcome = IngestionOutcome {
+        terminal: TerminalOutcome::NewPublication,
+        audio: AudioDisposition::NewAsset,
+        membership: MembershipAction::Added,
+        metadata: MetadataEffect::Unchanged,
+        reason: None,
+        effects: CommittedEffects {
+            tracks_created: 1,
+            assets_created: 1,
+            memberships_added: 1,
+            ..CommittedEffects::default()
+        },
+    };
+    ingest::complete_success(&harness.db.pool, &started, &outcome, now)
+        .await
+        .expect("effect");
+    review_store::record_review(
+        &harness.db.pool,
+        &review_store::NewReview {
+            operation: capture.operation,
+            generation: SourceGeneration::first(),
+            subject: "quality fixture",
+            source_path: Some("/inbound/quality.flac"),
+            reason_code: "required_field_missing",
+            missing_fields: &["track_title"],
+        },
+    )
+    .await
+    .expect("review");
+    let _ = FailureClass::Transient;
+
+    let (status, catalog) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/catalog",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(catalog["tracks"], 1);
+    assert_eq!(catalog["releases"], 1);
+    assert_eq!(catalog["playableTracks"], 1);
+    assert_eq!(catalog["dictionaryVersion"], 1);
+    let (status, csv_headers, csv_bytes) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/reports/catalog?format=csv",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(csv_headers["content-type"], "text/csv; charset=utf-8");
+    let timing = csv_headers["server-timing"].to_str().expect("timing");
+    assert!(timing.contains("report;desc=\"catalog\";dur="), "{timing}");
+    let catalog_csv = String::from_utf8_lossy(&csv_bytes);
+    assert!(catalog_csv.starts_with("metric,value\n"), "{catalog_csv}");
+    assert!(catalog_csv.contains("tracks,1"), "{catalog_csv}");
+
+    let (status, storage) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/storage",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(storage["assetsByLifecycle"]["available"], 1);
+    assert!(storage["availableBytes"].as_i64().unwrap_or(0) > 0);
+
+    let (status, jobs) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/jobs",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(jobs["byState"]["succeeded"], 1);
+    assert_eq!(jobs["byKind"]["probe"], 1);
+    let (status, providers) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/providers",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(providers["cacheEntries"], 0);
+    assert_eq!(providers["circuits"], 0);
+    assert_eq!(providers["openCircuits"], 0);
+    assert_eq!(providers["dictionaryVersion"], 1);
+    assert!(providers["generatedAt"].as_str().is_some());
+    let (status, quality) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/quality",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(quality["openReviews"], 1);
+    assert_eq!(quality["reviewByState"]["open"], 1);
+    assert_eq!(quality["assessmentCoverage"], "current");
+    assert!(quality["oldestOpenReviewAgeMs"].as_i64().is_some());
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, assessment) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/tracks/{track}/quality"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(assessment["coverage"], "current");
+    assert_eq!(assessment["revision"], 1);
+    assert_eq!(assessment["policyRevision"], 1);
+    assert!(assessment["metadataScore"].as_i64().unwrap_or(0) > 0);
+    // Measured WAV source lineage makes AQS and the combined score available;
+    // unknown is never substituted for zero.
+    assert!(assessment["audioScore"].as_i64().unwrap_or(0) > 0);
+    assert!(assessment["combinedScore"].as_i64().unwrap_or(0) > 0);
+    assert_eq!(assessment["metadataStatus"], "current");
+    assert!(
+        !assessment["flags"]
+            .as_array()
+            .expect("flags")
+            .iter()
+            .any(|flag| flag == "source_lineage_unknown")
+    );
+    // Policy drift makes the current row stale; bounded reassessment appends a
+    // fresh revision from stored Catalog metadata.
+    sqlx::query("UPDATE quality_assessment SET policy_revision = 2 WHERE retired_at IS NULL")
+        .execute(&harness.db.pool)
+        .await
+        .expect("mark stale");
+    let (status, reassessed) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/quality/reassess?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reassessed["scanned"], 1);
+    assert_eq!(reassessed["reassessed"], 1);
+    assert_eq!(reassessed["failed"], 0);
+    let (_, assessment) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/tracks/{track}/quality"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(assessment["revision"], 2);
+    assert_eq!(assessment["policyRevision"], 1);
+    // The registered Reassess job handler performs the same bounded sweep through
+    // the durable runner (scheduled by the binary/worker wiring).
+    sqlx::query("UPDATE quality_assessment SET policy_revision = 2 WHERE retired_at IS NULL")
+        .execute(&harness.db.pool)
+        .await
+        .expect("mark stale again");
+    let worker_now = melodee_domain::reporting::Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    jobs_store::enqueue(
+        &harness.db.pool,
+        DomainJobId::generate(),
+        JobKind::Reassess,
+        0,
+        &[ResourceClass::Subprocess],
+        worker_now,
+    )
+    .await
+    .expect("enqueue reassess");
+    let report = melodee_api::jobs_runtime::run_once(
+        &harness.db.pool,
+        "test-worker",
+        &melodee_api::job_handlers::ReassessHandler::new(),
+        worker_now,
+        30_000,
+    )
+    .await
+    .expect("runner")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded");
+    let (_, assessment) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/tracks/{track}/quality"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(assessment["revision"], 3);
+    assert_eq!(assessment["policyRevision"], 1);
+    let (status, calibration) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/quality/calibration",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(calibration["evidenceScope"], "synthetic_reference");
+    assert_eq!(calibration["automaticUpgradeEnabled"], false);
+    assert_eq!(calibration["automaticUpgrades"], 0);
+    assert_eq!(
+        calibration["failures"].as_array().expect("failures").len(),
+        0
+    );
+    // Immutable report snapshot capture/list/read.
+    let (status, snapshot) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/reports/snapshots",
+            Some(&harness.token_a),
+            Some(json!({ "kind": "catalog" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let snapshot_id = snapshot["id"].as_str().expect("snapshot id").to_owned();
+    let (status, snapshots) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/snapshots",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(snapshots[0]["kind"], "catalog");
+    let (status, payload) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reports/snapshots/{snapshot_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(payload["tracks"], 1);
+    assert_eq!(payload["dictionaryVersion"], 1);
+
+    // 2023-11-14 UTC day containing the fixture effect.
+    let day_start = 1_699_920_000_000_u64;
+    let day_end = day_start + 86_399_999;
+    let uri = format!("/api/v1/admin/reports/ingestion?fromMillis={day_start}&toMillis={day_end}");
+    let (status, report) = harness
+        .json("GET", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["coverage"], "complete");
+    assert_eq!(report["days"].as_array().expect("days").len(), 1);
+    assert_eq!(report["totals"]["ingestion.committedEffects"], 1);
+    assert_eq!(report["totals"]["ingestion.tracksCreated"], 1);
+    assert_eq!(report["totals"]["ingestion.assetsCreated"], 1);
+    assert_eq!(report["dictionaryVersion"], 1);
+    assert_eq!(report["timezone"], "UTC");
+    // Explicit reporting timezone uses local-day buckets without mixing with UTC.
+    let (status, local) = harness
+        .json(
+            "GET",
+            &format!("{uri}&timezone=America/New_York"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(local["timezone"], "America/New_York");
+    assert_eq!(local["totals"]["ingestion.committedEffects"], 1);
+    assert_eq!(local["totals"]["ingestion.tracksCreated"], 1);
+    let (status, error) = harness
+        .json(
+            "GET",
+            &format!("{uri}&timezone=Not/AZone"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error["error"]["code"], "invalid_input");
+    let (status, error) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reports/ingestion?fromMillis={day_end}&toMillis={day_start}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_range");
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/reports/ingestion?fromMillis=0&toMillis={day_end}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "range is bounded to 366 days"
+    );
+    let (status, headers, csv) = harness
+        .call(
+            "GET",
+            &format!("{uri}&format=csv"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "text/csv; charset=utf-8");
+    assert!(String::from_utf8_lossy(&csv).starts_with("metric,day,value,coverage"));
+
+    // Re-running replaces buckets, it does not append.
+    let (_, again) = harness
+        .json("GET", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(again["totals"], report["totals"]);
+
+    // A late correction is reflected by the next recomputation for the same day.
+    sqlx::query("UPDATE ingestion_effect SET assets_created = assets_created + 1")
+        .execute(&harness.db.pool)
+        .await
+        .expect("late correction");
+    let (_, corrected) = harness
+        .json("GET", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(corrected["totals"]["ingestion.assetsCreated"], 2);
+    assert_eq!(corrected["totals"]["ingestion.committedEffects"], 1);
+
+    let (status, headers, bytes) = harness
+        .call(
+            "GET",
+            &format!("{uri}&format=csv"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "text/csv; charset=utf-8");
+    let csv = String::from_utf8_lossy(&bytes);
+    assert!(csv.starts_with("metric,day,value,coverage\n"), "{csv}");
+    assert!(csv.contains("ingestion.committedEffects,2023-11-14,1,complete"));
+
+    // Bounded/validated range and capability isolation.
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/ingestion?fromMillis=100&toMillis=1",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/catalog",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn storage_admin_controls_volumes_and_moves_an_asset_with_owner_fencing() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("storage-admin", 1, 1).await;
+    let token = harness.token_a.as_str();
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/storage/volumes", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    let (status, volumes) = harness
+        .json("GET", "/api/v1/admin/storage/volumes", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let source = volumes
+        .as_array()
+        .expect("volumes")
+        .iter()
+        .find(|volume| volume["name"] == "api-test")
+        .expect("source volume");
+    let source_id = source["id"].as_str().expect("id").to_owned();
+    let source_epoch = source["ownerEpoch"].as_i64().expect("epoch");
+    let target = volumes
+        .as_array()
+        .expect("volumes")
+        .iter()
+        .find(|volume| volume["name"] == "api-second")
+        .expect("target volume");
+    let target_id = target["id"].as_str().expect("id").to_owned();
+    let target_epoch = target["ownerEpoch"].as_i64().expect("epoch");
+
+    let (status, updated) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/storage/volumes/{source_id}"),
+            Some(token),
+            Some(json!({
+                "status": "locked",
+                "priority": 5,
+                "minFreeBytes": 1024,
+                "expectedOwnerEpoch": source_epoch,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["status"], "locked");
+    assert_eq!(updated["ownerEpoch"], source_epoch + 1);
+    // Stale epoch is a conflict.
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/storage/volumes/{source_id}"),
+            Some(token),
+            Some(json!({
+                "status": "active",
+                "priority": 5,
+                "minFreeBytes": 1024,
+                "expectedOwnerEpoch": source_epoch,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "revision_conflict");
+    // Restore active and use the new epoch.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/storage/volumes/{source_id}"),
+            Some(token),
+            Some(json!({
+                "status": "active",
+                "priority": 10,
+                "minFreeBytes": 0,
+                "expectedOwnerEpoch": source_epoch + 1,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let asset_public: sqlx::types::Uuid =
+        sqlx::query_scalar("SELECT public_id FROM media_asset LIMIT 1")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("asset");
+    let (status, moved) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/storage/assets/{asset_public}/move"),
+            Some(token),
+            Some(json!({
+                "targetVolumeId": target_id,
+                "targetOwnerEpoch": target_epoch,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(moved["generation"], 2);
+    assert_eq!(moved["oldReclaimed"], true);
+    let target_path = harness
+        .second_volume
+        .object_path(moved["relativePath"].as_str().expect("path"))
+        .expect("target path");
+    assert!(target_path.exists(), "target copy exists");
+    let locations: Vec<(i32, String, i64)> = sqlx::query_as(
+        "SELECT generation, state, volume_id FROM asset_location ORDER BY generation",
+    )
+    .fetch_all(&harness.db.pool)
+    .await
+    .expect("locations");
+    assert_eq!(locations.len(), 2);
+    assert_eq!(locations[0].1, "reclaimed");
+    assert_eq!(locations[1].0, 2);
+    assert_eq!(locations[1].2, harness.second_volume_id);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn scoped_automation_tokens_are_limited_to_their_scopes_and_revocable() {
+    let harness = Harness::create("automation", 1, 1).await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    let expires = now + 3_600_000;
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "reporting script",
+                "purpose": "read catalog",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let read_token = issued["token"].as_str().expect("token").to_owned();
+    // Only the digest is stored.
+    let digest: String = sqlx::query_scalar("SELECT token_digest FROM auth_automation_token")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("digest");
+    assert_ne!(digest, read_token);
+    assert_eq!(digest.len(), 64);
+
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "bad scope",
+                "purpose": "must reject",
+                "expiresAtMillis": expires,
+                "scopes": ["root"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error["error"]["code"], "invalid_automation_token");
+    let (status, all_scopes) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "all scopes",
+                "purpose": "contract coverage",
+                "expiresAtMillis": expires,
+                "scopes": melodee_api::auth::automation::SCOPES,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{all_scopes}");
+    assert_eq!(
+        all_scopes["scopes"].as_array().expect("scopes").len(),
+        8,
+        "{all_scopes}"
+    );
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&read_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/favorite"),
+            Some(&read_token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"]["code"], "forbidden");
+    // Administrative routes and credential minting are closed to automation.
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/catalog",
+            Some(&read_token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&read_token),
+            Some(json!({
+                "name": "nested",
+                "purpose": "escalate",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, writable) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "favorite script",
+                "purpose": "manage favorites and plays",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read", "catalog.favorite.write", "playback.report"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let write_token = writable["token"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/favorite"),
+            Some(&write_token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&write_token),
+            Some(json!({
+                "eventId": "automation-play-1",
+                "trackId": track,
+                "playedMs": 500,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(play["qualification"].is_string());
+
+    let (status, tokens) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tokens.as_array().expect("tokens").len(), 3);
+    let read_id = issued["id"].as_str().expect("id");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/auth/automation-tokens/{read_id}"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&read_token), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "bad",
+                "purpose": "bad scope",
+                "expiresAtMillis": expires,
+                "scopes": ["admin.jobs"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    // Sensitive actions require a recently-issued interactive session. An old
+    // session authenticates but cannot mint credentials or change contacts.
+    let digest = melodee_api::auth::TokenDigest::of(&harness.token_a).to_hex();
+    sqlx::query(
+        "UPDATE auth_session SET issued_at = now() - interval '2 hours', \
+                rotate_at = now() + interval '1 hour', absolute_expiry = now() + interval '1 day' \
+         WHERE token_digest = $1",
+    )
+    .bind(&digest)
+    .execute(&harness.db.pool)
+    .await
+    .expect("age session");
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "stale",
+                "purpose": "should reauthenticate",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"]["code"], "reauthentication_required");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/contacts",
+            Some(&harness.token_a),
+            Some(json!({ "email": "stale@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Fresh sign-in restores the step-up window.
+    let fresh = melodee_api::auth::durable::issue(
+        &harness.db.pool,
+        melodee_api::auth::AccountId::from_public(harness.account_a),
+        "test",
+        melodee_domain::reporting::Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
+        ),
+        3_600_000,
+        86_400_000,
+    )
+    .await
+    .expect("fresh session");
+    let fresh_token = fresh.token.expose().to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&fresh_token),
+            Some(json!({
+                "name": "fresh",
+                "purpose": "step-up restored",
+                "expiresAtMillis": expires,
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn magic_link_request_never_enumerates_and_confirms_one_time_sessions() {
+    use futures_util::future::ready;
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use std::sync::{Arc, Mutex};
+
+    let captured: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&captured);
+    let delivery: melodee_api::auth::magic_link::MagicLinkDelivery =
+        Arc::new(move |email, token, _purpose, _expires| {
+            sink.lock().expect("sink").push((email, token));
+            Box::pin(ready(Ok(())))
+        });
+    let harness = Harness::create_with_delivery("magic-link", 1, 1, Some(delivery)).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "listener@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
+
+    // Unknown address: same accepted response and no delivery.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "unknown@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert!(captured.lock().expect("sink").is_empty());
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "Listener@Example.Test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let delivered = captured.lock().expect("sink").clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].0, "listener@example.test");
+    let link_token = delivered[0].1.clone();
+
+    let (status, headers, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": link_token })),
+            &[("origin", "http://127.0.0.1:3080")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let session: Value = serde_json::from_slice(&bytes).expect("session");
+    assert!(
+        session.get("token").is_none(),
+        "a browser sign-in response must not carry a reusable bearer"
+    );
+    assert!(session["accountId"].as_str().is_some());
+    assert!(session["sessionExpiresAtMillis"].as_u64().is_some());
+    let cookies: Vec<String> = headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok().map(str::to_owned))
+        .collect();
+    let session_cookie = cookies
+        .iter()
+        .find(|value| value.starts_with("melodee_session="))
+        .expect("HttpOnly session cookie");
+    assert!(session_cookie.contains("HttpOnly"));
+    let csrf_cookie = cookies
+        .iter()
+        .find(|value| value.starts_with("melodee_csrf="))
+        .expect("CSRF cookie");
+    let cookie_header = format!(
+        "{}; {}",
+        session_cookie.split(';').next().expect("session pair"),
+        csrf_cookie.split(';').next().expect("csrf pair")
+    );
+    let csrf = csrf_cookie
+        .split(';')
+        .next()
+        .and_then(|pair| pair.split_once('='))
+        .map(|(_, value)| value.to_owned())
+        .expect("csrf value");
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            "/api/v1/tracks",
+            None,
+            None,
+            &[("cookie", &cookie_header)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!(
+                "/api/v1/tracks/{}/favorite",
+                harness.track_ids[0].to_hyphenated()
+            ),
+            None,
+            None,
+            &[("cookie", &cookie_header)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "cookie mutation needs CSRF");
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!(
+                "/api/v1/tracks/{}/favorite",
+                harness.track_ids[0].to_hyphenated()
+            ),
+            None,
+            None,
+            &[
+                ("cookie", &cookie_header),
+                ("x-csrf-token", &csrf),
+                ("origin", "http://127.0.0.1:3080"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!(
+                "/api/v1/tracks/{}/favorite",
+                harness.track_ids[0].to_hyphenated()
+            ),
+            None,
+            None,
+            &[
+                ("cookie", &cookie_header),
+                ("x-csrf-token", &csrf),
+                ("origin", "https://evil.example"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, logout_headers, _) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/logout",
+            None,
+            None,
+            &[
+                ("cookie", &cookie_header),
+                ("x-csrf-token", &csrf),
+                ("origin", "http://127.0.0.1:3080"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(
+        logout_headers
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .all(|value| value.to_ascii_lowercase().contains("max-age=0")),
+        "logout must clear session and CSRF cookies"
+    );
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            "/api/v1/tracks",
+            None,
+            None,
+            &[("cookie", &cookie_header)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let login_events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM auth_event WHERE kind = 'auth.login'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("login events");
+    assert_eq!(login_events, 1);
+
+    // A native client (no browser headers) receives the bearer once and no
+    // browser cookies; the two client families never share a response shape.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "listener@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let native_link = captured
+        .lock()
+        .expect("sink")
+        .last()
+        .expect("delivery")
+        .1
+        .clone();
+    let (status, native_headers, native_bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": native_link })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        native_headers.get_all("set-cookie").iter().count(),
+        0,
+        "native responses must not receive browser cookies"
+    );
+    let native_session: Value = serde_json::from_slice(&native_bytes).expect("session");
+    assert_eq!(native_session["tokenType"], "Bearer");
+    assert!(native_session["rotateAtMillis"].as_u64().is_some());
+    let native_token = native_session["token"]
+        .as_str()
+        .expect("native bearer")
+        .to_owned();
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&native_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // One-time consumption.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": link_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Invalid shape is a client error, not an account oracle.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "not-an-email" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // The fixed window allows five deliveries for the verified contact.
+    for _ in 0..6 {
+        let (status, _) = harness
+            .json(
+                "POST",
+                "/api/v1/auth/magic-links",
+                None,
+                Some(json!({ "email": "listener@example.test" })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+    }
+    assert!(captured.lock().expect("sink").len() <= 6);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn contact_enrollment_verifies_before_magic_link_sign_in() {
+    use futures_util::future::ready;
+    use std::sync::{Arc, Mutex};
+
+    let captured: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&captured);
+    let delivery: melodee_api::auth::magic_link::MagicLinkDelivery =
+        Arc::new(move |email, token, purpose, _expires| {
+            sink.lock()
+                .expect("sink")
+                .push((email, token, purpose.as_str().to_owned()));
+            Box::pin(ready(Ok(())))
+        });
+    let harness = Harness::create_with_delivery("contacts", 1, 1, Some(delivery)).await;
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/contacts",
+            Some(&harness.token_a),
+            Some(json!({ "email": "Listener@Example.Test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let delivered = captured.lock().expect("sink").clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].0, "listener@example.test");
+    assert_eq!(delivered[0].2, "verify_contact");
+    let verification = delivered[0].1.clone();
+
+    let (status, contacts) = harness
+        .json("GET", "/api/v1/auth/contacts", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(contacts[0]["verified"], false);
+    // The verification endpoint is public and consumes once.
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/contacts/verify",
+            None,
+            Some(json!({ "token": verification })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/contacts/verify",
+            None,
+            Some(json!({ "token": verification })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (_, contacts) = harness
+        .json("GET", "/api/v1/auth/contacts", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(contacts[0]["verified"], true);
+
+    // Another account cannot claim the verified address.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/contacts",
+            Some(&harness.token_b),
+            Some(json!({ "email": "listener@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "contact_unavailable");
+
+    // The verified contact can now receive a sign-in link.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "listener@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let delivered = captured.lock().expect("sink").clone();
+    let sign_in = delivered
+        .iter()
+        .find(|(_, _, purpose)| purpose == "sign_in")
+        .expect("sign-in delivery")
+        .1
+        .clone();
+    let (status, session) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": sign_in })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = session["token"].as_str().expect("token");
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn sessions_are_listed_revocable_and_other_device_logout_keeps_the_caller() {
+    use melodee_api::auth::{AccountId, durable};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let harness = Harness::create("sessions", 1, 1).await;
+    let now = melodee_domain::reporting::Timestamp::from_millis(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let second = durable::issue(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "test",
+        now,
+        3_600_000,
+        86_400_000,
+    )
+    .await
+    .expect("second session");
+    let second_token = second.token.expose().to_owned();
+
+    let (status, sessions) = harness
+        .json("GET", "/api/v1/auth/sessions", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let sessions = sessions.as_array().expect("sessions");
+    assert_eq!(sessions.len(), 2);
+    assert_eq!(
+        sessions
+            .iter()
+            .filter(|session| session["current"].as_bool() == Some(true))
+            .count(),
+        1
+    );
+    let other = sessions
+        .iter()
+        .find(|session| session["current"].as_bool() == Some(false))
+        .expect("other session");
+    let other_id = other["id"].as_str().expect("id").to_owned();
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/auth/sessions/{other_id}"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&second_token), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // The caller's own session still works.
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let third = durable::issue(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "test",
+        now,
+        3_600_000,
+        86_400_000,
+    )
+    .await
+    .expect("third session");
+    let third_token = third.token.expose().to_owned();
+    let (status, revoked) = harness
+        .json(
+            "DELETE",
+            "/api/v1/auth/sessions",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(revoked["revoked"], 1);
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&third_token), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_event WHERE kind LIKE 'auth.session.revoke%'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("events");
+    assert_eq!(events, 2);
+    // Another account cannot enumerate or revoke the session id.
+    let (status, _) = harness
+        .json("GET", "/api/v1/auth/sessions", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/auth/sessions/{other_id}"),
+            Some(&harness.token_b),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn artwork_upload_precomputes_immutable_square_variants() {
+    use melodee_api::store::operations;
+    use std::process::Command;
+
+    let harness = Harness::create("artwork", 1, 1).await;
+    let release = harness.release_id.to_hyphenated();
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            vec![0_u8; 128],
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    // Unsupported and malformed payloads are rejected before any artwork row.
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/gif",
+            vec![0_u8; 128],
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            b"not an image".to_vec(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let artwork_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM artwork")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("artwork rows");
+    assert_eq!(artwork_rows, 0, "rejected uploads must not create rows");
+
+    // Generate a non-square source so the square crop is exercised.
+    let source = std::env::temp_dir().join(format!(
+        "melodee-cover-source-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=800x600:d=1",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let bytes = std::fs::read(&source).expect("source");
+    let _ = std::fs::remove_file(&source);
+
+    let (status, headers, body) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            bytes.clone(),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let dto: Value = serde_json::from_slice(&body).expect("dto");
+    assert_eq!(dto["revision"], 1);
+    assert_eq!(dto["width"], 800);
+    assert_eq!(dto["height"], 600);
+    assert_eq!(dto["sizes"], json!([100, 250, 500]));
+    assert_eq!(headers["content-type"], "application/json");
+    let base = dto["basePath"].as_str().expect("base path").to_owned();
+
+    let (status, headers, cover) = harness
+        .call_raw("GET", &format!("{base}/100"), None, "image/png", Vec::new())
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert!(
+        headers["cache-control"]
+            .to_str()
+            .expect("cache")
+            .contains("immutable")
+    );
+    assert_eq!(&cover[..2], &[0xFF, 0xD8], "JPEG magic");
+    let etag = headers["etag"].to_str().expect("etag").to_owned();
+    // Conditional revalidation uses the strong digest validator.
+    let builder = Request::builder()
+        .method(Method::GET)
+        .uri(format!("{base}/100"))
+        .header("if-none-match", etag);
+    let response = harness
+        .app
+        .clone()
+        .oneshot(builder.body(Body::empty()).expect("request"))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+
+    // Every configured size resolves from the same immutable revision.
+    for size in [250_u32, 500] {
+        let (status, _, bytes) = harness
+            .call_raw("GET", &format!("{base}/{size}"), None, "", Vec::new())
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(bytes.len() > 100);
+    }
+    // Replacing artwork advances the revision; the old URL remains valid. Use
+    // different pixels so derivative files are not shared with revision 1.
+    let replacement_source = source.with_file_name(format!(
+        "melodee-cover-replacement-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=800x600:d=1",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&replacement_source)
+        .status()
+        .expect("ffmpeg replacement");
+    assert!(generated.success());
+    let replacement_bytes = std::fs::read(&replacement_source).expect("replacement source");
+    let _ = std::fs::remove_file(&replacement_source);
+    let (status, _, body) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            replacement_bytes,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let replacement: Value = serde_json::from_slice(&body).expect("replacement");
+    assert_eq!(replacement["revision"], 2);
+    let (status, _, _) = harness
+        .call_raw("GET", &format!("{base}/100"), None, "", Vec::new())
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = harness
+        .call_raw(
+            "GET",
+            &format!("{}/100", replacement["basePath"].as_str().expect("path")),
+            None,
+            "",
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // Unknown size/revision is not served.
+    let (status, _, _) = harness
+        .call_raw("GET", &format!("{base}/999"), None, "", Vec::new())
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let variants: i64 = sqlx::query_scalar("SELECT count(*) FROM artwork_variant")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("variants");
+    assert_eq!(variants, 6, "three sizes for each of two revisions");
+    let (digest_bytes, paths): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE relative_path LIKE 'objects/aux/artwork/%') \
+         FROM artwork_variant",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("paths");
+    assert_eq!(digest_bytes, 6);
+    assert_eq!(paths, 6);
+
+    let (artwork_rows, retired_rows): (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE retired_at IS NOT NULL) FROM artwork",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("artwork rows");
+    assert_eq!(artwork_rows, 2);
+    assert_eq!(retired_rows, 1);
+    let stale_candidates: i64 = sqlx::query_scalar(
+        "WITH current_max AS ( \
+           SELECT owner_kind, owner_public_id, MAX(revision) AS max_revision \
+           FROM artwork GROUP BY owner_kind, owner_public_id \
+         ) \
+         SELECT count(*) FROM artwork a JOIN current_max m \
+           ON a.owner_kind = m.owner_kind AND a.owner_public_id = m.owner_public_id \
+         WHERE a.revision < m.max_revision AND a.revision <= m.max_revision - 0",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("stale candidates");
+    assert_eq!(stale_candidates, 1);
+    // Cache pruning removes derivatives for retired revisions but keeps the
+    // current revision and immutable source rows.
+    let (status, pruned) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/artworks/prune",
+            Some(&harness.token_a),
+            Some(json!({ "keepRevisions": 0 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(pruned["keepRevisions"], 0);
+    assert_eq!(pruned["removed"], 3);
+    assert_eq!(pruned["filesRemoved"], 3);
+    let (status, _, _) = harness
+        .call_raw("GET", &format!("{base}/100"), None, "", Vec::new())
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = harness
+        .call_raw(
+            "GET",
+            &format!("{}/100", replacement["basePath"].as_str().expect("path")),
+            None,
+            "",
+            Vec::new(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let remaining_variants: i64 = sqlx::query_scalar("SELECT count(*) FROM artwork_variant")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("remaining variants");
+    assert_eq!(remaining_variants, 3);
+
+    // Invalid bytes are rejected before publication.
+    let (status, _, _) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/png",
+            vec![0_u8; 256],
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn recovery_revokes_existing_sessions_and_issues_one_fresh_session() {
+    use futures_util::future::ready;
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use std::sync::{Arc, Mutex};
+
+    let captured: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&captured);
+    let delivery: melodee_api::auth::magic_link::MagicLinkDelivery =
+        Arc::new(move |email, token, purpose, _expires| {
+            sink.lock()
+                .expect("sink")
+                .push((email, token, purpose.as_str().to_owned()));
+            Box::pin(ready(Ok(())))
+        });
+    let harness = Harness::create_with_delivery("recovery", 1, 1, Some(delivery)).await;
+    let now = melodee_domain::reporting::Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "recover@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery",
+            None,
+            Some(json!({ "email": "recover@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let delivered = captured.lock().expect("sink").clone();
+    assert_eq!(delivered.len(), 1);
+    assert_eq!(delivered[0].2, "recovery");
+    let token = delivered[0].1.clone();
+    let (status, session) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery/confirm",
+            None,
+            Some(json!({ "token": token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let fresh = session["token"].as_str().expect("token").to_owned();
+    // Existing devices are revoked, the fresh session works.
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&fresh), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    // One-time.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery/confirm",
+            None,
+            Some(json!({ "token": token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // Unknown address is indistinguishable on the request endpoint.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/recovery",
+            None,
+            Some(json!({ "email": "absent@example.test" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(captured.lock().expect("sink").len(), 1);
+    let events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM auth_event WHERE kind = 'auth.recovery'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("events");
+    assert_eq!(events, 1);
+    let logins: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM auth_event WHERE kind = 'auth.login'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("login events");
+    assert_eq!(logins, 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn linked_identities_are_listed_and_unlinked_only_with_a_remaining_path() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::linking;
+
+    let harness = Harness::create("identities", 1, 1).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let linked = linking::link_verified(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "google",
+        "https://accounts.google.com",
+        "api-subject",
+        now,
+    )
+    .await
+    .expect("link");
+    // Without a second path, unlinking is refused.
+    let (status, error) = harness
+        .json(
+            "DELETE",
+            &format!(
+                "/api/v1/auth/identities/{}",
+                linked.public_id.to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "last_usable_path");
+
+    melodee_api::auth::magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "identity@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
+    let (status, identities) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/identities",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(identities.as_array().expect("identities").len(), 1);
+    assert_eq!(identities[0]["provider"], "google");
+    assert_eq!(identities[0]["subject"], "api-subject");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!(
+                "/api/v1/auth/identities/{}",
+                linked.public_id.to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, identities) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/identities",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(identities.as_array().expect("identities").len(), 0);
+    // Cross-account id is indistinguishable from unknown.
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!(
+                "/api/v1/auth/identities/{}",
+                linked.public_id.to_hyphenated()
+            ),
+            Some(&harness.token_b),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn corrections_export_and_import_are_idempotent_and_conflict_safe() {
+    use melodee_api::corrections::CorrectionDocument;
+    use melodee_api::store::operations;
+    use melodee_domain::ArtistId;
+    use melodee_domain::artist::ArtistAlias;
+
+    let harness = Harness::create("corrections", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let artist_public: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT a.public_id FROM artist a JOIN release r ON r.main_artist_id = a.id \
+         WHERE r.public_id = $1",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("artist");
+    let artist_key: i64 = sqlx::query_scalar("SELECT id FROM artist WHERE public_id = $1")
+        .bind(artist_public)
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("artist key");
+    let artist_id = ArtistId::new(artist_key).expect("artist id");
+    melodee_api::store::catalog::add_artist_alias(
+        &harness.db.pool,
+        &ArtistAlias::new(artist_id, "Exported Alias", "legacy").expect("alias"),
+    )
+    .await
+    .expect("add alias");
+    let track = harness.track_ids[0];
+    melodee_api::store::correction::record_match_decision(
+        &harness.db.pool,
+        &melodee_api::store::correction::NewMatchDecision {
+            scope_namespace: "legacy",
+            scope_value: "candidate-export",
+            subject_kind: "track",
+            subject_public_id: track.as_uuid(),
+            decision: "reject",
+            evidence_ref: Some("seed"),
+            actor: "seed",
+            reason: "export fixture",
+        },
+    )
+    .await
+    .expect("decision");
+    melodee_api::store::correction::lock_track_field(
+        &harness.db.pool,
+        track,
+        "title",
+        "Locked Export Title",
+        "seed",
+        "export fixture",
+    )
+    .await
+    .expect("track lock");
+    melodee_api::store::correction::lock_track_asset(&harness.db.pool, track, "seed", "keep asset")
+        .await
+        .expect("asset lock");
+
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/corrections/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(exported["schemaVersion"], 1);
+    assert_eq!(exported["aliases"].as_array().expect("aliases").len(), 1);
+    assert_eq!(
+        exported["decisions"].as_array().expect("decisions").len(),
+        1
+    );
+    assert_eq!(exported["fieldLocks"].as_array().expect("locks").len(), 1);
+    assert_eq!(exported["assetLocks"].as_array().expect("assets").len(), 1);
+    let document: CorrectionDocument = serde_json::from_value(exported.clone()).expect("document");
+
+    // Dry run reports skips without writing.
+    let (status, report) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/corrections/import?dryRun=true",
+            Some(&harness.token_a),
+            Some(json!(document)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["dryRun"], true);
+    assert_eq!(report["aliases"]["skipped"], 1);
+    assert_eq!(report["decisions"]["skipped"], 1);
+    assert_eq!(report["fieldLocks"]["skipped"], 1);
+    assert_eq!(report["assetLocks"]["skipped"], 1);
+
+    // A real replay is idempotent.
+    let (status, report) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/corrections/import",
+            Some(&harness.token_a),
+            Some(json!(document)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["aliases"]["created"], 0);
+    assert_eq!(report["decisions"]["created"], 0);
+    let aliases_after: i64 = sqlx::query_scalar("SELECT count(*) FROM artist_alias")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("aliases");
+    assert_eq!(aliases_after, 1);
+
+    // New entries import; a different value for an existing lock is a conflict.
+    let mut next = document.clone();
+    next.exported_at_ms += 1;
+    next.aliases.push(melodee_api::corrections::AliasEntry {
+        artist_id: artist_public.to_string(),
+        name: "Second Alias".to_owned(),
+        scope: "legacy".to_owned(),
+    });
+    next.decisions
+        .push(melodee_api::corrections::DecisionEntry {
+            scope_namespace: "legacy".to_owned(),
+            scope_value: "candidate-imported".to_owned(),
+            subject_kind: "track".to_owned(),
+            subject_id: track.to_hyphenated(),
+            decision: "accept".to_owned(),
+            evidence_ref: None,
+            actor: "legacy".to_owned(),
+            reason: "imported".to_owned(),
+        });
+    next.field_locks[0].value = "Different Locked Title".to_owned();
+    let (status, report) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/corrections/import",
+            Some(&harness.token_a),
+            Some(json!(next)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(report["aliases"]["created"], 1);
+    assert_eq!(report["decisions"]["created"], 1);
+    assert_eq!(report["fieldLocks"]["conflicts"], 1);
+    let decisions: i64 = sqlx::query_scalar("SELECT count(*) FROM match_decision")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("decisions");
+    assert_eq!(decisions, 2);
+    // The conflicting lock value was not overwritten.
+    let locked: String =
+        sqlx::query_scalar("SELECT locked_value FROM track_field_lock WHERE released_at IS NULL")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("lock");
+    assert_eq!(locked, "Locked Export Title");
+
+    // Unsupported schema is rejected before writing.
+    let mut bad = document.clone();
+    bad.schema_version = 99;
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/corrections/import",
+            Some(&harness.token_a),
+            Some(json!(bad)),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_correction_document");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn passkey_registration_start_persists_a_durable_ceremony() {
+    let harness = Harness::create("passkey-ceremony", 1, 1).await;
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(challenge["challenge"].as_str().is_some());
+    assert_eq!(challenge["rp"]["id"], "example.test");
+    assert!(challenge["pubKeyCredParams"].is_array());
+    let ceremonies: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_passkey_ceremony WHERE purpose = 'register' AND consumed_at IS NULL",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("ceremonies");
+    assert_eq!(ceremonies, 1);
+
+    // Without a registered passkey there is no authentication ceremony.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/authenticate/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "no_passkeys");
+
+    harness.cleanup().await;
+}
+
+/// Synthetic Ed25519 authenticator for the passkey ceremony test.
+struct TestAuthenticator {
+    key: ed25519_dalek::SigningKey,
+    credential_id: Vec<u8>,
+    counter: u32,
+}
+
+impl TestAuthenticator {
+    fn new() -> Self {
+        Self {
+            key: ed25519_dalek::SigningKey::from_bytes(&[9_u8; 32]),
+            credential_id: b"test-credential-0001".to_vec(),
+            counter: 0,
+        }
+    }
+
+    fn cose(&self) -> Vec<u8> {
+        use ciborium::value::Value as CborValue;
+        let public = self.key.verifying_key().to_bytes().to_vec();
+        let map = CborValue::Map(vec![
+            (CborValue::Integer(1.into()), CborValue::Integer(1.into())),
+            (
+                CborValue::Integer(3.into()),
+                CborValue::Integer((-8).into()),
+            ),
+            (
+                CborValue::Integer((-1).into()),
+                CborValue::Integer(6.into()),
+            ),
+            (CborValue::Integer((-2).into()), CborValue::Bytes(public)),
+        ]);
+        let mut out = Vec::new();
+        ciborium::ser::into_writer(&map, &mut out).expect("cbor");
+        out
+    }
+
+    fn auth_data_register(&self) -> Vec<u8> {
+        use sha2::Digest;
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&sha2::Sha256::digest(b"example.test"));
+        buf.push(0b0100_0101); // UP|UV|AT
+        buf.extend_from_slice(&self.counter.to_be_bytes());
+        buf.extend_from_slice(&[0_u8; 16]);
+        buf.extend_from_slice(
+            &u16::try_from(self.credential_id.len())
+                .expect("credential length")
+                .to_be_bytes(),
+        );
+        buf.extend_from_slice(&self.credential_id);
+        buf.extend_from_slice(&self.cose());
+        buf
+    }
+
+    fn attestation_object(&self) -> Vec<u8> {
+        use ciborium::value::Value as CborValue;
+        let map = CborValue::Map(vec![
+            (
+                CborValue::Text("fmt".into()),
+                CborValue::Text("none".into()),
+            ),
+            (
+                CborValue::Text("attStmt".into()),
+                CborValue::Map(Vec::new()),
+            ),
+            (
+                CborValue::Text("authData".into()),
+                CborValue::Bytes(self.auth_data_register()),
+            ),
+        ]);
+        let mut out = Vec::new();
+        ciborium::ser::into_writer(&map, &mut out).expect("cbor");
+        out
+    }
+
+    fn auth_data_authenticate(&mut self) -> Vec<u8> {
+        use sha2::Digest;
+        self.counter += 1;
+        let mut buf = Vec::new();
+        buf.extend_from_slice(&sha2::Sha256::digest(b"example.test"));
+        buf.push(0b0000_0101); // UP|UV, no AT
+        buf.extend_from_slice(&self.counter.to_be_bytes());
+        buf
+    }
+
+    fn sign(&self, auth_data: &[u8], client_data: &[u8]) -> Vec<u8> {
+        use ed25519_dalek::Signer;
+        use sha2::Digest;
+        let mut message = auth_data.to_vec();
+        message.extend_from_slice(&sha2::Sha256::digest(client_data));
+        self.key.sign(&message).to_bytes().to_vec()
+    }
+}
+
+fn client_data(kind: &str, challenge: &str) -> (Vec<u8>, String) {
+    use base64::Engine;
+    let raw = format!(
+        r#"{{"type":"{kind}","challenge":"{challenge}","origin":"https://example.test","crossOrigin":false}}"#
+    )
+    .into_bytes();
+    let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&raw);
+    (raw, encoded)
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn passkey_registration_and_authentication_finish_verify_end_to_end() {
+    use base64::Engine;
+
+    let harness = Harness::create("passkey-finish", 1, 1).await;
+    let mut authenticator = TestAuthenticator::new();
+
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (_, client_data_json) = client_data("webauthn.create", challenge_text);
+    let (status, registered) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "transports": ["internal"],
+                "attestationObject": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(authenticator.attestation_object()),
+                "clientDataJSON": client_data_json,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{registered}");
+    assert_eq!(registered["signCount"], 0);
+    assert_eq!(registered["backedUp"], false);
+
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/authenticate/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (client_data_raw, client_data_json) = client_data("webauthn.get", challenge_text);
+    let auth_data = authenticator.auth_data_authenticate();
+    let signature = authenticator.sign(&auth_data, &client_data_raw);
+    let (account_uuid,): (sqlx::types::Uuid,) =
+        sqlx::query_as("SELECT public_id FROM account WHERE display_name = 'Api Tester A'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("account");
+    let user_handle =
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(account_uuid.as_bytes());
+    let (status, authenticated) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/authenticate/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "authenticatorData": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&auth_data),
+                "signature": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&signature),
+                "clientDataJSON": client_data_json,
+                "userHandle": user_handle,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{authenticated}");
+    assert_eq!(authenticated["userVerified"], true);
+    assert_eq!(authenticated["newCounter"], 1);
+    let (status, keys) = harness
+        .json("GET", "/api/v1/auth/passkeys", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(keys.as_array().expect("keys").len(), 1);
+    assert_eq!(keys[0]["signCount"], 1);
+
+    // Public discoverable sign-in: the cookie binds ceremony state, the
+    // authenticator returns its user handle and signs the new challenge.
+    let (status, headers, challenge_bytes) = harness
+        .call(
+            "GET",
+            "/api/v1/auth/passkeys/sign-in/start",
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let challenge: Value = serde_json::from_slice(&challenge_bytes).expect("challenge");
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (client_data_raw, client_data_json) = client_data("webauthn.get", challenge_text);
+    let auth_data = authenticator.auth_data_authenticate();
+    let signature = authenticator.sign(&auth_data, &client_data_raw);
+    let set_cookie = headers
+        .get("set-cookie")
+        .and_then(|value| value.to_str().ok())
+        .expect("flow cookie");
+    let cookie = set_cookie.split(';').next().expect("cookie pair");
+    let (status, _, body) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/passkeys/sign-in/finish",
+            None,
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "authenticatorData": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&auth_data),
+                "signature": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&signature),
+                "clientDataJSON": client_data_json,
+                "userHandle": user_handle,
+            })),
+            &[("cookie", cookie)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let signed_in: Value = serde_json::from_slice(&body).expect("session");
+    let passkey_token = signed_in["token"].as_str().expect("token");
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(passkey_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn passkey_step_up_refreshes_recent_authentication_and_credential_metadata() {
+    use base64::Engine;
+
+    let harness = Harness::create("passkey-step-up", 1, 1).await;
+    let mut authenticator = TestAuthenticator::new();
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (_, client_data_json) = client_data("webauthn.create", challenge_text);
+    let (status, registered) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "transports": ["internal"],
+                "attestationObject": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(authenticator.attestation_object()),
+                "clientDataJSON": client_data_json,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{registered}");
+    let passkey_id = registered["id"].as_str().expect("passkey id").to_owned();
+
+    // Labels are account-owned metadata; there is no protected-object identifier.
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/auth/passkeys/{passkey_id}"),
+            Some(&harness.token_a),
+            Some(serde_json::json!({ "label": "YubiKey 5C" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, keys) = harness
+        .json("GET", "/api/v1/auth/passkeys", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(keys[0]["label"], "YubiKey 5C");
+    assert!(keys[0]["createdAtMillis"].as_i64().is_some());
+    assert!(keys[0].get("objectId").is_none());
+    assert!(keys[0].get("credentialId").is_none());
+
+    // A stale session cannot perform a recent-auth operation.
+    sqlx::query(
+        "UPDATE auth_session SET issued_at = now() - interval '10 minutes', \
+                rotate_at = now() + interval '5 minutes' \
+         WHERE account_id = (SELECT id FROM account WHERE public_id = $1) \
+           AND state = 'active'",
+    )
+    .bind(harness.account_a.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("age session");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Passkey step-up is a real assertion, not a self-asserted flag.
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/step-up/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (client_data_raw, client_data_json) = client_data("webauthn.get", challenge_text);
+    let auth_data = authenticator.auth_data_authenticate();
+    let signature = authenticator.sign(&auth_data, &client_data_raw);
+    let (account_uuid,): (sqlx::types::Uuid,) =
+        sqlx::query_as("SELECT public_id FROM account WHERE display_name = 'Api Tester A'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("account");
+    let user_handle =
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(account_uuid.as_bytes());
+    let (status, stepped) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/step-up/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "authenticatorData": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&auth_data),
+                "signature": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&signature),
+                "clientDataJSON": client_data_json,
+                "userHandle": user_handle,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stepped}");
+    assert_eq!(stepped["userVerified"], true);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, keys) = harness
+        .json("GET", "/api/v1/auth/passkeys", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(keys[0]["signCount"], 1);
+    assert!(keys[0]["lastUsedAtMillis"].as_i64().is_some());
+    // The step-up ceremony cannot be replayed.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/step-up/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "authenticatorData": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&auth_data),
+                "signature": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&signature),
+                "clientDataJSON": client_data_json,
+                "userHandle": user_handle,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn auth_capabilities_report_configuration_and_bootstrap_state_publicly() {
+    let harness = Harness::create("auth-capabilities", 1, 1).await;
+    let (status, body) = harness
+        .json("GET", "/api/v1/auth/capabilities", None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["passkey"]["enabled"], true);
+    assert_eq!(body["passkey"]["rpId"], "example.test");
+    assert_eq!(body["passkey"]["origin"], "https://example.test");
+    assert_eq!(body["passkey"]["protectedStorageWritable"], true);
+    assert_eq!(body["magicLink"]["enabled"], false);
+    assert_eq!(body["google"]["enabled"], false);
+    assert_eq!(body["browserSessions"], true);
+    assert_eq!(body["bootstrap"], "uninitialized");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn installation_bootstrap_is_one_time_and_resumable_only_without_a_sign_in_path() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::store::bootstrap;
+    use melodee_domain::reporting::Timestamp;
+
+    let harness = Harness::create("bootstrap", 1, 1).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let challenge = bootstrap::provision(
+        &harness.db.pool,
+        "Initial Administrator",
+        now,
+        30 * 60 * 1_000,
+        false,
+    )
+    .await
+    .expect("provision");
+    assert!(!challenge.resumed);
+    assert_eq!(
+        bootstrap::state(&harness.db.pool).await.expect("state"),
+        bootstrap::BootstrapState::Pending
+    );
+
+    // Native completion returns one bearer session and no cookies.
+    let (status, headers, body) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/bootstrap",
+            None,
+            Some(json!({ "code": challenge.code })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers.get_all("set-cookie").iter().count(), 0);
+    let session: Value = serde_json::from_slice(&body).expect("session");
+    let token = session["token"].as_str().expect("token").to_owned();
+    assert_eq!(session["accountId"], challenge.account_id);
+
+    // The first administrator can administer the installation.
+    for path in [
+        "/api/v1/admin/jobs",
+        "/api/v1/admin/storage/volumes",
+        "/api/v1/admin/reports/catalog",
+    ] {
+        let (status, _) = harness.json("GET", path, Some(&token), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+    }
+
+    // Exactly one completion per challenge and no silent re-initialization.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/bootstrap",
+            None,
+            Some(json!({ "code": challenge.code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "bootstrap_complete");
+    assert!(matches!(
+        bootstrap::provision(&harness.db.pool, "Again", now, 60_000, false).await,
+        Err(bootstrap::BootstrapError::AlreadyComplete)
+    ));
+
+    // A completed installation with no sign-in path can be resumed explicitly;
+    // this is the interrupted-bootstrap recovery path.
+    let resumed = bootstrap::provision(
+        &harness.db.pool,
+        "Initial Administrator",
+        now,
+        30 * 60 * 1_000,
+        true,
+    )
+    .await
+    .expect("resume");
+    assert!(resumed.resumed);
+    assert_ne!(resumed.code, challenge.code);
+    // The previous challenge is replaced, not reused.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/bootstrap",
+            None,
+            Some(json!({ "code": challenge.code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/bootstrap",
+            None,
+            Some(json!({ "code": resumed.code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Once a verified path exists, re-opening is refused for good.
+    let account = AccountId::from_public(
+        PublicId::<kind::Account>::parse(&resumed.account_id).expect("account id"),
+    );
+    melodee_api::auth::magic_link::add_contact(
+        &harness.db.pool,
+        account,
+        "admin@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("verified contact");
+    assert!(matches!(
+        bootstrap::provision(&harness.db.pool, "Again", now, 60_000, true).await,
+        Err(bootstrap::BootstrapError::AlreadyComplete)
+    ));
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn browser_refresh_rotates_the_cookie_without_exposing_a_bearer() {
+    let harness = Harness::create("auth-refresh-browser", 1, 1).await;
+    let cookie = format!(
+        "melodee_session={}; melodee_csrf=csrf-value",
+        harness.token_a
+    );
+    let (status, headers, body) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            None,
+            &[
+                ("cookie", cookie.as_str()),
+                ("origin", "http://127.0.0.1:3080"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let rotated: Value = serde_json::from_slice(&body).expect("browser refresh");
+    assert!(rotated.get("accessToken").is_none());
+    assert!(rotated.get("token").is_none());
+    assert!(rotated["sessionExpiresAtMillis"].as_u64().is_some());
+    let set_cookies: Vec<String> = headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok().map(str::to_owned))
+        .collect();
+    let session_cookie = set_cookies
+        .iter()
+        .find(|value| value.starts_with("melodee_session="))
+        .expect("rotated session cookie");
+    assert!(session_cookie.contains("HttpOnly"));
+    let rotated_pair = session_cookie.split(';').next().expect("pair").to_owned();
+    assert_ne!(rotated_pair, format!("melodee_session={}", harness.token_a));
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks",
+            Some(&rotated_pair["melodee_session=".len()..]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A cookie-authenticated refresh must come from the configured origin.
+    let other = Harness::create("auth-refresh-browser-origin", 1, 1).await;
+    let other_cookie = format!("melodee_session={}", other.token_a);
+    let (status, _) = other.json("POST", "/api/v1/auth/refresh", None, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "no body and no cookie");
+    let (status, _, _) = other
+        .call(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            None,
+            &[
+                ("cookie", other_cookie.as_str()),
+                ("origin", "https://evil.example"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    other.cleanup().await;
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn authentication_boundary_responses_validate_against_published_schemas() {
+    use base64::Engine;
+    use futures_util::future::ready;
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::bootstrap;
+    use std::sync::{Arc, Mutex};
+
+    let captured: Arc<Mutex<Vec<(String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&captured);
+    let delivery: magic_link::MagicLinkDelivery =
+        Arc::new(move |email, token, _purpose, _expires| {
+            sink.lock().expect("sink").push((email, token));
+            Box::pin(ready(Ok(())))
+        });
+    let harness = Harness::create_with_delivery("auth-contract", 1, 1, Some(delivery)).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    magic_link::add_contact(
+        &harness.db.pool,
+        AccountId::from_public(harness.account_a),
+        "boundary@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("verified contact");
+
+    let request_link = || {
+        harness.json(
+            "POST",
+            "/api/v1/auth/magic-links",
+            None,
+            Some(json!({ "email": "boundary@example.test" })),
+        )
+    };
+
+    // Browser magic-link sign-in: cookie-only session.
+    let (status, _) = request_link().await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let link = captured.lock().expect("sink").pop().expect("link").1;
+    let (status, headers, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": link })),
+            &[("origin", "http://127.0.0.1:3080")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&bytes).expect("browser session");
+    validate_against_published(
+        &document,
+        "/api/v1/auth/magic-links/confirm",
+        "post",
+        200,
+        &body,
+    )
+    .unwrap_or_else(|errors| panic!("browser session schema: {errors:?}\n{body}"));
+    let set_cookies: Vec<String> = headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok().map(str::to_owned))
+        .collect();
+    let pairs: Vec<&str> = set_cookies
+        .iter()
+        .filter_map(|value| value.split(';').next())
+        .collect();
+    let cookie_header = pairs.join("; ");
+
+    // Browser refresh: rotated cookies, no JSON bearer.
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            None,
+            &[
+                ("cookie", cookie_header.as_str()),
+                ("origin", "http://127.0.0.1:3080"),
+            ],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&bytes).expect("browser refresh");
+    validate_against_published(&document, "/api/v1/auth/refresh", "post", 200, &body)
+        .unwrap_or_else(|errors| panic!("browser refresh schema: {errors:?}\n{body}"));
+
+    // Native magic-link sign-in then native refresh.
+    let (status, _) = request_link().await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let link = captured.lock().expect("sink").pop().expect("link").1;
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/magic-links/confirm",
+            None,
+            Some(json!({ "token": link })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&bytes).expect("native session");
+    validate_against_published(
+        &document,
+        "/api/v1/auth/magic-links/confirm",
+        "post",
+        200,
+        &body,
+    )
+    .unwrap_or_else(|errors| panic!("native session schema: {errors:?}\n{body}"));
+    let native_token = body["token"].as_str().expect("token").to_owned();
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": native_token })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&bytes).expect("native refresh");
+    validate_against_published(&document, "/api/v1/auth/refresh", "post", 200, &body)
+        .unwrap_or_else(|errors| panic!("native refresh schema: {errors:?}\n{body}"));
+
+    // Public capability discovery.
+    let (status, body) = harness
+        .json("GET", "/api/v1/auth/capabilities", None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(&document, "/api/v1/auth/capabilities", "get", 200, &body)
+        .unwrap_or_else(|errors| panic!("capabilities schema: {errors:?}\n{body}"));
+
+    // Passkey enrollment, list, label and step-up.
+    let mut authenticator = TestAuthenticator::new();
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(
+        &document,
+        "/api/v1/auth/passkeys/register/start",
+        "post",
+        200,
+        &challenge,
+    )
+    .unwrap_or_else(|errors| panic!("registration challenge schema: {errors:?}"));
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (_, client_data_json) = client_data("webauthn.create", challenge_text);
+    let (status, registered) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "transports": ["internal"],
+                "attestationObject": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(authenticator.attestation_object()),
+                "clientDataJSON": client_data_json,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{registered}");
+    validate_against_published(
+        &document,
+        "/api/v1/auth/passkeys/register/finish",
+        "post",
+        200,
+        &registered,
+    )
+    .unwrap_or_else(|errors| panic!("registration result schema: {errors:?}"));
+    let passkey_id = registered["id"].as_str().expect("id").to_owned();
+    let (status, keys) = harness
+        .json("GET", "/api/v1/auth/passkeys", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(&document, "/api/v1/auth/passkeys", "get", 200, &keys)
+        .unwrap_or_else(|errors| panic!("passkey list schema: {errors:?}"));
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/auth/passkeys/{passkey_id}"),
+            Some(&harness.token_a),
+            Some(serde_json::json!({ "label": "Boundary Key" })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/step-up/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(
+        &document,
+        "/api/v1/auth/passkeys/step-up/start",
+        "post",
+        200,
+        &challenge,
+    )
+    .unwrap_or_else(|errors| panic!("step-up challenge schema: {errors:?}"));
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (client_data_raw, client_data_json) = client_data("webauthn.get", challenge_text);
+    let auth_data = authenticator.auth_data_authenticate();
+    let signature = authenticator.sign(&auth_data, &client_data_raw);
+    let (account_uuid,): (sqlx::types::Uuid,) =
+        sqlx::query_as("SELECT public_id FROM account WHERE display_name = 'Api Tester A'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("account");
+    let user_handle =
+        base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(account_uuid.as_bytes());
+    let (status, stepped) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/step-up/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "authenticatorData": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&auth_data),
+                "signature": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&signature),
+                "clientDataJSON": client_data_json,
+                "userHandle": user_handle,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{stepped}");
+    validate_against_published(
+        &document,
+        "/api/v1/auth/passkeys/step-up/finish",
+        "post",
+        200,
+        &stepped,
+    )
+    .unwrap_or_else(|errors| panic!("step-up result schema: {errors:?}"));
+
+    // Installation bootstrap completion.
+    let challenge = bootstrap::provision(
+        &harness.db.pool,
+        "Contract Administrator",
+        now,
+        30 * 60 * 1_000,
+        false,
+    )
+    .await
+    .expect("provision");
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/bootstrap",
+            None,
+            Some(json!({ "code": challenge.code })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&bytes).expect("bootstrap session");
+    validate_against_published(&document, "/api/v1/auth/bootstrap", "post", 200, &body)
+        .unwrap_or_else(|errors| panic!("bootstrap schema: {errors:?}\n{body}"));
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn administrative_accounts_manage_lifecycle_capabilities_and_sessions() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-accounts", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("capability");
+
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/accounts?q=Api&limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let items = page["items"].as_array().expect("items");
+    assert!(items.len() >= 2);
+    let first = &items[0];
+    assert!(first["id"].as_str().is_some());
+    assert!(first.get("mountPath").is_none());
+    assert!(first.get("token").is_none());
+    assert!(first.get("email").is_none());
+
+    let account_b = items
+        .iter()
+        .find(|item| item["displayName"] == "Api Tester B")
+        .and_then(|item| item["id"].as_str())
+        .expect("account b")
+        .to_owned();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/accounts/{account_b}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["status"], "active");
+    assert_eq!(detail["displayName"], "Api Tester B");
+
+    // Administrators cannot change their own status (lockout guard).
+    let account_a = harness.account_a.to_hyphenated();
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_a}/status"),
+            Some(&harness.token_a),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "cannot_change_own_status");
+
+    // A scoped automation credential exists before disablement.
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_b),
+            Some(json!({
+                "name": "lifecycle",
+                "purpose": "test",
+                "expiresAtMillis": Timestamp::from_millis(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .expect("clock")
+                        .as_millis()
+                        .try_into()
+                        .unwrap_or(u64::MAX)
+                        + 3_600_000,
+                )
+                .as_millis(),
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let script_token = issued["token"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&script_token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Capability grant/revoke is idempotent and validated.
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}/capabilities/admin_reports"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}/capabilities/admin_reports"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, bytes) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}/capabilities/root"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    let error: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_capability");
+
+    // Disabling revokes sessions and immediately rejects automation credentials.
+    let (status, disabled) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}/status"),
+            Some(&harness.token_a),
+            Some(json!({ "status": "disabled" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{disabled}");
+    assert_eq!(disabled["status"], "disabled");
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&script_token), None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "a disabled account's automation credential must stop working"
+    );
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}/capabilities/admin_reports"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+
+    // Re-enabling restores administration but not the revoked sessions.
+    let (status, enabled) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}/status"),
+            Some(&harness.token_a),
+            Some(json!({ "status": "active" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{enabled}");
+    assert_eq!(enabled["status"], "active");
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, revoked) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/accounts/{account_b}/sessions"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{revoked}");
+    assert!(revoked["revoked"].as_u64().is_some());
+
+    // The last account administrator cannot revoke their own administration.
+    let (status, error) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/accounts/{account_a}/capabilities/admin_accounts"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "last_account_administrator");
+
+    // A session without the capability is refused (a fresh session is needed
+    // because disabling the account revoked the original one).
+    let fresh = melodee_api::auth::durable::issue(
+        &harness.db.pool,
+        melodee_api::auth::AccountId::from_public(
+            PublicId::<kind::Account>::parse(&account_b).expect("account id"),
+        ),
+        "test",
+        Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
+        ),
+        3_600_000,
+        86_400_000,
+    )
+    .await
+    .expect("fresh session");
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/accounts",
+            Some(fresh.token.expose()),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+
+    harness.cleanup().await;
+}
+
+const GOOGLE_TEST_JWKS: &str = r#"{"keys":[{"kty":"RSA","kid":"test-key","use":"sig","alg":"RS256","n":"t0levdTA-xV-aIKqkMji_JHOVnP76w9tPbNdt5wUVsIeRbwHaX0GMcdzU4NwdJWAWXDP8HsjNeX3SEyLmGMfBPQgChf6IWftcBVfgc4ALiC0z8WFaU65fTGOILn7WVHvqXPGfLRgGhaczDdQ0Xo7TnDZriA8k1_bRMlh0W7ETU_4topvIeGgB78vyvDPBvj9ZyrLw6-abdyPRvBzJssIwdP0g9MDaw1m-fgNIHHhJtsO0lTPd2I8Fs7DzX2kPCPtRii-h5CU6IlNlG3HbYhk1IBcsFc5yPDfIRdWZKr-RYqe4F1Vj0OLoywuKJeplAgbO6HwUy9JjJ5NMG05I2c76w","e":"AQAB"}]}"#;
+
+const GOOGLE_TEST_TOKEN: &str = "eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3Qta2V5IiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2FjY291bnRzLmdvb2dsZS5jb20iLCJhdWQiOiJ0ZXN0LWNsaWVudCIsInN1YiI6Imdvb2dsZS1zdWJqZWN0LTEiLCJleHAiOjQxMDI0NDQ4MDAsImlhdCI6MTcwMDAwMDAwMCwibm9uY2UiOiJ0ZXN0LW5vbmNlLTEyMyJ9.JACzOA3bjOua8j4gj-VAIbY9VXguxZoZfvb_kYgHE4U-FOBlv1fcF22bXzYGNaxjPqzXX4o4YPm_QSBvSrgmWFpzSjwKUAXsqtwvGetoV3RNvyWfhUpMDus9oO5KI0xzN7br7ZYmf1JzMsf3yXywri8Qw7WFF6Avz39IKR0jyDGeuU5nNbL2Ip2JFCZmdp1tGNzjopHgZtOHdI5cPt_h-rRxViMs9eFccc7S1Y3ToQckj9XU-4wC4PQqRwZ_2uK0g3JM8v-E-izQk4P3EE_PHpPyPX9eWTWJ3kjFU5gqxSwlUbvnhA3UGInHj9AWmU6hmpYn0tO926IPoGJpCS3liw";
+
+async fn google_jwks_server() -> String {
+    let app = Router::new().route("/certs", axum::routing::get(|| async { GOOGLE_TEST_JWKS }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move {
+        axum::serve(listener, app).await.expect("serve");
+    });
+    format!("http://{address}/certs")
+}
+
+async fn insert_google_sign_in_nonce(harness: &Harness, nonce: &str) {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(nonce.as_bytes());
+    let mut hex = String::with_capacity(64);
+    for byte in digest {
+        use std::fmt::Write;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    sqlx::query(
+        "INSERT INTO auth_google_sign_in_nonce (public_id, nonce_digest, created_at, expires_at) \
+         VALUES (gen_random_uuid(), $1, now(), now() + interval '5 minutes') \
+         ON CONFLICT (nonce_digest) DO NOTHING",
+    )
+    .bind(&hex)
+    .execute(&harness.db.pool)
+    .await
+    .expect("nonce");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn native_google_sign_in_validates_nonce_identity_and_account_state() {
+    let harness = Harness::create_with_google(
+        "google-native",
+        1,
+        1,
+        melodee_api::config::GoogleSettings {
+            client_id: "test-client".to_owned(),
+            issuer: "https://accounts.google.com".to_owned(),
+            jwks_url: google_jwks_server().await,
+            client_secret: None,
+            redirect_uri: None,
+            auth_url: "https://accounts.google.com/o/oauth2/v2/auth".to_owned(),
+            token_url: "https://oauth2.googleapis.com/token".to_owned(),
+        },
+    )
+    .await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    melodee_api::auth::linking::link_verified(
+        &harness.db.pool,
+        melodee_api::auth::AccountId::from_public(harness.account_a),
+        "google",
+        "https://accounts.google.com",
+        "google-subject-1",
+        now,
+    )
+    .await
+    .expect("link");
+
+    // The public nonce endpoint issues a bounded one-time nonce.
+    let (status, issued) = harness
+        .json("POST", "/api/v1/auth/google/sign-in/nonce", None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    validate_against_published(
+        &document,
+        "/api/v1/auth/google/sign-in/nonce",
+        "post",
+        200,
+        &issued,
+    )
+    .unwrap_or_else(|errors| panic!("nonce schema: {errors:?}"));
+
+    // A valid token whose nonce was never issued is refused.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/google/sign-in/token",
+            None,
+            Some(json!({ "idToken": GOOGLE_TEST_TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{error}");
+
+    // Issue the matching nonce, then exchange the verified token.
+    insert_google_sign_in_nonce(&harness, "test-nonce-123").await;
+    let (status, _, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/auth/google/sign-in/token",
+            None,
+            Some(json!({ "idToken": GOOGLE_TEST_TOKEN })),
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body: Value = serde_json::from_slice(&bytes).expect("session");
+    validate_against_published(
+        &document,
+        "/api/v1/auth/google/sign-in/token",
+        "post",
+        200,
+        &body,
+    )
+    .unwrap_or_else(|errors| panic!("sign-in schema: {errors:?}"));
+    let token = body["token"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(&token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // The nonce is consumed: replaying the same token cannot sign in again.
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/google/sign-in/token",
+            None,
+            Some(json!({ "idToken": GOOGLE_TEST_TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // A disabled account cannot exchange a valid token for a session.
+    insert_google_sign_in_nonce(&harness, "test-nonce-123").await;
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(harness.account_a.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/google/sign-in/token",
+            None,
+            Some(json!({ "idToken": GOOGLE_TEST_TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    sqlx::query("UPDATE account SET status = 'active' WHERE public_id = $1")
+        .bind(harness.account_a.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("enable");
+
+    // An unlinked provider identity never creates or joins an account.
+    insert_google_sign_in_nonce(&harness, "test-nonce-123").await;
+    sqlx::query("UPDATE auth_external_identity SET unlinked_at = now()")
+        .execute(&harness.db.pool)
+        .await
+        .expect("unlink");
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/google/sign-in/token",
+            None,
+            Some(json!({ "idToken": GOOGLE_TEST_TOKEN })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{error}");
+    let accounts: i64 = sqlx::query_scalar("SELECT count(*) FROM account")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("accounts");
+    assert_eq!(accounts, 2, "no account was created by provider sign-in");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separate() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("listener-state", 1, 1).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let track = harness.track_ids[0].to_hyphenated();
+
+    // Facts start absent, not synthesized from one another.
+    let (status, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["favorite"], false);
+    assert!(state["rating"].is_null());
+    assert_eq!(state["disliked"], false);
+    validate_against_published(
+        &document,
+        "/api/v1/tracks/{track_id}/listener-state",
+        "get",
+        200,
+        &state,
+    )
+    .unwrap_or_else(|errors| panic!("listener state schema: {errors:?}"));
+
+    // Favorite and rating coexist as independent facts.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 0 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_rating");
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/dislike"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 5);
+    assert_eq!(state["disliked"], true);
+
+    // Another account sees its own state.
+    let (_, other) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(other["favorite"], false);
+    assert!(other["rating"].is_null());
+
+    // The genre registry is closed, versioned and complete.
+    let (status, registry) = harness
+        .json("GET", "/api/v1/genres", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(registry["registryVersion"], 1);
+    validate_against_published(&document, "/api/v1/genres", "get", 200, &registry)
+        .unwrap_or_else(|errors| panic!("genre registry schema: {errors:?}"));
+    let items = registry["items"].as_array().expect("items");
+    assert_eq!(items.len(), 129);
+    let christmas = items
+        .iter()
+        .find(|genre| genre["name"] == "Christmas")
+        .expect("christmas");
+    assert_eq!(christmas["extension"], true);
+    let christmas_id = christmas["id"].as_str().expect("genre id").to_owned();
+
+    // Preferences round-trip; excluded genre ids are validated.
+    let (status, preferences) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/preferences",
+            Some(&harness.token_a),
+            Some(json!({
+                "autoplayEnabled": true,
+                "preferLossless": true,
+                "scrobbleEnabled": false,
+                "excludedGenreIds": [christmas_id],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preferences}");
+    assert_eq!(preferences["preferLossless"], true);
+    assert_eq!(preferences["excludedGenreIds"][0], christmas_id);
+    validate_against_published(
+        &document,
+        "/api/v1/auth/preferences",
+        "put",
+        200,
+        &preferences,
+    )
+    .unwrap_or_else(|errors| panic!("preferences schema: {errors:?}"));
+    let (status, error) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/preferences",
+            Some(&harness.token_a),
+            Some(json!({
+                "autoplayEnabled": true,
+                "preferLossless": false,
+                "scrobbleEnabled": true,
+                "excludedGenreIds": ["00000000-0000-4000-8000-000000000000"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{error}");
+
+    // Editorial genre assignment uses the canonical registry only.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let (status, assigned) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/genres"),
+            Some(&harness.token_a),
+            Some(json!({ "genres": ["Rock", "Christmas"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{assigned}");
+    assert_eq!(assigned, json!(["Rock", "Christmas"]));
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/genres"),
+            Some(&harness.token_a),
+            Some(json!({ "genres": ["Melodee Scrapecore"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["error"]["code"], "invalid_genres");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["genres"], json!(["Rock", "Christmas"]));
+
+    // Automatic selection honours the dislike and the excluded genre, while
+    // explicit search/detail/playback remain unaffected.
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/playback/autoplay?limit=10&seed=test",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    validate_against_published(&document, "/api/v1/playback/autoplay", "get", 200, &page)
+        .unwrap_or_else(|errors| panic!("autoplay schema: {errors:?}"));
+    assert_eq!(page["policy"]["excludesDisliked"], true);
+    assert_eq!(page["policy"]["affectsExplicitPlayback"], false);
+    assert_eq!(
+        page["items"].as_array().expect("items").len(),
+        0,
+        "the only Track is disliked and carries an excluded genre"
+    );
+    let (status, _) = harness
+        .json("GET", "/api/v1/search?q=Api", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[("range", "bytes=0-99")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+
+    // Removing the dislike and the exclusion restores candidates.
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/tracks/{track}/dislike"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/preferences",
+            Some(&harness.token_a),
+            Some(json!({
+                "autoplayEnabled": true,
+                "preferLossless": false,
+                "scrobbleEnabled": true,
+                "excludedGenreIds": [],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/playback/autoplay?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"].as_array().expect("items").len(), 1);
+    assert_eq!(page["items"][0]["favorite"], true);
+
+    // Disabling autoplay returns an empty, explicit selection.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/preferences",
+            Some(&harness.token_a),
+            Some(json!({
+                "autoplayEnabled": false,
+                "preferLossless": false,
+                "scrobbleEnabled": true,
+                "excludedGenreIds": [],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/playback/autoplay?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["policy"]["enabled"], false);
+    assert_eq!(page["items"].as_array().expect("items").len(), 0);
+
+    // Ratings clear independently and do not remove the favorite.
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/tracks/{track}/rating"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(state["rating"].is_null());
+    assert_eq!(state["favorite"], true);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn mql_validates_types_with_positions_and_executes_parameterized_queries() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("mql", 1, 3).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+
+    // The registry is versioned and typed.
+    let (status, registry) = harness
+        .json("GET", "/api/v1/mql/fields", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(registry["version"], "mql/1");
+    let fields = registry["fields"].as_array().expect("fields");
+    assert_eq!(fields.len(), 18);
+    assert!(
+        fields
+            .iter()
+            .any(|field| field["name"] == "preference.rating")
+    );
+    validate_against_published(&document, "/api/v1/mql/fields", "get", 200, &registry)
+        .unwrap_or_else(|errors| panic!("registry schema: {errors:?}"));
+
+    // Validation reports stable codes and byte positions without executing.
+    let (status, valid) = harness
+        .json(
+            "POST",
+            "/api/v1/mql/validate",
+            Some(&harness.token_a),
+            Some(json!({ "query": "track.title contains 'Api' and preference.rating >= 4" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(valid["valid"], true);
+    assert!(valid["nodeCount"].as_u64().is_some());
+    let (status, invalid) = harness
+        .json(
+            "POST",
+            "/api/v1/mql/validate",
+            Some(&harness.token_a),
+            Some(json!({ "query": "track.title = 5" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(invalid["valid"], false);
+    assert_eq!(invalid["errors"][0]["code"], "type_mismatch");
+    assert_eq!(invalid["errors"][0]["start"], 14);
+    validate_against_published(&document, "/api/v1/mql/validate", "post", 200, &invalid)
+        .unwrap_or_else(|errors| panic!("validation schema: {errors:?}"));
+
+    // Execution rejects invalid MQL with positions in the error envelope.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/mql/execute",
+            Some(&harness.token_a),
+            Some(json!({ "query": "unknown.field = 1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_mql");
+    assert_eq!(error["error"]["fields"][0]["code"], "unknown_field");
+
+    let execute = |query: &str, limit: Option<u32>, cursor: Option<&str>| {
+        let body = json!({
+            "query": query,
+            "limit": limit,
+            "cursor": cursor,
+        });
+        harness.json(
+            "POST",
+            "/api/v1/mql/execute",
+            Some(&harness.token_a),
+            Some(body),
+        )
+    };
+
+    // Strings, artist participation and history.
+    let (status, page) = execute("track.title contains 'Api'", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["items"].as_array().expect("items").len(), 3);
+    validate_against_published(&document, "/api/v1/mql/execute", "post", 200, &page)
+        .unwrap_or_else(|errors| panic!("execution schema: {errors:?}"));
+    let (status, page) = execute("artist.name = 'Api Artist'", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"].as_array().expect("items").len(), 3);
+    let (status, page) = execute(
+        "history.play_count = 0 and quality.eligible is not null",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+
+    // The account identity is server-injected: B has no state of its own.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/tracks/{}/favorite",
+                harness.track_ids[0].to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/tracks/{}/rating",
+                harness.track_ids[0].to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, page) = execute(
+        "preference.favorite = true and preference.rating >= 4",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"].as_array().expect("items").len(), 1);
+    let (status, page) = harness
+        .json(
+            "POST",
+            "/api/v1/mql/execute",
+            Some(&harness.token_b),
+            Some(json!({ "query": "preference.favorite = true" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        page["items"].as_array().expect("items").len(),
+        0,
+        "another account must not observe account A's favorites"
+    );
+    // Null semantics: unrated rows are unknown, not a match.
+    let (status, page) = harness
+        .json(
+            "POST",
+            "/api/v1/mql/execute",
+            Some(&harness.token_b),
+            Some(json!({ "query": "preference.rating is null" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"].as_array().expect("items").len(), 3);
+
+    // Genres use the closed canonical registry.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/admin/tracks/{}/genres",
+                harness.track_ids[1].to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            Some(json!({ "genres": ["Rock"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = execute("genre.name = 'Rock'", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(page["items"].as_array().expect("items").len(), 1);
+    assert_eq!(page["items"][0]["id"], harness.track_ids[1].to_hyphenated());
+
+    // A quoted literal cannot become SQL.
+    let (status, page) = execute("track.title = \"' OR 1=1 --\"", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["items"].as_array().expect("items").len(), 0);
+    let (status, page) = execute("track.title contains '%'", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        page["items"].as_array().expect("items").len(),
+        0,
+        "a percent sign is a literal, not a wildcard"
+    );
+
+    // Deterministic keyset pagination with no duplicates or omissions.
+    let (status, first) = execute("track.title contains 'Api'", Some(1), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let first_item = first["items"][0]["id"].as_str().expect("id").to_owned();
+    let cursor = first["nextCursor"].as_str().expect("cursor").to_owned();
+    let (status, second) = execute("track.title contains 'Api'", Some(1), Some(&cursor)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(second["items"].as_array().expect("items").len(), 1);
+    assert_ne!(second["items"][0]["id"], first_item.as_str());
+    let (status, error) =
+        execute("track.title contains 'Api'", Some(1), Some("not-a-cursor")).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_cursor");
+    let (status, _) = execute("track.title contains 'Api'", Some(101), None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Bounded complexity is rejected, not executed.
+    let complex = (0..60)
+        .map(|index| format!("track.title = 'title {index}'"))
+        .collect::<Vec<_>>()
+        .join(" or ");
+    let (status, error) = execute(&complex, None, None).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_mql");
+    assert!(
+        error["error"]["fields"]
+            .as_array()
+            .expect("fields")
+            .iter()
+            .any(|field| field["code"] == "query_too_complex")
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn playlists_support_entries_revisions_modes_import_export_and_merge() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("playlists", 1, 3).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    let third = harness.track_ids[2].to_hyphenated();
+
+    // Static playlist.
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "Road Trip",
+                "kind": "static",
+                "description": "Ordered by mood",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    validate_against_published(&document, "/api/v1/playlists", "post", 201, &created)
+        .unwrap_or_else(|errors| panic!("create schema: {errors:?}"));
+    let playlist = created["id"].as_str().expect("id").to_owned();
+    assert_eq!(created["revision"], 1);
+    assert_eq!(created["kind"], "static");
+    assert_eq!(created["visibility"], "private");
+
+    // Append, insert at a position, and repeat the same Track intentionally.
+    let (status, added) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{playlist}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "trackId": first })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(added["revision"], 2);
+    let (status, added) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{playlist}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "trackId": second, "position": 1 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let second_entry = added["entryId"].as_str().expect("entry").to_owned();
+    let (status, added) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{playlist}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 3, "trackId": first, "section": "Encore", "note": "second time" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let repeated_entry = added["entryId"].as_str().expect("entry").to_owned();
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    validate_against_published(
+        &document,
+        "/api/v1/playlists/{playlist_id}",
+        "get",
+        200,
+        &detail,
+    )
+    .unwrap_or_else(|errors| panic!("detail schema: {errors:?}"));
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0]["trackId"], second);
+    assert_eq!(entries[1]["trackId"], first);
+    assert_eq!(entries[2]["trackId"], first);
+    assert_ne!(entries[1]["id"], entries[2]["id"]);
+    assert_eq!(entries[2]["section"], "Encore");
+    assert_eq!(entries[2]["available"], true);
+    assert_eq!(detail["revision"], 4);
+
+    // Optional playlist artwork uses the revisioned artwork pipeline.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let cover_source = std::env::temp_dir().join(format!(
+        "melodee-playlist-cover-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=400x400:d=1",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&cover_source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let cover = std::fs::read(&cover_source).expect("cover");
+    let _ = std::fs::remove_file(&cover_source);
+    let (status, _, body) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/playlist/{playlist}"),
+            Some(&harness.token_a),
+            "image/png",
+            cover,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(
+        detail["artworkUrl"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("/api/v1/artworks/") && url.ends_with("/500"))
+    );
+
+    // Bounds and stale revisions.
+    let (status, error) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{playlist}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "trackId": third })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "revision_conflict");
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "Bad", "kind": "dynamic" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_mql");
+
+    // Move the repeated occurrence to the front.
+    let (status, moved) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/playlists/{playlist}/entries/{repeated_entry}"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 4, "position": 1 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["revision"], 5);
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries[0]["id"], repeated_entry);
+    assert_eq!(entries[0]["position"], 1);
+    assert_eq!(entries[1]["trackId"], second);
+    assert_eq!(entries[2]["trackId"], first);
+
+    // Full reorder must name every occurrence exactly once.
+    let ids: Vec<String> = entries
+        .iter()
+        .map(|entry| entry["id"].as_str().expect("id").to_owned())
+        .collect();
+    let mut reversed = ids.clone();
+    reversed.reverse();
+    let (status, reordered) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/playlists/{playlist}/order"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 5, "entryIds": reversed })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reordered}");
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/playlists/{playlist}/order"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 6, "entryIds": [ids[0]] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_input");
+
+    // Removing the inserted occurrence keeps the same Track available at the
+    // other position and closes the numbering gap.
+    let (status, removed) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playlists/{playlist}/entries/{second_entry}?revision=6"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{removed}");
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 2);
+    let positions: Vec<i64> = entries
+        .iter()
+        .map(|entry| entry["position"].as_i64().expect("position"))
+        .collect();
+    assert_eq!(positions, vec![1, 2]);
+
+    // Export is a revision-bound snapshot.
+    let revision = detail["revision"].as_i64().expect("revision");
+    let (status, exported) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}/export?revision={revision}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    validate_against_published(
+        &document,
+        "/api/v1/playlists/{playlist_id}/export",
+        "get",
+        200,
+        &exported,
+    )
+    .unwrap_or_else(|errors| panic!("export schema: {errors:?}"));
+    assert_eq!(exported["schema"], "melodee-playlist/1");
+    assert_eq!(exported["revision"], revision);
+    assert_eq!(exported["entries"].as_array().expect("entries").len(), 2);
+    let (status, error) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}/export?revision=1"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "revision_conflict");
+
+    // Replace import with idempotent replay.
+    let import_body = json!({
+        "mode": "replace",
+        "idempotencyKey": "replace-1",
+        "playlistId": playlist,
+        "revision": revision,
+        "entries": [
+            { "trackId": third, "section": "Set 1" },
+            { "trackId": third, "section": "Set 2", "note": "encore" },
+        ],
+    });
+    let (status, imported) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists/import",
+            Some(&harness.token_a),
+            Some(import_body.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["entriesWritten"], 2);
+    assert_eq!(imported["replayed"], false);
+    let (status, replay) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists/import",
+            Some(&harness.token_a),
+            Some(import_body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["revision"], imported["revision"]);
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists/import",
+            Some(&harness.token_a),
+            Some(json!({
+                "mode": "replace",
+                "idempotencyKey": "replace-1",
+                "playlistId": playlist,
+                "revision": imported["revision"],
+                "entries": [{ "trackId": first }],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_input");
+
+    // Create import builds a new playlist atomically with stable entry ids.
+    let (status, created_import) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists/import",
+            Some(&harness.token_a),
+            Some(json!({
+                "mode": "create",
+                "idempotencyKey": "concert-1",
+                "playlist": {
+                    "title": "Live at the Hall",
+                    "kind": "concert",
+                    "visibility": "public",
+                    "concert": {
+                        "artistId": harness.release_id.to_hyphenated(),
+                        "date": "2026-05-01",
+                        "venue": "The Hall",
+                        "city": "Springfield"
+                    }
+                },
+                "entries": [
+                    { "trackId": first, "section": "Opening act" },
+                    { "trackId": second, "section": "Encore", "note": "guest" },
+                    { "trackId": second, "section": "Encore", "note": "reprise" }
+                ],
+            })),
+        )
+        .await;
+    // An unknown headline Artist id is rejected instead of being silently dropped.
+    assert_eq!(status, StatusCode::NOT_FOUND, "{created_import}");
+    let (status, created_import) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists/import",
+            Some(&harness.token_a),
+            Some(json!({
+                "mode": "create",
+                "idempotencyKey": "concert-2",
+                "playlist": {
+                    "title": "Live at the Hall",
+                    "kind": "concert",
+                    "visibility": "public",
+                    "concert": {
+                        "date": "2026-05-01",
+                        "venue": "The Hall",
+                        "city": "Springfield"
+                    }
+                },
+                "entries": [
+                    { "trackId": first, "section": "Opening act" },
+                    { "trackId": second, "section": "Encore", "note": "guest" },
+                    { "trackId": second, "section": "Encore", "note": "reprise" }
+                ],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_import}");
+    let concert = created_import["playlistId"]
+        .as_str()
+        .expect("playlist")
+        .to_owned();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{concert}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "public playlists are readable: {detail}"
+    );
+    assert_eq!(detail["kind"], "concert");
+    assert_eq!(detail["concert"]["date"], "2026-05-01");
+    assert_eq!(detail["visibility"], "public");
+    assert_eq!(detail["owned"], false);
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[2]["note"], "reprise");
+
+    // Dynamic playlist evaluation uses saved MQL and has no stored entries.
+    let (status, dynamic) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "All Api Artist",
+                "kind": "dynamic",
+                "mqlQuery": "artist.name = 'Api Artist'",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{dynamic}");
+    let dynamic_id = dynamic["id"].as_str().expect("id").to_owned();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{dynamic_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["entries"].as_array().expect("entries").len(), 0);
+    assert_eq!(
+        detail["evaluated"]["items"]
+            .as_array()
+            .expect("items")
+            .len(),
+        3
+    );
+    let (status, error) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{dynamic_id}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "trackId": first })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "invalid_state");
+
+    // Ownership: another account cannot mutate or even see a private playlist.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/playlists/{concert}"),
+            Some(&harness.token_b),
+            Some(json!({ "revision": 1, "title": "Hijacked" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, page) = harness
+        .json("GET", "/api/v1/playlists", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let visible = page["items"].as_array().expect("items");
+    assert!(visible.iter().all(|item| item["id"] != playlist.as_str()));
+    assert!(visible.iter().any(|item| item["id"] == concert.as_str()));
+
+    // Unavailable Tracks remain listed but marked unavailable.
+    sqlx::query("UPDATE media_asset SET lifecycle_state = 'quarantined', quarantined_at = now()")
+        .execute(&harness.db.pool)
+        .await
+        .expect("quarantine assets");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{concert}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 3);
+    assert!(entries.iter().all(|entry| entry["available"] == false));
+
+    // A merge moves occurrences to the survivor; a split restores them.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let (status, merge) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/tracks/{first}/merge"),
+            Some(&harness.token_a),
+            Some(json!({ "targetTrackId": third, "reason": "same recording" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{merge}");
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{concert}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(
+        entries[0]["trackId"], third,
+        "merged occurrence follows canonical identity"
+    );
+    let merge_id = merge["mergeId"].as_str().expect("merge id").to_owned();
+    let (status, split) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/merges/{merge_id}/split"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "wrong merge" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{split}");
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{concert}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries[0]["trackId"], first);
+    assert_eq!(entries[1]["trackId"], second);
+    assert_eq!(entries[2]["trackId"], second);
+
+    // Retire under a revision check; repeated delete is a conflict, not a 500.
+    let current = detail["revision"].as_i64().expect("revision");
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playlists/{concert}?revision={current}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/playlists/{concert}?revision={current}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn listening_history_and_charts_report_only_qualified_account_plays() {
+    let harness = Harness::create("history", 40, 2).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    // Fixed instants let the timezone bucket assertions be exact.
+    let play_at_three = 1_768_446_000_000_i64; // 2026-01-15T03:00:00Z
+    let play_at_four = 1_768_449_600_000_i64; // 2026-01-15T04:00:00Z
+    let from = 1_767_225_600_000_i64; // 2026-01-01T00:00:00Z
+    let to = 1_769_904_000_000_i64; // 2026-02-01T00:00:00Z
+
+    let play = |event: &str, track: &str, played: u64, at: i64| {
+        harness.json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": event,
+                "trackId": track,
+                "playedMs": played,
+                "completion": "completed",
+                "occurredAtMillis": at,
+            })),
+        )
+    };
+    let (status, first_play) = play("history-1", &first, 30_000, play_at_three).await;
+    assert_eq!(status, StatusCode::CREATED, "{first_play}");
+    assert_eq!(first_play["qualification"], "qualified");
+    assert_eq!(first_play["recorded"], true);
+    let (status, replay) = play("history-1", &first, 30_000, play_at_three).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "an idempotent replay is not a new event"
+    );
+    assert_eq!(replay["recorded"], false, "duplicate delivery is one play");
+    let (status, second_play) = play("history-2", &second, 40_000, play_at_four).await;
+    assert_eq!(status, StatusCode::CREATED, "{second_play}");
+    assert_eq!(second_play["qualification"], "qualified");
+    // A skip below the policy is recorded but never reported as a play.
+    let (status, skipped) = play("history-3", &first, 1_000, play_at_four).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(skipped["qualification"], "not_qualified");
+
+    let (status, page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}&limit=10"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    validate_against_published(&document, "/api/v1/history", "get", 200, &page)
+        .unwrap_or_else(|errors| panic!("history schema: {errors:?}"));
+    let items = page["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2, "only qualified plays are reported");
+    assert_eq!(items[0]["trackId"], second);
+    assert_eq!(items[0]["playedMillis"], 40_000);
+    assert_eq!(items[1]["trackId"], first);
+    assert!(page["nextCursor"].is_null());
+
+    // Keyset pagination is stable and complete.
+    let (status, first_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}&limit=1"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let cursor = first_page["nextCursor"]
+        .as_str()
+        .expect("cursor")
+        .to_owned();
+    let (status, second_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}&limit=1&cursor={cursor}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(second_page["items"].as_array().expect("items").len(), 1);
+    assert_eq!(second_page["items"][0]["trackId"], first);
+    let (status, error) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}&cursor=bogus"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_cursor");
+
+    // Recently played Tracks are distinct with their own counts.
+    let (status, recent) = harness
+        .json(
+            "GET",
+            "/api/v1/history/recent?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{recent}");
+    validate_against_published(&document, "/api/v1/history/recent", "get", 200, &recent)
+        .unwrap_or_else(|errors| panic!("recent schema: {errors:?}"));
+    let items = recent["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["trackId"], second);
+    assert_eq!(items[0]["playCount"], 1);
+
+    // Charts and totals, with local-day timezone bucketing.
+    let (status, summary) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/stats/listening?fromMillis={from}&toMillis={to}&timezone=UTC&limit=10"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{summary}");
+    validate_against_published(&document, "/api/v1/stats/listening", "get", 200, &summary)
+        .unwrap_or_else(|errors| panic!("stats schema: {errors:?}"));
+    assert_eq!(summary["timezone"], "UTC");
+    assert_eq!(summary["totals"]["plays"], 2);
+    assert_eq!(summary["totals"]["playedMillis"], 70_000);
+    assert_eq!(summary["totals"]["distinctTracks"], 2);
+    assert_eq!(summary["totals"]["distinctArtists"], 1);
+    assert_eq!(summary["totals"]["distinctReleases"], 1);
+    assert_eq!(summary["days"][0]["date"], "2026-01-15");
+    assert_eq!(summary["topTracks"].as_array().expect("tracks").len(), 2);
+    assert_eq!(summary["topTracks"][0]["plays"], 1);
+    assert_eq!(summary["topArtists"][0]["name"], "Api Artist");
+    assert_eq!(summary["topReleases"][0]["title"], "Api Album");
+
+    let (status, local) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/stats/listening?fromMillis={from}&toMillis={to}&timezone=America/Chicago"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(local["timezone"], "America/Chicago");
+    assert_eq!(
+        local["days"][0]["date"], "2026-01-14",
+        "the same instants fall on the previous local day"
+    );
+
+    // Privacy: another account sees nothing.
+    let (status, other) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(other["items"].as_array().expect("items").len(), 0);
+
+    // Bounded ranges, limits and timezones.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={to}&toMillis={from}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/stats/listening?fromMillis=0&toMillis=400000000000",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "range_too_large");
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/stats/listening?timezone=Not/AZone",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_timezone");
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/history?limit=0",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn user_state_portability_previews_applies_and_round_trips() {
+    use melodee_api::job_handlers::ImportStateHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::JobKind;
+
+    let harness = Harness::create("portability", 1, 2).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+
+    // A pre-existing local fact that an import must not overwrite.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{second}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 4 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Export the current state as a portable document.
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    validate_against_published(
+        &document,
+        "/api/v1/user-state/export",
+        "get",
+        200,
+        &exported,
+    )
+    .unwrap_or_else(|errors| panic!("export schema: {errors:?}"));
+    assert_eq!(exported["document"]["schema"], "melodee-user-state/1");
+    assert_eq!(
+        exported["document"]["favorites"][0]["track"]["trackId"],
+        first
+    );
+    assert_eq!(exported["document"]["ratings"][0]["rating"], 4);
+    assert_eq!(exported["digest"].as_str().expect("digest").len(), 64);
+
+    // A synthetic legacy export exercises every supported fact.
+    let import_document = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-melodee",
+            "instance": "instance-1",
+            "exportedAtMillis": 1_700_000_000_000_i64,
+        },
+        "favorites": [
+            { "track": { "trackId": first }, "favoritedAtMillis": 1_650_000_000_000_i64 },
+            { "track": { "trackId": second }, "favoritedAtMillis": 1_650_000_000_000_i64 },
+            { "track": { "legacyRef": "legacy-999", "title": "Lost Song", "artist": "Unknown" } }
+        ],
+        "ratings": [
+            { "track": { "trackId": first }, "rating": 5, "ratedAtMillis": 1_650_000_000_000_i64 },
+            { "track": { "trackId": second }, "rating": 1, "ratedAtMillis": 1_600_000_000_000_i64 },
+            { "track": { "trackId": second }, "rating": 2 }
+        ],
+        "dislikes": [
+            { "track": { "trackId": first }, "dislikedAtMillis": 1_650_000_000_000_i64 }
+        ],
+        "history": {
+            "events": [
+                {
+                    "id": "legacy-event-1",
+                    "track": { "trackId": first },
+                    "occurredAtMillis": 1_768_446_000_000_i64,
+                    "playedMs": 90_000,
+                    "source": "legacy",
+                    "qualification": "qualified"
+                }
+            ],
+            "summaries": [
+                {
+                    "track": { "trackId": second },
+                    "playCount": 42,
+                    "playedMs": 1_234_000,
+                    "lastPlayedAtMillis": 1_650_000_000_000_i64
+                },
+                {
+                    "track": { "trackId": second },
+                    "playCount": 7
+                }
+            ]
+        },
+        "playlists": [
+            {
+                "id": "legacy-list-1",
+                "title": "Imported Set",
+                "kind": "concert",
+                "visibility": "private",
+                "concert": { "date": "2026-05-01", "venue": "The Hall", "city": "Springfield" },
+                "entries": [
+                    { "track": { "trackId": first }, "section": "Opening act" },
+                    { "track": { "trackId": first }, "section": "Encore", "note": "reprise" },
+                    { "track": { "trackId": second }, "section": "Encore" }
+                ]
+            }
+        ],
+        "preferences": {
+            "autoplayEnabled": true,
+            "preferLossless": true,
+            "scrobbleEnabled": false,
+            "excludedGenres": ["Christmas"]
+        }
+    });
+    let preview_body = json!({
+        "document": import_document,
+        "idempotencyKey": "legacy-import-1",
+    });
+    let (status, preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(preview_body.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{preview}");
+    validate_against_published(
+        &document,
+        "/api/v1/user-state/import/preview",
+        "post",
+        201,
+        &preview,
+    )
+    .unwrap_or_else(|errors| panic!("preview schema: {errors:?}"));
+    let plan_id = preview["plan"]["id"].as_str().expect("plan id").to_owned();
+    let plan_revision = preview["plan"]["planRevision"].as_i64().expect("revision");
+    assert!(preview["plan"]["itemCount"].as_i64().expect("items") >= 11);
+    assert!(
+        preview["unresolved"]
+            .as_array()
+            .expect("unresolved")
+            .iter()
+            .any(|item| item["sourceRef"] == "legacy-999")
+    );
+    assert!(
+        preview["conflicts"]
+            .as_array()
+            .expect("conflicts")
+            .iter()
+            .any(|item| item["kind"] == "rating")
+    );
+
+    // The same key and document replay the same plan; a different document is refused.
+    let (status, replay) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(preview_body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{replay}");
+    assert_eq!(replay["replayed"], true);
+    assert_eq!(replay["plan"]["id"], plan_id);
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({
+                "document": {
+                    "schema": "melodee-user-state/1",
+                    "source": { "namespace": "legacy-melodee", "instance": "instance-1", "exportedAtMillis": 1 },
+                    "favorites": [{ "track": { "trackId": first } }]
+                },
+                "idempotencyKey": "legacy-import-1",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_import");
+
+    // Another account cannot see the plan.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/user-state/imports/{plan_id}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // A stale revision is refused before any batch runs.
+    let (status, error) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/imports/{plan_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({ "planRevision": plan_revision - 1 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"]["code"], "revision_conflict");
+
+    // Bounded, resumable batches.
+    let mut revision = plan_revision;
+    let mut total_applied = 0_i64;
+    loop {
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/user-state/imports/{plan_id}/apply"),
+                Some(&harness.token_a),
+                Some(json!({ "planRevision": revision, "limit": 2 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+        validate_against_published(
+            &document,
+            "/api/v1/user-state/imports/{plan_id}/apply",
+            "post",
+            200,
+            &applied,
+        )
+        .unwrap_or_else(|errors| panic!("apply schema: {errors:?}"));
+        revision = applied["planRevision"].as_i64().expect("revision");
+        total_applied += applied["appliedNow"].as_i64().expect("applied");
+        if applied["status"] == "applied" {
+            assert_eq!(applied["remaining"], 0);
+            break;
+        }
+    }
+    assert!(total_applied >= 7, "applied {total_applied} items");
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/user-state/imports/{plan_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(
+        &document,
+        "/api/v1/user-state/imports/{plan_id}",
+        "get",
+        200,
+        &detail,
+    )
+    .unwrap_or_else(|errors| panic!("plan schema: {errors:?}"));
+    assert_eq!(detail["plan"]["status"], "applied");
+
+    // Facts landed, and local-newer/conflict rules held.
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{first}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 5);
+    assert_eq!(state["disliked"], true);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{second}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 4, "the newer local rating is kept");
+    let (_, preferences) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/preferences",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(preferences["preferLossless"], true);
+    assert_eq!(preferences["scrobbleEnabled"], false);
+    assert_eq!(
+        preferences["excludedGenreIds"]
+            .as_array()
+            .expect("genres")
+            .len(),
+        1
+    );
+
+    // The imported playlist preserves repeated occurrence identity.
+    let (status, page) = harness
+        .json("GET", "/api/v1/playlists", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let imported_playlist = page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["title"] == "Imported Set")
+        .and_then(|item| item["id"].as_str())
+        .expect("imported playlist")
+        .to_owned();
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{imported_playlist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let entries = detail["entries"].as_array().expect("entries");
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries[0]["trackId"], first);
+    assert_eq!(entries[1]["trackId"], first);
+    assert_ne!(entries[0]["id"], entries[1]["id"]);
+
+    // Imported dated events are unknown-coverage evidence: not reported as plays,
+    // and historical summaries are not charts.
+    let (_, history) = harness
+        .json(
+            "GET",
+            "/api/v1/history?fromMillis=1767225600000&toMillis=1769904000000",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(history["items"].as_array().expect("items").len(), 0);
+    let (_, summary_stats) = harness
+        .json(
+            "GET",
+            "/api/v1/stats/listening?fromMillis=1767225600000&toMillis=1769904000000",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(summary_stats["totals"]["plays"], 0);
+
+    // A second preview of the same source playlist is a conflict, never a rewrite.
+    let (status, second_preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({
+                "document": {
+                    "schema": "melodee-user-state/1",
+                    "source": { "namespace": "legacy-melodee", "instance": "instance-1", "exportedAtMillis": 1_700_000_000_001_i64 },
+                    "playlists": [{
+                        "id": "legacy-list-1",
+                        "title": "Imported Set",
+                        "kind": "static",
+                        "entries": []
+                    }]
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{second_preview}");
+    assert!(
+        second_preview["conflicts"]
+            .as_array()
+            .expect("conflicts")
+            .iter()
+            .any(|item| item["kind"] == "playlist")
+    );
+
+    // Unresolved references are reviewable and resolvable, then become applicable.
+    let (_, unresolved) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/unresolved",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    validate_against_published(
+        &document,
+        "/api/v1/user-state/unresolved",
+        "get",
+        200,
+        &unresolved,
+    )
+    .unwrap_or_else(|errors| panic!("unresolved schema: {errors:?}"));
+    let reference = unresolved["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["legacyRef"] == "legacy-999")
+        .expect("unresolved reference");
+    let unresolved_id = reference["id"].as_str().expect("id").to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/unresolved/{unresolved_id}/resolve"),
+            Some(&harness.token_a),
+            Some(json!({ "trackId": second })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, resolved_preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({
+                "document": {
+                    "schema": "melodee-user-state/1",
+                    "source": { "namespace": "legacy-melodee", "instance": "instance-1", "exportedAtMillis": 1_700_000_000_002_i64 },
+                    "favorites": [{ "track": { "legacyRef": "legacy-999" } }]
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{resolved_preview}");
+    assert_eq!(resolved_preview["plan"]["unresolvedCount"], 0);
+    assert_eq!(
+        resolved_preview["unresolved"]
+            .as_array()
+            .expect("unresolved")
+            .len(),
+        0
+    );
+
+    // The durable ImportState job applies a plan in bounded batches.
+    let (status, job_plan) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({
+                "document": {
+                    "schema": "melodee-user-state/1",
+                    "source": { "namespace": "legacy-melodee", "instance": "instance-2", "exportedAtMillis": 1_700_000_000_003_i64 },
+                    "dislikes": [{ "track": { "trackId": second } }],
+                    "history": {
+                        "events": [{
+                            "id": "job-event",
+                            "track": { "trackId": first },
+                            "occurredAtMillis": 1_700_000_000_000_i64,
+                            "playedMs": 1000
+                        }]
+                    }
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{job_plan}");
+    let job_plan_id = job_plan["plan"]["id"].as_str().expect("plan").to_owned();
+    let (status, queued) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/imports/{job_plan_id}/apply-job"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+    assert!(PublicId::<kind::Job>::parse(queued["jobId"].as_str().expect("job id")).is_ok());
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let run = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "portability-test-worker",
+        &ImportStateHandler::new(),
+        now,
+        30_000,
+        JobKind::ImportState,
+    )
+    .await
+    .expect("run job");
+    assert!(run.is_some(), "the queued import job must be claimed");
+    let (_, job_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/user-state/imports/{job_plan_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(job_detail["plan"]["status"], "applied");
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{second}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["disliked"], true);
+
+    // A fresh export now carries the imported facts and remains importable.
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        exported["document"]["playlists"]
+            .as_array()
+            .expect("playlists")
+            .iter()
+            .any(|playlist| playlist["title"] == "Imported Set")
+    );
+    assert!(
+        exported["document"]["history"]["summaries"]
+            .as_array()
+            .expect("summaries")
+            .iter()
+            .any(|summary| summary["playCount"] == 42)
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_replacement() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("s4-exit", 40, 2).await;
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    let play_at = 1_768_446_000_000_i64;
+    let from = 1_767_225_600_000_i64;
+    let to = 1_769_904_000_000_i64;
+
+    // 1. A second Release represents the same canonical Tracks.
+    let workspace = melodee_api::media::WorkDir::create("s4-exit").expect("workspace");
+    let tracks: Vec<TrackInput> = [1_u16, 2]
+        .iter()
+        .map(|position| TrackInput {
+            source: harness.space.mp3(
+                &format!("comp-{position:02}.mp3"),
+                900 + u32::from(*position),
+                40,
+            ),
+            title: format!("Api Song {position}"),
+            disc: DiscNumber::single(),
+            position: TrackNumber::new(*position).expect("position"),
+            credits: vec![CreditLine {
+                billing: "Api Artist".to_owned(),
+                role: CreditRole::PrimaryArtist,
+                kind: ArtistKind::Group,
+            }],
+            is_addition: false,
+            display_title: None,
+            source_edition: None,
+        })
+        .collect();
+    let compilation = ReleaseInput {
+        operation: OperationId::generate(),
+        generation: SourceGeneration::first(),
+        source_namespace: "s4-exit-compilation".to_owned(),
+        title: "Api Collection".to_owned(),
+        kind: ReleaseKind::Real,
+        classification: ReleaseClassification::Compilation,
+        main_artist: MainArtistInput::Billing {
+            name: "Api Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        year: ReleaseYear::year_only(2025, 2026).expect("year"),
+        tracks,
+    };
+    let report = pipeline::ingest_release(
+        &harness.db.pool,
+        &harness.space.volume,
+        harness.space.volume_id,
+        harness.space.volume.owner_epoch(),
+        &compilation,
+        &workspace,
+        Timestamp::from_millis(1_768_000_000_000),
+    )
+    .await
+    .expect("ingest compilation");
+    let compilation_id = report
+        .release
+        .as_ref()
+        .expect("release")
+        .public_id
+        .to_hyphenated();
+    let canonical: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM track WHERE title = 'Api Song 1' AND retired_at IS NULL",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("tracks");
+    assert_eq!(canonical, 1, "one canonical Track identity across Releases");
+    let memberships: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM release_membership m JOIN track t ON t.id = m.track_id \
+         WHERE t.public_id = $1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("memberships");
+    assert_eq!(memberships, 2);
+
+    // 2. Favorite and rate the canonical Track, then read it through the other
+    // Release membership.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{compilation_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let member_track = detail["tracks"]
+        .as_array()
+        .expect("tracks")
+        .iter()
+        .map(|membership| membership["track"]["id"].as_str().expect("id"))
+        .find(|id| *id == first)
+        .expect("same canonical Track in the compilation");
+    assert_eq!(member_track, first);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{first}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 5);
+
+    // 3. Listener preferences.
+    let (status, preferences) = harness
+        .json("GET", "/api/v1/genres", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let christmas_id = preferences["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|genre| genre["name"] == "Christmas")
+        .and_then(|genre| genre["id"].as_str())
+        .expect("genre")
+        .to_owned();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/preferences",
+            Some(&harness.token_a),
+            Some(json!({
+                "autoplayEnabled": true,
+                "preferLossless": true,
+                "scrobbleEnabled": true,
+                "excludedGenreIds": [christmas_id],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // 4. Static, dynamic and concert playlists (with a repeated Track).
+    let (_, static_playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "S4 Static", "kind": "static" })),
+        )
+        .await;
+    let static_id = static_playlist["id"].as_str().expect("id").to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{static_id}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "trackId": first })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{static_id}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "trackId": first, "note": "reprise" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (_, static_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{static_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let entry_ids: Vec<String> = static_detail["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| entry["id"].as_str().expect("id").to_owned())
+        .collect();
+    assert_eq!(entry_ids.len(), 2);
+    assert_ne!(entry_ids[0], entry_ids[1]);
+    let (status, dynamic_playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "S4 Dynamic",
+                "kind": "dynamic",
+                "mqlQuery": "preference.favorite = true",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{dynamic_playlist}");
+    let dynamic_id = dynamic_playlist["id"].as_str().expect("id").to_owned();
+    let (_, dynamic_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{dynamic_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        dynamic_detail["evaluated"]["items"]
+            .as_array()
+            .expect("items")
+            .len(),
+        1
+    );
+    let (status, concert_playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "S4 Concert",
+                "kind": "concert",
+                "concert": { "date": "2026-05-01", "venue": "The Hall", "city": "Springfield" },
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{concert_playlist}");
+    let concert_id = concert_playlist["id"].as_str().expect("id").to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{concert_id}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "trackId": first, "section": "Opening act" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{concert_id}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "trackId": second, "section": "Encore", "note": "guest" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // 5. Qualifying playback.
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "s4-exit-play-1",
+                "trackId": first,
+                "playedMs": 30_000,
+                "completion": "completed",
+                "occurredAtMillis": play_at,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{play}");
+    assert_eq!(play["qualification"], "qualified");
+
+    // 6. Export and import into a second account.
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        exported["document"]["favorites"][0]["track"]["trackId"],
+        first
+    );
+    assert_eq!(
+        exported["document"]["playlists"]
+            .as_array()
+            .expect("playlists")
+            .len(),
+        3
+    );
+    let (status, preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_b),
+            Some(json!({ "document": exported["document"] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{preview}");
+    let plan_id = preview["plan"]["id"].as_str().expect("plan").to_owned();
+    let mut revision = preview["plan"]["planRevision"].as_i64().expect("revision");
+    loop {
+        let (status, applied) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/user-state/imports/{plan_id}/apply"),
+                Some(&harness.token_b),
+                Some(json!({ "planRevision": revision, "limit": 100 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{applied}");
+        revision = applied["planRevision"].as_i64().expect("revision");
+        if applied["status"] == "applied" {
+            break;
+        }
+    }
+    let (_, b_state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{first}/listener-state"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        b_state["favorite"], true,
+        "favorite ported to the second account"
+    );
+    assert_eq!(b_state["rating"], 5);
+    let (_, b_page) = harness
+        .json("GET", "/api/v1/playlists", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(
+        b_page["items"].as_array().expect("items").len(),
+        3,
+        "playlists ported"
+    );
+    let b_dynamic = b_page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["title"] == "S4 Dynamic")
+        .and_then(|item| item["id"].as_str())
+        .expect("dynamic playlist")
+        .to_owned();
+    let (_, b_dynamic_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{b_dynamic}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        b_dynamic_detail["evaluated"]["items"]
+            .as_array()
+            .expect("items")
+            .len(),
+        1,
+        "the ported dynamic playlist evaluates with the new account's state"
+    );
+
+    // 7. Legacy duplicate identity reconciliation.
+    let (status, legacy_preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_b),
+            Some(json!({
+                "document": {
+                    "schema": "melodee-user-state/1",
+                    "source": {
+                        "namespace": "legacy-s4",
+                        "instance": "old-instance",
+                        "exportedAtMillis": 1_700_000_000_000_i64
+                    },
+                    "favorites": [{
+                        "track": { "legacyRef": "old-track-1", "title": "Api Song 1" }
+                    }]
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{legacy_preview}");
+    assert_eq!(legacy_preview["plan"]["unresolvedCount"], 1);
+    let (_, unresolved) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/unresolved",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    let unresolved_id = unresolved["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["legacyRef"] == "old-track-1")
+        .and_then(|item| item["id"].as_str())
+        .expect("reference")
+        .to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/unresolved/{unresolved_id}/resolve"),
+            Some(&harness.token_b),
+            Some(json!({ "trackId": first })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // 8. Listening history and charts for the qualifying play.
+    let (status, history) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{history}");
+    assert_eq!(history["items"].as_array().expect("items").len(), 1);
+    assert_eq!(history["items"][0]["trackId"], first);
+    let (status, chart_stats) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/stats/listening?fromMillis={from}&toMillis={to}&timezone=America/Chicago"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{chart_stats}");
+    assert_eq!(chart_stats["totals"]["plays"], 1);
+    assert_eq!(chart_stats["topTracks"][0]["trackId"], first);
+    assert_eq!(chart_stats["topArtists"][0]["name"], "Api Artist");
+
+    // 9. Preferred-asset replacement preserves listener state and occurrence ids.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let before_digest = {
+        let (_, detail) = harness
+            .json(
+                "GET",
+                &format!("/api/v1/tracks/{first}"),
+                Some(&harness.token_a),
+                None,
+            )
+            .await;
+        detail["preferredAsset"]["digest"]
+            .as_str()
+            .expect("digest")
+            .to_owned()
+    };
+    let (asset_raw, asset_public): (i64, sqlx::types::Uuid) = sqlx::query_as(
+        "INSERT INTO media_asset \
+         (public_id, track_id, digest_algorithm, content_digest, byte_size, media_format, \
+          sample_rate_hz, channel_count, duration_ms, lifecycle_state) \
+         SELECT gen_random_uuid(), id, 'sha256', repeat('c', 64), 1000, 'mp3', \
+                44100, 2, 40000, 'available' \
+         FROM track WHERE public_id = $1 RETURNING id, public_id",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    sqlx::query(
+        "INSERT INTO asset_location \
+         (asset_id, volume_id, relative_path, byte_size, state, generation, owner_epoch, \
+          published_at, verified_at) \
+         VALUES ($1, $2, $3, 1000, 'verified', 1, $4, now(), now())",
+    )
+    .bind(asset_raw)
+    .bind(harness.space.volume_id)
+    .bind(format!("objects/sha256/s4-exit/{asset_public}.mp3"))
+    .bind(i64::try_from(harness.space.volume.owner_epoch()).expect("epoch"))
+    .execute(&harness.db.pool)
+    .await
+    .expect("location");
+    let (status, body) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/tracks/{first}/preferred"),
+            Some(&harness.token_a),
+            Some(json!({ "assetId": asset_public.to_string() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (_, after_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{first}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_ne!(
+        after_detail["preferredAsset"]["digest"], before_digest,
+        "the preferred media was replaced"
+    );
+    let (_, after_state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{first}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(after_state["favorite"], true);
+    assert_eq!(after_state["rating"], 5);
+    let (_, after_playlist) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{static_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let after_ids: Vec<String> = after_playlist["entries"]
+        .as_array()
+        .expect("entries")
+        .iter()
+        .map(|entry| entry["id"].as_str().expect("id").to_owned())
+        .collect();
+    assert_eq!(
+        after_ids, entry_ids,
+        "playlist occurrence identity survives"
+    );
+    let (_, after_history) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/history?fromMillis={from}&toMillis={to}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(after_history["items"].as_array().expect("items").len(), 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn public_shares_are_explicit_bounded_revocable_and_scope_limited() {
+    let harness = Harness::create("shares", 1, 2).await;
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+
+    let (_, playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "Shared Set", "kind": "static", "visibility": "private" })),
+        )
+        .await;
+    let playlist_id = playlist["id"].as_str().expect("playlist").to_owned();
+    for (revision, track) in [(1_i64, first.as_str()), (2, first.as_str())] {
+        let (status, _) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/playlists/{playlist_id}/entries"),
+                Some(&harness.token_a),
+                Some(json!({ "revision": revision, "trackId": track })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "playlist",
+                "targetId": playlist_id,
+                "expiresInDays": 1,
+                "maxUses": 2,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    validate_against_published(&document, "/api/v1/shares", "post", 201, &created)
+        .unwrap_or_else(|errors| panic!("share create schema: {errors:?}"));
+    let share_id = created["id"].as_str().expect("id").to_owned();
+    let token = created["token"].as_str().expect("token").to_owned();
+    assert_eq!(token.len(), 64, "256-bit recipient token");
+    assert_eq!(
+        created["sharePath"],
+        format!("/api/v1/public/shares/{token}")
+    );
+    let stored: (String, String) =
+        sqlx::query_as("SELECT token_digest, target_kind FROM public_share WHERE public_id = $1")
+            .bind(
+                PublicId::<kind::Operation>::parse(&share_id)
+                    .expect("share id")
+                    .as_uuid(),
+            )
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("share row");
+    assert_eq!(stored.1, "playlist");
+    assert_ne!(stored.0, token, "the token is never stored in cleartext");
+    assert_eq!(stored.0.len(), 64, "only a digest is stored");
+
+    // The owner inventory never exposes the token.
+    let (status, list) = harness
+        .json("GET", "/api/v1/shares", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(&document, "/api/v1/shares", "get", 200, &list)
+        .unwrap_or_else(|errors| panic!("share list schema: {errors:?}"));
+    assert_eq!(list["items"].as_array().expect("items").len(), 1);
+    assert!(list["items"][0].get("token").is_none());
+    assert!(list["items"][0].get("tokenDigest").is_none());
+
+    // Recipient access is public and exposes only the shared scope.
+    let (status, view) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    validate_against_published(
+        &document,
+        "/api/v1/public/shares/{token}",
+        "get",
+        200,
+        &view,
+    )
+    .unwrap_or_else(|errors| panic!("recipient schema: {errors:?}"));
+    assert_eq!(view["kind"], "playlist");
+    assert_eq!(view["title"], "Shared Set");
+    let items = view["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["trackId"], first);
+    assert_eq!(items[1]["trackId"], first);
+    assert_ne!(items[0]["trackId"], second);
+    assert!(items[0]["streamPath"].as_str().is_some());
+    for forbidden in ["favorite", "rating", "disliked", "ownerId", "accountId"] {
+        assert!(
+            view.get(forbidden).is_none(),
+            "share must not expose {forbidden}"
+        );
+        assert!(
+            items[0].get(forbidden).is_none(),
+            "share item must not expose {forbidden}"
+        );
+    }
+
+    // Ranged playback through the share token.
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/shares/{token}/tracks/{first}/stream"),
+            None,
+            None,
+            &[("range", "bytes=0-99")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(headers["accept-ranges"], "bytes");
+    assert_eq!(body.len(), 100);
+    assert!(
+        headers["etag"]
+            .to_str()
+            .expect("etag")
+            .starts_with("\"sha256:")
+    );
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/shares/{token}/tracks/{second}/stream"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "out-of-scope Track is invisible"
+    );
+
+    // The metadata use budget is enforced.
+    let (status, _) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "second use is allowed");
+    let (status, _) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the use budget is exhausted");
+
+    // Release and Track shares are bounded to their scope.
+    let (status, release_share) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "release",
+                "targetId": harness.release_id.to_hyphenated(),
+                "expiresInDays": 1,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{release_share}");
+    let release_token = release_share["token"].as_str().expect("token").to_owned();
+    let (_, release_view) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{release_token}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(release_view["kind"], "release");
+    assert_eq!(release_view["items"].as_array().expect("items").len(), 2);
+    let (status, track_share) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "track",
+                "targetId": second,
+                "expiresInDays": 1,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{track_share}");
+    let track_token = track_share["token"].as_str().expect("token").to_owned();
+    let (_, track_view) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{track_token}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(track_view["kind"], "track");
+    assert_eq!(track_view["items"].as_array().expect("items").len(), 1);
+
+    // A dynamic playlist cannot be shared (its contents depend on private state).
+    let (_, dynamic) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "Private Query",
+                "kind": "dynamic",
+                "mqlQuery": "preference.favorite = true",
+            })),
+        )
+        .await;
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "playlist",
+                "targetId": dynamic["id"],
+                "expiresInDays": 1,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_share");
+
+    // Revocation is immediate and owner-scoped.
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!(
+                "/api/v1/shares/{release_share_id}",
+                release_share_id = release_share["id"].as_str().expect("id")
+            ),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "another account cannot revoke"
+    );
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/shares/{share_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "a revoked share stops working"
+    );
+
+    // Expiry is enforced on access.
+    sqlx::query(
+        "UPDATE public_share SET created_at = now() - interval '2 days', \
+                expires_at = now() - interval '1 day' WHERE public_id = $1",
+    )
+    .bind(
+        PublicId::<kind::Operation>::parse(track_share["id"].as_str().expect("id"))
+            .expect("id")
+            .as_uuid(),
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("expire");
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{track_token}"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Invalid tokens are indistinguishable from expired or revoked ones.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{}", "0".repeat(64)),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scope fixture
+async fn public_share_pagination_is_stable_for_duplicates_and_multi_disc() {
+    let harness = Harness::create("share-pages", 1, 2).await;
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+
+    let (_, playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "Long Shared Set", "kind": "static", "visibility": "private" })),
+        )
+        .await;
+    let playlist_id = playlist["id"].as_str().expect("playlist").to_owned();
+    // Duplicate entries are intentional occurrences; the cursor must page by
+    // occurrence, never by Track identity.
+    for (revision, track) in [
+        (1_i64, first.as_str()),
+        (2, second.as_str()),
+        (3, first.as_str()),
+        (4, second.as_str()),
+        (5, first.as_str()),
+    ] {
+        let (status, _) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/playlists/{playlist_id}/entries"),
+                Some(&harness.token_a),
+                Some(json!({ "revision": revision, "trackId": track })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "playlist",
+                "targetId": playlist_id,
+                "expiresInDays": 1,
+                "maxUses": 20,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let token = created["token"].as_str().expect("token").to_owned();
+    let share_public = PublicId::<kind::Operation>::parse(created["id"].as_str().expect("id"))
+        .expect("share id")
+        .as_uuid();
+
+    let mut positions = Vec::new();
+    let mut cursor: Option<String> = None;
+    for page_index in 0..3 {
+        let path = match &cursor {
+            Some(cursor) => format!(
+                "/api/v1/public/shares/{token}?limit=2&cursor={}",
+                urlencoding(cursor)
+            ),
+            None => format!("/api/v1/public/shares/{token}?limit=2"),
+        };
+        let (status, view) = harness.json("GET", &path, None, None).await;
+        assert_eq!(status, StatusCode::OK, "page {page_index}: {view}");
+        let items = view["items"].as_array().expect("items");
+        if page_index < 2 {
+            assert_eq!(items.len(), 2, "full intermediate page");
+            cursor = view["nextCursor"].as_str().map(ToOwned::to_owned);
+            assert!(cursor.is_some(), "page {page_index} has a successor");
+        } else {
+            assert_eq!(items.len(), 1, "the final page can be short");
+            assert!(
+                view["nextCursor"].is_null(),
+                "no cursor after the final page"
+            );
+        }
+        for item in items {
+            positions.push(item["position"].as_i64().expect("position"));
+        }
+    }
+    assert_eq!(
+        positions,
+        vec![1, 2, 3, 4, 5],
+        "no duplicate or skipped occurrence"
+    );
+
+    // An exact page boundary must not invent a sixth page.
+    let (status, exact) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{token}?limit=5"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(exact["items"].as_array().expect("items").len(), 5);
+    assert!(exact["nextCursor"].is_null());
+
+    // A malformed cursor is rejected before the metadata budget is charged.
+    let before: (i32,) = sqlx::query_as("SELECT use_count FROM public_share WHERE public_id = $1")
+        .bind(share_public)
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("use count");
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{token}?limit=2&cursor=not-a-cursor"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let after: (i32,) = sqlx::query_as("SELECT use_count FROM public_share WHERE public_id = $1")
+        .bind(share_public)
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("use count");
+    assert_eq!(before.0, after.0, "invalid cursor does not consume a use");
+
+    // Multi-disc Releases order by (disc, position); a position-only cursor
+    // would repeat disc 1 position 1 or skip disc 2.
+    sqlx::query(
+        "UPDATE release_membership m SET disc_number = 2, position = 1 \
+         FROM track t WHERE t.id = m.track_id AND t.public_id = $1",
+    )
+    .bind(harness.track_ids[1].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("second disc");
+    let (status, release_share) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "release",
+                "targetId": harness.release_id.to_hyphenated(),
+                "expiresInDays": 1,
+                "maxUses": 10,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{release_share}");
+    let release_token = release_share["token"].as_str().expect("token").to_owned();
+    let (status, disc_one) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/public/shares/{release_token}?limit=1"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(disc_one["items"][0]["discNumber"], 1);
+    let disc_cursor = disc_one["nextCursor"]
+        .as_str()
+        .expect("disc one has a successor")
+        .to_owned();
+    let (status, disc_two) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/public/shares/{release_token}?limit=1&cursor={}",
+                urlencoding(&disc_cursor)
+            ),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(disc_two["items"][0]["discNumber"], 2);
+    assert!(disc_two["nextCursor"].is_null());
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scope fixture
+async fn one_use_share_authorizes_bounded_playback_and_revocation() {
+    let harness = Harness::create("share-one-use", 1, 2).await;
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    let (_, playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "One Use", "kind": "static", "visibility": "private" })),
+        )
+        .await;
+    let playlist_id = playlist["id"].as_str().expect("playlist").to_owned();
+    for (revision, track) in [(1_i64, first.as_str()), (2, second.as_str())] {
+        let (status, _) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/playlists/{playlist_id}/entries"),
+                Some(&harness.token_a),
+                Some(json!({ "revision": revision, "trackId": track })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "playlist",
+                "targetId": playlist_id,
+                "expiresInDays": 1,
+                "maxUses": 1,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let token = created["token"].as_str().expect("token").to_owned();
+    let share_public = PublicId::<kind::Operation>::parse(created["id"].as_str().expect("id"))
+        .expect("share id")
+        .as_uuid();
+
+    let (status, view) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    let playback_expires = view["playbackExpiresAtMillis"]
+        .as_i64()
+        .expect("bounded playback window");
+    assert!(playback_expires > 0);
+    assert_eq!(view["items"].as_array().expect("items").len(), 2);
+
+    // The documented metadata-open budget is exhausted...
+    let (status, _) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    // ...but the one open's bounded playback authorization still works, for
+    // ranges and for every Track in the shared scope.
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/shares/{token}/tracks/{first}/stream"),
+            None,
+            None,
+            &[("range", "bytes=0-99")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body.len(), 100);
+    assert_eq!(headers["accept-ranges"], "bytes");
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/shares/{token}/tracks/{second}/stream"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Concurrent opens cannot oversubscribe the one-use budget.
+    let (_, second_share) = harness
+        .json(
+            "POST",
+            "/api/v1/shares",
+            Some(&harness.token_a),
+            Some(json!({
+                "targetKind": "playlist",
+                "targetId": playlist_id,
+                "expiresInDays": 1,
+                "maxUses": 1,
+            })),
+        )
+        .await;
+    let second_token = second_share["token"].as_str().expect("token").to_owned();
+    let share_path = format!("/api/v1/public/shares/{second_token}");
+    let opens = (0..8)
+        .map(|_| share_path.as_str())
+        .map(|path| harness.json("GET", path, None, None));
+    let results = futures_util::future::join_all(opens).await;
+    let successes = results
+        .iter()
+        .filter(|(status, _)| *status == StatusCode::OK)
+        .count();
+    assert_eq!(successes, 1, "exactly one concurrent open wins the budget");
+
+    // Expiry/revocation of the share also ends the playback authorization.
+    let before_revoke: (i32,) =
+        sqlx::query_as("SELECT use_count FROM public_share WHERE public_id = $1")
+            .bind(share_public)
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("use count");
+    assert_eq!(before_revoke.0, 1);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/shares/{}", created["id"].as_str().expect("id")),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/shares/{token}/tracks/{first}/stream"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "revocation ends playback");
+
+    // A window that has elapsed cannot be renewed after the budget is spent.
+    sqlx::query(
+        "UPDATE public_share SET revoked_at = NULL, \
+                playback_authorized_at = now() - interval '2 hours' \
+         WHERE public_id = $1",
+    )
+    .bind(share_public)
+    .execute(&harness.db.pool)
+    .await
+    .expect("expire playback window");
+    let (status, _) = harness
+        .json("GET", &format!("/api/v1/public/shares/{token}"), None, None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "an exhausted share cannot renew playback authorization"
+    );
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/public/shares/{token}/tracks/{first}/stream"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "the old window is bounded");
+
+    harness.cleanup().await;
+}
+
+fn urlencoding(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                char::from(byte).to_string()
+            }
+            other => format!("%{other:02X}"),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn metrics_require_operational_authority_and_expose_only_readiness_facts() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("metrics", 1, 1).await;
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/metrics", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "a plain session cannot read metrics"
+    );
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("capability");
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/metrics",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers["content-type"]
+            .to_str()
+            .expect("content type")
+            .starts_with("text/plain")
+    );
+    let text = String::from_utf8(body).expect("utf8");
+    assert!(text.contains("melodee_up 1"));
+    assert!(text.contains("melodee_db_ready 1"));
+    assert!(text.contains("melodee_storage_writable 1"));
+    assert!(text.contains("melodee_build_info{version=\""));
+    for forbidden in ["track", "account", "listening", "token"] {
+        assert!(
+            !text.contains(forbidden),
+            "metrics must not expose {forbidden}"
+        );
+    }
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn notifications_support_subscriptions_inbox_aggregation_and_channel_status() {
+    use melodee_api::notify;
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("notifications", 1, 1).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+
+    let (status, inbox) = harness
+        .json("GET", "/api/v1/notifications", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(inbox["items"].as_array().expect("items").len(), 0);
+
+    // Subscription contract validation.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/notification-subscriptions",
+            Some(&harness.token_a),
+            Some(json!({ "items": [{ "channel": "sms", "minimumSeverity": "info", "enabled": true }] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/notification-subscriptions",
+            Some(&harness.token_a),
+            Some(json!({ "items": [
+                { "channel": "in_app", "minimumSeverity": "info", "enabled": true,
+                  "eventKinds": ["test"] }
+            ] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, subscriptions) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/notification-subscriptions",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    validate_against_published(
+        &document,
+        "/api/v1/auth/notification-subscriptions",
+        "get",
+        200,
+        &subscriptions,
+    )
+    .unwrap_or_else(|errors| panic!("subscription schema: {errors:?}"));
+    assert_eq!(subscriptions["items"][0]["channel"], "in_app");
+    assert_eq!(subscriptions["items"][0]["eventKinds"][0], "test");
+
+    // The admin test delivery fans out to subscribed in-app recipients.
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_jobs", "test")
+        .await
+        .expect("capability");
+    let (status, tested) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/notifications/test",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{tested}");
+    assert_eq!(tested["queued"], true);
+    let (status, inbox) = harness
+        .json("GET", "/api/v1/notifications", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inbox}");
+    validate_against_published(&document, "/api/v1/notifications", "get", 200, &inbox)
+        .unwrap_or_else(|errors| panic!("inbox schema: {errors:?}"));
+    assert_eq!(inbox["items"].as_array().expect("items").len(), 1);
+    assert_eq!(inbox["items"][0]["occurrences"], 1);
+    assert!(inbox["items"][0]["readAtMillis"].is_null());
+
+    // Deduplicated events aggregate per recipient and reset the read state.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/notifications/{}/read",
+                inbox["items"][0]["id"].as_str().expect("id")
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    notify::publish(
+        &harness.db.pool,
+        "test",
+        "warning",
+        "Melodee test notification",
+        Some("aggregate-1"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    notify::publish(
+        &harness.db.pool,
+        "test",
+        "warning",
+        "Melodee test notification",
+        Some("aggregate-1"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    let (_, inbox) = harness
+        .json("GET", "/api/v1/notifications", Some(&harness.token_a), None)
+        .await;
+    let items = inbox["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2);
+    let aggregated = items
+        .iter()
+        .find(|item| item["occurrences"] == 2)
+        .expect("aggregated notification");
+    assert!(aggregated["readAtMillis"].is_null());
+    let (status, marked) = harness
+        .json(
+            "PUT",
+            "/api/v1/notifications/read-all",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        marked["updated"], 1,
+        "only the unread aggregated row is updated"
+    );
+    let (_, unread) = harness
+        .json(
+            "GET",
+            "/api/v1/notifications?unreadOnly=true",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(unread["items"].as_array().expect("items").len(), 0);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/notifications/{}/read",
+                items[0]["id"].as_str().expect("id")
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "already read is not found");
+
+    // Severity threshold and event allowlist filtering.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/notification-subscriptions",
+            Some(&harness.token_a),
+            Some(json!({ "items": [
+                { "channel": "in_app", "minimumSeverity": "critical", "enabled": true,
+                  "eventKinds": ["test"] }
+            ] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let before = notify::inbox(&harness.db.pool, harness.account_a.as_uuid(), 100, false)
+        .await
+        .expect("inbox")
+        .len();
+    notify::publish(
+        &harness.db.pool,
+        "test",
+        "warning",
+        "Filtered warning",
+        Some("filter-warning"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    notify::publish(
+        &harness.db.pool,
+        "job.failure",
+        "critical",
+        "Filtered event kind",
+        Some("filter-kind"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    let after = notify::inbox(&harness.db.pool, harness.account_a.as_uuid(), 100, false)
+        .await
+        .expect("inbox")
+        .len();
+    assert_eq!(after, before, "severity and allowlist suppress delivery");
+    notify::publish(
+        &harness.db.pool,
+        "test",
+        "critical",
+        "Allowed critical",
+        Some("filter-critical"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    let (_, inbox) = harness
+        .json("GET", "/api/v1/notifications", Some(&harness.token_a), None)
+        .await;
+    assert!(
+        inbox["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|item| item["summary"] == "Allowed critical")
+    );
+
+    // Email subscriptions report truthful delivery status without a contact or
+    // SMTP configuration, and with a verified contact but no relay.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/auth/notification-subscriptions",
+            Some(&harness.token_a),
+            Some(json!({ "items": [
+                { "channel": "email", "minimumSeverity": "info", "enabled": true }
+            ] })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    notify::publish(
+        &harness.db.pool,
+        "test",
+        "info",
+        "Email without contact",
+        Some("email-no-contact"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    let (_, admin_rows) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/notifications",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(admin_rows.as_array().expect("rows").iter().any(|row| {
+        row["channel"] == "email" && row["lastErrorClass"] == "no_verified_contact"
+    }));
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    melodee_api::auth::magic_link::add_contact(
+        &harness.db.pool,
+        melodee_api::auth::AccountId::from_public(harness.account_a),
+        "notify@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
+    notify::publish(
+        &harness.db.pool,
+        "test",
+        "info",
+        "Email without relay",
+        Some("email-no-relay"),
+        false,
+        false,
+    )
+    .await
+    .expect("publish");
+    let (_, admin_rows) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/notifications",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(admin_rows.as_array().expect("rows").iter().any(|row| {
+        row["channel"] == "email" && row["lastErrorClass"] == "channel_unconfigured"
+    }));
+
+    // Automation credentials cannot use the interactive notification surface.
+    let (status, issued) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "notify",
+                "purpose": "test",
+                "expiresAtMillis": now.as_millis() + 3_600_000,
+                "scopes": ["operations.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let script = issued["token"].as_str().expect("token");
+    let (status, _) = harness
+        .json("GET", "/api/v1/notifications", Some(script), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn opensubsonic_adapter_uses_canonical_services_and_revocable_credentials() {
+    let harness = Harness::create("subsonic", 1, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let release = harness.release_id.to_hyphenated();
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_a),
+            Some(json!({ "protocol": "subsonic", "label": "Test client" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let secret = created["secret"].as_str().expect("secret").to_owned();
+    let username = created["username"].as_str().expect("username").to_owned();
+    assert_eq!(secret.len(), 64);
+    let (status, listed) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/compatibility-credentials?protocol=subsonic",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed["items"][0]["label"], "Test client");
+    assert!(listed["items"][0].get("secret").is_none());
+
+    let base = format!("/rest/{{operation}}?c=test&v=1.16.1&apiKey={secret}");
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &base
+                .replace("{operation}", "ping.view")
+                .replace("&apiKey", "&f=json&apiKey"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers["content-type"]
+            .to_str()
+            .expect("ct")
+            .starts_with("application/json")
+    );
+    let ping: Value = serde_json::from_slice(&body).expect("ping JSON");
+    assert_eq!(ping["subsonic-response"]["status"], "ok");
+    assert_eq!(ping["subsonic-response"]["version"], "1.16.1");
+    assert_eq!(ping["subsonic-response"]["openSubsonic"], true);
+    assert_eq!(ping["subsonic-response"]["type"], "melodee");
+
+    // XML envelope and escaping, plus credential username/password auth.
+    let mut encoded = String::with_capacity(secret.len() * 2);
+    {
+        use std::fmt::Write as _;
+        for byte in secret.as_bytes() {
+            let _ = write!(encoded, "{byte:02x}");
+        }
+    }
+    let xml_path = format!("/rest/ping.view?c=test&v=1.16.1&u={username}&p=enc:{encoded}");
+    let (status, headers, body) = harness.call("GET", &xml_path, None, None, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers["content-type"]
+            .to_str()
+            .expect("ct")
+            .starts_with("application/xml")
+    );
+    let xml = String::from_utf8(body).expect("xml");
+    assert!(xml.contains("status=\"ok\""));
+    assert!(xml.contains("openSubsonic=\"true\""));
+
+    // Wrong/missing credentials and unsupported token auth are protocol failures.
+    let (status, _, body) = harness
+        .call(
+            "GET",
+            "/rest/ping.view?c=test&v=1.16.1&f=json",
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let error: Value = serde_json::from_slice(&body).expect("error JSON");
+    assert_eq!(error["subsonic-response"]["status"], "failed");
+    assert_eq!(error["subsonic-response"]["error"]["code"], 40);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/rest/ping.view?c=test&v=1.16.1&u={username}&t=deadbeef&s=abcd&f=json"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let auth = format!("apiKey={secret}&f=json");
+    let (_, artists) = harness
+        .call_json(&format!("/rest/getArtists.view?c=test&v=1.16.1&{auth}"))
+        .await;
+    assert_eq!(artists["subsonic-response"]["status"], "ok", "{artists}");
+    let index = artists["subsonic-response"]["artists"]["index"]
+        .as_array()
+        .expect("indexes");
+    assert_ne!(index.len(), 0);
+    let artist_id = index[0]["artist"][0]["id"].as_str().expect("artist");
+    let (_, artist) = harness
+        .call_json(&format!(
+            "/rest/getArtist.view?c=test&v=1.16.1&id={artist_id}&{auth}"
+        ))
+        .await;
+    assert_eq!(
+        artist["subsonic-response"]["artist"]["id"], artist_id,
+        "{artist}"
+    );
+    let (_, album) = harness
+        .call_json(&format!(
+            "/rest/getAlbum.view?c=test&v=1.16.1&id={release}&{auth}"
+        ))
+        .await;
+    assert_eq!(
+        album["subsonic-response"]["album"]["songCount"], 1,
+        "{album}"
+    );
+    let (_, search) = harness
+        .call_json(&format!(
+            "/rest/search3.view?c=test&v=1.16.1&query=Api&{auth}"
+        ))
+        .await;
+    assert_ne!(
+        search["subsonic-response"]["searchResult3"]["song"]
+            .as_array()
+            .expect("songs")
+            .len(),
+        0
+    );
+    let (_, albums) = harness
+        .call_json(&format!(
+            "/rest/getAlbumList2.view?c=test&v=1.16.1&type=newest&{auth}"
+        ))
+        .await;
+    assert_ne!(
+        albums["subsonic-response"]["albumList2"]["album"]
+            .as_array()
+            .unwrap_or_else(|| panic!("albums: {albums}"))
+            .len(),
+        0
+    );
+
+    // Ranged streaming passes through canonical bytes.
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &format!("/rest/stream.view?c=test&v=1.16.1&id={track}&{auth}"),
+            None,
+            None,
+            &[("range", "bytes=0-49")],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::PARTIAL_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    assert_eq!(body.len(), 50);
+    assert!(
+        headers["etag"]
+            .to_str()
+            .expect("etag")
+            .starts_with("\"sha256:")
+    );
+
+    // Favorites and ratings are the same canonical listener facts.
+    let (_, _) = harness
+        .call_json(&format!(
+            "/rest/star.view?c=test&v=1.16.1&id={track}&{auth}"
+        ))
+        .await;
+    let (_, starred) = harness
+        .call_json(&format!("/rest/getStarred2.view?c=test&v=1.16.1&{auth}"))
+        .await;
+    assert!(
+        starred["subsonic-response"]["starred2"]["song"]
+            .as_array()
+            .expect("songs")
+            .iter()
+            .any(|song| song["id"] == track)
+    );
+    let (_, _) = harness
+        .call_json(&format!(
+            "/rest/setRating.view?c=test&v=1.16.1&id={track}&rating=4&{auth}"
+        ))
+        .await;
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["rating"], 4, "rating is visible to the native API");
+    let (_, scrobbled) = harness
+        .call_json(&format!(
+            "/rest/scrobble.view?c=test&v=1.16.1&id={track}&submission=true&{auth}"
+        ))
+        .await;
+    assert_eq!(
+        scrobbled["subsonic-response"]["status"], "ok",
+        "{scrobbled}"
+    );
+    let stored_events: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM listening_event WHERE playback_source = 'opensubsonic'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("scrobbles");
+    assert_eq!(
+        stored_events, 1,
+        "the scrobble is stored under canonical identity"
+    );
+    let (_, _) = harness
+        .call_json(&format!(
+            "/rest/unstar.view?c=test&v=1.16.1&id={track}&{auth}"
+        ))
+        .await;
+
+    // Playlists use the shared occurrence-preserving store.
+    let (status, _, body) = harness
+        .call(
+            "GET",
+            &format!(
+                "/rest/createPlaylist.view?c=test&v=1.16.1&name=Client+Set&songId={track}&{auth}"
+            ),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let created_playlist: Value = serde_json::from_slice(&body).expect("playlist JSON");
+    let playlist_id = created_playlist["subsonic-response"]["playlist"]["id"]
+        .as_str()
+        .expect("playlist id")
+        .to_owned();
+    let (_, detail) = harness
+        .call_json(&format!(
+            "/rest/getPlaylist.view?c=test&v=1.16.1&id={playlist_id}&{auth}"
+        ))
+        .await;
+    assert_eq!(
+        detail["subsonic-response"]["playlist"]["entry"][0]["id"],
+        track
+    );
+    let (_, updated) = harness
+        .call_json(&format!(
+            "/rest/updatePlaylist.view?c=test&v=1.16.1&playlistId={playlist_id}&songIdToAdd={track}&{auth}"
+        ))
+        .await;
+    assert_eq!(updated["subsonic-response"]["status"], "ok", "{updated}");
+    let (_, detail) = harness
+        .call_json(&format!(
+            "/rest/getPlaylist.view?c=test&v=1.16.1&id={playlist_id}&{auth}"
+        ))
+        .await;
+    assert_eq!(
+        detail["subsonic-response"]["playlist"]["entry"]
+            .as_array()
+            .expect("entries")
+            .len(),
+        2,
+        "the same Track occurs twice intentionally"
+    );
+    let (_, _) = harness
+        .call_json(&format!(
+            "/rest/deletePlaylist.view?c=test&v=1.16.1&id={playlist_id}&{auth}"
+        ))
+        .await;
+    let (_, playlists) = harness
+        .call_json(&format!("/rest/getPlaylists.view?c=test&v=1.16.1&{auth}"))
+        .await;
+    assert_eq!(
+        playlists["subsonic-response"]["playlists"]["playlist"]
+            .as_array()
+            .expect("playlists")
+            .len(),
+        0
+    );
+
+    // Cross-account isolation: another account cannot see the private playlist.
+    let (status, other) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_b),
+            Some(json!({ "protocol": "subsonic", "label": "Other" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let other_secret = other["secret"].as_str().expect("secret");
+    let (_, private) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "Private Set", "kind": "static", "visibility": "private" })),
+        )
+        .await;
+    let private_id = private["id"].as_str().expect("id");
+    let (status, _, body) = harness
+        .call(
+            "GET",
+            &format!(
+                "/rest/getPlaylist.view?c=test&v=1.16.1&id={private_id}&apiKey={other_secret}&f=json"
+            ),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "protocol errors use HTTP 200");
+    let failure: Value = serde_json::from_slice(&body).expect("failure JSON");
+    assert_eq!(failure["subsonic-response"]["status"], "failed");
+    assert_eq!(failure["subsonic-response"]["error"]["code"], 70);
+
+    // Revocation is immediate.
+    let credential_id = created["id"].as_str().expect("id");
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/auth/compatibility-credentials/{credential_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/rest/ping.view?c=test&v=1.16.1&{auth}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn jellyfin_music_surface_uses_canonical_items_and_revocable_credentials() {
+    let harness = Harness::create("jellyfin", 1, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let track32 = harness.track_ids[0].as_uuid().simple().to_string();
+    let release32 = harness.release_id.as_uuid().simple().to_string();
+    let account32 = harness.account_a.as_uuid().simple().to_string();
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_a),
+            Some(json!({ "protocol": "jellyfin", "label": "Jellyfin client" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let secret = created["secret"].as_str().expect("secret").to_owned();
+
+    let (status, public) = harness.json("GET", "/System/Info/Public", None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(public["ServerName"], "Melodee");
+    assert_eq!(public["StartupWizardCompleted"], true);
+
+    let (status, session) = harness
+        .json(
+            "POST",
+            "/Users/AuthenticateByName",
+            None,
+            Some(json!({ "Username": account32, "Pw": secret })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["AccessToken"], secret);
+    assert_eq!(session["User"]["Id"], account32);
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/Users/AuthenticateByName",
+            None,
+            Some(json!({ "Username": account32, "Pw": "0".repeat(64) })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let auth = [("x-emby-token", secret.as_str())];
+    let (status, me, _) = {
+        let (status, headers, body) = harness.call("GET", "/Users/Me", None, None, &auth).await;
+        let _ = headers;
+        let value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+        (status, value, body)
+    };
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(me["Id"], account32);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            "/Users/Me",
+            None,
+            None,
+            &[("x-emby-token", "0".repeat(64).as_str())],
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/Users/{account32}/Views"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::UNAUTHORIZED,
+        "an interactive native session is not a protocol credential"
+    );
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/Users/{account32}/Views"),
+            Some(&secret),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the protocol credential is accepted as a Bearer token"
+    );
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &format!("/Users/{account32}/Views"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers["content-type"]
+            .to_str()
+            .expect("ct")
+            .starts_with("application/json")
+    );
+    let views: Value = serde_json::from_slice(&body).expect("views");
+    assert_eq!(views["Items"][0]["CollectionType"], "music");
+    let library = views["Items"][0]["Id"]
+        .as_str()
+        .expect("library")
+        .to_owned();
+
+    let (_, _, body) = harness
+        .call(
+            "GET",
+            &format!("/Items?parentId={library}&includeItemTypes=MusicAlbum"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    let albums: Value = serde_json::from_slice(&body).expect("albums");
+    assert_eq!(albums["Items"][0]["Id"], release32);
+    assert!(
+        albums["Items"][0]["AlbumArtists"][0]["Id"]
+            .as_str()
+            .is_some()
+    );
+    let (_, _, body) = harness
+        .call(
+            "GET",
+            &format!("/Items?parentId={release32}&includeItemTypes=Audio"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    let songs: Value = serde_json::from_slice(&body).expect("songs");
+    assert_eq!(songs["Items"][0]["Id"], track32, "{songs}");
+    assert_eq!(songs["Items"][0]["Type"], "Audio");
+    assert!(songs["Items"][0]["RunTimeTicks"].as_i64().unwrap_or(0) > 0);
+    let (_, _, body) = harness
+        .call(
+            "GET",
+            "/Items?searchTerm=Api&includeItemTypes=Audio",
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    let search: Value = serde_json::from_slice(&body).expect("search");
+    assert!(
+        search["Items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|item| item["Id"] == track32)
+    );
+    let (_, _, body) = harness
+        .call("GET", &format!("/Items/{track32}"), None, None, &auth)
+        .await;
+    let item: Value = serde_json::from_slice(&body).expect("item");
+    assert_eq!(item["Id"], track32);
+    assert_eq!(item["AlbumId"], release32);
+    assert_eq!(item["UserData"]["IsFavorite"], false);
+    assert_eq!(
+        harness
+            .call(
+                "GET",
+                &format!("/Items/{track32}/Images/Primary"),
+                None,
+                None,
+                &auth
+            )
+            .await
+            .0,
+        StatusCode::NOT_FOUND,
+        "no artwork is registered in this fixture"
+    );
+
+    let (status, _, stream) = harness
+        .call(
+            "GET",
+            &format!("/Audio/{track32}/stream"),
+            None,
+            None,
+            &[("x-emby-token", secret.as_str()), ("range", "bytes=0-63")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(stream.len(), 64);
+
+    // Favorites and likes are canonical listener facts.
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/Users/{account32}/FavoriteItems/{track32}"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["favorite"], true);
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/Users/{account32}/FavoriteItems/{track32}"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/Users/{account32}/Items/{track32}/Rating?likes=true"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["rating"], 5);
+
+    // A stopped session records a canonical Jellyfin listening event.
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            "/Sessions/Playing/Stopped",
+            None,
+            Some(json!({ "ItemId": track32, "PositionTicks": 1_000_000_000i64 })),
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM listening_event WHERE playback_source = 'jellyfin'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("events");
+    assert_eq!(events, 1);
+
+    // Playlists use the shared occurrence-preserving store.
+    let (status, _, body) = harness
+        .call(
+            "POST",
+            "/Playlists",
+            None,
+            Some(json!({ "Name": "Jellyfin Set" })),
+            &auth,
+        )
+        .await;
+    let playlist: Value = serde_json::from_slice(&body).expect("playlist");
+    assert_eq!(status, StatusCode::OK, "{playlist}");
+    let playlist_id = playlist["Id"].as_str().expect("playlist id").to_owned();
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            &format!("/Playlists/{playlist_id}/Items?ids={track32}"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, _, body) = harness
+        .call(
+            "GET",
+            &format!("/Playlists/{playlist_id}"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    let detail: Value = serde_json::from_slice(&body).expect("playlist detail");
+    assert_eq!(detail["ChildCount"], 1);
+    assert_eq!(detail["Items"][0]["Id"], track32);
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/Playlists/{playlist_id}"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, _, body) = harness.call("GET", "/Playlists", None, None, &auth).await;
+    let playlists: Value = serde_json::from_slice(&body).expect("playlists");
+    assert_eq!(playlists["TotalRecordCount"], 0);
+
+    // Cross-account isolation.
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/Users/{account32}/Views"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn provider_artwork_fetch_is_allowlisted_bounded_and_imported() {
+    use axum::routing::get;
+    use melodee_api::store::operations;
+    use std::process::Command;
+
+    let harness = Harness::create("provider-artwork", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let source = std::env::temp_dir().join(format!(
+        "melodee-provider-source-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=640x480:d=1",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let image = std::fs::read(&source).expect("image");
+    let _ = std::fs::remove_file(&source);
+    let bytes = axum::body::Bytes::from(image);
+    let app = axum::Router::new().route(
+        "/cover.png",
+        get(move || {
+            let bytes = bytes.clone();
+            async move { ([(axum::http::header::CONTENT_TYPE, "image/png")], bytes) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+
+    let release = harness.release_id.to_hyphenated();
+    let (status, artwork) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}/fetch"),
+            Some(&harness.token_a),
+            Some(serde_json::json!({ "url": format!("http://127.0.0.1:{}/cover.png", address.port()) })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{artwork}");
+    assert_eq!(artwork["width"], 640);
+    let base = artwork["basePath"].as_str().expect("base path");
+    let (status, headers, body) = harness
+        .call(
+            "GET",
+            &format!("{base}/100"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(&body[..2], &[0xFF, 0xD8]);
+
+    // A host outside the explicit allowlist and insecure public HTTP are refused.
+    for url in [
+        "https://example.com/cover.png",
+        "http://127.0.0.1.evil.test/cover.png",
+    ] {
+        let (status, error) = harness
+            .json(
+                "POST",
+                &format!("/api/v1/admin/artworks/release/{release}/fetch"),
+                Some(&harness.token_a),
+                Some(serde_json::json!({ "url": url })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert_eq!(error["error"]["code"], "invalid_provider_url");
+    }
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
+    use melodee_api::store::operations;
+    use std::process::Command;
+
+    fn generate(path: &std::path::Path, color: &str) {
+        let status = Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={color}:s=600x600:d=1"),
+            ])
+            .args(["-frames:v", "1"])
+            .arg(path)
+            .status()
+            .expect("ffmpeg");
+        assert!(status.success());
+    }
+
+    let harness = Harness::create("artwork-budget", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+    let mut bases = Vec::new();
+    for color in ["red", "blue"] {
+        let source = std::env::temp_dir().join(format!(
+            "melodee-budget-{color}-{}-{}.png",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        generate(&source, color);
+        let bytes = std::fs::read(&source).expect("image");
+        let _ = std::fs::remove_file(&source);
+        let (status, _, body) = harness
+            .call_raw(
+                "POST",
+                &format!("/api/v1/admin/artworks/release/{release}"),
+                Some(&harness.token_a),
+                "image/png",
+                bytes,
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let artwork: Value = serde_json::from_slice(&body).expect("artwork");
+        bases.push(artwork["basePath"].as_str().expect("base").to_owned());
+    }
+    let (status, budget) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/artworks/prune-cache",
+            Some(&harness.token_a),
+            Some(json!({ "maxBytes": 1 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{budget}");
+    assert!(budget["beforeBytes"].as_i64().expect("before") > 0);
+    assert_eq!(budget["removedVariants"], 3);
+    assert_eq!(budget["filesRemoved"], 3);
+    // The retired revision's derivatives are gone; the current revision remains
+    // because the source/current artwork is never evicted by this cache budget.
+    let (status, _, _) = harness
+        .call_raw("GET", &format!("{}/100", bases[0]), None, "", Vec::new())
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = harness
+        .call_raw("GET", &format!("{}/100", bases[1]), None, "", Vec::new())
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let remaining: i64 = sqlx::query_scalar("SELECT count(*) FROM artwork_variant")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("remaining");
+    assert_eq!(remaining, 3);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn device_authorization_issues_one_scoped_cli_credential_after_approval() {
+    let harness = Harness::create("device-grant", 1, 1).await;
+    let (status, started) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/code",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    assert_eq!(
+        started["verificationUri"], "http://127.0.0.1:3080/auth/device",
+        "clients must receive an absolute verification URI"
+    );
+    let device_code = started["deviceCode"].as_str().expect("device code");
+    let user_code = started["userCode"].as_str().expect("user code");
+
+    let (status, approval) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/auth/device/approval?userCode={user_code}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approval}");
+    assert_eq!(approval["accountId"], harness.account_a.to_string());
+    assert_eq!(approval["clientId"], "melodee-cli");
+    assert_eq!(approval["scopes"][0], "catalog.read");
+    assert!(approval["expiresAtMs"].is_number());
+    let (status, pending) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/token",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "deviceCode": device_code,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(pending["error"]["code"], "authorization_pending");
+
+    let (status, approved) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/approve",
+            Some(&harness.token_a),
+            Some(serde_json::json!({ "userCode": user_code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    assert_eq!(approved["scopes"][0], "catalog.read");
+
+    let (status, token) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/token",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "deviceCode": device_code,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{token}");
+    let access = token["accessToken"].as_str().expect("access token");
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks", Some(access), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let logins: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_event WHERE kind = 'auth.login' AND reason_code LIKE '%device%'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("device login event");
+    assert_eq!(logins, 1);
+    // One-time consumption.
+    let (status, replay) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/token",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "deviceCode": device_code,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(replay["error"]["code"], "expired_token");
+    // Denial is terminal and yields access_denied without a credential.
+    let (_, denied) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/code",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    let denied_device = denied["deviceCode"].as_str().expect("device code");
+    let denied_user = denied["userCode"].as_str().expect("user code");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/deny",
+            Some(&harness.token_a),
+            Some(serde_json::json!({ "userCode": denied_user })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, denied_poll) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/token",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "deviceCode": denied_device,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(denied_poll["error"]["code"], "access_denied");
+
+    // Approval attempts are budgeted per account in a 15-minute window.
+    let (_, rate_limited_code) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/code",
+            None,
+            Some(serde_json::json!({
+                "clientId": "melodee-cli",
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    let rate_limited_user = rate_limited_code["userCode"].as_str().expect("user code");
+    sqlx::query(
+        "INSERT INTO auth_device_attempt (account_id, attempted_at) \
+         SELECT a.id, now() FROM account a CROSS JOIN generate_series(1, 10) \
+         WHERE a.display_name = 'Api Tester A'",
+    )
+    .execute(&harness.db.pool)
+    .await
+    .expect("attempts");
+    let (status, limited) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/approve",
+            Some(&harness.token_a),
+            Some(serde_json::json!({ "userCode": rate_limited_user })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited["error"]["code"], "too_many_device_attempts");
+
+    // A different client id is rejected before code lookup.
+    let (status, invalid) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/code",
+            None,
+            Some(serde_json::json!({
+                "clientId": "other-client",
+                "scopes": ["catalog.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(invalid["error"]["code"], "invalid_client");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn legacy_reconciliation_reports_candidates_without_writing_catalog() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("legacy-reconcile", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("tracks");
+    let (status, report) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/legacy/reconcile",
+            Some(&harness.token_a),
+            Some(json!({
+                "schemaVersion": 1,
+                "tracks": [
+                    {"Id": "legacy-1", "Title": "Api Song 1", "Duration": 1000},
+                    {"Id": "legacy-2", "Title": "No Such Song", "Duration": 1000},
+                ],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["rows"], 2);
+    assert_eq!(report["matched"], 1);
+    assert_eq!(report["unmatched"], 1);
+    assert_eq!(report["ambiguous"], 0);
+    assert_eq!(report["writes"], false);
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(
+        &document,
+        "/api/v1/admin/legacy/reconcile",
+        "post",
+        200,
+        &report,
+    )
+    .unwrap_or_else(|errors| panic!("legacy reconcile schema failed: {errors:?}\n{report}"));
+    assert_eq!(report["outcomes"][0]["status"], "matched");
+    assert_eq!(
+        report["outcomes"][0]["candidates"][0]["trackId"],
+        harness.track_ids[0].to_hyphenated()
+    );
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(after, before, "reconciliation must not write Catalog rows");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn passkey_registration_rejects_aaguid_outside_the_allowlist() {
+    use base64::Engine;
+
+    let harness = Harness::create_with_options(
+        "passkey-aaguid",
+        1,
+        1,
+        None,
+        Some(vec!["11111111111111111111111111111111".to_owned()]),
+    )
+    .await;
+    let authenticator = TestAuthenticator::new();
+    let (status, challenge) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/start",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let challenge_text = challenge["challenge"].as_str().expect("challenge");
+    let (_, client_data_json) = client_data("webauthn.create", challenge_text);
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/passkeys/register/finish",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "id": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&authenticator.credential_id),
+                "transports": ["internal"],
+                "attestationObject": base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(authenticator.attestation_object()),
+                "clientDataJSON": client_data_json,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+    assert_eq!(error["error"]["code"], "passkey_attestation_not_allowed");
+    let credentials: i64 = sqlx::query_scalar("SELECT count(*) FROM auth_passkey_credential")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("credentials");
+    assert_eq!(credentials, 0);
+
+    harness.cleanup().await;
+}
+
+fn resolve_schema_refs(value: &mut Value, root: &Value) {
+    if let Some(reference) = value.get("$ref").and_then(Value::as_str) {
+        let name = reference
+            .strip_prefix("#/components/schemas/")
+            .expect("only component refs are used");
+        let mut resolved = root["components"]["schemas"][name].clone();
+        resolve_schema_refs(&mut resolved, root);
+        *value = resolved;
+        return;
+    }
+    match value {
+        Value::Object(object) => {
+            for child in object.values_mut() {
+                resolve_schema_refs(child, root);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                resolve_schema_refs(child, root);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn validate_against_published(
+    document: &Value,
+    path: &str,
+    method: &str,
+    status: u16,
+    body: &Value,
+) -> Result<(), Vec<String>> {
+    let mut schema = document["paths"][path][method]["responses"][status.to_string()]["content"]
+        ["application/json"]["schema"]
+        .clone();
+    assert!(
+        !schema.is_null(),
+        "missing schema for {method} {path} {status}"
+    );
+    resolve_schema_refs(&mut schema, document);
+    let validator = jsonschema::options()
+        .should_validate_formats(true)
+        .build(&schema)
+        .expect("schema compiles");
+    validator
+        .validate(body)
+        .map_err(|error| vec![error.to_string()])
+}
+
+fn assert_public_identifiers(value: &Value) {
+    match value {
+        Value::Object(object) => {
+            for (name, child) in object {
+                assert!(
+                    !(name.ends_with("Id") && child.is_number()),
+                    "internal numeric identifier exposed in {name}: {child}"
+                );
+                if matches!(name.as_str(), "streamUrl" | "basePath") {
+                    let text = child.as_str().expect("public URL must be a string");
+                    assert!(
+                        text.split('/')
+                            .any(|segment| { sqlx::types::Uuid::parse_str(segment).is_ok() }),
+                        "public URL {name} must contain a UUID: {text}"
+                    );
+                }
+                if matches!(
+                    name.as_str(),
+                    "id" | "trackId" | "releaseId" | "accountId" | "nextCursor" | "correlationId"
+                ) {
+                    let text = child.as_str().unwrap_or_else(|| {
+                        panic!("public identifier {name} must be a string, got {child}")
+                    });
+                    sqlx::types::Uuid::parse_str(text).unwrap_or_else(|_| {
+                        panic!("public identifier {name} is not a UUID: {text}")
+                    });
+                }
+                assert_public_identifiers(child);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                assert_public_identifiers(child);
+            }
+        }
+        _ => {}
+    }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn serialized_responses_validate_against_published_openapi_schemas() {
+    use sqlx::types::Uuid;
+
+    let harness = Harness::create("contract-schemas", 1, 1).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let release = harness.release_id.to_hyphenated();
+    let track = harness.track_ids[0].to_hyphenated();
+
+    let cases = [
+        ("/api/v1/artists?limit=1", "GET", 200_u16),
+        ("/api/v1/releases?limit=1", "GET", 200),
+        (&format!("/api/v1/releases/{release}"), "GET", 200),
+        ("/api/v1/tracks?limit=1", "GET", 200),
+        (&format!("/api/v1/tracks/{track}"), "GET", 200),
+        (&format!("/api/v1/tracks/{track}/favorite"), "GET", 200),
+        ("/api/v1/favorites?limit=1", "GET", 200),
+        ("/api/v1/search?q=Api", "GET", 200),
+        ("/api/v1/tracks?limit=0", "GET", 400),
+        (
+            "/api/v1/tracks/00000000-0000-4000-8000-000000000000",
+            "GET",
+            404,
+        ),
+    ];
+    for (path, method, status) in cases {
+        let (actual, body) = harness
+            .json(method, path, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(actual.as_u16(), status, "{path}");
+        let schema_path = path.split('?').next().expect("path");
+        let schema_path = if schema_path.contains("/tracks/0000") {
+            "/api/v1/tracks/{track_id}"
+        } else if schema_path.contains(&format!("/tracks/{track}/favorite")) {
+            "/api/v1/tracks/{track_id}/favorite"
+        } else if schema_path.contains(&format!("/releases/{release}")) {
+            "/api/v1/releases/{release_id}"
+        } else if schema_path.contains(&format!("/tracks/{track}")) {
+            "/api/v1/tracks/{track_id}"
+        } else {
+            schema_path
+        };
+        validate_against_published(
+            &document,
+            schema_path,
+            &method.to_ascii_lowercase(),
+            status,
+            &body,
+        )
+        .unwrap_or_else(|errors| panic!("{path} failed schema: {errors:?}\n{body}"));
+        assert_public_identifiers(&body);
+    }
+
+    // Nested Membership.track is the actual TrackRef shape, not full Track.
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let membership_track = &detail["tracks"][0]["track"];
+    assert!(membership_track.get("favorite").is_none());
+    assert_eq!(membership_track.as_object().expect("track ref").len(), 2);
+
+    // Nullability: an unknown duration serializes as JSON null and still
+    // validates against the published `integer|null` schema.
+    sqlx::query(
+        "UPDATE media_asset SET duration_ms = NULL WHERE id = ( \
+            SELECT preferred_asset_id FROM track WHERE public_id = $1)",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("null duration");
+    let (_, unknown_duration) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(unknown_duration["durationMs"].is_null());
+    validate_against_published(
+        &document,
+        "/api/v1/tracks/{track_id}",
+        "get",
+        200,
+        &unknown_duration,
+    )
+    .unwrap_or_else(|errors| panic!("null duration schema failed: {errors:?}"));
+
+    // Error envelopes validate and contain no internal numeric ids.
+    let (_, unauthorized) = harness.json("GET", "/api/v1/tracks", None, None).await;
+    validate_against_published(&document, "/api/v1/tracks", "get", 401, &unauthorized)
+        .unwrap_or_else(|errors| panic!("401 schema failed: {errors:?}\n{unauthorized}"));
+    assert_public_identifiers(&unauthorized);
+
+    // A cursor is a public UUID, never an internal sequence.
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks?limit=1",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    if let Some(cursor) = page.get("nextCursor").and_then(Value::as_str) {
+        Uuid::parse_str(cursor).expect("cursor is a public uuid");
+    }
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn explicit_preferred_switch_preserves_identity_and_favorite_without_auto_upgrade() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("preferred-switch", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track = harness.track_ids[0];
+    let track_text = track.to_hyphenated();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track_text}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, before) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track_text}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let before_digest = before["preferredAsset"]["digest"]
+        .as_str()
+        .expect("digest")
+        .to_owned();
+
+    let (asset_raw, asset_public): (i64, sqlx::types::Uuid) = sqlx::query_as(
+        "INSERT INTO media_asset \
+         (public_id, track_id, digest_algorithm, content_digest, byte_size, media_format, \
+          sample_rate_hz, channel_count, duration_ms, lifecycle_state) \
+         SELECT gen_random_uuid(), id, 'sha256', repeat('b', 64), 1000, 'mp3', \
+                44100, 2, 1000, 'available' \
+         FROM track WHERE public_id = $1 RETURNING id, public_id",
+    )
+    .bind(track.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    sqlx::query(
+        "INSERT INTO asset_location \
+         (asset_id, volume_id, relative_path, byte_size, state, generation, owner_epoch, \
+          published_at, verified_at) \
+         VALUES ($1, $2, $3, 1000, 'verified', 1, $4, now(), now())",
+    )
+    .bind(asset_raw)
+    .bind(harness.space.volume_id)
+    .bind(format!("objects/sha256/preferred/{asset_public}.mp3"))
+    .bind(i64::try_from(harness.space.volume.owner_epoch()).expect("epoch"))
+    .execute(&harness.db.pool)
+    .await
+    .expect("location");
+
+    let (status, body) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/tracks/{track_text}/preferred"),
+            Some(&harness.token_a),
+            Some(json!({ "assetId": asset_public.to_string() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    let (status, after) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track_text}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(after["id"], track_text);
+    assert_eq!(after["favorite"], true);
+    assert_eq!(
+        after["preferredAsset"]["id"],
+        asset_public.to_string(),
+        "explicit accepted asset must be exposed"
+    );
+    assert_ne!(after["preferredAsset"]["digest"], before_digest);
+    let audit: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'track.preferred'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("audit");
+    assert_eq!(audit, 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn queued_storage_move_job_executes_through_the_durable_worker_handler() {
+    use melodee_api::job_handlers::MoveHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::operations;
+    use melodee_domain::jobs::JobKind;
+
+    let harness = Harness::create("move-job", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let (asset_public,): (sqlx::types::Uuid,) = sqlx::query_as(
+        "SELECT a.public_id FROM media_asset a \
+         JOIN track t ON t.preferred_asset_id = a.id WHERE t.public_id = $1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("preferred asset");
+    let asset_text = asset_public.to_string();
+    let (status, queued) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/storage/assets/{asset_text}/move-jobs"),
+            Some(&harness.token_a),
+            Some(json!({ "targetVolumeId": harness.second_volume.public_id().to_hyphenated() })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+    assert_eq!(queued["state"], "queued");
+
+    // The handler opens the mounted source/target by their recorded paths and
+    // executes the same verified copy/switch/reclaim move as the synchronous API.
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let outcome = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "move-worker",
+        &MoveHandler::new(),
+        now,
+        30_000,
+        JobKind::Publish,
+    )
+    .await
+    .expect("run move")
+    .expect("job claimed");
+    assert_eq!(outcome.state, "succeeded", "{outcome:?}");
+    let volume: i64 = sqlx::query_scalar(
+        "SELECT l.volume_id FROM asset_location l \
+         JOIN media_asset a ON a.id = l.asset_id \
+         WHERE a.public_id = $1 AND l.state = 'verified'",
+    )
+    .bind(asset_public)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("moved location");
+    assert_eq!(volume, harness.second_volume_id);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn automation_credential_can_revoke_itself_without_a_session() {
+    let harness = Harness::create("self-revoke", 1, 1).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let issued = melodee_api::auth::automation::issue(
+        &harness.db.pool,
+        melodee_api::auth::AccountId::from_public(harness.account_a),
+        "self-revoke",
+        "self revocation test",
+        &["catalog.read".to_owned()],
+        Timestamp::from_millis(now.as_millis().saturating_add(3_600_000)),
+        "test",
+        now,
+    )
+    .await
+    .expect("token");
+    let token = issued.token.expose();
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            "/api/v1/auth/automation-tokens/self",
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/tracks", Some(token), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    // An interactive session cannot use the self endpoint.
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            "/api/v1/auth/automation-tokens/self",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn provider_circuit_admin_can_list_and_reset_an_open_host() {
+    use melodee_api::store::operations;
+    use melodee_api::store::provider_circuit;
+
+    let harness = Harness::create("provider-circuit", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    for _ in 0..5 {
+        provider_circuit::record_failure(&harness.db.pool, "provider.example", now)
+            .await
+            .expect("failure");
+    }
+    let (status, circuits) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/providers/circuits",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{circuits}");
+    assert_eq!(circuits[0]["host"], "provider.example");
+    assert_eq!(circuits[0]["consecutiveFailures"], 5);
+    assert!(circuits[0]["openedUntilMs"].is_number());
+    assert!(
+        !provider_circuit::allow(&harness.db.pool, "provider.example", now)
+            .await
+            .expect("open")
+    );
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            "/api/v1/admin/providers/circuits/provider.example",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(
+        provider_circuit::allow(&harness.db.pool, "provider.example", now)
+            .await
+            .expect("reset")
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn quarantined_asset_is_unplayable_without_deleting_locations_and_can_be_released() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("quarantine", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track = harness.track_ids[0].to_hyphenated();
+    let (asset,): (sqlx::types::Uuid,) = sqlx::query_as(
+        "SELECT a.public_id FROM media_asset a \
+         JOIN track t ON t.preferred_asset_id = a.id WHERE t.public_id = $1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    let asset = asset.to_string();
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/storage/assets/{asset}/quarantine"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(detail["preferredAsset"]["playable"], false);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let locations: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM asset_location l JOIN media_asset a ON a.id = l.asset_id \
+         WHERE a.public_id = $1",
+    )
+    .bind(sqlx::types::Uuid::parse_str(&asset).expect("uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("locations");
+    assert_eq!(locations, 1, "quarantine retains bytes/locations");
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/storage/assets/{asset}/release-quarantine"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn scheduled_move_payload_runs_through_the_durable_handler() {
+    use melodee_api::job_handlers::MoveHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::operations;
+    use melodee_domain::jobs::JobKind;
+
+    let harness = Harness::create("scheduled-move", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("storage capability");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_jobs",
+        "test-bootstrap",
+    )
+    .await
+    .expect("jobs capability");
+    let (asset,): (sqlx::types::Uuid,) = sqlx::query_as(
+        "SELECT a.public_id FROM media_asset a \
+         JOIN track t ON t.preferred_asset_id = a.id WHERE t.public_id = $1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_millis()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    let payload = json!({
+        "action": "move",
+        "asset": asset.to_string(),
+        "target": harness.second_volume.public_id().to_hyphenated(),
+        "targetOwnerEpoch": harness.second_volume.owner_epoch(),
+    })
+    .to_string();
+    let (status, scheduled) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/job-schedules",
+            Some(&harness.token_a),
+            Some(json!({
+                "kind": "publish",
+                "intervalMs": 86_400_000_u64,
+                "nextRunAtMillis": now.saturating_sub(1_000),
+                "payload": payload,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{scheduled}");
+    let count =
+        operations::enqueue_due_schedules(&harness.db.pool, Timestamp::from_millis(now), 10)
+            .await
+            .expect("enqueue due");
+    assert_eq!(count, 1);
+    let outcome = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "scheduled-move-worker",
+        &MoveHandler::new(),
+        Timestamp::from_millis(now),
+        30_000,
+        JobKind::Publish,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(outcome.state, "succeeded", "{outcome:?}");
+    let volume: i64 = sqlx::query_scalar(
+        "SELECT l.volume_id FROM asset_location l \
+         JOIN media_asset a ON a.id = l.asset_id \
+         WHERE a.public_id = $1 AND l.state = 'verified'",
+    )
+    .bind(asset)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("location");
+    assert_eq!(volume, harness.second_volume_id);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn queued_quarantine_and_release_jobs_change_asset_playability() {
+    use melodee_api::job_handlers::MoveHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let harness = Harness::create("quarantine-job", 1, 1).await;
+    let (asset,): (sqlx::types::Uuid,) = sqlx::query_as(
+        "SELECT a.public_id FROM media_asset a \
+         JOIN track t ON t.preferred_asset_id = a.id WHERE t.public_id = $1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    for (action, expected) in [
+        ("quarantine", "quarantined"),
+        ("release-quarantine", "available"),
+    ] {
+        let payload = json!({ "action": action, "asset": asset.to_string() }).to_string();
+        melodee_api::store::jobs::enqueue_with_argument(
+            &harness.db.pool,
+            JobId::generate(),
+            JobKind::Publish,
+            0,
+            &[],
+            now,
+            &payload,
+        )
+        .await
+        .expect("enqueue");
+        let report = jobs_runtime::run_once_kind(
+            &harness.db.pool,
+            "quarantine-worker",
+            &MoveHandler::new(),
+            now,
+            30_000,
+            JobKind::Publish,
+        )
+        .await
+        .expect("run")
+        .expect("claimed");
+        assert_eq!(report.state, "succeeded", "{report:?}");
+        let state: String =
+            sqlx::query_scalar("SELECT lifecycle_state FROM media_asset WHERE public_id = $1")
+                .bind(asset)
+                .fetch_one(&harness.db.pool)
+                .await
+                .expect("state");
+        assert_eq!(state, expected);
+    }
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn probe_job_verifies_digest_and_quarantines_corrupt_bytes() {
+    use melodee_api::job_handlers::ProbeHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let harness = Harness::create("probe-integrity", 1, 1).await;
+    let (asset, relative): (sqlx::types::Uuid, String) = sqlx::query_as(
+        "SELECT a.public_id, l.relative_path FROM media_asset a \
+         JOIN track t ON t.preferred_asset_id = a.id \
+         JOIN asset_location l ON l.asset_id = a.id \
+         WHERE t.public_id = $1 ORDER BY l.generation DESC LIMIT 1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let payload = json!({ "action": "verify", "asset": asset.to_string() }).to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        JobId::generate(),
+        JobKind::Probe,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "probe-worker",
+        &ProbeHandler::new(),
+        now,
+        30_000,
+        JobKind::Probe,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded", "{report:?}");
+
+    let path = harness
+        .space
+        .volume
+        .object_path(&relative)
+        .expect("object path");
+    std::fs::write(&path, b"corrupted bytes").expect("corrupt");
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        JobId::generate(),
+        JobKind::Probe,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "probe-worker",
+        &ProbeHandler::new(),
+        now,
+        30_000,
+        JobKind::Probe,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_ne!(report.state, "succeeded", "{report:?}");
+    let state: String =
+        sqlx::query_scalar("SELECT lifecycle_state FROM media_asset WHERE public_id = $1")
+            .bind(asset)
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("state");
+    assert_eq!(state, "quarantined");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn c6_admin_and_reporting_responses_validate_against_published_schemas() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("c6-contract", 1, 1).await;
+    for capability in [
+        "admin_reports",
+        "admin_jobs",
+        "admin_storage",
+        "admin_catalog",
+    ] {
+        operations::grant_capability(
+            &harness.db.pool,
+            harness.account_a,
+            capability,
+            "test-bootstrap",
+        )
+        .await
+        .expect("capability");
+    }
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    for (path, schema_path) in [
+        (
+            "/api/v1/admin/reports/catalog",
+            "/api/v1/admin/reports/catalog",
+        ),
+        (
+            "/api/v1/admin/reports/storage",
+            "/api/v1/admin/reports/storage",
+        ),
+        (
+            "/api/v1/admin/reports/quality",
+            "/api/v1/admin/reports/quality",
+        ),
+        ("/api/v1/admin/reports/jobs", "/api/v1/admin/reports/jobs"),
+        (
+            "/api/v1/admin/reports/providers",
+            "/api/v1/admin/reports/providers",
+        ),
+        (
+            "/api/v1/admin/reports/snapshots",
+            "/api/v1/admin/reports/snapshots",
+        ),
+        ("/api/v1/admin/job-controls", "/api/v1/admin/job-controls"),
+        ("/api/v1/admin/job-schedules", "/api/v1/admin/job-schedules"),
+        (
+            "/api/v1/admin/storage/volumes",
+            "/api/v1/admin/storage/volumes",
+        ),
+    ] {
+        let concrete = path.replace("{track_id}", &harness.track_ids[0].to_hyphenated().clone());
+        let (status, body) = harness
+            .json("GET", &concrete, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        validate_against_published(&document, schema_path, "get", 200, &body)
+            .unwrap_or_else(|errors| panic!("{path} schema failed: {errors:?}\n{body}"));
+        assert_public_identifiers(&body);
+    }
+    let (status, corrections) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/corrections/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{corrections}");
+    let (status, import_report) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/corrections/import?dryRun=true",
+            Some(&harness.token_a),
+            Some(corrections),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{import_report}");
+    validate_against_published(
+        &document,
+        "/api/v1/admin/corrections/import",
+        "post",
+        200,
+        &import_report,
+    )
+    .unwrap_or_else(|errors| {
+        panic!("correction import schema failed: {errors:?}\n{import_report}")
+    });
+    assert_eq!(import_report["dryRun"], true);
+    let from = Timestamp::from_millis(1_700_000_000_000);
+    let (status, ingestion) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/ingestion?fromMillis=1700000000000&toMillis=1700086400000&timezone=UTC",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{ingestion}");
+    validate_against_published(
+        &document,
+        "/api/v1/admin/reports/ingestion",
+        "get",
+        200,
+        &ingestion,
+    )
+    .unwrap_or_else(|errors| panic!("ingestion schema failed: {errors:?}\n{ingestion}"));
+
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &harness.db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
+        ),
+    )
+    .await
+    .expect("job");
+    let (status, snapshot) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/jobs/{}", job.public_id().to_hyphenated()),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{snapshot}");
+    validate_against_published(
+        &document,
+        "/api/v1/admin/jobs/{job_id}",
+        "get",
+        200,
+        &snapshot,
+    )
+    .unwrap_or_else(|errors| panic!("job schema failed: {errors:?}\n{snapshot}"));
+    let _ = from;
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn reconcile_job_runs_bounded_legacy_rows_without_catalog_writes() {
+    use melodee_api::job_handlers::ReconcileHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let harness = Harness::create("reconcile-job", 1, 1).await;
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("tracks");
+    let payload = json!({
+        "action": "reconcile",
+        "rows": [{
+            "legacyId": "legacy-job-1",
+            "title": "Api Song 1",
+            "albumId": null,
+            "fileName": null,
+            "durationMs": 1000,
+            "externalIds": {},
+            "deferredFields": [],
+            "unknownFields": []
+        }],
+    })
+    .to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        JobId::generate(),
+        JobKind::Reconcile,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "reconcile-worker",
+        &ReconcileHandler::new(),
+        now,
+        30_000,
+        JobKind::Reconcile,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded", "{report:?}");
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(after, before, "reconcile jobs must not write Catalog rows");
+    let audit: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'legacy.reconcile_job'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("audit");
+    assert_eq!(audit, 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn ingest_job_discovers_and_publishes_a_staged_release_end_to_end() {
+    use melodee_api::job_handlers::IngestHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::{JobId, JobKind};
+    use std::process::Command;
+
+    let harness = Harness::create("ingest-job", 1, 1).await;
+    let release_root = harness.space.volume.root().join("inbound/release-one");
+    std::fs::create_dir_all(&release_root).expect("staging");
+    let audio = release_root.join("01.mp3");
+    let status = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2:sample_rate=44100",
+            "-ac",
+            "2",
+            "-c:a",
+            "libmp3lame",
+            "-b:a",
+            "192k",
+            "-metadata",
+            "title=Inbound Song",
+            "-metadata",
+            "artist=Inbound Artist",
+            "-metadata",
+            "album_artist=Inbound Artist",
+            "-metadata",
+            "album=Inbound Album",
+            "-metadata",
+            "date=2024",
+            "-metadata",
+            "track=1",
+        ])
+        .arg(&audio)
+        .status()
+        .expect("ffmpeg");
+    assert!(status.success(), "ffmpeg metadata fixture");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let payload = json!({
+        "action": "ingest",
+        "volume": harness.space.volume.public_id().to_hyphenated(),
+        "sourcePath": "release-one",
+        "generation": 1,
+        "currentYear": 2026,
+        "mainArtistKind": "group",
+        "creditKind": "group",
+    })
+    .to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        JobId::generate(),
+        JobKind::Ingest,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "ingest-worker",
+        &IngestHandler::new(),
+        now,
+        120_000,
+        JobKind::Ingest,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded", "{report:?}");
+    let (release, track): (sqlx::types::Uuid, sqlx::types::Uuid) = sqlx::query_as(
+        "SELECT r.public_id, t.public_id FROM release r \
+         JOIN release_membership m ON m.release_id = r.id \
+         JOIN track t ON t.id = m.track_id WHERE r.title = 'Inbound Album' LIMIT 1",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("published release/track");
+    assert!(!release.is_nil());
+    let (status, body) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["title"], "Inbound Song");
+    let (status, _, bytes) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!bytes.is_empty(), "published audio must stream");
+
+    let (releases_before, tracks_before, assets_before): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM track),                 (SELECT count(*) FROM media_asset)",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("counts");
+    // Replaying the same inbound discovery is idempotent: it resolves the same
+    // identities and reuses the exact bytes rather than duplicating rows.
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        JobId::generate(),
+        JobKind::Ingest,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("replay enqueue");
+    let replay = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "ingest-worker",
+        &IngestHandler::new(),
+        now,
+        120_000,
+        JobKind::Ingest,
+    )
+    .await
+    .expect("replay run")
+    .expect("claimed");
+    assert_eq!(replay.state, "succeeded", "{replay:?}");
+    let (releases_after, tracks_after, assets_after): (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM release), (SELECT count(*) FROM track),                 (SELECT count(*) FROM media_asset)",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("counts");
+    assert_eq!(
+        (releases_after, tracks_after, assets_after),
+        (releases_before, tracks_before, assets_before)
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn normalize_job_converts_staged_wav_to_the_accepted_mp3_profile() {
+    use melodee_api::job_handlers::NormalizeHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::{JobId, JobKind};
+    use std::process::Command;
+
+    let harness = Harness::create("normalize-job", 1, 1).await;
+    let inbound = harness.space.volume.root().join("inbound");
+    std::fs::create_dir_all(&inbound).expect("inbound");
+    let source = inbound.join("source.wav");
+    let status = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=330:duration=1:sample_rate=44100",
+            "-ac",
+            "2",
+        ])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(status.success(), "ffmpeg wav fixture");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let payload = json!({
+        "action": "normalize",
+        "volume": harness.space.volume.public_id().to_hyphenated(),
+        "sourcePath": "source.wav",
+        "outputPath": "normalized/source.mp3",
+    })
+    .to_string();
+    std::fs::create_dir_all(inbound.join("normalized")).expect("output dir");
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        JobId::generate(),
+        JobKind::Normalize,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "normalize-worker",
+        &NormalizeHandler::new(),
+        now,
+        60_000,
+        JobKind::Normalize,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded", "{report:?}");
+    let facts = melodee_api::media::inspect(&inbound.join("normalized/source.mp3"))
+        .expect("normalized facts");
+    assert!(facts.is_mp3());
+    assert!(facts.matches_target_profile());
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn admin_fixture_matrix_covers_failed_retry_and_asset_lock_lifecycle() {
+    use melodee_api::store::{jobs as jobs_store, operations};
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let harness = Harness::create("admin-fixtures", 1, 1).await;
+    for capability in ["admin_jobs", "admin_catalog"] {
+        operations::grant_capability(
+            &harness.db.pool,
+            harness.account_a,
+            capability,
+            "test-bootstrap",
+        )
+        .await
+        .expect("capability");
+    }
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let job = JobId::generate();
+    jobs_store::enqueue(&harness.db.pool, job, JobKind::Cleanup, 0, &[], now)
+        .await
+        .expect("job");
+    sqlx::query(
+        "UPDATE job SET state = 'failed', failure_class = 'permanent', \
+                reason_code = 'fixture.failed' WHERE public_id = $1",
+    )
+    .bind(job.public_id().as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("fail job");
+    let job_id = job.public_id().to_hyphenated();
+    let (status, retried) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/jobs/{job_id}/retry"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "retry failed fixture" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{retried}");
+    assert_eq!(retried["state"], "queued");
+    let (status, error) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/jobs/{job_id}/retry"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "already queued" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"]["code"], "invalid_state");
+
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/asset-lock"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "protect preferred media" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, locks) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/tracks/{track}/locks"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(locks["assetLocked"], true);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/tracks/{track}/asset-lock"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, locks) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/tracks/{track}/locks"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(locks["assetLocked"], false);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn move_job_refuses_unavailable_target_without_partial_state() {
+    use melodee_api::job_handlers::MoveHandler;
+    use melodee_api::jobs_runtime;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let harness = Harness::create("move-unavailable", 1, 1).await;
+    for capability in ["admin_storage", "admin_jobs"] {
+        melodee_api::store::operations::grant_capability(
+            &harness.db.pool,
+            harness.account_a,
+            capability,
+            "test-bootstrap",
+        )
+        .await
+        .expect("capability");
+    }
+    let (asset,): (sqlx::types::Uuid,) = sqlx::query_as(
+        "SELECT a.public_id FROM media_asset a \
+         JOIN track t ON t.preferred_asset_id = a.id WHERE t.public_id = $1",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("asset");
+    sqlx::query("UPDATE storage_volume SET status = 'locked' WHERE id = $1")
+        .bind(harness.second_volume_id)
+        .execute(&harness.db.pool)
+        .await
+        .expect("lock target");
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let payload = json!({
+        "action": "move",
+        "asset": asset.to_string(),
+        "target": harness.second_volume.public_id().to_hyphenated(),
+        "targetOwnerEpoch": harness.second_volume.owner_epoch(),
+    })
+    .to_string();
+    let job = JobId::generate();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &harness.db.pool,
+        job,
+        JobKind::Publish,
+        0,
+        &[],
+        now,
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let first = jobs_runtime::run_once_kind(
+        &harness.db.pool,
+        "move-worker",
+        &MoveHandler::new(),
+        now,
+        30_000,
+        JobKind::Publish,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_ne!(first.state, "succeeded", "{first:?}");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn readiness_reports_database_and_writable_storage() {
+    let harness = Harness::create("readiness", 1, 1).await;
+    let (status, body) = harness.json("GET", "/readyz", None, None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["status"], "ready");
+    assert_eq!(body["checks"]["database"], "ok");
+    assert_eq!(body["checks"]["storage"], "ok");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn job_inventory_filters_paginates_and_preserves_operational_fields() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("job-inventory", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_jobs",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let (status, queued) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/jobs/ingest",
+            Some(&harness.token_a),
+            Some(json!({
+                "volume": harness.space.volume.public_id().to_hyphenated(),
+                "sourcePath": "inventory-release",
+                "generation": 1,
+                "currentYear": 2026,
+                "mainArtistKind": "group",
+                "creditKind": "group",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{queued}");
+    let job_id = queued["jobId"].as_str().expect("job id").to_owned();
+    let (status, list) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/jobs?limit=1&state=queued&kind=ingest&active=true",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    let items = list["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["id"], job_id);
+    assert_eq!(items[0]["kind"], "ingest");
+    assert_eq!(items[0]["state"], "queued");
+    assert_eq!(items[0]["retryEligible"], false);
+    assert_eq!(items[0]["cancelEligible"], true);
+    assert_eq!(
+        items[0]["storageVolumeId"],
+        harness.space.volume.public_id().to_hyphenated()
+    );
+    assert!(items[0]["correlationId"].is_string());
+    assert!(items[0]["createdAtMs"].as_i64().is_some());
+    assert_eq!(items[0]["processedItems"], serde_json::Value::Null);
+    assert!(list["nextCursor"].is_string());
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/jobs?state=not-a-state",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_job_state");
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/jobs?fromMillis=20&toMillis=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_range");
+
+    let (status, error) = harness
+        .json("GET", "/api/v1/admin/jobs", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"]["code"], "forbidden");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn storage_asset_inventory_is_safe_filterable_and_consistent() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("asset-inventory", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let volume = harness.space.volume.public_id().to_hyphenated();
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, inventory) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/storage/assets?limit=10&volume={volume}&preferred=true&availability=available"
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inventory}");
+    let items = inventory["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1);
+    let asset = &items[0];
+    assert_eq!(asset["trackId"], track);
+    assert_eq!(asset["storageVolumeId"], volume);
+    assert_eq!(asset["preferred"], true);
+    assert_eq!(asset["quarantined"], false);
+    assert_eq!(asset["available"], true);
+    assert_eq!(asset["locationState"], "verified");
+    assert_eq!(asset["mediaFormat"], "mp3");
+    assert!(
+        asset["relativePath"]
+            .as_str()
+            .is_some_and(|path| path.starts_with("objects/"))
+    );
+    assert!(asset.get("mountPath").is_none());
+    assert!(asset.get("mount_path").is_none());
+
+    let (status, filtered) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/assets?track={track}&integrity=verified"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(filtered["items"].as_array().expect("filtered").len(), 1);
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/storage/assets?availability=broken",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_availability");
+
+    let (status, error) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/storage/assets",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(error["error"]["code"], "forbidden");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn refresh_rotates_credentials_detects_replay_and_honors_account_disablement() {
+    let harness = Harness::create("auth-refresh", 1, 1).await;
+    let (status, refreshed) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": harness.token_a })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+    let replacement = refreshed["accessToken"]
+        .as_str()
+        .expect("replacement")
+        .to_owned();
+    assert_ne!(replacement, harness.token_a);
+    assert!(refreshed["expiresAtMillis"].as_u64().is_some());
+    let (status, capabilities) = harness
+        .json("GET", "/api/v1/capabilities", Some(&replacement), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{capabilities}");
+
+    // The consumed credential is replay evidence; the whole family is revoked.
+    let (status, error) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": harness.token_a })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(error["error"]["code"], "unauthenticated");
+    let (status, _) = harness
+        .json("GET", "/api/v1/capabilities", Some(&replacement), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    // A disabled account cannot refresh into a new credential.
+    let disabled = Harness::create("auth-refresh-disabled", 1, 1).await;
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(disabled.account_a.as_uuid())
+        .execute(&disabled.db.pool)
+        .await
+        .expect("disable");
+    let (status, error) = disabled
+        .json(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": disabled.token_a })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(error["error"]["code"], "unauthenticated");
+    disabled.cleanup().await;
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn refresh_recovers_after_access_expiry_and_restores_ranged_playback() {
+    let harness = Harness::create("auth-refresh-expiry", 1, 1).await;
+    sqlx::query(
+        "UPDATE auth_session SET rotate_at = issued_at \
+         WHERE account_id = (SELECT id FROM account WHERE public_id = $1) AND state = 'active'",
+    )
+    .bind(harness.account_a.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("expire access");
+    let (status, _) = harness
+        .json("GET", "/api/v1/capabilities", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, refreshed) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/refresh",
+            None,
+            Some(json!({ "refreshToken": harness.token_a })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{refreshed}");
+    let replacement = refreshed["accessToken"].as_str().expect("token");
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, headers, _body) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(replacement),
+            None,
+            &[("range", "bytes=0-1023")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(headers["accept-ranges"], "bytes");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_refresh_has_one_winner_and_replay_revokes_the_family() {
+    let harness = Harness::create("auth-refresh-concurrent", 1, 1).await;
+    let body = json!({ "refreshToken": harness.token_a });
+    let (left, right) = tokio::join!(
+        harness.json("POST", "/api/v1/auth/refresh", None, Some(body.clone())),
+        harness.json("POST", "/api/v1/auth/refresh", None, Some(body))
+    );
+    let statuses = [left.0, right.0];
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::OK)
+            .count(),
+        1,
+        "{statuses:?}"
+    );
+    assert_eq!(
+        statuses
+            .iter()
+            .filter(|status| **status == StatusCode::UNAUTHORIZED)
+            .count(),
+        1,
+        "{statuses:?}"
+    );
+    let winner = if left.0 == StatusCode::OK {
+        left.1["accessToken"].as_str().expect("left token")
+    } else {
+        right.1["accessToken"].as_str().expect("right token")
+    };
+    let (status, _) = harness
+        .json("GET", "/api/v1/capabilities", Some(winner), None)
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end delivery/retry fixture
+async fn telegram_notifications_are_bounded_retried_and_deduplicated() {
+    use axum::Json;
+    use axum::routing::post;
+    use melodee_api::notify;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    fn now_ms() -> Timestamp {
+        Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
+        )
+    }
+
+    let harness = Harness::create("notify", 1, 1).await;
+    let fail_once = std::sync::Arc::new(AtomicBool::new(false));
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let flag = std::sync::Arc::clone(&fail_once);
+    let capture = std::sync::Arc::clone(&captured);
+    let app = axum::Router::new().route(
+        "/botTEST/sendMessage",
+        post(move |Json(body): Json<serde_json::Value>| {
+            let flag = std::sync::Arc::clone(&flag);
+            let capture = std::sync::Arc::clone(&capture);
+            async move {
+                capture
+                    .lock()
+                    .expect("capture")
+                    .push(body["text"].as_str().unwrap_or_default().to_owned());
+                if flag.load(Ordering::Relaxed) {
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        Json(json!({"ok": false, "error_code": 429})),
+                    );
+                }
+                (StatusCode::OK, Json(json!({"ok": true})))
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("listener");
+    let address = listener.local_addr().expect("address");
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+    let config = notify::TelegramConfig::from_parts(
+        "TEST",
+        "chat",
+        &format!("http://127.0.0.1:{}", address.port()),
+    )
+    .expect("config");
+    assert!(
+        notify::enqueue(
+            &harness.db.pool,
+            "job.failure",
+            "warning",
+            "job 1 failed",
+            Some("notify-1")
+        )
+        .await
+        .expect("enqueue")
+    );
+    assert!(
+        !notify::enqueue(
+            &harness.db.pool,
+            "job.failure",
+            "warning",
+            "job 1 failed",
+            Some("notify-1")
+        )
+        .await
+        .expect("duplicate")
+    );
+    let now = now_ms();
+    assert_eq!(
+        notify::deliver_due(&harness.db.pool, &config, now)
+            .await
+            .expect("deliver"),
+        1
+    );
+    let state: String =
+        sqlx::query_scalar("SELECT state FROM notification_delivery WHERE dedupe_key = 'notify-1'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("state");
+    assert_eq!(state, "sent");
+    assert_eq!(captured.lock().expect("capture").len(), 1);
+
+    fail_once.store(true, Ordering::Relaxed);
+    notify::enqueue(
+        &harness.db.pool,
+        "provider.circuit_open",
+        "critical",
+        "provider circuit opened",
+        Some("notify-2"),
+    )
+    .await
+    .expect("enqueue retry");
+    assert_eq!(
+        notify::deliver_due(
+            &harness.db.pool,
+            &config,
+            Timestamp::from_millis(now_ms().as_millis() + 1_000),
+        )
+        .await
+        .expect("failed delivery"),
+        0
+    );
+    let (state, attempts): (String, i32) = sqlx::query_as(
+        "SELECT state, attempts FROM notification_delivery WHERE dedupe_key = 'notify-2'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("retry row");
+    assert_eq!(state, "queued");
+    assert_eq!(attempts, 1);
+    fail_once.store(false, Ordering::Relaxed);
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_jobs",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let (status, notifications) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/notifications?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{notifications}");
+    assert_eq!(notifications.as_array().expect("notifications").len(), 2);
+    let later = Timestamp::from_millis(now_ms().as_millis() + 10_000);
+    assert_eq!(
+        notify::deliver_due(&harness.db.pool, &config, later)
+            .await
+            .expect("retry delivery"),
+        1
+    );
+    let state: String =
+        sqlx::query_scalar("SELECT state FROM notification_delivery WHERE dedupe_key = 'notify-2'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("state");
+    assert_eq!(state, "sent");
+    notify::enqueue(
+        &harness.db.pool,
+        "test",
+        "info",
+        "suppressed informational event",
+        Some("notify-3"),
+    )
+    .await
+    .expect("enqueue filtered");
+    let critical = config.with_minimum_severity("critical");
+    let _ = notify::deliver_due(
+        &harness.db.pool,
+        &critical,
+        Timestamp::from_millis(now_ms().as_millis() + 20_000),
+    )
+    .await
+    .expect("filtered delivery");
+    let state: String =
+        sqlx::query_scalar("SELECT state FROM notification_delivery WHERE dedupe_key = 'notify-3'")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("filtered state");
+    assert_eq!(state, "suppressed");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn inbound_browse_is_bounded_relative_and_capability_gated() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("inbound-browse", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_storage",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    std::fs::write(harness.space.root.join("inbound-test.mp3"), b"bytes").expect("file");
+    std::fs::create_dir(harness.space.root.join("inbound-dir")).expect("dir");
+    let volume = harness.space.volume.public_id().to_hyphenated();
+    let (status, entries) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/inbound?volume={volume}&limit=10"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{entries}");
+    let entries = entries.as_array().expect("entries");
+    assert!(
+        entries
+            .iter()
+            .any(|entry| entry["name"] == "inbound-test.mp3")
+    );
+    assert!(entries.iter().any(|entry| entry["name"] == "inbound-dir"));
+    let (status, error) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/inbound?volume={volume}&path=../"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_path");
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/storage/inbound?volume={volume}"),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    harness.cleanup().await;
+}

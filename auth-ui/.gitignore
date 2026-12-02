@@ -1,0 +1,8 @@
+node_modules/
+dist/
+
+coverage/
+playwright-report/
+test-results/
+tests/integration/.state/
+tests/integration/.state-container/

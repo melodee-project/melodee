@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "name": "Melodee official revised circular Spectrum badge",
+  "original": "static/img/melodee-badge-original.webp",
+  "originalSha256": "bb6121584f77aed23af7288b707f326626d3384a265931a426b4f63c3adf0d9d",
+  "source": "Owner-supplied asset, 2026-12-01. Byte-for-byte original; resized copies only.",
+  "social": "static/img/social-preview.png",
+  "websiteDesign": "Proposed Spectrum Carbon web adaptation; exact badge is authoritative; website typography/layout are initial design decisions.",
+  "icons": {
+    "static/img/favicon.ico": {
+      "source": "graphics/icons/icon.ico",
+      "sha256": "d6426da9b1c150a77e4ff0f84210e489390ba18b316af0e79ded630c59d00534"
+    },
+    "static/img/favicon-32x32.png": {
+      "source": "graphics/icons/32x32.png",
+      "sha256": "163ac68b99a2382b3805e34bd9072ea3e70e114fb2f85ef6b70688ed02d65c4d"
+    },
+    "static/img/favicon-128x128.png": {
+      "source": "graphics/icons/128x128.png",
+      "sha256": "646943e4a9ade633be9dfeb74112bdec551d73712c9157ec65e6a32e927d1416"
+    },
+    "static/img/apple-touch-icon-180x180.png": {
+      "source": "graphics/logo/png/melodee-circular-badge-512.png",
+      "transform": "180x180 Lanczos scale on opaque white",
+      "sha256": "02a1ded689ef6d263a11c167a0226e436b791a000578024913b66f109628211e"
+    }
+  }
+}

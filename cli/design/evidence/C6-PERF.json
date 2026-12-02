@@ -1,0 +1,42 @@
+{
+  "result": "PASS",
+  "rows": 600000,
+  "csv_bytes": 14777797,
+  "csv_lines": 600001,
+  "wall_seconds": 1.06,
+  "wall_seconds_range": [
+    1.06,
+    1.07
+  ],
+  "peak_rss_kib": 15840,
+  "peak_rss_kib_range": [
+    15832,
+    15912
+  ],
+  "runs": [
+    {
+      "wall_seconds": 1.06,
+      "peak_rss_kib": 15832,
+      "csv_bytes": 14777797,
+      "csv_lines": 600001
+    },
+    {
+      "wall_seconds": 1.06,
+      "peak_rss_kib": 15912,
+      "csv_bytes": 14777797,
+      "csv_lines": 600001
+    },
+    {
+      "wall_seconds": 1.07,
+      "peak_rss_kib": 15840,
+      "csv_bytes": 14777797,
+      "csv_lines": 600001
+    }
+  ],
+  "startup_seconds": {
+    "runs": 5,
+    "min": 0.0043,
+    "max": 0.0051
+  },
+  "fidelity": "loopback fixture; does not qualify real catalog scale"
+}

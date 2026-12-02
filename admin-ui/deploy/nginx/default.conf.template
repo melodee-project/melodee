@@ -1,0 +1,42 @@
+# Internal Admin UI listener. TLS terminates at the system edge, which also owns
+# /api/, /auth/ and root /assets/ for the Auth UI. This server only answers /admin/.
+server {
+    listen ${MELODEE_UI_PORT};
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    access_log off;
+    error_log /var/log/nginx/error.log crit;
+
+    # Hashed bundles are safe to cache for a year.
+    location ^~ /admin/assets/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        try_files $uri =404;
+    }
+
+    # The document and version metadata must never be cached.
+    location = /admin/index.html {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+    location = /admin/version.json {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # SPA routes live under /admin/ and fall back to the admin document.
+    location ^~ /admin/ {
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+        try_files $uri $uri/ /admin/index.html;
+    }
+
+    location = /admin {
+        include /etc/nginx/snippets/security-headers.conf;
+        return 308 /admin/;
+    }
+
+    # Nothing outside /admin/ belongs to this application.
+    location / { return 404; }
+}

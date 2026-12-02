@@ -1,0 +1,111 @@
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+/* Mantine's default dimmed gray.6 is 3.32:1 on white at small sizes. Override
+   the scheme-specific tokens so secondary instructions meet WCAG AA. */
+:root[data-mantine-color-scheme="light"] {
+  --mantine-color-dimmed: var(--mantine-color-gray-7);
+}
+
+:root[data-mantine-color-scheme="dark"] {
+  --mantine-color-dimmed: var(--mantine-color-dark-1);
+}
+
+/* Mantine's default filled hover is one shade lighter (teal.8, 3.94:1 with
+   white). Keep hover visible but accessible with a darker teal. */
+:root[data-mantine-color-scheme="light"],
+:root[data-mantine-color-scheme="dark"] {
+  --mantine-primary-color-filled-hover: #06664a;
+}
+
+/* Account section navigation: visible text, keyboard focus and a non-colour
+   current-page cue. */
+.account-nav {
+  gap: var(--mantine-spacing-xs);
+}
+
+.account-nav-link {
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--mantine-radius-sm);
+  color: var(--mantine-color-text);
+}
+
+.account-nav-link:hover {
+  background: var(--mantine-color-default-hover);
+}
+
+.account-nav-link[aria-current="page"] {
+  background: var(--mantine-color-default);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.account-nav-link:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}
+
+/* Inline links inside prose must be distinguishable without colour alone. */
+p a,
+li a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+/* Standalone branded account-access shell. Palette follows the official
+   Melodee Operations design system: indigo primary, cool neutral canvas and
+   the supplied circular badge asset. */
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  background:
+    radial-gradient(1100px 560px at 50% -12%, rgba(67, 56, 202, 0.16), transparent 68%),
+    var(--mantine-color-body);
+}
+
+.auth-badge {
+  border-radius: 50%;
+  box-shadow: 0 2px 10px rgba(19, 28, 52, 0.16);
+  flex: none;
+}
+
+.auth-wordmark {
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.auth-card {
+  background: var(--mantine-color-body);
+  box-shadow: 0 18px 52px rgba(19, 28, 52, 0.12);
+}
+
+:root[data-mantine-color-scheme="dark"] .auth-card {
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.42);
+}
+
+.auth-footer {
+  padding-top: 2px;
+}
+
+/* Keep focus visible and high contrast on the branded surface. */
+.auth-shell a:focus-visible,
+.auth-shell button:focus-visible,
+.auth-shell input:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 2px;
+}

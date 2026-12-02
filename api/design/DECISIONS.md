@@ -1,0 +1,75 @@
+# Accepted decisions and change control
+
+These decisions record the user's expressed choices and approved direction from the design conversation. Technical mechanics are specified in [SPEC](SPEC.md) and the architecture documents. Open implementation choices appear in [VALIDATION](VALIDATION.md). Historical attachments provide evidence; they do not reinstate superseded C# or Rust behavior.
+
+## Decision register
+
+| ID | Accepted decision | Consequence |
+|---|---|---|
+| D01 | Begin a greenfield CMA redesign; the existing Rust test Catalog is expendable | Reuse useful components selectively. Preserve the C# historical source and media until a controlled migration is authorized |
+| D02 | Use Artist, Release, and Track consistently | Apply the vocabulary in domain code, API, UI, CLI, logs, tests, and docs. Translate external protocol terms only at boundaries |
+| D03 | Canonical identity is separate from source media and placement | Favorites, history, and references attach to canonical entities; files and memberships may change independently |
+| D04 | Present one canonical Release for an underlying original Release | Accepted remasters and eligible studio delta Tracks can contribute to it; commercial editions do not produce a listener-facing edition tree |
+| D05 | Virtual Releases preserve compilations and exclusive content through references | Shared Tracks reuse audio and listener state; genuinely new Tracks remain available even without another Release |
+| D06 | Parse Artist billing into structured credits | Featuring, joint participation, aliases, and actual ensembles are modeled without creating composite Artists from tag strings |
+| D07 | Search for an Artist includes accepted primary and featured participation | Canonical Tracks return once; a feature does not imply ownership of an entire Release |
+| D08 | Every published Release has exactly one main Release Artist | The reserved Various Artists system identity covers confirmed multi-Artist Releases. Soundtrack, Theater, Original Cast, and Classical are classifications |
+| D09 | Deliberate live and materially distinct remix/alternate Tracks can be separate | Preserve their identities and distinguish their presentation, including explicit LIVE labelling where applicable |
+| D10 | `melodee-api` is Rust/PostgreSQL and headless | Admin and auth web assets are separate applications. Internal modules form a cohesive service rather than mandatory microservices |
+| D11 | Admin UI uses React, Vite, Mantine, and React Router v7 | Its audience is administrators and editors. It requires effective Artist/Release/Track search and operational tools |
+| D12 | Retain and refactor the Android and Meloamp clients | API contract changes are allowed; replacing these working clients wholesale is outside the plan |
+| D13 | `melodee-cli` is a general-use API client | Support listener and administrative capabilities, including playlists and user-state import/export; no direct Catalog-database shortcut |
+| D14 | Build narrowly scoped native authentication in `melodee-auth` with a separate auth UI | Support Google, passkeys, magic links, device sessions, and recovery using established libraries. Keep account identity independent of login methods |
+| D15 | No binary objects in any Melodee database, with no exceptions | Filesystem-managed objects only; metadata and references in PostgreSQL; no encoded-payload workaround |
+| D16 | One Catalog spans multiple physical Storage Volumes | NAS/NFS/local paths are storage and capacity concerns. Do not create a logical Library access model |
+| D17 | Normalize accepted non-MP3 audio to MP3 320 kbps CBR at 48 kHz; preserve existing MP3 | Native playback uses preferred stored audio; requested compatibility derivatives remain separate and bounded |
+| D18 | Duplicate prevention, speed, and useful logs are inbound priorities | Resolve before publication and unnecessary conversion; retain accepted new content; ambiguous cases have an actionable review path |
+| D19 | Metadata providers are optional, bounded enrichment dependencies | Use the user's local MusicBrainz-derived decentdb source where configured; support independent online adapters and artwork expansion |
+| D20 | AI may advise uncertain reconciliation | Local or remote inference is optional; deterministic policy and human controls retain authority; no destructive model-only decisions |
+| D21 | MQL underpins every Dynamic Playlist | Server-owned typed validation, authorization, bounded execution, and portable definitions |
+| D22 | Playlists and historical listener state are portable through API and CLI | Preserve concert order/repeats, liked Tracks, ratings, history, and unresolved mappings without duplicate imports |
+| D23 | Genres remain deliberately simple | Fixed ID3-derived vocabulary with a Christmas category, modest aliases, and per-user automatic-playback exclusions |
+| D24 | Charts, listening statistics, native scrobbling, public sharing, OpenSubsonic, and Jellyfin are required for personal production cutover | They are sequenced after foundations but cannot disappear into an indefinite backlog |
+| D25 | Durable embedded background jobs and operational visibility are Core | Persist work, support recovery, separate transient progress from durable business effects, and bound retention |
+| D26 | Administrators configure concurrency for every job type | Effective concurrency also respects global and resource limits; runtime changes have documented drain/pause semantics |
+| D27 | Telegram is Core; Webhooks are backlog | In-app and SMTP notifications remain Core. Delivery is configurable, observable, deduplicated, and bounded |
+| D28 | Container-first operation includes configuration, logging, monitoring, backups, recovery, and upgrades | Restore exercises and migration safety are release requirements, not post-release polish |
+| D29 | Everyday unit testing must be fast | Heavy integration, media, scale, and soak tests are separate. The old 45-minute development feedback loop is unacceptable |
+| D30 | Normalize the Catalog and measure performance rather than copying the existing Rust storage model | Keep evidence and operational history purposeful and bounded; prove database footprint, ingestion latency, and cover delivery at scale |
+| D31 | MQS is a foundational capability with mandatory admission validation, separate metadata/audio assessments and independent CMA identity confidence | Required facts must be resolved before accepted publication; incomplete/ambiguous sources enter resolution/review rather than invented placeholders. A high score cannot bypass validation. |
+| D32 | Use independent, versioned integer evidence masks and deterministic quality scoring | Masks represent facts, not numerical priority; actual weights and improvement thresholds require calibration. Identity and deletion authority never come from MQS alone. |
+| D33 | Reconcile metadata, audio and memberships independently for equivalent Tracks | Preserve validated/locked metadata and stable Track identity; select preferred audio with verified lineage/quality evidence and avoid lossy re-encoding of existing MP3. Ties/uncertainty retain incumbent or review. |
+| D34 | Melodee Catalog is a first-class metadata provider; MQS data is discoverable | Applicable validated local facts receive highest automated trust; manual locks win. Preserve compact source facts and the legacy C# field inventory in normalized ownership, expose quality through API/MQL/CLI/Admin. |
+| D35 | Statistics and Reporting is designed into every applicable subsystem from inception | Capture meaningful committed outcomes and necessary time/identity/coverage facts before real ingestion and playback; reporting is not reconstructed from logs. |
+| D36 | Separate canonical facts, historical aggregates, live metrics and external logs | Bounded retention, replay-safe aggregation, no per-request permanent telemetry, no database binary objects and no mandatory external collector. |
+| D37 | Reporting is a first-class authorized ecosystem capability | Catalog growth, ingestion, CMA/MQS/AIR, listening/Charts, storage, provider and operational metrics through API, CLI and Admin; preserve privacy, define units/coverage, qualify overhead and protect playback. |
+| D38 | Establish `melodee-api` `1.0.0` as the first official API and application release baseline; use Semantic Versioning for the API and `YYYY.M.PATCH` Calendar Versioning for the CLI, Auth UI, Admin UI, Android app and MeloAmp | API releases use `MAJOR.MINOR.PATCH`, preserve `/api/v1`, and reserve MAJOR for breaking contract changes. Applications version from their actual release month, declare API contract/capability compatibility separately, keep Android `versionCode` independent and monotonic, and preserve published upgrade identity. Development-era contract revisions through `1.8.0` remain historical engineering evidence, not supported public API versions. See [ADR 0010](adr/0010-ecosystem-versioning.md). |
+
+## Superseded or rejected alternatives
+
+| Earlier possibility | Current position |
+|---|---|
+| A nullable main Release Artist for Various Artists Releases | Superseded by D08: exactly one required main Release Artist |
+| Preserving all commercial editions and Release Groups as the primary listening model | Superseded by canonical Releases and source provenance |
+| Throwing away compilation identity after harvesting Tracks | Superseded by Virtual Releases with explicit ordered memberships |
+| Creating a special Theater Artist by copying C# substitution behavior | Historical reference only; use classifications and real credits |
+| Preserving the existing Rust database/UI/API merely because they exist | Not required; the greenfield design is the baseline |
+| Rebuilding Android or Meloamp from scratch | Outside the accepted scope |
+| Storing audio, images, or any other binary objects in PostgreSQL | Categorically rejected; not an open optimization question |
+| Treating Storage Volumes as listener access partitions | Rejected; physical storage points serve one Catalog |
+| Calling the current conversion profile 320 VBR | Corrected to the explicit CBR profile in D17 |
+| Putting Webhooks in Core | Superseded by the final notification decision: backlog |
+| Making load testing part of ordinary unit-test execution | Rejected; independent suite and release qualification |
+| Ranking a raw evidence mask as a score or treating a higher MQS as proof of duplicate identity | Rejected by D31–D34; versioned scores and independent CMA evidence govern different decisions |
+| Selecting one whole input as winner for both metadata and audio | Rejected; independently reconcile valid fields, memberships and preferred media |
+| Adding statistics after collecting real content or logging every request in PostgreSQL | Rejected by D35–D37; source capture with bounded facts, summaries and separate metrics/logs |
+| Treating examples of MQL JSON, IDs, commands, timers, or thresholds as final API contracts | Examples inform intent; exact contracts and measurable budgets are validated before implementation |
+
+## Change process
+
+For a changed accepted decision, record the request and rationale, identify affected requirement IDs, update the relevant specification and acceptance cases, and add a changelog entry. Preserve the historical decision with its superseding reference. Do not silently edit one implementation document into conflict with the rest of the baseline.
+
+Implementation discoveries can change candidate tools, indexes, data types, and algorithms without requiring the product decisions to be reopened. Record the evidence in the relevant validation item. If no compliant implementation exists, present the concrete constraint and alternatives; do not invent an exception to a closed requirement.
+
+This baseline defines intended behavior. It does not authorize immediate production deletion, external notification delivery, repository publication, or replacement of historical data. Those operational actions belong to their later execution tasks and cutover procedure.
+

@@ -1,0 +1,1230 @@
+//! `OpenSubsonic` 1.16.1 compatibility adapter (S5-01).
+//!
+//! The adapter translates protocol requests into the shared canonical services and
+//! queries. It never creates a second catalog, listener store or playlist model.
+//! Authentication uses revocable per-device credentials created through the native
+//! API: `apiKey=<secret>` or `u=<account>&p=<secret>` (optionally `enc:` hex).
+//! `t`/`s` token auth is not offered because Melodee stores only a digest and cannot
+//! verify `md5(secret+salt)` without the cleartext secret; the capability matrix
+//! states this explicitly.
+
+#![allow(clippy::implicit_hasher)] // protocol parameter maps are small and exact
+
+use std::collections::HashMap;
+
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use melodee_domain::ids::TrackId;
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::{
+    CompletionStatus, ListeningEvent, PlaybackEventKey, PlaybackSource, Qualification, Timestamp,
+    qualify_play,
+};
+use serde_json::{Value, json};
+use sqlx::types::Uuid;
+use sqlx::{PgPool, Row};
+
+use crate::http::AppState;
+use crate::store::StoreError;
+use crate::store::compat::{self, CompatIdentity};
+use crate::store::playlists::{self, ConcertInfo, NewPlaylist, PlaylistKind, Visibility};
+use crate::store::reporting::{self, NewListeningEvent};
+
+/// Protocol version advertised in every envelope.
+pub const PROTOCOL_VERSION: &str = "1.16.1";
+/// Page-size bound for adapter responses.
+const MAX_PAGE: i64 = 500;
+
+/// Format requested by `f`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Json,
+    Xml,
+}
+
+/// A protocol fault rendered in the requested format.
+#[derive(Debug, Clone)]
+struct Fault {
+    code: u16,
+    message: String,
+}
+
+impl Fault {
+    fn auth(message: &str) -> Self {
+        Self {
+            code: 40,
+            message: message.to_owned(),
+        }
+    }
+
+    fn missing(name: &str) -> Self {
+        Self {
+            code: 10,
+            message: format!("required parameter {name} is missing"),
+        }
+    }
+
+    fn not_found(entity: &str) -> Self {
+        Self {
+            code: 70,
+            message: format!("{entity} not found"),
+        }
+    }
+
+    fn unsupported(message: impl Into<String>) -> Self {
+        Self {
+            code: 0,
+            message: message.into(),
+        }
+    }
+
+    fn generic(message: impl Into<String>) -> Self {
+        Self {
+            code: 0,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<StoreError> for Fault {
+    fn from(error: StoreError) -> Self {
+        match error {
+            StoreError::NotFound => Self::not_found("object"),
+            StoreError::InvalidInput(message) => Self::generic(message),
+            other => Self::generic(other.to_string()),
+        }
+    }
+}
+
+fn now() -> Timestamp {
+    Timestamp::from_millis(crate::http::api::system_now_ms())
+}
+
+fn page(params: &HashMap<String, String>, key: &str, default: i64) -> i64 {
+    params
+        .get(key)
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(default)
+        .clamp(0, MAX_PAGE)
+}
+
+fn escape_xml(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+fn write_element(out: &mut String, name: &str, value: &Value) {
+    match value {
+        Value::Null => {}
+        Value::Array(items) => {
+            for item in items {
+                write_element(out, name, item);
+            }
+        }
+        Value::Object(map) => {
+            out.push('<');
+            out.push_str(name);
+            out.push('>');
+            for (child, child_value) in map {
+                write_element(out, child, child_value);
+            }
+            out.push_str("</");
+            out.push_str(name);
+            out.push('>');
+        }
+        Value::String(text) => {
+            out.push('<');
+            out.push_str(name);
+            out.push('>');
+            out.push_str(&escape_xml(text));
+            out.push_str("</");
+            out.push_str(name);
+            out.push('>');
+        }
+        Value::Number(number) => {
+            out.push('<');
+            out.push_str(name);
+            out.push('>');
+            out.push_str(&number.to_string());
+            out.push_str("</");
+            out.push_str(name);
+            out.push('>');
+        }
+        Value::Bool(value) => {
+            out.push('<');
+            out.push_str(name);
+            out.push('>');
+            out.push_str(if *value { "true" } else { "false" });
+            out.push_str("</");
+            out.push_str(name);
+            out.push('>');
+        }
+    }
+}
+
+fn xml_envelope(payload: &Value) -> String {
+    let mut out = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+         <subsonic-response xmlns=\"http://subsonic.org/restapi\" status=\"ok\" \
+         version=\"{PROTOCOL_VERSION}\" type=\"melodee\" \
+         serverVersion=\"{}\" openSubsonic=\"true\">",
+        env!("CARGO_PKG_VERSION")
+    );
+    if let Value::Object(map) = payload {
+        for (key, value) in map {
+            write_element(&mut out, key, value);
+        }
+    }
+    out.push_str("</subsonic-response>");
+    out
+}
+
+fn success(payload: Value, format: Format) -> Response {
+    let body = match format {
+        Format::Json => json!({ "subsonic-response": envelope_object(payload) }).to_string(),
+        Format::Xml => xml_envelope(&payload),
+    };
+    let content_type = match format {
+        Format::Json => "application/json; charset=utf-8",
+        Format::Xml => "application/xml; charset=utf-8",
+    };
+    (
+        StatusCode::OK,
+        [(header::CONTENT_TYPE, HeaderValue::from_static(content_type))],
+        body,
+    )
+        .into_response()
+}
+
+fn envelope_object(payload: Value) -> Value {
+    let mut root = json!({
+        "status": "ok",
+        "version": PROTOCOL_VERSION,
+        "type": "melodee",
+        "serverVersion": env!("CARGO_PKG_VERSION"),
+        "openSubsonic": true,
+    });
+    if let (Value::Object(root), Value::Object(payload)) = (&mut root, payload) {
+        for (key, value) in payload {
+            root.insert(key, value);
+        }
+    }
+    root
+}
+
+fn failure(fault: &Fault, format: Format) -> Response {
+    let body = match format {
+        Format::Json => json!({
+            "subsonic-response": {
+                "status": "failed",
+                "version": PROTOCOL_VERSION,
+                "type": "melodee",
+                "serverVersion": env!("CARGO_PKG_VERSION"),
+                "openSubsonic": true,
+                "error": { "code": fault.code, "message": fault.message },
+            }
+        })
+        .to_string(),
+        Format::Xml => format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
+             <subsonic-response xmlns=\"http://subsonic.org/restapi\" status=\"failed\" \
+             version=\"{PROTOCOL_VERSION}\" type=\"melodee\" \
+             serverVersion=\"{}\" openSubsonic=\"true\">\
+             <error code=\"{}\" message=\"{}\"/></subsonic-response>",
+            env!("CARGO_PKG_VERSION"),
+            fault.code,
+            escape_xml(&fault.message)
+        ),
+    };
+    let content_type = match format {
+        Format::Json => "application/json; charset=utf-8",
+        Format::Xml => "application/xml; charset=utf-8",
+    };
+    let status = match fault.code {
+        40 | 50 => StatusCode::UNAUTHORIZED,
+        _ => StatusCode::OK,
+    };
+    (
+        status,
+        [(header::CONTENT_TYPE, HeaderValue::from_static(content_type))],
+        body,
+    )
+        .into_response()
+}
+
+fn hex_decode(value: &str) -> Option<String> {
+    if !value.len().is_multiple_of(2) {
+        return None;
+    }
+    let bytes = (0..value.len())
+        .step_by(2)
+        .map(|index| u8::from_str_radix(&value[index..index + 2], 16).ok())
+        .collect::<Option<Vec<u8>>>()?;
+    String::from_utf8(bytes).ok()
+}
+
+async fn authenticate(
+    pool: &PgPool,
+    params: &HashMap<String, String>,
+) -> Result<CompatIdentity, Fault> {
+    if params.contains_key("t") || params.contains_key("s") {
+        return Err(Fault::auth(
+            "token authentication is not supported; use apiKey or p with a compatibility credential",
+        ));
+    }
+    let username = params.get("u");
+    let secret = if let Some(api_key) = params.get("apiKey") {
+        api_key.trim().to_owned()
+    } else {
+        match (username, params.get("p")) {
+            (Some(_), Some(password)) => {
+                let password = password.trim();
+                if let Some(encoded) = password.strip_prefix("enc:") {
+                    hex_decode(encoded).ok_or_else(|| Fault::auth("invalid encoded password"))?
+                } else {
+                    password.to_owned()
+                }
+            }
+            _ => {
+                return Err(Fault::auth("credentials are required (apiKey, or u and p)"));
+            }
+        }
+    };
+    let identity = compat::authenticate(pool, "subsonic", &secret, now())
+        .await
+        .map_err(Fault::from)?
+        .ok_or_else(|| Fault::auth("wrong username or password"))?;
+    if let Some(username) = username {
+        let expected = PublicId::<kind::Account>::from_uuid(identity.account).to_hyphenated();
+        if !username.eq_ignore_ascii_case(&expected) {
+            return Err(Fault::auth("wrong username or password"));
+        }
+    }
+    Ok(identity)
+}
+
+/// Single dispatch point for every `/rest/{operation}` request.
+pub async fn handle(
+    State(state): State<AppState>,
+    Path(operation): Path<String>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    let format = match params.get("f").map(String::as_str) {
+        Some("json") => Format::Json,
+        _ => Format::Xml,
+    };
+    let Some(api) = state.api().cloned() else {
+        return failure(&Fault::generic("native API is not configured"), format);
+    };
+    let operation = operation
+        .strip_suffix(".view")
+        .unwrap_or(&operation)
+        .to_ascii_lowercase();
+    let identity = match authenticate(api.pool(), &params).await {
+        Ok(identity) => identity,
+        Err(fault) => return failure(&fault, format),
+    };
+    match dispatch(&api, &identity, &operation, &params, &headers, format).await {
+        Ok(response) => response,
+        Err(fault) => failure(&fault, format),
+    }
+}
+
+async fn account_key(pool: &PgPool, account: Uuid) -> Result<i64, Fault> {
+    let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
+        .bind(account)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| Fault::from(StoreError::Database(error)))?;
+    row.map(|(id,)| id)
+        .ok_or_else(|| Fault::auth("account not found"))
+}
+
+fn text(row: &sqlx::postgres::PgRow, name: &str) -> String {
+    row.try_get::<Option<String>, _>(name)
+        .ok()
+        .flatten()
+        .unwrap_or_default()
+}
+
+fn opt_text(row: &sqlx::postgres::PgRow, name: &str) -> Option<String> {
+    row.try_get::<Option<String>, _>(name).ok().flatten()
+}
+
+fn uuid_text(row: &sqlx::postgres::PgRow, name: &str) -> Option<String> {
+    row.try_get::<Option<Uuid>, _>(name)
+        .ok()
+        .flatten()
+        .map(|value| value.hyphenated().to_string())
+}
+
+fn song_json(row: &sqlx::postgres::PgRow) -> Value {
+    let duration = row
+        .try_get::<Option<i64>, _>("duration_ms")
+        .ok()
+        .flatten()
+        .unwrap_or(0)
+        / 1000;
+    let track_id = uuid_text(row, "track_id");
+    let cover = uuid_text(row, "artwork_id");
+    let starred = row
+        .try_get::<Option<bool>, _>("starred")
+        .ok()
+        .flatten()
+        .unwrap_or(false);
+    let rating = row
+        .try_get::<Option<i16>, _>("rating")
+        .ok()
+        .flatten()
+        .unwrap_or(0);
+    let mut song = json!({
+        "id": track_id,
+        "isDir": false,
+        "title": text(row, "title"),
+        "album": text(row, "release_title"),
+        "artist": text(row, "artist_name"),
+        "track": row.try_get::<Option<i32>, _>("position").ok().flatten().unwrap_or(0),
+        "year": row.try_get::<Option<i32>, _>("year").ok().flatten().unwrap_or(0),
+        "genre": opt_text(row, "genre"),
+        "coverArt": cover,
+        "size": row.try_get::<Option<i64>, _>("byte_size").ok().flatten().unwrap_or(0),
+        "contentType": opt_text(row, "media_format").map(|format| format!("audio/{format}")),
+        "suffix": opt_text(row, "media_format"),
+        "duration": duration,
+        "type": "music",
+        "isVideo": false,
+        "userRating": rating,
+    });
+    if starred {
+        song["starred"] = json!(opt_text(row, "favorited_at"));
+    }
+    if let Some(album) = uuid_text(row, "release_id") {
+        song["albumId"] = json!(album);
+    }
+    if let Some(artist) = uuid_text(row, "artist_id") {
+        song["artistId"] = json!(artist);
+    }
+    song
+}
+
+const SONG_SELECT: &str = "SELECT t.public_id AS track_id, t.title, \
+     m.duration_ms, m.byte_size, m.media_format, \
+     r.public_id AS release_id, r.title AS release_title, r.original_year AS year, \
+     ar.public_id AS artist_id, ar.display_name AS artist_name, mbr.position, \
+     (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id \
+       WHERE tg.track_id = t.id ORDER BY g.name LIMIT 1) AS genre, \
+     aw.public_id AS artwork_id, \
+     (f.track_id IS NOT NULL) AS starred, \
+     (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint::text AS favorited_at, \
+     tr.rating \
+     FROM track t \
+     LEFT JOIN LATERAL (SELECT mbr.* FROM release_membership mbr \
+                         WHERE mbr.track_id = t.id ORDER BY mbr.release_id, mbr.position \
+                         LIMIT 1) mbr ON TRUE \
+     LEFT JOIN release r ON r.id = mbr.release_id \
+     LEFT JOIN artist ar ON ar.id = r.main_artist_id \
+     LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
+     LEFT JOIN artwork aw ON aw.owner_kind = 'track' \
+          AND aw.owner_public_id = t.public_id AND aw.retired_at IS NULL \
+     LEFT JOIN track_favorite f ON f.track_id = t.id AND f.account_id = $1 \
+     LEFT JOIN track_rating tr ON tr.track_id = t.id AND tr.account_id = $1 \
+     WHERE t.retired_at IS NULL";
+
+async fn songs_by_ids(pool: &PgPool, account: i64, ids: &[Uuid]) -> Result<Vec<Value>, Fault> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = format!("{SONG_SELECT} AND t.public_id = ANY($2)");
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(account)
+        .bind(ids)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| Fault::from(StoreError::Database(error)))?;
+    let by_id: HashMap<String, Value> = rows
+        .iter()
+        .map(|row| {
+            let id = uuid_text(row, "track_id").unwrap_or_default();
+            (id, song_json(row))
+        })
+        .collect();
+    Ok(ids
+        .iter()
+        .filter_map(|id| by_id.get(&id.to_string()).cloned())
+        .collect())
+}
+
+fn album_json(row: &sqlx::postgres::PgRow) -> Value {
+    json!({
+        "id": uuid_text(row, "release_id"),
+        "name": text(row, "title"),
+        "artist": text(row, "artist_name"),
+        "artistId": uuid_text(row, "artist_id"),
+        "songCount": row.try_get::<i64, _>("song_count").unwrap_or(0),
+        "duration": row.try_get::<i64, _>("duration_seconds").unwrap_or(0),
+        "created": opt_text(row, "created"),
+        "year": row.try_get::<Option<i32>, _>("year").ok().flatten().unwrap_or(0),
+        "coverArt": uuid_text(row, "artwork_id"),
+    })
+}
+
+const ALBUM_SELECT: &str = "SELECT r.public_id AS release_id, r.title, r.original_year AS year, \
+     ar.public_id AS artist_id, ar.display_name AS artist_name, \
+     (SELECT count(*)::bigint FROM release_membership mbr WHERE mbr.release_id = r.id) AS song_count, \
+     (SELECT COALESCE(sum(m.duration_ms), 0)::bigint / 1000 FROM release_membership mbr \
+        JOIN media_asset m ON m.id = (SELECT preferred_asset_id FROM track WHERE id = mbr.track_id) \
+        WHERE mbr.release_id = r.id) AS duration_seconds, \
+     (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint::text AS created, \
+     (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'release' \
+        AND aw.owner_public_id = r.public_id AND aw.retired_at IS NULL LIMIT 1) AS artwork_id \
+     FROM release r LEFT JOIN artist ar ON ar.id = r.main_artist_id \
+     WHERE r.retired_at IS NULL";
+
+async fn albums_by_ids(pool: &PgPool, ids: &[Uuid]) -> Result<Vec<Value>, Fault> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = format!("{ALBUM_SELECT} AND r.public_id = ANY($1)");
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(ids)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| Fault::from(StoreError::Database(error)))?;
+    Ok(rows.iter().map(album_json).collect())
+}
+
+fn artist_json(row: &sqlx::postgres::PgRow) -> Value {
+    json!({
+        "id": uuid_text(row, "artist_id"),
+        "name": text(row, "display_name"),
+        "albumCount": row.try_get::<i64, _>("album_count").unwrap_or(0),
+        "coverArt": uuid_text(row, "artwork_id"),
+    })
+}
+
+async fn playlist_json(
+    pool: &PgPool,
+    account: Uuid,
+    account_key: i64,
+    summary: &playlists::PlaylistSummary,
+) -> Result<Value, Fault> {
+    let detail = playlists::detail(pool, account, summary.public_id)
+        .await
+        .map_err(Fault::from)?
+        .ok_or_else(|| Fault::not_found("playlist"))?;
+    let ids: Vec<Uuid> = detail
+        .entries
+        .iter()
+        .map(|entry| entry.track.as_uuid())
+        .collect();
+    let songs = songs_by_ids(pool, account_key, &ids).await?;
+    json!({
+        "id": summary.public_id.to_hyphenated(),
+        "name": summary.title,
+        "comment": summary.description,
+        "owner": summary.owner.to_hyphenated(),
+        "public": matches!(summary.visibility, Visibility::Public),
+        "songCount": summary.entry_count,
+        "duration": songs.iter().map(|song| song["duration"].as_i64().unwrap_or(0)).sum::<i64>(),
+        "created": summary.updated_at_ms,
+        "changed": summary.updated_at_ms,
+        "entry": detail.entries.iter().zip(songs.iter()).map(|(entry, song)| {
+            let mut value = song.clone();
+            value["id"] = json!(entry.track.to_hyphenated());
+            value["title"] = json!(entry.title);
+            value
+        }).collect::<Vec<_>>(),
+    })
+    .pipe(Ok)
+}
+
+trait Pipe: Sized {
+    fn pipe<T>(self, function: impl FnOnce(Self) -> T) -> T {
+        function(self)
+    }
+}
+impl<T> Pipe for T {}
+
+#[allow(clippy::too_many_lines)] // one protocol dispatch table
+async fn dispatch(
+    api: &crate::http::api::NativeApi,
+    identity: &CompatIdentity,
+    operation: &str,
+    params: &HashMap<String, String>,
+    headers: &HeaderMap,
+    format: Format,
+) -> Result<Response, Fault> {
+    let _ = identity;
+    let pool = api.pool();
+    let account = identity.account;
+    let key = account_key(pool, account).await?;
+    let empty = json!({});
+    match operation {
+        "ping" => {}
+        "getlicense" => return Ok(success(json!({"license": {"valid": true}}), format)),
+        "getopensubsonicextensions" => {
+            return Ok(success(
+                json!({"openSubsonicExtensions": [
+                    {"name": "apiKeyAuthentication", "versions": [1]}
+                ]}),
+                format,
+            ));
+        }
+        "getuser" => {
+            let username = PublicId::<kind::Account>::from_uuid(account).to_hyphenated();
+            return Ok(success(
+                json!({"user": {
+                    "username": username,
+                    "email": "",
+                    "scrobblingEnabled": true,
+                    "adminRole": false,
+                    "settingsRole": false,
+                    "downloadRole": false,
+                    "uploadRole": false,
+                    "playlistRole": true,
+                    "coverArtRole": false,
+                    "commentRole": false,
+                    "podcastRole": false,
+                    "streamRole": true,
+                    "jukeboxRole": false,
+                    "shareRole": false,
+                }}),
+                format,
+            ));
+        }
+        "getmusicfolders" => {
+            return Ok(success(
+                json!({"musicFolders": {"musicFolder": [{"id": 1, "name": "Melodee"}]}}),
+                format,
+            ));
+        }
+        "getartists" => {
+            let rows = sqlx::query(
+                "SELECT ar.public_id AS artist_id, ar.display_name, \
+                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
+                          AND r2.retired_at IS NULL) AS album_count, \
+                        (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
+                          AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL \
+                          LIMIT 1) AS artwork_id \
+                 FROM artist ar WHERE ar.kind <> 'system' \
+                 ORDER BY ar.name_key LIMIT 2000",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let mut indexes: Vec<(String, Vec<Value>)> = Vec::new();
+            for row in &rows {
+                let name = text(row, "display_name");
+                let letter = name
+                    .chars()
+                    .next()
+                    .map(|ch| ch.to_uppercase().to_string())
+                    .filter(|value| value.chars().all(char::is_alphanumeric))
+                    .unwrap_or_else(|| "#".to_owned());
+                if let Some((_, artists)) = indexes.iter_mut().find(|(key, _)| *key == letter) {
+                    artists.push(artist_json(row));
+                } else {
+                    indexes.push((letter, vec![artist_json(row)]));
+                }
+            }
+            return Ok(success(
+                json!({"artists": {
+                    "ignoredArticles": "The El La Los Las Le Les",
+                    "index": indexes.into_iter().map(|(name, artist)| json!({
+                        "name": name, "artist": artist
+                    })).collect::<Vec<_>>(),
+                }}),
+                format,
+            ));
+        }
+        "getartist" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let artist =
+                PublicId::<kind::Artist>::parse(raw).map_err(|_| Fault::not_found("artist"))?;
+            let row = sqlx::query(
+                "SELECT ar.public_id AS artist_id, ar.display_name, \
+                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
+                          AND r2.retired_at IS NULL) AS album_count \
+                 FROM artist ar WHERE ar.public_id = $1",
+            )
+            .bind(artist.as_uuid())
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let Some(row) = row else {
+                return Err(Fault::not_found("artist"));
+            };
+            let albums = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{ALBUM_SELECT} AND r.main_artist_id = (SELECT id FROM artist WHERE public_id = $1) \
+                 ORDER BY r.original_year NULLS LAST, r.title LIMIT {MAX_PAGE}"
+            )))
+            .bind(artist.as_uuid())
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let mut artist_value = artist_json(&row);
+            artist_value["album"] = json!(albums.iter().map(album_json).collect::<Vec<_>>());
+            return Ok(success(json!({"artist": artist_value}), format));
+        }
+        "getalbum" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let release =
+                PublicId::<kind::Release>::parse(raw).map_err(|_| Fault::not_found("album"))?;
+            let album = albums_by_ids(pool, &[release.as_uuid()]).await?;
+            let Some(mut album) = album.into_iter().next() else {
+                return Err(Fault::not_found("album"));
+            };
+            let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{SONG_SELECT} AND r.public_id = $2 ORDER BY mbr.position LIMIT {MAX_PAGE}"
+            )))
+            .bind(key)
+            .bind(release.as_uuid())
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            album["song"] = json!(rows.iter().map(song_json).collect::<Vec<_>>());
+            return Ok(success(json!({"album": album}), format));
+        }
+        "getalbumlist2" => {
+            let kind = params.get("type").map_or("newest", String::as_str);
+            let size = page(params, "size", 50).clamp(1, MAX_PAGE);
+            let offset = page(params, "offset", 0);
+            let order = match kind {
+                "alphabeticalByName" => "r.title_key ASC",
+                "alphabeticalByArtist" => "ar.name_key ASC NULLS LAST, r.title_key ASC",
+                "random" => "random()",
+                "recent" | "newest" => "r.created_at DESC",
+                "frequent" => {
+                    "(SELECT count(*)::bigint FROM listening_event le \
+                    JOIN release_membership mbr2 ON mbr2.track_id = le.track_id \
+                    WHERE mbr2.release_id = r.id AND le.qualification = 'qualified') DESC, \
+                    r.created_at DESC"
+                }
+                _ => {
+                    return Err(Fault::generic(format!(
+                        "albumList2 type {kind:?} is not supported"
+                    )));
+                }
+            };
+            let query = format!("{ALBUM_SELECT} ORDER BY {order} LIMIT $1 OFFSET $2");
+            let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+                .bind(size)
+                .bind(offset)
+                .fetch_all(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"albumList2": {"album": rows.iter().map(album_json).collect::<Vec<_>>()}}),
+                format,
+            ));
+        }
+        "getrandomsongs" => {
+            let size = page(params, "size", 10).clamp(1, MAX_PAGE);
+            let query = format!("{SONG_SELECT} ORDER BY random() LIMIT $2");
+            let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+                .bind(key)
+                .bind(size)
+                .fetch_all(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"randomSongs": {"song": rows.iter().map(song_json).collect::<Vec<_>>()}}),
+                format,
+            ));
+        }
+        "search3" => {
+            let query = params.get("query").cloned().unwrap_or_default();
+            let pattern = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
+            let artists = sqlx::query(
+                "SELECT ar.public_id AS artist_id, ar.display_name, \
+                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id) AS album_count \
+                 FROM artist ar WHERE ar.display_name ILIKE $1 ESCAPE '\\' ORDER BY ar.name_key \
+                 LIMIT $2",
+            )
+            .bind(&pattern)
+            .bind(page(params, "artistCount", 20).clamp(0, MAX_PAGE))
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let albums = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{ALBUM_SELECT} AND r.title ILIKE $1 ESCAPE '\\' ORDER BY r.title_key \
+                 LIMIT $2"
+            )))
+            .bind(&pattern)
+            .bind(page(params, "albumCount", 20).clamp(0, MAX_PAGE))
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let songs = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{SONG_SELECT} AND t.title ILIKE $2 ESCAPE '\\' ORDER BY t.title_key LIMIT $3"
+            )))
+            .bind(key)
+            .bind(&pattern)
+            .bind(page(params, "songCount", 20).clamp(0, MAX_PAGE))
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"searchResult3": {
+                    "artist": artists.iter().map(artist_json).collect::<Vec<_>>(),
+                    "album": albums.iter().map(album_json).collect::<Vec<_>>(),
+                    "song": songs.iter().map(song_json).collect::<Vec<_>>(),
+                }}),
+                format,
+            ));
+        }
+        "getgenres" => {
+            let rows = sqlx::query(
+                "SELECT g.name, (SELECT count(*)::bigint FROM track_genre tg \
+                                    WHERE tg.genre_id = g.id) AS song_count \
+                 FROM genre g ORDER BY g.name LIMIT 500",
+            )
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"genres": {"genre": rows.iter().map(|row| json!({
+                    "value": text(row, "name"),
+                    "songCount": row.try_get::<i64, _>("song_count").unwrap_or(0),
+                    "albumCount": 0,
+                })).collect::<Vec<_>>()}}),
+                format,
+            ));
+        }
+        "getsongsbygenre" => {
+            let Some(genre) = params.get("genre") else {
+                return Err(Fault::missing("genre"));
+            };
+            let query = format!(
+                "{SONG_SELECT} AND EXISTS (SELECT 1 FROM track_genre tg JOIN genre g ON g.id = tg.genre_id \
+                  WHERE tg.track_id = t.id AND lower(g.name) = lower($2)) \
+                 ORDER BY t.title_key LIMIT $3 OFFSET $4"
+            );
+            let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+                .bind(key)
+                .bind(genre)
+                .bind(page(params, "count", 50).clamp(1, MAX_PAGE))
+                .bind(page(params, "offset", 0))
+                .fetch_all(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"songsByGenre": {"song": rows.iter().map(song_json).collect::<Vec<_>>()}}),
+                format,
+            ));
+        }
+        "getstarred2" => {
+            let songs = sqlx::query(sqlx::AssertSqlSafe(format!(
+                "{SONG_SELECT} AND f.track_id IS NOT NULL ORDER BY f.favorited_at DESC LIMIT 500"
+            )))
+            .bind(key)
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"starred2": {
+                    "artist": [], "album": [],
+                    "song": songs.iter().map(song_json).collect::<Vec<_>>(),
+                }}),
+                format,
+            ));
+        }
+        "star" | "unstar" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let track =
+                PublicId::<kind::Track>::parse(raw).map_err(|_| Fault::not_found("song"))?;
+            if operation == "star" {
+                sqlx::query(
+                    "INSERT INTO track_favorite (account_id, track_id, source) \
+                     SELECT $1, id, 'subsonic' FROM track WHERE public_id = $2 \
+                     ON CONFLICT (account_id, track_id) DO NOTHING",
+                )
+                .bind(key)
+                .bind(track.as_uuid())
+                .execute(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            } else {
+                sqlx::query(
+                    "DELETE FROM track_favorite WHERE account_id = $1 AND track_id = \
+                     (SELECT id FROM track WHERE public_id = $2)",
+                )
+                .bind(key)
+                .bind(track.as_uuid())
+                .execute(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            }
+            return Ok(success(empty, format));
+        }
+        "setrating" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let track =
+                PublicId::<kind::Track>::parse(raw).map_err(|_| Fault::not_found("song"))?;
+            let rating = params
+                .get("rating")
+                .and_then(|value| value.parse::<i16>().ok())
+                .ok_or_else(|| Fault::missing("rating"))?;
+            let id: Option<(i64,)> = sqlx::query_as("SELECT id FROM track WHERE public_id = $1")
+                .bind(track.as_uuid())
+                .fetch_optional(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let Some((id,)) = id else {
+                return Err(Fault::not_found("song"));
+            };
+            let track_id = TrackId::new(id).map_err(|_| Fault::not_found("song"))?;
+            if rating == 0 {
+                crate::store::listener::remove_rating(pool, account, track_id)
+                    .await
+                    .map_err(Fault::from)?;
+            } else {
+                crate::store::listener::set_rating(pool, account, track_id, rating, "subsonic")
+                    .await
+                    .map_err(Fault::from)?;
+            }
+            return Ok(success(empty, format));
+        }
+        "scrobble" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let track =
+                PublicId::<kind::Track>::parse(raw).map_err(|_| Fault::not_found("song"))?;
+            let submission = params
+                .get("submission")
+                .is_none_or(|value| value != "false");
+            if !submission {
+                return Ok(success(empty, format));
+            }
+            let time = params
+                .get("time")
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or_else(|| now().as_millis());
+            let id: Option<(i64,)> = sqlx::query_as("SELECT id FROM track WHERE public_id = $1")
+                .bind(track.as_uuid())
+                .fetch_optional(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let Some((id,)) = id else {
+                return Err(Fault::not_found("song"));
+            };
+            let duration: Option<(Option<i64>,)> = sqlx::query_as(
+                "SELECT m.duration_ms FROM track t LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
+                 WHERE t.id = $1",
+            )
+            .bind(id)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let duration = duration
+                .and_then(|(value,)| value)
+                .filter(|value| *value > 0)
+                .ok_or_else(|| Fault::generic("the track has no verified duration"))?;
+            let played_ms = u64::try_from(duration).unwrap_or(0);
+            let occurred_at = Timestamp::from_millis(time);
+            let key = PlaybackEventKey::new("subsonic", &format!("scrobble:{id}:{time}"))
+                .map_err(|error| Fault::generic(error.to_string()))?;
+            let policy = api.policy();
+            let event = ListeningEvent {
+                key,
+                listener_namespace: "account".to_owned(),
+                listener_id: account.to_string(),
+                track: TrackId::new(id).map_err(|_| Fault::not_found("song"))?,
+                membership: None,
+                occurred_at,
+                played_ms,
+                source: PlaybackSource::OpenSubsonic,
+                completion: CompletionStatus::Completed,
+                policy_revision: policy.revision,
+            };
+            let qualification = qualify_play(&event, u64::try_from(duration).ok(), &policy);
+            let (name, revision) = match qualification {
+                Qualification::Qualified { .. } => ("qualified", policy.revision),
+                Qualification::NotQualified { .. } => ("not_qualified", policy.revision),
+                Qualification::UnknownCoverage => ("unknown_coverage", policy.revision),
+            };
+            reporting::record_listening_event(
+                pool,
+                &NewListeningEvent {
+                    listener_namespace: "account",
+                    listener_id: &account.to_string(),
+                    event_namespace: event.key.namespace(),
+                    event_value: event.key.value(),
+                    track: event.track,
+                    played_ms,
+                    source: PlaybackSource::OpenSubsonic.as_str(),
+                    completion: "completed",
+                    qualification: name,
+                    policy_revision: revision,
+                    occurred_at,
+                },
+            )
+            .await
+            .map_err(Fault::from)?;
+            return Ok(success(empty, format));
+        }
+        "getplaylists" => {
+            let list = playlists::list(pool, account, None, 200)
+                .await
+                .map_err(Fault::from)?;
+            let mut items = Vec::new();
+            for summary in list {
+                items.push(json!({
+                    "id": summary.public_id.to_hyphenated(),
+                    "name": summary.title,
+                    "comment": summary.description,
+                    "owner": summary.owner.to_hyphenated(),
+                    "public": matches!(summary.visibility, Visibility::Public),
+                    "songCount": summary.entry_count,
+                    "duration": 0,
+                    "created": summary.updated_at_ms,
+                    "changed": summary.updated_at_ms,
+                }));
+            }
+            return Ok(success(json!({"playlists": {"playlist": items}}), format));
+        }
+        "getplaylist" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let playlist =
+                PublicId::<kind::Playlist>::parse(raw).map_err(|_| Fault::not_found("playlist"))?;
+            let summary = playlists::fetch_summary(pool, account, playlist)
+                .await
+                .map_err(Fault::from)?
+                .ok_or_else(|| Fault::not_found("playlist"))?;
+            let value = playlist_json(pool, account, key, &summary).await?;
+            return Ok(success(json!({"playlist": value}), format));
+        }
+        "createplaylist" => {
+            let name = params
+                .get("name")
+                .filter(|value| !value.trim().is_empty())
+                .ok_or_else(|| Fault::missing("name"))?;
+            let created = playlists::create(
+                pool,
+                account,
+                now(),
+                &NewPlaylist {
+                    title: name.clone(),
+                    description: params.get("comment").cloned(),
+                    kind: PlaylistKind::Static,
+                    visibility: Visibility::Private,
+                    mql_query: None,
+                    concert: ConcertInfo::default(),
+                },
+            )
+            .await
+            .map_err(Fault::from)?;
+            let mut revision = created.revision;
+            for raw in params
+                .get("songId")
+                .map_or_else(Vec::new, |value| value.split(',').collect())
+            {
+                let track =
+                    PublicId::<kind::Track>::parse(raw).map_err(|_| Fault::not_found("song"))?;
+                let (next, _) = playlists::add_entry(
+                    pool,
+                    account,
+                    now(),
+                    created.public_id,
+                    revision,
+                    track,
+                    None,
+                    None,
+                    None,
+                )
+                .await
+                .map_err(Fault::from)?;
+                revision = next;
+            }
+            let summary = playlists::fetch_summary(pool, account, created.public_id)
+                .await
+                .map_err(Fault::from)?
+                .ok_or_else(|| Fault::not_found("playlist"))?;
+            let value = playlist_json(pool, account, key, &summary).await?;
+            return Ok(success(json!({"playlist": value}), format));
+        }
+        "deleteplaylist" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let playlist =
+                PublicId::<kind::Playlist>::parse(raw).map_err(|_| Fault::not_found("playlist"))?;
+            let summary = playlists::fetch_summary(pool, account, playlist)
+                .await
+                .map_err(Fault::from)?
+                .ok_or_else(|| Fault::not_found("playlist"))?;
+            playlists::retire(pool, account, now(), playlist, summary.revision)
+                .await
+                .map_err(Fault::from)?;
+            return Ok(success(empty, format));
+        }
+        "updateplaylist" => {
+            let Some(raw) = params.get("playlistId") else {
+                return Err(Fault::missing("playlistId"));
+            };
+            let playlist =
+                PublicId::<kind::Playlist>::parse(raw).map_err(|_| Fault::not_found("playlist"))?;
+            let mut summary = playlists::fetch_summary(pool, account, playlist)
+                .await
+                .map_err(Fault::from)?
+                .ok_or_else(|| Fault::not_found("playlist"))?;
+            if let Some(name) = params.get("name")
+                && !name.trim().is_empty()
+                && !summary.owned
+            {
+                return Err(Fault::auth("only the owner may rename a playlist"));
+            }
+            if let Some(name) = params.get("name").filter(|value| !value.trim().is_empty()) {
+                playlists::update(
+                    pool,
+                    account,
+                    now(),
+                    playlist,
+                    summary.revision,
+                    &playlists::PlaylistPatch {
+                        title: Some(name.clone()),
+                        description: params.get("comment").map(|value| Some(value.clone())),
+                        ..Default::default()
+                    },
+                )
+                .await
+                .map_err(Fault::from)?;
+                summary = playlists::fetch_summary(pool, account, playlist)
+                    .await
+                    .map_err(Fault::from)?
+                    .ok_or_else(|| Fault::not_found("playlist"))?;
+            }
+            let mut revision = summary.revision;
+            if let Some(add) = params.get("songIdToAdd") {
+                for raw in add.split(',') {
+                    let track = PublicId::<kind::Track>::parse(raw)
+                        .map_err(|_| Fault::not_found("song"))?;
+                    let (next, _) = playlists::add_entry(
+                        pool,
+                        account,
+                        now(),
+                        playlist,
+                        revision,
+                        track,
+                        None,
+                        None,
+                        None,
+                    )
+                    .await
+                    .map_err(Fault::from)?;
+                    revision = next;
+                }
+            }
+            if let Some(index) = params
+                .get("songIndexToRemove")
+                .and_then(|value| value.parse::<usize>().ok())
+            {
+                let entries = playlists::entries(pool, playlist)
+                    .await
+                    .map_err(Fault::from)?;
+                if let Some(entry) = entries.get(index) {
+                    let _ = playlists::remove_entry(
+                        pool,
+                        account,
+                        now(),
+                        playlist,
+                        revision,
+                        entry.public_id,
+                    )
+                    .await
+                    .map_err(Fault::from)?;
+                }
+            }
+            return Ok(success(empty, format));
+        }
+        "getcoverart" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let public = Uuid::parse_str(raw).map_err(|_| Fault::not_found("cover art"))?;
+            let row: Option<(Uuid, i32)> = sqlx::query_as(
+                "SELECT public_id, revision FROM artwork WHERE owner_public_id = $1 \
+                  AND retired_at IS NULL ORDER BY revision DESC LIMIT 1",
+            )
+            .bind(public)
+            .fetch_optional(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let Some((artwork, revision)) = row else {
+                return Err(Fault::not_found("cover art"));
+            };
+            let location = format!(
+                "/api/v1/artworks/{}/{revision}/{}",
+                PublicId::<kind::Artwork>::from_uuid(artwork).to_hyphenated(),
+                page(params, "size", 512).clamp(32, 2048)
+            );
+            let mut response = StatusCode::FOUND.into_response();
+            response.headers_mut().insert(
+                header::LOCATION,
+                HeaderValue::from_str(&location)
+                    .map_err(|_| Fault::generic("invalid artwork location"))?,
+            );
+            return Ok(response);
+        }
+        "stream" => {
+            let Some(raw) = params.get("id") else {
+                return Err(Fault::missing("id"));
+            };
+            let track =
+                PublicId::<kind::Track>::parse(raw).map_err(|_| Fault::not_found("song"))?;
+            if sqlx::query_scalar::<_, i64>("SELECT 1::bigint FROM track WHERE public_id = $1")
+                .bind(track.as_uuid())
+                .fetch_optional(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?
+                .is_none()
+            {
+                return Err(Fault::not_found("song"));
+            }
+            return crate::http::api::stream::serve_track(
+                api,
+                track.as_uuid(),
+                None,
+                headers.clone(),
+            )
+            .await
+            .map_err(|_| Fault::generic("the track could not be streamed"));
+        }
+        "getscanstatus" => {
+            let count: i64 =
+                sqlx::query_scalar("SELECT count(*)::bigint FROM track WHERE retired_at IS NULL")
+                    .fetch_one(pool)
+                    .await
+                    .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            return Ok(success(
+                json!({"scanStatus": {"scanning": false, "count": count}}),
+                format,
+            ));
+        }
+        "getnowplaying" => {
+            return Ok(success(json!({"nowPlaying": {"entry": []}}), format));
+        }
+        other => {
+            return Err(Fault::unsupported(format!(
+                "operation {other:?} is not implemented by this adapter"
+            )));
+        }
+    }
+    Ok(success(empty, format))
+}

@@ -1,0 +1,135 @@
+//! Email-based ordinary account recovery (S3-01).
+//!
+//! Requests never reveal whether an address is registered. Confirmation consumes
+//! the one-time link, revokes every existing session family, records an audit
+//! event and issues a fresh session.
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::Response;
+use melodee_domain::reporting::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use super::{ApiError, system_now_ms};
+use crate::auth::magic_link::{self, MagicLinkPolicy, MagicLinkPurpose};
+use crate::auth::{durable, management};
+use crate::http::AppState;
+
+/// Request body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RequestBody {
+    /// Email address.
+    pub email: String,
+}
+
+/// Generic accepted response.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptedDto {
+    /// Always accepted.
+    pub status: String,
+}
+
+/// Confirmation body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmBody {
+    /// Raw one-time recovery token.
+    pub token: String,
+    /// Optional client binding.
+    pub binding: Option<String>,
+}
+
+/// `POST /api/v1/auth/recovery`
+pub async fn request(
+    State(state): State<AppState>,
+    Json(body): Json<RequestBody>,
+) -> Result<(StatusCode, Json<AcceptedDto>), ApiError> {
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    let delivery = api
+        .magic_link_delivery()
+        .ok_or_else(|| ApiError::unavailable("email delivery is not configured"))?;
+    let now = Timestamp::from_millis(system_now_ms());
+    let policy = MagicLinkPolicy::reference();
+    match magic_link::request_recovery(api.pool(), &body.email, None, &policy, now).await {
+        Ok(Some((email, token, expires))) => {
+            if let Err(error) = delivery(email, token, MagicLinkPurpose::Recovery, expires).await {
+                tracing::warn!(%error, "recovery delivery failed");
+            }
+        }
+        Ok(None) => {}
+        Err(magic_link::MagicLinkError::Invalid(detail)) => {
+            return Err(ApiError::bad_request("invalid_email", detail));
+        }
+        Err(magic_link::MagicLinkError::Store(store)) => {
+            return Err(ApiError::from_store(store));
+        }
+        Err(error) => tracing::warn!(reason = error.reason_code(), "recovery request declined"),
+    }
+    Ok((
+        StatusCode::ACCEPTED,
+        Json(AcceptedDto {
+            status: "accepted".to_owned(),
+        }),
+    ))
+}
+
+/// `POST /api/v1/auth/recovery/confirm`
+pub async fn confirm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<ConfirmBody>,
+) -> Result<Response, ApiError> {
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    let now = Timestamp::from_millis(system_now_ms());
+    let account =
+        magic_link::confirm_recovery(api.pool(), &body.token, body.binding.as_deref(), now)
+            .await
+            .map_err(|error| match error {
+                magic_link::MagicLinkError::Store(store) => ApiError::from_store(store),
+                magic_link::MagicLinkError::Unauthorized
+                | magic_link::MagicLinkError::Invalid(_)
+                | magic_link::MagicLinkError::RateLimited => {
+                    ApiError::unauthenticated("the recovery link is not valid")
+                }
+            })?;
+    management::revoke_all(api.pool(), account, now)
+        .await
+        .map_err(ApiError::from_store)?;
+    let issued = durable::issue(
+        api.pool(),
+        account,
+        "recovery",
+        now,
+        15 * 60 * 1_000,
+        30 * 24 * 60 * 60 * 1_000,
+    )
+    .await
+    .map_err(|error| match error {
+        durable::DurableAuthError::Store(store) => ApiError::from_store(store),
+        durable::DurableAuthError::Auth(_) => {
+            ApiError::unauthenticated("the account is not available")
+        }
+    })?;
+    let _ = crate::auth::management::record_event(
+        api.pool(),
+        Some(account),
+        &account.public_id().to_hyphenated(),
+        "auth.login",
+        None,
+        "success",
+        Some("method=recovery"),
+    )
+    .await;
+    super::session_issue::session_response(
+        &issued,
+        super::session_issue::is_browser_request(&headers),
+        super::session_issue::secure_cookies(api.public_base_url()),
+    )
+}

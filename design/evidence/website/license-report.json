@@ -1,0 +1,57 @@
+{
+  "generatedAt": "2026-12-01T13:10:36.193Z",
+  "counts": {
+    "MIT": 1184,
+    "ISC": 75,
+    "Apache-2.0": 44,
+    "MIT-0": 65,
+    "BSD-2-Clause": 23,
+    "BSD-3-Clause": 25,
+    "Python-2.0": 1,
+    "CC-BY-4.0": 1,
+    "(MIT OR CC0-1.0)": 2,
+    "CC0-1.0": 2,
+    "(MPL-2.0 OR Apache-2.0)": 1,
+    "EPL-2.0 OR GPL-3.0-or-later": 1,
+    "BlueOak-1.0.0": 2,
+    "MPL-1.1": 1,
+    "(WTFPL OR MIT)": 2,
+    "(BSD-2-Clause OR MIT OR Apache-2.0)": 1,
+    "Unlicense": 1,
+    "0BSD": 2
+  },
+  "weakCopyleft": [
+    "caniuse-lite (CC-BY-4.0)",
+    "dompurify ((MPL-2.0 OR Apache-2.0))",
+    "elkjs (EPL-2.0 OR GPL-3.0-or-later)",
+    "lunr-languages (MPL-1.1)"
+  ],
+  "notices": [
+    "argparse",
+    "caniuse-lite",
+    "dompurify",
+    "elkjs",
+    "lunr-languages"
+  ],
+  "metadataExceptions": [
+    "eval",
+    "format",
+    "khroma",
+    "require-like"
+  ],
+  "problems": [],
+  "dependencyStats": {
+    "packages": 1433,
+    "dependencies": 9,
+    "devDependencies": 1,
+    "installScripts": 2,
+    "overrides": {
+      "tinypool": "2.1.2",
+      "serialize-javascript": "7.1.4",
+      "uuid": "11.1.1"
+    },
+    "nodeVersion": "22.23.1",
+    "npmVersion": "10.9.8"
+  },
+  "dependencyProblems": []
+}

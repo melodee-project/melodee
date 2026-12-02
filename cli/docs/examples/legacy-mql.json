@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "id": "00000000-0000-4000-8000-000000000001",
+  "isEnabled": true,
+  "name": "Synthetic current-user favorites",
+  "comment": "Historical wrapper shape; not native MQL.",
+  "isPublic": false,
+  "forUserId": null,
+  "entityType": "songs",
+  "mqlQuery": "starred:true",
+  "orderBy": "random",
+  "songLimit": 100
+}

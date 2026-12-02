@@ -1,0 +1,56 @@
+{
+  "schema": "melodee-auth-ui-security-integration/1",
+  "generatedAt": "2026-11-30T23:43:38.382Z",
+  "fixture": "disposable PostgreSQL 18, Mailpit, real API v1.0.0, real nginx HTTPS front door, Chromium 159",
+  "apiContract": "1.0.0",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
+  "upstreamCli": {
+    "commit": "aaaeb46",
+    "status": "CLI contract pin predates API 1.0.0 and rejects it; joint CLI test remains upstream work"
+  },
+  "node": "v22.23.1",
+  "playwright": "Version 1.65.1",
+  "hardwareAuthenticator": "NOT RUN (Chromium virtual authenticator only)",
+  "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
+  "durationSeconds": 1.4,
+  "checks": [
+    {
+      "id": "AC-19",
+      "result": "PASS",
+      "detail": "login page passed axe on desktop and mobile widths"
+    },
+    {
+      "id": "AC-21",
+      "result": "PASS",
+      "detail": "actual HTTPS CSP, frame, referrer, nosniff and permissions headers"
+    },
+    {
+      "id": "AC-20/21b",
+      "result": "PASS",
+      "detail": "SPA deep links, JSON API 404s, no-store on auth/API and immutable hashed assets"
+    },
+    {
+      "id": "AC-09",
+      "result": "PASS",
+      "detail": "hostile external continuation was not stored or followed"
+    },
+    {
+      "id": "AC-10b",
+      "result": "PASS",
+      "detail": "unauthenticated protected API requests returned 401 JSON"
+    },
+    {
+      "id": "AC-08c",
+      "result": "PASS",
+      "detail": "foreign-origin cookie refresh was rejected"
+    },
+    {
+      "id": "AC-07b",
+      "result": "PASS",
+      "detail": "public document and storage contained no session material"
+    }
+  ],
+  "result": "PASS"
+}

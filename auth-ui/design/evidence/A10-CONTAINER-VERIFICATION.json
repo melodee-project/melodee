@@ -1,0 +1,18 @@
+{
+  "schema": "melodee-auth-ui-container-verification/1",
+  "generatedAt": "2026-11-30T23:39:52.474Z",
+  "image": "melodee-auth-ui:container-check",
+  "applicationVersion": "2026.11.0-rc.0",
+  "supportedApiContract": ">=1.0.0 <2.0.0",
+  "labels": "verified",
+  "httpsHeaders": "verified",
+  "versionJson": {
+    "application": "melodee-auth-ui",
+    "version": "2026.11.0-rc.0",
+    "releaseStatus": "release-candidate",
+    "supportedApiContract": ">=1.0.0 <2.0.0",
+    "sourceRevision": "container-check"
+  },
+  "result": "PASS",
+  "notes": "Static OCI image, HTTPS nginx, security headers, OCI labels and /version.json verified. Not a production deployment."
+}

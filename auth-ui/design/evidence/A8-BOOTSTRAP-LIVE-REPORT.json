@@ -1,0 +1,47 @@
+{
+  "schema": "melodee-auth-ui-bootstrap-integration/1",
+  "generatedAt": "2026-11-30T23:43:15.365Z",
+  "fixture": "disposable PostgreSQL 18, Mailpit, real API v1.0.0, real nginx HTTPS front door, Chromium 159",
+  "apiContract": "1.0.0",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
+  "upstreamCli": {
+    "commit": "aaaeb46",
+    "status": "CLI contract pin predates API 1.0.0 and rejects it; joint CLI test remains upstream work"
+  },
+  "node": "v22.23.1",
+  "playwright": "Version 1.65.1",
+  "hardwareAuthenticator": "NOT RUN (Chromium virtual authenticator only)",
+  "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
+  "challengeHandling": "challenge read from a 0600 state file, never printed or written to evidence",
+  "durationSeconds": 0.9,
+  "checks": [
+    {
+      "id": "AC-45a",
+      "result": "PASS",
+      "detail": "console-issued challenge produced one ordinary HttpOnly browser session"
+    },
+    {
+      "id": "AC-45b",
+      "result": "PASS",
+      "detail": "bootstrap administrator established a verified contact sign-in path"
+    },
+    {
+      "id": "AC-45c",
+      "result": "PASS",
+      "detail": "consumed bootstrap challenge was rejected as already complete"
+    },
+    {
+      "id": "AC-45d",
+      "result": "PASS",
+      "detail": "capability discovery reported a complete installation"
+    },
+    {
+      "id": "AC-45e",
+      "result": "PASS",
+      "detail": "verified bootstrap contact can sign in independently"
+    }
+  ],
+  "result": "PASS"
+}

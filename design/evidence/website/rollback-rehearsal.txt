@@ -1,0 +1,21 @@
+Rollback rehearsal: canonical build -> project-preview build -> verification
+Date: 2026-12-01 (America/Chicago)
+Toolchain: Node v22.23.1, npm 10.9.8
+
+Sequence (the production rollback direction is canonical -> preview):
+1. MELODEE_WEBSITE_MODE=canonical npm run build
+   PASS (final prechecks): 21 required routes; canonical social URL; sitemap at
+   https://melodee.org; robots canonical; no noindex; 62 redirects; 66 preserved
+   assets; archive checked.
+2. MELODEE_WEBSITE_MODE=preview npm run build
+   PASS: 21 required routes; preview base /melodee/; noindex; preview social URL.
+3. node scripts/check-links.mjs --mode preview
+   PASS: 9562 internal link/anchor targets across 188 HTML files.
+4. node scripts/browser-check.mjs --mode preview
+   PASS: 48 search results, 12 component search results, 183 API operations,
+   archive banner/install warning, historical /about/ redirect and old asset.
+
+This proves the same source can rebuild the preview after a canonical build and
+that the preview gates still pass. It does not move a real Pages deployment or
+DNS record. The owner procedure for reverting a failed cutover is in
+website/CUTOVER.md section D.

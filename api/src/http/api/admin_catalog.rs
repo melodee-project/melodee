@@ -1,0 +1,973 @@
+//! Administrative review and editorial correction endpoints (S2-01).
+//!
+//! All routes require the `admin_catalog` capability. Mutations are revision- or
+//! lock-checked where applicable and recorded in the compact operations audit.
+
+use axum::Json;
+use axum::extract::{Extension, Path, Query, State};
+use axum::http::StatusCode;
+use melodee_domain::artist::ArtistAlias;
+use melodee_domain::public_id::{PublicId, kind};
+use serde::{Deserialize, Serialize};
+use sqlx::types::Uuid;
+
+use super::{ApiError, Authenticated, ListResponse, PageQuery, path_id, require_capability};
+use crate::http::AppState;
+use crate::store::catalog;
+use crate::store::correction;
+use crate::store::operations;
+use crate::store::review;
+
+const CAPABILITY: &str = "admin_catalog";
+
+// ------------------------------------------------------------------------- //
+// Reviews
+// ------------------------------------------------------------------------- //
+
+/// Review queue item.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewDto {
+    /// Review id.
+    pub id: String,
+    /// Originating operation id.
+    pub operation_id: String,
+    /// Source generation.
+    pub generation: i32,
+    /// Subject.
+    pub subject: String,
+    /// Reason code.
+    pub reason_code: String,
+    /// Missing required fields.
+    pub missing_fields: Vec<String>,
+    /// State.
+    pub state: String,
+}
+
+/// Review resolution body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveReviewBody {
+    /// `resolved` or `rejected`.
+    pub state: String,
+    /// Audit note.
+    pub note: String,
+}
+
+/// `GET /api/v1/admin/reviews`
+pub async fn list_reviews(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(page): Query<PageQuery>,
+) -> Result<Json<ListResponse<ReviewDto>>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let page = page.parse()?;
+    let rows = review::open_reviews_page(api.pool(), page.after, page.limit)
+        .await
+        .map_err(ApiError::from_store)?;
+    let items: Vec<ReviewDto> = rows
+        .into_iter()
+        .map(|item| ReviewDto {
+            id: item.public_id.to_hyphenated(),
+            operation_id: item.operation.to_hyphenated(),
+            generation: item.generation,
+            subject: item.subject,
+            reason_code: item.reason_code,
+            missing_fields: item.missing_fields,
+            state: item.state,
+        })
+        .collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |item| {
+        item.id.clone()
+    })))
+}
+
+/// `POST /api/v1/admin/reviews/{review_id}/resolve`
+pub async fn resolve_review(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(review_id): Path<String>,
+    Json(body): Json<ResolveReviewBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let public_id = path_id::<kind::Review>(&review_id, "review")?;
+    let key = review::review_key(api.pool(), public_id)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("review"))?;
+    review::resolve_review_audited(
+        api.pool(),
+        key,
+        &body.state,
+        &body.note,
+        &authenticated.account_public(),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ------------------------------------------------------------------------- //
+// Locks
+// ------------------------------------------------------------------------- //
+
+/// Field-lock DTO.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LockDto {
+    /// Field.
+    pub field: String,
+    /// Protected value.
+    pub value: String,
+    /// Actor.
+    pub actor: String,
+    /// Reason.
+    pub reason: String,
+}
+
+impl From<correction::FieldLock> for LockDto {
+    fn from(lock: correction::FieldLock) -> Self {
+        Self {
+            field: lock.field,
+            value: lock.value,
+            actor: lock.actor,
+            reason: lock.reason,
+        }
+    }
+}
+
+/// Lock set body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LockBody {
+    /// Protected value.
+    pub value: String,
+    /// Reason.
+    pub reason: String,
+}
+
+/// Track lock list.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackLocksDto {
+    /// Active field locks.
+    pub fields: Vec<LockDto>,
+    /// Whether the asset lock is active.
+    pub asset_locked: bool,
+}
+
+/// Asset lock body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AssetLockBody {
+    /// Reason.
+    pub reason: String,
+}
+
+/// `GET /api/v1/admin/tracks/{track_id}/locks`
+pub async fn track_locks(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(track_id): Path<String>,
+) -> Result<Json<TrackLocksDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let track = path_id::<kind::Track>(&track_id, "track")?;
+    let fields = correction::track_field_locks(api.pool(), track)
+        .await
+        .map_err(ApiError::from_store)?;
+    let asset_locked = correction::track_asset_locked(api.pool(), track)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(Json(TrackLocksDto {
+        fields: fields.into_iter().map(LockDto::from).collect(),
+        asset_locked,
+    }))
+}
+
+/// `PUT /api/v1/admin/tracks/{track_id}/locks/{field}`
+pub async fn set_track_lock(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((track_id, field)): Path<(String, String)>,
+    Json(body): Json<LockBody>,
+) -> Result<Json<LockDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let track = path_id::<kind::Track>(&track_id, "track")?;
+    correction::lock_track_field(
+        api.pool(),
+        track,
+        &field,
+        &body.value,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.track",
+        &format!("{}:{field}", track.to_hyphenated()),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(LockDto {
+        field,
+        value: body.value,
+        actor: authenticated.account_public(),
+        reason: body.reason,
+    }))
+}
+
+/// `DELETE /api/v1/admin/tracks/{track_id}/locks/{field}`
+pub async fn release_track_lock(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((track_id, field)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let track = path_id::<kind::Track>(&track_id, "track")?;
+    correction::release_track_field_lock(api.pool(), track, &field)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.track.release",
+        &format!("{}:{field}", track.to_hyphenated()),
+        "released",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/admin/tracks/{track_id}/asset-lock`
+pub async fn lock_track_asset(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(track_id): Path<String>,
+    Json(body): Json<AssetLockBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let track = path_id::<kind::Track>(&track_id, "track")?;
+    correction::lock_track_asset(
+        api.pool(),
+        track,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.track_asset",
+        &track.to_hyphenated(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/admin/tracks/{track_id}/asset-lock`
+pub async fn release_track_asset(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(track_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let track = path_id::<kind::Track>(&track_id, "track")?;
+    correction::release_track_asset_lock(api.pool(), track)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.track_asset.release",
+        &track.to_hyphenated(),
+        "released",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /api/v1/admin/releases/{release_id}/locks`
+pub async fn release_locks(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+) -> Result<Json<Vec<LockDto>>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    let locks = correction::release_field_locks(api.pool(), release)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(Json(locks.into_iter().map(LockDto::from).collect()))
+}
+
+/// `PUT /api/v1/admin/releases/{release_id}/locks/{field}`
+pub async fn set_release_lock(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((release_id, field)): Path<(String, String)>,
+    Json(body): Json<LockBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    correction::lock_release_field(
+        api.pool(),
+        release,
+        &field,
+        &body.value,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.release",
+        &format!("{}:{field}", release.to_hyphenated()),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/admin/releases/{release_id}/locks/{field}`
+pub async fn release_release_lock(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((release_id, field)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    correction::release_release_field_lock(api.pool(), release, &field)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.release.release",
+        &format!("{}:{field}", release.to_hyphenated()),
+        "released",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /api/v1/admin/artists/{artist_id}/locks`
+pub async fn artist_locks(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+) -> Result<Json<Vec<LockDto>>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let locks = correction::artist_field_locks(api.pool(), artist)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(Json(locks.into_iter().map(LockDto::from).collect()))
+}
+
+/// `PUT /api/v1/admin/artists/{artist_id}/locks/{field}`
+pub async fn set_artist_lock(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((artist_id, field)): Path<(String, String)>,
+    Json(body): Json<LockBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    correction::lock_artist_field(
+        api.pool(),
+        artist,
+        &field,
+        &body.value,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.artist",
+        &format!("{}:{field}", artist.to_hyphenated()),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/admin/artists/{artist_id}/locks/{field}`
+pub async fn release_artist_lock(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path((artist_id, field)): Path<(String, String)>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    correction::release_artist_field_lock(api.pool(), artist, &field)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "lock.artist.release",
+        &format!("{}:{field}", artist.to_hyphenated()),
+        "released",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ------------------------------------------------------------------------- //
+// Aliases, match decisions, merge/split and classification
+// ------------------------------------------------------------------------- //
+
+/// Alias body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AliasBody {
+    /// Alias text.
+    pub name: String,
+    /// Scoped assertion.
+    pub scope: String,
+}
+
+/// `POST /api/v1/admin/artists/{artist_id}/aliases`
+pub async fn create_alias(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+    Json(body): Json<AliasBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let artist = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let key = catalog::artist_key(api.pool(), artist)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("artist"))?;
+    let alias = ArtistAlias::new(key, &body.name, &body.scope)
+        .map_err(|error| ApiError::unprocessable("invalid_alias", error.to_string()))?;
+    catalog::add_artist_alias(api.pool(), &alias)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "artist.alias",
+        &artist.to_hyphenated(),
+        &format!("name={} scope={}", body.name, body.scope),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::CREATED)
+}
+
+/// Match-decision body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchDecisionBody {
+    /// Candidate namespace.
+    pub scope_namespace: String,
+    /// Candidate value.
+    pub scope_value: String,
+    /// `artist`, `release` or `track`.
+    pub subject_kind: String,
+    /// Subject public id.
+    pub subject_id: String,
+    /// `accept` or `reject`.
+    pub decision: String,
+    /// Compact evidence reference.
+    pub evidence_ref: Option<String>,
+    /// Reason.
+    pub reason: String,
+}
+
+/// Match-decision response.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchDecisionDto {
+    /// Decision public id.
+    pub id: String,
+    /// Decision value.
+    pub decision: String,
+}
+
+/// `POST /api/v1/admin/match-decisions`
+pub async fn record_decision(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<MatchDecisionBody>,
+) -> Result<(StatusCode, Json<MatchDecisionDto>), ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let subject = Uuid::parse_str(&body.subject_id)
+        .map_err(|_| ApiError::bad_request("invalid_id", "subjectId is not a UUID"))?;
+    let outcome = correction::record_match_decision(
+        api.pool(),
+        &correction::NewMatchDecision {
+            scope_namespace: &body.scope_namespace,
+            scope_value: &body.scope_value,
+            subject_kind: &body.subject_kind,
+            subject_public_id: subject,
+            decision: &body.decision,
+            evidence_ref: body.evidence_ref.as_deref(),
+            actor: &authenticated.account_public(),
+            reason: &body.reason,
+        },
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let public_id: PublicId<kind::Decision> = match outcome {
+        crate::store::reporting::RecordOutcome::Recorded(id)
+        | crate::store::reporting::RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "match.decision",
+        &format!("{}:{}", body.scope_namespace, body.scope_value),
+        &format!("decision={} subject={}", body.decision, body.subject_id),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(MatchDecisionDto {
+            id: public_id.to_hyphenated(),
+            decision: body.decision,
+        }),
+    ))
+}
+
+/// Merge body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeBody {
+    /// Surviving Track.
+    pub target_track_id: String,
+    /// Reason.
+    pub reason: String,
+}
+
+/// Merge response.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeDto {
+    /// Merge journal id.
+    pub merge_id: String,
+    /// Retired source.
+    pub from: String,
+    /// Survivor.
+    pub to: String,
+    /// Memberships moved.
+    pub memberships: u64,
+    /// Assets moved.
+    pub assets: u64,
+    /// Credits moved.
+    pub credits: u64,
+    /// Favorites preserved.
+    pub favorites: u64,
+    /// Listening events reattributed.
+    pub events: u64,
+}
+
+/// `POST /api/v1/admin/tracks/{track_id}/merge`
+pub async fn merge_track(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(track_id): Path<String>,
+    Json(body): Json<MergeBody>,
+) -> Result<Json<MergeDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let from = path_id::<kind::Track>(&track_id, "track")?;
+    let to = path_id::<kind::Track>(&body.target_track_id, "track")?;
+    let summary = correction::merge_tracks(
+        api.pool(),
+        from,
+        to,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "track.merge",
+        &summary.merge.to_hyphenated(),
+        &format!(
+            "from={} to={} reason={}",
+            from.to_hyphenated(),
+            to.to_hyphenated(),
+            body.reason
+        ),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(MergeDto {
+        merge_id: summary.merge.to_hyphenated(),
+        from: from.to_hyphenated(),
+        to: to.to_hyphenated(),
+        memberships: summary.memberships,
+        assets: summary.assets,
+        credits: summary.credits,
+        favorites: summary.favorites,
+        events: summary.events,
+    }))
+}
+
+/// Split body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SplitBody {
+    /// Reason.
+    pub reason: String,
+}
+
+/// `POST /api/v1/admin/merges/{merge_id}/split`
+pub async fn split_merge(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(merge_id): Path<String>,
+    Json(body): Json<SplitBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let merge = path_id::<kind::Merge>(&merge_id, "merge")?;
+    correction::split_track_merge(
+        api.pool(),
+        merge,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "track.split",
+        &merge.to_hyphenated(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Classification body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClassificationBody {
+    /// New classification.
+    pub classification: String,
+    /// Revision the caller read.
+    pub expected_revision: i64,
+    /// Reason.
+    pub reason: String,
+}
+
+/// Revision response.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RevisionDto {
+    /// New revision.
+    pub revision: i64,
+}
+
+/// `PUT /api/v1/admin/releases/{release_id}/classification`
+pub async fn set_classification(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+    Json(body): Json<ClassificationBody>,
+) -> Result<Json<RevisionDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let release = path_id::<kind::Release>(&release_id, "release")?;
+    let revision = correction::update_release_classification(
+        api.pool(),
+        release,
+        &body.classification,
+        body.expected_revision,
+        &authenticated.account_public(),
+        &body.reason,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(Json(RevisionDto { revision }))
+}
+
+/// Preferred-media switch body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreferredAssetBody {
+    /// New preferred asset public id.
+    pub asset_id: String,
+}
+
+/// `POST /api/v1/admin/tracks/{track_id}/preferred`
+///
+/// Explicit editorial acceptance only. It never runs an automatic quality
+/// upgrade: the caller must name a verified asset already owned by the Track.
+pub async fn set_preferred_asset(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(track_id): Path<String>,
+    Json(body): Json<PreferredAssetBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let track_public = path_id::<kind::Track>(&track_id, "track")?;
+    let asset_public = PublicId::<kind::MediaAsset>::parse(&body.asset_id)
+        .map_err(|_| ApiError::invalid_id("asset"))?;
+    let row: Option<(i64, i64, String, bool)> = sqlx::query_as(
+        "SELECT t.id, a.id, a.lifecycle_state, EXISTS ( \
+            SELECT 1 FROM asset_location l WHERE l.asset_id = a.id AND l.state = 'verified' \
+         ) \
+         FROM track t JOIN media_asset a ON a.track_id = t.id \
+         WHERE t.public_id = $1 AND a.public_id = $2",
+    )
+    .bind(track_public.as_uuid())
+    .bind(asset_public.as_uuid())
+    .fetch_optional(api.pool())
+    .await
+    .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let Some((track_raw, asset_raw, lifecycle, verified)) = row else {
+        return Err(ApiError::not_found("asset"));
+    };
+    if lifecycle != "available" || !verified {
+        return Err(ApiError::conflict(
+            "asset_not_available",
+            "the asset is not available with a verified location",
+        ));
+    }
+    let track = melodee_domain::ids::TrackId::new(track_raw)
+        .map_err(|error| ApiError::unprocessable("invalid_track", error.to_string()))?;
+    let asset = melodee_domain::ids::MediaAssetId::new(asset_raw)
+        .map_err(|error| ApiError::unprocessable("invalid_asset", error.to_string()))?;
+    catalog::set_preferred_asset(api.pool(), track, asset)
+        .await
+        .map_err(ApiError::from_store)?;
+    operations::record_audit(
+        api.pool(),
+        &authenticated.account_public(),
+        "track.preferred",
+        &track_public.to_hyphenated(),
+        &format!("asset={}", asset_public.to_hyphenated()),
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// One review evidence fact.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewEvidenceDto {
+    /// Fact kind (`source_path`, `missing_field`, `reason_code`, `operation`).
+    pub kind: String,
+    /// Sanitized factual summary.
+    pub summary: String,
+}
+
+/// One prior review decision.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewDecisionDto {
+    /// Actor.
+    pub actor: String,
+    /// Action.
+    pub action: String,
+    /// Sanitized detail.
+    pub detail: String,
+    /// Decision time.
+    pub at_ms: i64,
+}
+
+/// Administrative review detail.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewDetailDto {
+    /// Review id.
+    pub id: String,
+    /// Originating operation id.
+    pub operation_id: String,
+    /// Operation kind.
+    pub operation_kind: String,
+    /// Source namespace.
+    pub namespace: String,
+    /// Source generation.
+    pub generation: i32,
+    /// Discovery time.
+    pub discovered_at_ms: i64,
+    /// Subject.
+    pub subject: String,
+    /// Source path, bounded and relative to the configured inbound root.
+    pub source_path: Option<String>,
+    /// Reason code.
+    pub reason_code: String,
+    /// Missing required fields.
+    pub missing_fields: Vec<String>,
+    /// Lifecycle state.
+    pub state: String,
+    /// Creation time.
+    pub created_at_ms: i64,
+    /// Resolution time.
+    pub resolved_at_ms: Option<i64>,
+    /// Resolution note.
+    pub resolution_note: Option<String>,
+    /// Factual evidence available in the current schema.
+    pub evidence: Vec<ReviewEvidenceDto>,
+    /// Candidate Artists; empty when the current schema has no stored candidates.
+    pub candidate_artists: Vec<serde_json::Value>,
+    /// Candidate Releases; empty when unavailable.
+    pub candidate_releases: Vec<serde_json::Value>,
+    /// Candidate Tracks; empty when unavailable.
+    pub candidate_tracks: Vec<serde_json::Value>,
+    /// Whether candidate evidence is stored for this review.
+    pub candidate_evidence_available: bool,
+    /// Applied decision rules currently known.
+    pub applied_rules: Vec<String>,
+    /// Active identity/asset locks linked to this review, when available.
+    pub locks: Vec<serde_json::Value>,
+    /// Previous administrative decisions.
+    pub previous_decisions: Vec<ReviewDecisionDto>,
+    /// Currently available resolution actions.
+    pub available_actions: Vec<String>,
+}
+
+fn safe_source_path(raw: &str) -> Option<String> {
+    if raw.is_empty() || raw.len() > 1000 || raw.contains("..") || raw.contains('\0') {
+        return None;
+    }
+    if raw.starts_with('/') {
+        return std::path::Path::new(raw)
+            .file_name()
+            .and_then(std::ffi::OsStr::to_str)
+            .map(ToOwned::to_owned);
+    }
+    Some(raw.to_owned())
+}
+
+/// `GET /api/v1/admin/reviews/{review_id}`
+#[allow(clippy::too_many_lines)] // bounded evidence assembly
+pub async fn review_detail(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(review_id): Path<String>,
+) -> Result<Json<ReviewDetailDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let public_id = path_id::<kind::Review>(&review_id, "review")?;
+    let detail = review::review_detail(api.pool(), public_id)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("review"))?;
+    let candidates = review::catalog_text_candidates(api.pool(), &detail.subject)
+        .await
+        .map_err(ApiError::from_store)?;
+    let candidate_value = |candidate: &review::CatalogCandidate| {
+        serde_json::json!({
+            "id": candidate.id.to_string(),
+            "label": candidate.label,
+            "kind": candidate.kind,
+            "source": "catalog_text_match",
+            "inferred": true,
+            "confidence": null,
+        })
+    };
+    let candidate_artists: Vec<serde_json::Value> = candidates
+        .iter()
+        .filter(|candidate| candidate.kind == "artist")
+        .map(candidate_value)
+        .collect();
+    let candidate_releases: Vec<serde_json::Value> = candidates
+        .iter()
+        .filter(|candidate| candidate.kind == "release")
+        .map(candidate_value)
+        .collect();
+    let candidate_tracks: Vec<serde_json::Value> = candidates
+        .iter()
+        .filter(|candidate| candidate.kind == "track")
+        .map(candidate_value)
+        .collect();
+    let candidate_evidence_available = !candidate_artists.is_empty()
+        || !candidate_releases.is_empty()
+        || !candidate_tracks.is_empty();
+    let mut evidence = vec![ReviewEvidenceDto {
+        kind: "operation".to_owned(),
+        summary: format!(
+            "{} generation {} from {}",
+            detail.operation_kind, detail.generation, detail.namespace
+        ),
+    }];
+    if let Some(path) = &detail.source_path {
+        evidence.push(ReviewEvidenceDto {
+            kind: "source_path".to_owned(),
+            summary: path.clone(),
+        });
+    }
+    for field in &detail.missing_fields {
+        evidence.push(ReviewEvidenceDto {
+            kind: "missing_field".to_owned(),
+            summary: field.clone(),
+        });
+    }
+    evidence.push(ReviewEvidenceDto {
+        kind: "reason_code".to_owned(),
+        summary: detail.reason_code.clone(),
+    });
+    if candidate_evidence_available {
+        evidence.push(ReviewEvidenceDto {
+            kind: "catalog_text_match".to_owned(),
+            summary: "catalog entries match the review subject text; not identity proof".to_owned(),
+        });
+    }
+    let available_actions = if detail.state == "open" {
+        vec!["resolve".to_owned(), "reject".to_owned()]
+    } else {
+        Vec::new()
+    };
+    Ok(Json(ReviewDetailDto {
+        id: detail.public_id.to_hyphenated(),
+        operation_id: detail.operation.to_hyphenated(),
+        operation_kind: detail.operation_kind,
+        namespace: detail.namespace,
+        generation: detail.generation,
+        discovered_at_ms: detail.discovered_at_ms,
+        subject: detail.subject,
+        source_path: detail.source_path.as_deref().and_then(safe_source_path),
+        reason_code: detail.reason_code.clone(),
+        missing_fields: detail.missing_fields,
+        state: detail.state,
+        created_at_ms: detail.created_at_ms,
+        resolved_at_ms: detail.resolved_at_ms,
+        resolution_note: detail.resolution_note,
+        evidence,
+        candidate_artists,
+        candidate_releases,
+        candidate_tracks,
+        candidate_evidence_available,
+        applied_rules: vec![detail.reason_code],
+        locks: Vec::new(),
+        previous_decisions: detail
+            .previous_decisions
+            .into_iter()
+            .map(|decision| ReviewDecisionDto {
+                actor: decision.actor,
+                action: decision.action,
+                detail: decision.detail,
+                at_ms: decision.at_ms,
+            })
+            .collect(),
+        available_actions,
+    }))
+}

@@ -1,0 +1,82 @@
+{
+  "schema": "melodee-auth-ui-passkey-integration/2",
+  "generatedAt": "2026-11-30T23:43:36.975Z",
+  "fixture": "disposable PostgreSQL 18, Mailpit, real API v1.0.0, real nginx HTTPS front door, Chromium 159",
+  "apiContract": "1.0.0",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
+  "upstreamCli": {
+    "commit": "aaaeb46",
+    "status": "CLI contract pin predates API 1.0.0 and rejects it; joint CLI test remains upstream work"
+  },
+  "node": "v22.23.1",
+  "playwright": "Version 1.65.1",
+  "hardwareAuthenticator": "NOT RUN (Chromium virtual authenticator only)",
+  "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
+  "acceptance": {
+    "AC-31": "PASS (virtual authenticator; cookie-only session)",
+    "AC-32": "PASS (registration, replay, step-up, last-path)",
+    "AC-33": "PASS (list, labels, metadata, revocation, isolation)",
+    "AC-34": "NOT RUN (hardware, synchronized provider and protected-object recovery)"
+  },
+  "durationSeconds": 3.4,
+  "checks": [
+    {
+      "id": "A4-01",
+      "result": "PASS",
+      "detail": "cookie session opened the passkey management surface"
+    },
+    {
+      "id": "AC-32a",
+      "result": "PASS",
+      "detail": "Chromium virtual authenticator completed a real server-issued registration ceremony"
+    },
+    {
+      "id": "A4-02",
+      "result": "PASS",
+      "detail": "user-visible label was edited through the published PUT operation"
+    },
+    {
+      "id": "AC-33a",
+      "result": "PASS",
+      "detail": "list published label, creation time and no protected-object or credential id"
+    },
+    {
+      "id": "AC-31",
+      "result": "PASS",
+      "detail": "discoverable passkey sign-in completed with a server challenge and HttpOnly cookie session"
+    },
+    {
+      "id": "AC-32f",
+      "result": "PASS",
+      "detail": "stale session was refused, a genuine passkey assertion refreshed freshness, and the retried change succeeded"
+    },
+    {
+      "id": "A4-03",
+      "result": "PASS",
+      "detail": "prompt cancellation was handled without claiming enrollment"
+    },
+    {
+      "id": "AC-33c",
+      "result": "PASS",
+      "detail": "a second account could not revoke the first account's passkey"
+    },
+    {
+      "id": "AC-33d",
+      "result": "PASS",
+      "detail": "the API protected the last usable sign-in path"
+    },
+    {
+      "id": "AC-33e",
+      "result": "PASS",
+      "detail": "explicit revocation removed the passkey"
+    },
+    {
+      "id": "A4-04",
+      "result": "PASS",
+      "detail": "no credential, token or passkey identifier in browser storage"
+    }
+  ],
+  "result": "PASS_WITH_AC34_NOT_RUN"
+}

@@ -1,0 +1,27 @@
+> melodee-website@0.1.0 prechecks
+> node scripts/prechecks.mjs
+
+PASS dependency and lockfile integrity (0.0s) — 1433 packages, 1 dev, 2 reviewed install scripts
+PASS clean npm ci dry-run (1.9s) — committed lockfile installs
+PASS npm security audit (0.8s) — 0 critical, 0 high, 0 moderate, 0 low
+PASS dependency licensing (0.0s) — 1433 packages; 5 notices; 4 metadata corrections
+PASS secret scanning (0.0s) — 99 tracked text files
+PASS legacy archive, URL inventory and canonical gate (0.0s) — archive provenance/inventory reviewed; canonical build permitted (128 reviewed URLs, 7 documented exceptions, 62 redirects)
+PASS component documentation provenance (0.0s) — 6 components, 41 imported pages with exact revisions and hashes
+PASS canonical missing-archive safeguard (0.2s) — canonical preparation refuses an unreviewed/missing archive
+PASS documentation preparation and unit tests (0.6s) — 5 test files
+PASS production build (local) (51.6s) — Docusaurus production build + output verifier
+PASS internal links and anchors (local) (0.2s) — 9562 targets across 188 HTML files
+PASS browser smoke, search, Mermaid and visual checks (local) (5.2s) — Chromium light/dark, mobile, search, Mermaid
+PASS production build (GitHub Pages preview) (53.2s) — Docusaurus production build + output verifier
+PASS internal links and anchors (preview) (0.1s) — 9562 targets across 188 HTML files
+PASS browser smoke, search, Mermaid and visual checks (preview) (5.3s) — base-path assets, navigation, search, Mermaid, themes
+PASS production build (canonical custom domain) (52.4s) — Docusaurus canonical production build + output verifier
+PASS internal links and anchors (canonical) (0.2s) — 9562 targets across 188 HTML files
+PASS browser smoke, archive, search, Mermaid and visual checks (canonical) (5.2s) — canonical root base, archive, search, Mermaid, themes
+
+PRECHECKS PASSED: 18 mandatory checks in 176.7s.
+No vulnerabilities, no unreviewed licenses/install scripts/secrets, local/preview/canonical builds verified. GitHub Actions and GitHub Pages deployment were not run.
+
+Toolchain: Node v22.23.1, npm 10.9.8 (allowed by engines; CI uses .nvmrc Node 24). Host: Linux x86_64.
+No commit, push, tag, Pages setting, DNS record, custom domain or sibling repository was changed by the local run. The owner subsequently configured and deployed the project preview (run 46673293925); see github-actions-preview-46673293925.md.

@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-12-01T15:41:28.721651Z",
+  "purpose": "Preflight capture for the melodee.org GitHub Pages cutover; no production change was made.",
+  "repositories": {
+    "new": {
+      "name": "melodee-project/melodee",
+      "pages": {
+        "status": null,
+        "cname": null,
+        "build_type": "workflow",
+        "html_url": "https://melodee-project.github.io/melodee/",
+        "protected_domain_state": null,
+        "pending_domain_unverified_at": null,
+        "https_enforced": true,
+        "public": true,
+        "custom_404": false,
+        "source": {
+          "branch": "main",
+          "path": "/"
+        },
+        "https_certificate": null
+      },
+      "variables": {
+        "MELODEE_WEBSITE_DEPLOY": "true",
+        "MELODEE_WEBSITE_MODE": "preview"
+      },
+      "environment": [
+        {
+          "name": "github-pages",
+          "deployment_branch_policy": {
+            "protected_branches": false,
+            "custom_branch_policies": true
+          },
+          "protection_rules": [
+            "branch_policy"
+          ]
+        }
+      ]
+    },
+    "legacy": {
+      "name": "melodee-project/melodee-net",
+      "pages": {
+        "status": "built",
+        "cname": "melodee.org",
+        "build_type": "legacy",
+        "html_url": "https://melodee.org/",
+        "protected_domain_state": null,
+        "pending_domain_unverified_at": null,
+        "https_enforced": true,
+        "public": true,
+        "custom_404": false,
+        "source": {
+          "branch": "main",
+          "path": "/docs"
+        },
+        "https_certificate": {
+          "state": "approved",
+          "description": "The certificate has been approved.",
+          "domains": [
+            "melodee.org",
+            "www.melodee.org"
+          ],
+          "expires_at": "2027-01-01"
+        }
+      },
+      "variables": {},
+      "head": "82f2d53eca65c60483bf9a59f77da137181d381d",
+      "docsCnameFile": {
+        "sha": "a688502d880e9f2228adb84bbee4e31ea38d88d6",
+        "content": "melodee.org"
+      }
+    }
+  },
+  "dns": {
+    "apexA": [
+      "185.199.108.153"
+    ],
+    "apexAAAA": [
+      "2606:50c0:8000::153"
+    ],
+    "wwwCname": [
+      "sphildreth.github.io."
+    ],
+    "caa": [],
+    "challengeTxt": []
+  },
+  "recentRuns": [
+    {
+      "id": 46678734195,
+      "name": "fix(harness): make nginx edge tests runnable as non-root",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "headSha": "0c624c375ef2dc0c8453848dfeac72b5fd969a81",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46678734195"
+    },
+    {
+      "id": 46676798240,
+      "name": "fix(nginx): pass error log path to edge-routing test harness",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "headSha": "2ab5e2b4bd93e2e5892b8ff7c8b2a3114067da8a",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46676798240"
+    },
+    {
+      "id": 46673293925,
+      "name": "ci(website): harden Actions runner against apt mirror outages",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "headSha": "a0950dd2d956d7f38d6357bbdeb980835a3b1efa",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46673293925"
+    },
+    {
+      "id": 46671664644,
+      "name": "Website quality and Pages",
+      "event": "workflow_dispatch",
+      "status": "completed",
+      "conclusion": "failure",
+      "headSha": "05fd03f94dc63f43fe5757e5f6a1932c8131b921",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46671664644"
+    },
+    {
+      "id": 46669503475,
+      "name": "fixup",
+      "event": "push",
+      "status": "completed",
+      "conclusion": "success",
+      "headSha": "05fd03f94dc63f43fe5757e5f6a1932c8131b921",
+      "url": "https://github.com/melodee-project/melodee/actions/runs/46669503475"
+    }
+  ],
+  "recentDeployments": [
+    {
+      "id": 8200115934,
+      "environment": "github-pages",
+      "sha": "0c624c375ef2dc0c8453848dfeac72b5fd969a81",
+      "createdAt": "2026-12-01T15:29:04Z"
+    },
+    {
+      "id": 8199849569,
+      "environment": "github-pages",
+      "sha": "2ab5e2b4bd93e2e5892b8ff7c8b2a3114067da8a",
+      "createdAt": "2026-12-01T15:19:47Z"
+    },
+    {
+      "id": 8199350265,
+      "environment": "github-pages",
+      "sha": "a0950dd2d956d7f38d6357bbdeb980835a3b1efa",
+      "createdAt": "2026-12-01T15:01:28Z"
+    }
+  ],
+  "gate": {
+    "requirement": "GitHub Pages must treat melodee.org as a verified domain for the melodee-project organization before the legacy site is detached.",
+    "protectedDomainStateNew": null,
+    "protectedDomainStateLegacy": null,
+    "challengeTxtPresent": false,
+    "verified": false,
+    "conclusion": "Domain ownership is not verified for GitHub Pages; cutover stopped before any production change."
+  }
+}

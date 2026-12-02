@@ -1,0 +1,1158 @@
+[
+  {
+    "id": "overview",
+    "title": "Dashboard Overview",
+    "group": "Overview",
+    "subtitle": "System health, ingest activity, and catalog status at a glance.",
+    "ops": [
+      "healthz",
+      "getCapabilities",
+      "adminReportCatalog",
+      "adminReportJobs",
+      "adminReportStorage",
+      "adminReportQuality",
+      "adminReportIngestion",
+      "adminListJobs",
+      "adminListNotifications",
+      "adminListProviderCircuits"
+    ],
+    "route": "/",
+    "scope": "Core",
+    "note": "Do not synthesize uptime, latency, storage utilization, alerts or audit feed. Separate permission failures from zero; chart is ingestion rollup, not a fabricated historical library count.",
+    "state": "ready",
+    "light": "mockups/light/overview.png",
+    "dark": "mockups/dark/overview.png",
+    "html": "preview/overview.html"
+  },
+  {
+    "id": "search",
+    "title": "Search results",
+    "group": "Library",
+    "subtitle": "Search across canonical Tracks, Artists and Releases.",
+    "ops": [
+      "search",
+      "getTrack",
+      "getRelease"
+    ],
+    "route": "/search?q=tidal+forms",
+    "scope": "Core",
+    "note": "Query and limit only; facets must not silently filter beyond returned scope. Context columns require detail enrichment; otherwise show \u2014.",
+    "state": "ready",
+    "light": "mockups/light/search.png",
+    "dark": "mockups/dark/search.png",
+    "html": "preview/search.html"
+  },
+  {
+    "id": "tracks",
+    "title": "Library \u00b7 Tracks",
+    "group": "Library",
+    "subtitle": "Canonical Tracks are the primary catalog records. Release membership is context.",
+    "ops": [
+      "listTracks",
+      "search",
+      "getTrack",
+      "adminReportCatalog"
+    ],
+    "route": "/library/tracks",
+    "scope": "Core",
+    "note": "Native list only limit/cursor; use search for title/artist. Detail-derived columns not guaranteed; use unavailable, not fabricated join. No full-list arbitrary sort/filter until contract supports it.",
+    "state": "ready",
+    "light": "mockups/light/tracks.png",
+    "dark": "mockups/dark/tracks.png",
+    "html": "preview/tracks.html"
+  },
+  {
+    "id": "track-detail",
+    "title": "Track \u00b7 Tidal Forms",
+    "group": "Library",
+    "subtitle": "Inspect canonical identity, Release memberships, preferred media and editorial controls.",
+    "ops": [
+      "getTrack",
+      "adminListStorageAssets",
+      "adminTrackQuality",
+      "adminTrackLocks",
+      "adminSetPreferredAsset",
+      "setTrackGenres",
+      "adminMergeTrack"
+    ],
+    "route": "/library/tracks/:trackId",
+    "scope": "Core",
+    "note": "Use actual TrackDetail schema and supported associations; no generic PATCH metadata or delete Track. Playback only if approved as admin audio preview; no qualified play fabricated.",
+    "state": "ready",
+    "light": "mockups/light/track-detail.png",
+    "dark": "mockups/dark/track-detail.png",
+    "html": "preview/track-detail.html"
+  },
+  {
+    "id": "artists",
+    "title": "Library \u00b7 Artists",
+    "group": "Library",
+    "subtitle": "Browse canonical Artist identities and curated aliases.",
+    "ops": [
+      "listArtists",
+      "search",
+      "adminArtistLocks",
+      "adminCreateArtistAlias",
+      "adminReportCatalog"
+    ],
+    "route": "/library/artists",
+    "scope": "Core",
+    "note": "No dedicated Artist GET or artist release endpoint verified. Pass selected list/search object, rehydrate by supported search, do not invent relationship counts.",
+    "state": "ready",
+    "light": "mockups/light/artists.png",
+    "dark": "mockups/dark/artists.png",
+    "html": "preview/artists.html"
+  },
+  {
+    "id": "artist-detail",
+    "title": "Artist \u00b7 Blue District",
+    "group": "Library",
+    "subtitle": "Manage canonical Artist name evidence, aliases and locks.",
+    "ops": [
+      "listArtists",
+      "search",
+      "adminArtistLocks",
+      "adminSetArtistLock",
+      "adminReleaseArtistLock",
+      "adminCreateArtistAlias",
+      "adminRecordMatchDecision"
+    ],
+    "route": "/library/artists/:artistId",
+    "scope": "Core",
+    "note": "Do not expose a complete alias inventory if not returned; create is supported, list/delete not verified.",
+    "state": "ready",
+    "light": "mockups/light/artist-detail.png",
+    "dark": "mockups/dark/artist-detail.png",
+    "html": "preview/artist-detail.html"
+  },
+  {
+    "id": "releases",
+    "title": "Library \u00b7 Releases",
+    "group": "Library",
+    "subtitle": "Browse canonical Releases and inspect their Track memberships.",
+    "ops": [
+      "listReleases",
+      "search",
+      "getRelease",
+      "adminReportCatalog"
+    ],
+    "route": "/library/releases",
+    "scope": "Core",
+    "note": "Original year stays stable; no codec at Release level unless derived from actual assets.",
+    "state": "ready",
+    "light": "mockups/light/releases.png",
+    "dark": "mockups/dark/releases.png",
+    "html": "preview/releases.html"
+  },
+  {
+    "id": "release-detail",
+    "title": "Release \u00b7 Tidal Forms",
+    "group": "Library",
+    "subtitle": "Canonical Release metadata, Track membership and classification.",
+    "ops": [
+      "getRelease",
+      "adminSetReleaseClassification",
+      "adminReleaseLocks",
+      "adminSetReleaseLock",
+      "adminReleaseReleaseLock",
+      "adminUploadArtwork"
+    ],
+    "route": "/library/releases/:releaseId",
+    "scope": "Core",
+    "note": "Classification enum and revision from current generated contract/domain; display labels mapped, not raw guessed values.",
+    "state": "ready",
+    "light": "mockups/light/release-detail.png",
+    "dark": "mockups/dark/release-detail.png",
+    "html": "preview/release-detail.html"
+  },
+  {
+    "id": "virtual-releases",
+    "title": "Library \u00b7 Virtual Releases",
+    "group": "Library",
+    "subtitle": "Inspect release references without duplicating audio files.",
+    "ops": [
+      "listReleases",
+      "getRelease",
+      "search"
+    ],
+    "route": "/library/releases/virtual",
+    "scope": "Core / limited",
+    "note": "No separate Virtual Release endpoint verified; filter on returned results only. No direct arbitrary create/membership editor unless API adds operation.",
+    "state": "ready",
+    "light": "mockups/light/virtual-releases.png",
+    "dark": "mockups/dark/virtual-releases.png",
+    "html": "preview/virtual-releases.html"
+  },
+  {
+    "id": "reviews",
+    "title": "Catalog Corrections",
+    "group": "Library",
+    "subtitle": "Review ingest decisions and resolve catalog quality issues.",
+    "ops": [
+      "adminListReviews",
+      "adminGetReview",
+      "adminReportQuality"
+    ],
+    "route": "/corrections/reviews",
+    "scope": "Core",
+    "note": "List endpoint has no published filter parameters; local filters labeled current page. Do not invent priorities or blanket bulk resolution.",
+    "state": "ready",
+    "light": "mockups/light/reviews.png",
+    "dark": "mockups/dark/reviews.png",
+    "html": "preview/reviews.html"
+  },
+  {
+    "id": "review-detail",
+    "title": "Review \u00b7 R-1842",
+    "group": "Library",
+    "subtitle": "Inspect immutable evidence and record a deliberate editorial decision.",
+    "ops": [
+      "adminGetReview",
+      "adminRecordMatchDecision",
+      "adminResolveReview",
+      "adminTrackLocks"
+    ],
+    "route": "/corrections/reviews/:reviewId",
+    "scope": "Core",
+    "note": "Only show actions in availableActions; no AI acceptance without operator confirmation. Validate exact scope namespace/value and subject ID.",
+    "state": "ready",
+    "light": "mockups/light/review-detail.png",
+    "dark": "mockups/dark/review-detail.png",
+    "html": "preview/review-detail.html"
+  },
+  {
+    "id": "metadata-locks",
+    "title": "Metadata & asset locks",
+    "group": "Library",
+    "subtitle": "Protect curated values against subsequent automated reconciliation.",
+    "ops": [
+      "adminTrackLocks",
+      "adminSetTrackLock",
+      "adminReleaseTrackLock",
+      "adminLockTrackAsset",
+      "adminReleaseTrackAsset",
+      "adminReleaseLocks",
+      "adminSetReleaseLock",
+      "adminReleaseReleaseLock",
+      "adminArtistLocks",
+      "adminSetArtistLock",
+      "adminReleaseArtistLock"
+    ],
+    "route": "/corrections/locks/:entityKind/:entityId",
+    "scope": "Core",
+    "note": "Use only supported field names and values; do not offer arbitrary field list from fixture.",
+    "state": "ready",
+    "light": "mockups/light/metadata-locks.png",
+    "dark": "mockups/dark/metadata-locks.png",
+    "html": "preview/metadata-locks.html"
+  },
+  {
+    "id": "merge-track",
+    "title": "Merge canonical Tracks",
+    "group": "Library",
+    "subtitle": "Explicitly consolidate one duplicate into a retained Track.",
+    "ops": [
+      "adminGetReview",
+      "getTrack",
+      "adminMergeTrack"
+    ],
+    "route": "/corrections/merge?source=:trackId",
+    "scope": "Core",
+    "note": "Require explicit reason, distinct source/target, current target identity, typed confirmation. No blind batch merge; server returns merge journal ID.",
+    "state": "ready",
+    "light": "mockups/light/merge-track.png",
+    "dark": "mockups/dark/merge-track.png",
+    "html": "preview/merge-track.html"
+  },
+  {
+    "id": "split-merge",
+    "title": "Reverse a Track merge",
+    "group": "Library",
+    "subtitle": "Use an existing audited merge journal to request a split.",
+    "ops": [
+      "adminSplitMerge",
+      "adminExportCorrections"
+    ],
+    "route": "/corrections/split?mergeId=:mergeId",
+    "scope": "Core",
+    "note": "No merge journal list endpoint verified; navigate from known ID/export evidence. Handle conflicts without claiming reversal.",
+    "state": "ready",
+    "light": "mockups/light/split-merge.png",
+    "dark": "mockups/dark/split-merge.png",
+    "html": "preview/split-merge.html"
+  },
+  {
+    "id": "track-quality",
+    "title": "Track Quality \u00b7 MQS",
+    "group": "Library",
+    "subtitle": "Inspect revisioned metadata and audio assessments and admission evidence.",
+    "ops": [
+      "adminTrackQuality",
+      "adminReassessQuality",
+      "adminQualityCalibration",
+      "getTrack"
+    ],
+    "route": "/library/tracks/:trackId/quality",
+    "scope": "Core",
+    "note": "Scores absent when missing coverage; do not convert missing to zero. Reassess body from verified schema/implementation; if under-specified, block action pending contract correction.",
+    "state": "ready",
+    "light": "mockups/light/track-quality.png",
+    "dark": "mockups/dark/track-quality.png",
+    "html": "preview/track-quality.html"
+  },
+  {
+    "id": "correction-transfer",
+    "title": "Correction Import / Export",
+    "group": "Library",
+    "subtitle": "Transfer portable correction records without replaying merge journals.",
+    "ops": [
+      "adminExportCorrections",
+      "adminImportCorrections"
+    ],
+    "route": "/corrections/transfer",
+    "scope": "Core / gated",
+    "note": "Verified request schema does not establish dry-run input mechanism. Keep apply disabled until current OpenAPI documents explicit preview semantics; never fake dry-run.",
+    "state": "ready",
+    "light": "mockups/light/correction-transfer.png",
+    "dark": "mockups/dark/correction-transfer.png",
+    "html": "preview/correction-transfer.html"
+  },
+  {
+    "id": "inbound",
+    "title": "Inbound storage browser",
+    "group": "Ingest",
+    "subtitle": "Browse server-side inbound paths before enqueuing an ingestion.",
+    "ops": [
+      "adminBrowseInbound",
+      "adminListStorageVolumes",
+      "enqueueIngest"
+    ],
+    "route": "/ingest/inbound",
+    "scope": "Core",
+    "note": "Use volume/path/limit only; reject traversal and absolute paths on server; directory selection never causes ingest automatically.",
+    "state": "ready",
+    "light": "mockups/light/inbound.png",
+    "dark": "mockups/dark/inbound.png",
+    "html": "preview/inbound.html"
+  },
+  {
+    "id": "jobs",
+    "title": "Ingest Operations",
+    "group": "Ingest",
+    "subtitle": "Monitor the durable job queue, ingest activity and operational history.",
+    "ops": [
+      "adminListJobs",
+      "adminGetJob",
+      "adminJobEvents",
+      "adminCancelJob",
+      "adminRetryJob",
+      "enqueueIngest",
+      "enqueueNormalize",
+      "adminReportJobs"
+    ],
+    "route": "/operations/jobs",
+    "scope": "Core",
+    "note": "Job kind/state/time/volume/schedule/active are server filters; text search only loaded page. Do not expose worker progress update endpoint as human control. SSE per job only.",
+    "state": "ready",
+    "light": "mockups/light/jobs.png",
+    "dark": "mockups/dark/jobs.png",
+    "html": "preview/jobs.html"
+  },
+  {
+    "id": "job-detail",
+    "title": "Job \u00b7 J-48291",
+    "group": "Ingest",
+    "subtitle": "Inspect current state, progress and eligible controls for one durable job.",
+    "ops": [
+      "adminListJobs",
+      "adminGetJob",
+      "adminJobEvents",
+      "adminCancelJob",
+      "adminRetryJob"
+    ],
+    "route": "/operations/jobs/:jobId",
+    "scope": "Core",
+    "note": "Respect cancelEligible/retryEligible; SSE reconnect or polling fallback only on read. Redact sensitive failure details; no worker controls or invented ETA.",
+    "state": "ready",
+    "light": "mockups/light/job-detail.png",
+    "dark": "mockups/dark/job-detail.png",
+    "html": "preview/job-detail.html"
+  },
+  {
+    "id": "enqueue-ingest",
+    "title": "Queue inbound ingestion",
+    "group": "Ingest",
+    "subtitle": "Choose an inbound source and provide the required ingestion parameters.",
+    "ops": [
+      "adminBrowseInbound",
+      "adminListStorageVolumes",
+      "enqueueIngest"
+    ],
+    "route": "/ingest/new",
+    "scope": "Core",
+    "note": "Exact required keys: volume, sourcePath, generation, currentYear, mainArtistKind, creditKind. Validate using current authoritative definitions. No browser drag/drop upload.",
+    "state": "ready",
+    "light": "mockups/light/enqueue-ingest.png",
+    "dark": "mockups/dark/enqueue-ingest.png",
+    "html": "preview/enqueue-ingest.html"
+  },
+  {
+    "id": "enqueue-normalize",
+    "title": "Queue audio normalization",
+    "group": "Ingest",
+    "subtitle": "Normalize a staged audio source using the server media policy.",
+    "ops": [
+      "enqueueNormalize",
+      "adminBrowseInbound",
+      "adminListStorageVolumes"
+    ],
+    "route": "/ingest/normalize",
+    "scope": "Core",
+    "note": "Exact required fields volume/sourcePath/outputPath. No arbitrary encoding options or direct file write.",
+    "state": "ready",
+    "light": "mockups/light/enqueue-normalize.png",
+    "dark": "mockups/dark/enqueue-normalize.png",
+    "html": "preview/enqueue-normalize.html"
+  },
+  {
+    "id": "cancel-job",
+    "title": "Cancel or retry a job",
+    "group": "Ingest",
+    "subtitle": "Require an explicit operator reason and server eligibility.",
+    "ops": [
+      "adminCancelJob",
+      "adminRetryJob",
+      "adminGetJob"
+    ],
+    "route": "/operations/jobs/:jobId?action=cancel",
+    "scope": "Core",
+    "note": "Retry uses same reason dialog with action-specific copy. No cancel/retry bulk unless explicit individual consent and implemented safe semantics; no local optimistic terminal state.",
+    "state": "ready",
+    "light": "mockups/light/cancel-job.png",
+    "dark": "mockups/dark/cancel-job.png",
+    "html": "preview/cancel-job.html"
+  },
+  {
+    "id": "job-controls",
+    "title": "Job Controls",
+    "group": "Ingest",
+    "subtitle": "Configure bounded concurrency, retry policy and pause state by job kind.",
+    "ops": [
+      "adminListJobControls",
+      "adminUpdateJobControl"
+    ],
+    "route": "/operations/job-controls",
+    "scope": "Core",
+    "note": "Use expectedRevision for optimistic concurrency; 409 displays conflict, reload server values; pause semantics from server.",
+    "state": "ready",
+    "light": "mockups/light/job-controls.png",
+    "dark": "mockups/dark/job-controls.png",
+    "html": "preview/job-controls.html"
+  },
+  {
+    "id": "schedules",
+    "title": "Job Schedules",
+    "group": "Ingest",
+    "subtitle": "Inspect interval schedules, overlap policy and durable job creation.",
+    "ops": [
+      "adminListJobSchedules",
+      "adminCreateJobSchedule",
+      "adminUpdateJobSchedule",
+      "adminDeleteJobSchedule",
+      "adminRunDueJobSchedules"
+    ],
+    "route": "/operations/schedules",
+    "scope": "Core",
+    "note": "Retirement semantics reconcile to current API; no arbitrary run-now selected schedule. User confirms global run-due effect.",
+    "state": "ready",
+    "light": "mockups/light/schedules.png",
+    "dark": "mockups/dark/schedules.png",
+    "html": "preview/schedules.html"
+  },
+  {
+    "id": "schedule-editor",
+    "title": "Schedule editor",
+    "group": "Ingest",
+    "subtitle": "Create a schedule or edit only fields supported by its published contract.",
+    "ops": [
+      "adminCreateJobSchedule",
+      "adminUpdateJobSchedule",
+      "adminListJobSchedules"
+    ],
+    "route": "/operations/schedules/new",
+    "scope": "Core",
+    "note": "Create and edit are distinct modes; screenshot comparison shows both. Convert local date to ms using displayed zone; never guess DST ambiguity.",
+    "state": "ready",
+    "light": "mockups/light/schedule-editor.png",
+    "dark": "mockups/dark/schedule-editor.png",
+    "html": "preview/schedule-editor.html"
+  },
+  {
+    "id": "retire-schedule",
+    "title": "Retire schedule",
+    "group": "Ingest",
+    "subtitle": "Confirm schedule removal from future execution while preserving history.",
+    "ops": [
+      "adminDeleteJobSchedule",
+      "adminListJobSchedules"
+    ],
+    "route": "/operations/schedules/:scheduleId?action=retire",
+    "scope": "Core / gated",
+    "note": "Earlier 1.6.x work reported retirement; fetched contract version 1.0.0 does not prove semantics. Verify implementation before enable.",
+    "state": "ready",
+    "light": "mockups/light/retire-schedule.png",
+    "dark": "mockups/dark/retire-schedule.png",
+    "html": "preview/retire-schedule.html"
+  },
+  {
+    "id": "storage-volumes",
+    "title": "Storage Locations",
+    "group": "Storage",
+    "subtitle": "Inspect configured physical volumes, placement policy and available storage.",
+    "ops": [
+      "adminListStorageVolumes",
+      "adminUpdateStorageVolume",
+      "adminReportStorage"
+    ],
+    "route": "/storage/volumes",
+    "scope": "Core",
+    "note": "No create/delete volume endpoint verified; configure out-of-band. Use expectedOwnerEpoch and exact raw status enum.",
+    "state": "ready",
+    "light": "mockups/light/storage-volumes.png",
+    "dark": "mockups/dark/storage-volumes.png",
+    "html": "preview/storage-volumes.html"
+  },
+  {
+    "id": "volume-editor",
+    "title": "Volume \u00b7 music-primary",
+    "group": "Storage",
+    "subtitle": "Change placement status, priority and minimum-free-space policy.",
+    "ops": [
+      "adminListStorageVolumes",
+      "adminUpdateStorageVolume"
+    ],
+    "route": "/storage/volumes/:volumeId",
+    "scope": "Core",
+    "note": "No mount-path change from UI. Conflict handling uses owner epoch. Display exact supported status values.",
+    "state": "ready",
+    "light": "mockups/light/volume-editor.png",
+    "dark": "mockups/dark/volume-editor.png",
+    "html": "preview/volume-editor.html"
+  },
+  {
+    "id": "storage-assets",
+    "title": "Storage Assets",
+    "group": "Storage",
+    "subtitle": "Find preferred, quarantined, locked and unavailable physical media assets.",
+    "ops": [
+      "adminListStorageAssets",
+      "getTrack"
+    ],
+    "route": "/storage/assets",
+    "scope": "Core",
+    "note": "Use exact supported query parameters incl. track, volume, format, availability, integrity, preferred, quarantined, locked, range. No arbitrary file delete.",
+    "state": "ready",
+    "light": "mockups/light/storage-assets.png",
+    "dark": "mockups/dark/storage-assets.png",
+    "html": "preview/storage-assets.html"
+  },
+  {
+    "id": "asset-detail",
+    "title": "Asset \u00b7 A-8162",
+    "group": "Storage",
+    "subtitle": "Inspect immutable media attributes, location, verification and lifecycle.",
+    "ops": [
+      "adminListStorageAssets",
+      "adminEnqueueStorageMove",
+      "adminMoveAsset",
+      "adminQuarantineAsset",
+      "adminReleaseAssetQuarantine",
+      "adminSetPreferredAsset"
+    ],
+    "route": "/storage/assets/:assetId",
+    "scope": "Core",
+    "note": "No separate GET asset detail verified; selected inventory result or track filter/rehydration; do not invent endpoint. Prefer durable move job; direct move remains API-only unless authorized.",
+    "state": "ready",
+    "light": "mockups/light/asset-detail.png",
+    "dark": "mockups/dark/asset-detail.png",
+    "html": "preview/asset-detail.html"
+  },
+  {
+    "id": "move-asset",
+    "title": "Move storage asset",
+    "group": "Storage",
+    "subtitle": "Queue a verified cross-volume move.",
+    "ops": [
+      "adminEnqueueStorageMove",
+      "adminListStorageVolumes",
+      "adminListStorageAssets"
+    ],
+    "route": "/storage/assets/:assetId?action=move",
+    "scope": "Core",
+    "note": "Require compatible target volume distinct from source; display job ID returned and navigate. No optimistic move.",
+    "state": "ready",
+    "light": "mockups/light/move-asset.png",
+    "dark": "mockups/dark/move-asset.png",
+    "html": "preview/move-asset.html"
+  },
+  {
+    "id": "quarantine-asset",
+    "title": "Quarantine storage asset",
+    "group": "Storage",
+    "subtitle": "Explicitly restrict a media asset and surface availability consequences.",
+    "ops": [
+      "adminQuarantineAsset",
+      "adminReleaseAssetQuarantine",
+      "adminListStorageAssets"
+    ],
+    "route": "/storage/assets/:assetId?action=quarantine",
+    "scope": "Core",
+    "note": "Release quarantine uses separate confirm dialog with availability not guaranteed. No extra reason sent if absent in contract.",
+    "state": "ready",
+    "light": "mockups/light/quarantine-asset.png",
+    "dark": "mockups/dark/quarantine-asset.png",
+    "html": "preview/quarantine-asset.html"
+  },
+  {
+    "id": "artwork",
+    "title": "Artwork Management",
+    "group": "Library",
+    "subtitle": "Manage revisioned artwork through documented upload, fetch and prune operations.",
+    "ops": [
+      "adminUploadArtwork",
+      "adminFetchProviderArtwork",
+      "getArtworkVariant",
+      "adminPruneArtwork",
+      "adminPruneArtworkCache"
+    ],
+    "route": "/library/artwork/:ownerKind/:ownerId",
+    "scope": "Core",
+    "note": "No global artwork list endpoint; entry from selected owner; constrain kind to actual enum. Fetch endpoint only allowlisted provider URL.",
+    "state": "ready",
+    "light": "mockups/light/artwork.png",
+    "dark": "mockups/dark/artwork.png",
+    "html": "preview/artwork.html"
+  },
+  {
+    "id": "artwork-prune",
+    "title": "Artwork maintenance",
+    "group": "Library",
+    "subtitle": "Confirm scoped derivative maintenance without deleting catalog identity.",
+    "ops": [
+      "adminPruneArtwork",
+      "adminPruneArtworkCache"
+    ],
+    "route": "/library/artwork/maintenance",
+    "scope": "Gated",
+    "note": "Do not implement mutations from opaque object schemas; require verified bounds and safe semantics.",
+    "state": "ready",
+    "light": "mockups/light/artwork-prune.png",
+    "dark": "mockups/dark/artwork-prune.png",
+    "html": "preview/artwork-prune.html"
+  },
+  {
+    "id": "report-catalog",
+    "title": "Reports \u00b7 Catalog",
+    "group": "Reports",
+    "subtitle": "Canonical identity counts, memberships and playable Track coverage.",
+    "ops": [
+      "adminReportCatalog",
+      "adminCaptureReportSnapshot"
+    ],
+    "route": "/reports/catalog",
+    "scope": "Core",
+    "note": "No historical growth chart from snapshot alone. JSON and CSV use format parameter; only ingestion report has date range in fetched contract.",
+    "state": "ready",
+    "light": "mockups/light/report-catalog.png",
+    "dark": "mockups/dark/report-catalog.png",
+    "html": "preview/report-catalog.html"
+  },
+  {
+    "id": "report-ingestion",
+    "title": "Reports \u00b7 Ingestion",
+    "group": "Reports",
+    "subtitle": "Measure replay-safe ingestion outcomes by local day and coverage.",
+    "ops": [
+      "adminReportIngestion"
+    ],
+    "route": "/reports/ingestion",
+    "scope": "Core",
+    "note": "Use fromMillis/toMillis/timezone; display returned fromDay/toDay and watermark, gaps not zero. Snapshot kind ingestion not verified; capture disabled here in implementation.",
+    "state": "ready",
+    "light": "mockups/light/report-ingestion.png",
+    "dark": "mockups/dark/report-ingestion.png",
+    "html": "preview/report-ingestion.html"
+  },
+  {
+    "id": "report-storage",
+    "title": "Reports \u00b7 Storage",
+    "group": "Reports",
+    "subtitle": "Inspect lifecycle counts and physical byte accounting.",
+    "ops": [
+      "adminReportStorage",
+      "adminCaptureReportSnapshot"
+    ],
+    "route": "/reports/storage",
+    "scope": "Core",
+    "note": "Do not equate availableBytes with free disk capacity; label exact metric. Group keys dynamic, no guessed lifecycle names in code.",
+    "state": "ready",
+    "light": "mockups/light/report-storage.png",
+    "dark": "mockups/dark/report-storage.png",
+    "html": "preview/report-storage.html"
+  },
+  {
+    "id": "report-quality",
+    "title": "Reports \u00b7 Quality / MQS",
+    "group": "Reports",
+    "subtitle": "Review queue age, assessment coverage and reported outcomes.",
+    "ops": [
+      "adminReportQuality",
+      "adminQualityCalibration",
+      "adminCaptureReportSnapshot"
+    ],
+    "route": "/reports/quality",
+    "scope": "Core",
+    "note": "Use server dictionary and coverage; no arbitrary average quality index or recalculated eligibility.",
+    "state": "ready",
+    "light": "mockups/light/report-quality.png",
+    "dark": "mockups/dark/report-quality.png",
+    "html": "preview/report-quality.html"
+  },
+  {
+    "id": "report-providers",
+    "title": "Reports \u00b7 Providers",
+    "group": "Reports",
+    "subtitle": "Inspect provider snapshot/cache health, budgets and circuit status.",
+    "ops": [
+      "adminReportProviders",
+      "adminCaptureReportSnapshot"
+    ],
+    "route": "/reports/providers",
+    "scope": "Core",
+    "note": "No API key editor; display actual provider names and budget windows returned; example hosts are fixtures.",
+    "state": "ready",
+    "light": "mockups/light/report-providers.png",
+    "dark": "mockups/dark/report-providers.png",
+    "html": "preview/report-providers.html"
+  },
+  {
+    "id": "report-jobs",
+    "title": "Reports \u00b7 Jobs",
+    "group": "Reports",
+    "subtitle": "Inspect durable job states, retrying work and recent attempt outcomes.",
+    "ops": [
+      "adminReportJobs",
+      "adminCaptureReportSnapshot"
+    ],
+    "route": "/reports/jobs",
+    "scope": "Core",
+    "note": "Use counts returned; no latency percentiles or success rates unless exact denominator available.",
+    "state": "ready",
+    "light": "mockups/light/report-jobs.png",
+    "dark": "mockups/dark/report-jobs.png",
+    "html": "preview/report-jobs.html"
+  },
+  {
+    "id": "report-snapshots",
+    "title": "Reports \u00b7 Snapshots",
+    "group": "Reports",
+    "subtitle": "Capture and inspect immutable server-generated report snapshots.",
+    "ops": [
+      "adminListReportSnapshots",
+      "adminCaptureReportSnapshot",
+      "adminGetReportSnapshot"
+    ],
+    "route": "/reports/snapshots",
+    "scope": "Core",
+    "note": "Supported snapshot kinds are catalog/storage/quality/jobs/providers only; no delete/retention editor.",
+    "state": "ready",
+    "light": "mockups/light/report-snapshots.png",
+    "dark": "mockups/dark/report-snapshots.png",
+    "html": "preview/report-snapshots.html"
+  },
+  {
+    "id": "report-snapshot-detail",
+    "title": "Snapshot \u00b7 SN-112",
+    "group": "Reports",
+    "subtitle": "Inspect an immutable report and its original dictionary version.",
+    "ops": [
+      "adminGetReportSnapshot",
+      "adminListReportSnapshots"
+    ],
+    "route": "/reports/snapshots/:snapshotId",
+    "scope": "Core",
+    "note": "Snapshot payload generic object; display safe JSON fallback with size limit if unknown dictionary/version.",
+    "state": "ready",
+    "light": "mockups/light/report-snapshot-detail.png",
+    "dark": "mockups/dark/report-snapshot-detail.png",
+    "html": "preview/report-snapshot-detail.html"
+  },
+  {
+    "id": "accounts",
+    "title": "Users & Access",
+    "group": "Users",
+    "subtitle": "Manage account lifecycle and administrative capabilities.",
+    "ops": [
+      "listAdminAccounts",
+      "getAdminAccount",
+      "setAdminAccountStatus",
+      "grantAdminAccountCapability",
+      "revokeAdminAccountCapability",
+      "revokeAdminAccountSessions"
+    ],
+    "route": "/access/accounts",
+    "scope": "Core",
+    "note": "Account q/limit/cursor supported. No invite/create account endpoint verified; no fabricated role labels or blanket admin grants.",
+    "state": "ready",
+    "light": "mockups/light/accounts.png",
+    "dark": "mockups/dark/accounts.png",
+    "html": "preview/accounts.html"
+  },
+  {
+    "id": "account-detail",
+    "title": "Account \u00b7 Library administrator",
+    "group": "Users",
+    "subtitle": "Inspect account capability grants and session lifecycle.",
+    "ops": [
+      "getAdminAccount",
+      "setAdminAccountStatus",
+      "grantAdminAccountCapability",
+      "revokeAdminAccountCapability",
+      "revokeAdminAccountSessions"
+    ],
+    "route": "/access/accounts/:accountId",
+    "scope": "Core",
+    "note": "Capability registry from current contract/domain, not display roles. No self-lockout prevention assumed server-side; explicit warning, reconcile 403/409.",
+    "state": "ready",
+    "light": "mockups/light/account-detail.png",
+    "dark": "mockups/dark/account-detail.png",
+    "html": "preview/account-detail.html"
+  },
+  {
+    "id": "account-action",
+    "title": "Account security action",
+    "group": "Users",
+    "subtitle": "Require deliberate confirmation for a privilege or lifecycle change.",
+    "ops": [
+      "setAdminAccountStatus",
+      "grantAdminAccountCapability",
+      "revokeAdminAccountCapability",
+      "revokeAdminAccountSessions"
+    ],
+    "route": "/access/accounts/:accountId?action=disable",
+    "scope": "Core",
+    "note": "Grant/revoke capability and all-session revocation use same pattern with action-specific target, typed confirmation for high-impact changes. Recent-auth challenge if server requires.",
+    "state": "ready",
+    "light": "mockups/light/account-action.png",
+    "dark": "mockups/dark/account-action.png",
+    "html": "preview/account-action.html"
+  },
+  {
+    "id": "devices",
+    "title": "Devices & Sessions",
+    "group": "Devices",
+    "subtitle": "Manage your own sessions and navigate to the separate Auth UI for device consent.",
+    "ops": [
+      "listSessions",
+      "revokeOtherSessions",
+      "revokeSession",
+      "getAuthCapabilities",
+      "describeDeviceAuthorization",
+      "logoutSession"
+    ],
+    "route": "/access/devices",
+    "scope": "Core / limited",
+    "note": "My-session schema must be verified at implementation. Device approval never appears as admin-wide grant list; link/handoff to configured same-origin Auth UI.",
+    "state": "ready",
+    "light": "mockups/light/devices.png",
+    "dark": "mockups/dark/devices.png",
+    "html": "preview/devices.html"
+  },
+  {
+    "id": "session-revoke",
+    "title": "Revoke session",
+    "group": "Devices",
+    "subtitle": "Invalidate a selected caller-owned session or all other sessions.",
+    "ops": [
+      "revokeOtherSessions",
+      "revokeSession",
+      "listSessions"
+    ],
+    "route": "/access/devices?action=revoke",
+    "scope": "Core",
+    "note": "Selected-session revoke identifies exact session ID. For current session revocation use documented logout; no token value shown.",
+    "state": "ready",
+    "light": "mockups/light/session-revoke.png",
+    "dark": "mockups/dark/session-revoke.png",
+    "html": "preview/session-revoke.html"
+  },
+  {
+    "id": "automation-credentials",
+    "title": "Automation Credentials",
+    "group": "API",
+    "subtitle": "Issue and revoke scoped credentials for the signed-in account.",
+    "ops": [
+      "listAutomationTokens",
+      "issueAutomationToken",
+      "revokeAutomationToken"
+    ],
+    "route": "/integrations/automation",
+    "scope": "Core",
+    "note": "Only caller-owned credentials. Scope values from authoritative enum; no blanket admin scope; elevated recent-auth handled via Auth UI.",
+    "state": "ready",
+    "light": "mockups/light/automation-credentials.png",
+    "dark": "mockups/dark/automation-credentials.png",
+    "html": "preview/automation-credentials.html"
+  },
+  {
+    "id": "automation-issue",
+    "title": "Issue automation credential",
+    "group": "API",
+    "subtitle": "Create a named, expiring credential with explicit least-privilege scopes.",
+    "ops": [
+      "issueAutomationToken",
+      "listAutomationTokens",
+      "getAuthCapabilities"
+    ],
+    "route": "/integrations/automation/new",
+    "scope": "Core",
+    "note": "Require exact scope enum and account permission, expiry conversion; never include secret in URL, storage or logs.",
+    "state": "ready",
+    "light": "mockups/light/automation-issue.png",
+    "dark": "mockups/dark/automation-issue.png",
+    "html": "preview/automation-issue.html"
+  },
+  {
+    "id": "credential-issued",
+    "title": "Credential issued",
+    "group": "API",
+    "subtitle": "Show the issued secret once; use an inert fixture in previews.",
+    "ops": [
+      "issueAutomationToken"
+    ],
+    "route": "/integrations/automation?state=issued",
+    "scope": "Core",
+    "note": "No real credentials in fixtures. Copy uses clipboard only on click; no auto-copy. Do not show again after close; no analytics/screenshot logging.",
+    "state": "ready",
+    "light": "mockups/light/credential-issued.png",
+    "dark": "mockups/dark/credential-issued.png",
+    "html": "preview/credential-issued.html"
+  },
+  {
+    "id": "credential-revoke",
+    "title": "Revoke credential",
+    "group": "API",
+    "subtitle": "Confirm removal of the selected caller-owned credential.",
+    "ops": [
+      "revokeAutomationToken",
+      "revokeCompatibilityCredential"
+    ],
+    "route": "/integrations/credentials/:credentialId?action=revoke",
+    "scope": "Core",
+    "note": "Use exact credential type endpoint; confirmation does not send extra body if absent.",
+    "state": "ready",
+    "light": "mockups/light/credential-revoke.png",
+    "dark": "mockups/dark/credential-revoke.png",
+    "html": "preview/credential-revoke.html"
+  },
+  {
+    "id": "compat-credentials",
+    "title": "Compatibility Credentials",
+    "group": "Devices",
+    "subtitle": "Manage per-device OpenSubsonic and Jellyfin credentials for your account.",
+    "ops": [
+      "listCompatibilityCredentials",
+      "createCompatibilityCredential",
+      "revokeCompatibilityCredential"
+    ],
+    "route": "/access/compatibility",
+    "scope": "Core",
+    "note": "Map OpenSubsonic label to subsonic enum; no protocol enable/disable setting assumed. One-time username/secret UI uses credential-issued pattern.",
+    "state": "ready",
+    "light": "mockups/light/compat-credentials.png",
+    "dark": "mockups/dark/compat-credentials.png",
+    "html": "preview/compat-credentials.html"
+  },
+  {
+    "id": "provider-circuits",
+    "title": "Provider Circuits",
+    "group": "API",
+    "subtitle": "Inspect circuit-breaker state and explicitly reset a provider circuit.",
+    "ops": [
+      "adminListProviderCircuits",
+      "adminResetProviderCircuit",
+      "adminReportProviders"
+    ],
+    "route": "/integrations/providers",
+    "scope": "Core",
+    "note": "Use actual host returned; do not add arbitrary host or provider credentials. Confirmation requires exact host.",
+    "state": "ready",
+    "light": "mockups/light/provider-circuits.png",
+    "dark": "mockups/dark/provider-circuits.png",
+    "html": "preview/provider-circuits.html"
+  },
+  {
+    "id": "notifications",
+    "title": "Notification Deliveries",
+    "group": "System",
+    "subtitle": "Monitor bounded delivery records and test the configured notification channel.",
+    "ops": [
+      "adminListNotifications",
+      "adminTestNotification"
+    ],
+    "route": "/system/notifications",
+    "scope": "Core",
+    "note": "Limit only verified server parameter. No retry/send arbitrary text or channel configuration endpoint verified; Telegram core; webhooks deferred.",
+    "state": "ready",
+    "light": "mockups/light/notifications.png",
+    "dark": "mockups/dark/notifications.png",
+    "html": "preview/notifications.html"
+  },
+  {
+    "id": "notification-test",
+    "title": "Test notification delivery",
+    "group": "System",
+    "subtitle": "Confirm a bounded test against the configured channel.",
+    "ops": [
+      "adminTestNotification"
+    ],
+    "route": "/system/notifications?action=test",
+    "scope": "Core",
+    "note": "No success until API response confirms result; display redacted failure class.",
+    "state": "ready",
+    "light": "mockups/light/notification-test.png",
+    "dark": "mockups/dark/notification-test.png",
+    "html": "preview/notification-test.html"
+  },
+  {
+    "id": "notification-preferences",
+    "title": "Notification Preferences",
+    "group": "System",
+    "subtitle": "Manage your own channel subscriptions and in-app notifications.",
+    "ops": [
+      "getNotificationSubscriptions",
+      "setNotificationSubscriptions",
+      "listInboxNotifications",
+      "markNotificationRead",
+      "markAllNotificationsRead"
+    ],
+    "route": "/settings/notifications",
+    "scope": "Core / personal",
+    "note": "Only fields supported by actual subscription schema; no editing Telegram credentials. In-app mark read only for caller.",
+    "state": "ready",
+    "light": "mockups/light/notification-preferences.png",
+    "dark": "mockups/dark/notification-preferences.png",
+    "html": "preview/notification-preferences.html"
+  },
+  {
+    "id": "legacy",
+    "title": "Legacy Migration Preview",
+    "group": "System",
+    "subtitle": "Inspect legacy Track fields and reconcile exported data without writes.",
+    "ops": [
+      "adminLegacyTrackFields",
+      "adminLegacyPreview",
+      "adminLegacyReconcile"
+    ],
+    "route": "/system/legacy",
+    "scope": "Core",
+    "note": "Bounded legacy export preview; no real media or account data in fixtures. Do not imply migration writes.",
+    "state": "ready",
+    "light": "mockups/light/legacy.png",
+    "dark": "mockups/dark/legacy.png",
+    "html": "preview/legacy.html"
+  },
+  {
+    "id": "legacy-reconcile",
+    "title": "Legacy Reconciliation",
+    "group": "System",
+    "subtitle": "Inspect matched, ambiguous and unmatched legacy references. No writes.",
+    "ops": [
+      "adminLegacyReconcile",
+      "adminLegacyPreview"
+    ],
+    "route": "/system/legacy/reconcile",
+    "scope": "Core",
+    "note": "Download client serialization of returned report only; no invented export endpoint.",
+    "state": "ready",
+    "light": "mockups/light/legacy-reconcile.png",
+    "dark": "mockups/dark/legacy-reconcile.png",
+    "html": "preview/legacy-reconcile.html"
+  },
+  {
+    "id": "system",
+    "title": "System Status",
+    "group": "System",
+    "subtitle": "Inspect verified liveness, service capabilities and bounded metrics.",
+    "ops": [
+      "healthz",
+      "getCapabilities",
+      "getAuthCapabilities",
+      "getMetrics",
+      "getOpenApi"
+    ],
+    "route": "/system/status",
+    "scope": "Core",
+    "note": "Liveness \u2260 readiness. No server restart, update, log tail, audit feed, backup/restore control, or config mutation verified; defer.",
+    "state": "ready",
+    "light": "mockups/light/system.png",
+    "dark": "mockups/dark/system.png",
+    "html": "preview/system.html"
+  },
+  {
+    "id": "appearance",
+    "title": "Appearance & Preferences",
+    "group": "System",
+    "subtitle": "Choose light, dark or system mode. Changes apply to every route.",
+    "ops": [],
+    "route": "/settings/appearance",
+    "scope": "Local",
+    "note": "Only display preferences persist locally, never session credentials. System default; theme toggle immediate; no server settings assumed.",
+    "state": "ready",
+    "light": "mockups/light/appearance.png",
+    "dark": "mockups/dark/appearance.png",
+    "html": "preview/appearance.html"
+  },
+  {
+    "id": "auth-handoff",
+    "title": "Authentication boundary (superseded handoff)",
+    "group": "System",
+    "subtitle": "The administration layout stays closed until the API confirms the browser session and administrative authorization.",
+    "ops": [],
+    "route": "\u2014",
+    "scope": "Superseded",
+    "note": "The implemented behavior is defined by design/design-kit/design/ACCEPTANCE.md and docs/authentication.md; this preview is retained only as historical context and is not a product route.",
+    "state": "ready",
+    "light": "mockups/light/auth-handoff.png",
+    "dark": "mockups/dark/auth-handoff.png",
+    "html": "preview/auth-handoff.html"
+  },
+  {
+    "id": "states",
+    "title": "Interaction States",
+    "group": "System",
+    "subtitle": "Required states for every data surface and mutation.",
+    "ops": [],
+    "route": "\u2014",
+    "scope": "Design-only",
+    "note": "Required across routes; do not use a production /states route.",
+    "state": "ready",
+    "light": "mockups/light/states.png",
+    "dark": "mockups/dark/states.png",
+    "html": "preview/states.html"
+  },
+  {
+    "id": "components",
+    "title": "Component Reference",
+    "group": "System",
+    "subtitle": "Canonical components and visual hierarchy for implementation parity.",
+    "ops": [],
+    "route": "\u2014",
+    "scope": "Design-only",
+    "note": "Reference components, not product route.",
+    "state": "ready",
+    "light": "mockups/light/components.png",
+    "dark": "mockups/dark/components.png",
+    "html": "preview/components.html"
+  }
+]

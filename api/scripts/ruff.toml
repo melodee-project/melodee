@@ -1,0 +1,18 @@
+# Lint configuration for the repository's Python tooling.
+#
+# scripts/do-prechecks.py is the pre-commit gate, so it is held to the same
+# standard as the Rust sources: warnings are errors (`ruff check` fails on any
+# finding). Run it with `make python-lint`; the gate also runs it as
+# `python-lint` when ruff is installed.
+
+line-length = 100
+target-version = "py310"
+
+[lint]
+select = ["E", "F", "W", "B", "I", "UP", "SIM", "RUF"]
+ignore = [
+  # Long lines are allowed up to 100 characters; the reporter's f-strings are
+  # clearer inline than split across several statements.
+  "RUF001",  # ambiguous unicode in string literals (· and — are intentional)
+  "RUF002",  # ... in docstrings
+]

@@ -1,0 +1,78 @@
+{
+  "schema": "melodee-auth-ui-account-integration/1",
+  "generatedAt": "2026-11-30T23:43:14.407Z",
+  "fixture": "disposable PostgreSQL 18, Mailpit, real API v1.0.0, real nginx HTTPS front door, Chromium 159",
+  "apiContract": "1.0.0",
+  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
+  "upstreamCli": {
+    "commit": "aaaeb46",
+    "status": "CLI contract pin predates API 1.0.0 and rejects it; joint CLI test remains upstream work"
+  },
+  "node": "v22.23.1",
+  "playwright": "Version 1.65.1",
+  "hardwareAuthenticator": "NOT RUN (Chromium virtual authenticator only)",
+  "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
+  "database": "postgres:***@127.0.0.1:55433/melodee_test_root",
+  "acceptance": {
+    "AC-38": "PASS",
+    "AC-39": "PASS",
+    "AC-40": "PASS (recent-auth enforcement covered by passkey step-up and UI prompts)",
+    "AC-41": "PASS",
+    "AC-42": "PASS",
+    "AC-43": "PASS",
+    "AC-44": "PASS",
+    "AC-45": "PASS (operator bootstrap; see A8 bootstrap evidence)",
+    "AC-46": "NOT RUN (provider/SMTP outage rehearsal remains operator work)"
+  },
+  "durationSeconds": 7,
+  "checks": [
+    {
+      "id": "AC-38",
+      "result": "PASS",
+      "detail": "enrolled and verified a new contact through the delivered email link"
+    },
+    {
+      "id": "AC-39",
+      "result": "PASS",
+      "detail": "listed sessions, identified the current one and revoked another"
+    },
+    {
+      "id": "AC-41/42",
+      "result": "PASS",
+      "detail": "created a scoped credential, revealed it once and confirmed least-privilege enforcement"
+    },
+    {
+      "id": "AC-43",
+      "result": "PASS",
+      "detail": "revoked automation credential was immediately denied"
+    },
+    {
+      "id": "AC-41b",
+      "result": "PASS",
+      "detail": "compatibility credential authenticated a real OpenSubsonic ping without a browser session"
+    },
+    {
+      "id": "AC-43b",
+      "result": "PASS",
+      "detail": "revoked compatibility credential was denied by the adapter"
+    },
+    {
+      "id": "AC-44",
+      "result": "PASS",
+      "detail": "recovery request was neutral, confirmation was explicit, and every prior session family was revoked"
+    },
+    {
+      "id": "AC-44b",
+      "result": "PASS",
+      "detail": "replayed recovery link was rejected"
+    },
+    {
+      "id": "AC-42b",
+      "result": "PASS",
+      "detail": "no revealed credential entered browser persistence"
+    }
+  ],
+  "result": "PASS_WITH_AC46_NOT_RUN"
+}

@@ -1,0 +1,19 @@
+melodee-website@0.1.0 /home/steven/src/melodee-project/melodee/website
+├─┬ @docusaurus/core@3.10.2
+│ ├─┬ @docusaurus/bundler@3.10.2
+│ │ ├─┬ copy-webpack-plugin@11.0.0
+│ │ │ └── serialize-javascript@6.0.2
+│ │ └─┬ css-minimizer-webpack-plugin@5.0.1
+│ │   └── serialize-javascript@6.0.2 deduped
+│ ├── tinypool@1.1.1
+│ └─┬ webpack-dev-server@5.2.7
+│   └─┬ sockjs@0.3.24
+│     └── uuid@8.3.2
+├─┬ @docusaurus/preset-classic@3.10.2
+│ └─┬ @docusaurus/plugin-content-blog@3.10.2
+│   └── cheerio@1.0.0-rc.12
+└─┬ @easyops-cn/docusaurus-search-local@0.55.3
+  └─┬ cheerio@1.2.0
+    └─┬ encoding-sniffer@0.2.1
+      └── whatwg-encoding@3.1.1
+

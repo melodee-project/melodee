@@ -1,0 +1,5123 @@
+{
+  "schema": "melodee-openapi-diff/1",
+  "from": {
+    "revision": "480eb9e0082e0fde6e2a4a0942cca86600f2905e",
+    "version": "1.6.2"
+  },
+  "to": {
+    "revision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+    "version": "1.0.0"
+  },
+  "counts": {
+    "paths": [
+      102,
+      159
+    ],
+    "operations": [
+      114,
+      183
+    ],
+    "schemas": [
+      92,
+      214
+    ]
+  },
+  "paths_added": [
+    "/api/v1/admin/accounts",
+    "/api/v1/admin/accounts/{account_id}",
+    "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+    "/api/v1/admin/accounts/{account_id}/sessions",
+    "/api/v1/admin/accounts/{account_id}/status",
+    "/api/v1/admin/jobs",
+    "/api/v1/admin/metrics",
+    "/api/v1/admin/notifications",
+    "/api/v1/admin/notifications/test",
+    "/api/v1/admin/reviews/{review_id}",
+    "/api/v1/admin/storage/assets",
+    "/api/v1/admin/storage/inbound",
+    "/api/v1/admin/tracks/{track_id}/genres",
+    "/api/v1/auth/bootstrap",
+    "/api/v1/auth/capabilities",
+    "/api/v1/auth/compatibility-credentials",
+    "/api/v1/auth/compatibility-credentials/{credential_id}",
+    "/api/v1/auth/google/sign-in/nonce",
+    "/api/v1/auth/google/sign-in/token",
+    "/api/v1/auth/notification-subscriptions",
+    "/api/v1/auth/passkeys/step-up/finish",
+    "/api/v1/auth/passkeys/step-up/start",
+    "/api/v1/auth/preferences",
+    "/api/v1/auth/refresh",
+    "/api/v1/genres",
+    "/api/v1/history",
+    "/api/v1/history/recent",
+    "/api/v1/mql/execute",
+    "/api/v1/mql/fields",
+    "/api/v1/mql/validate",
+    "/api/v1/notifications",
+    "/api/v1/notifications/read-all",
+    "/api/v1/notifications/{notification_id}/read",
+    "/api/v1/playback/autoplay",
+    "/api/v1/playlists",
+    "/api/v1/playlists/import",
+    "/api/v1/playlists/{playlist_id}",
+    "/api/v1/playlists/{playlist_id}/entries",
+    "/api/v1/playlists/{playlist_id}/entries/{entry_id}",
+    "/api/v1/playlists/{playlist_id}/export",
+    "/api/v1/playlists/{playlist_id}/order",
+    "/api/v1/public/shares/{token}",
+    "/api/v1/public/shares/{token}/tracks/{track_id}/stream",
+    "/api/v1/shares",
+    "/api/v1/shares/{share_id}",
+    "/api/v1/stats/listening",
+    "/api/v1/tracks/{track_id}/dislike",
+    "/api/v1/tracks/{track_id}/listener-state",
+    "/api/v1/tracks/{track_id}/rating",
+    "/api/v1/user-state/export",
+    "/api/v1/user-state/import/preview",
+    "/api/v1/user-state/imports",
+    "/api/v1/user-state/imports/{plan_id}",
+    "/api/v1/user-state/imports/{plan_id}/apply",
+    "/api/v1/user-state/imports/{plan_id}/apply-job",
+    "/api/v1/user-state/unresolved",
+    "/api/v1/user-state/unresolved/{unresolved_id}/resolve"
+  ],
+  "paths_removed": [],
+  "operations_added": [
+    "DELETE /api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+    "DELETE /api/v1/admin/accounts/{account_id}/sessions",
+    "DELETE /api/v1/auth/compatibility-credentials/{credential_id}",
+    "DELETE /api/v1/playlists/{playlist_id}",
+    "DELETE /api/v1/playlists/{playlist_id}/entries/{entry_id}",
+    "DELETE /api/v1/shares/{share_id}",
+    "DELETE /api/v1/tracks/{track_id}/dislike",
+    "DELETE /api/v1/tracks/{track_id}/rating",
+    "GET /api/v1/admin/accounts",
+    "GET /api/v1/admin/accounts/{account_id}",
+    "GET /api/v1/admin/jobs",
+    "GET /api/v1/admin/metrics",
+    "GET /api/v1/admin/notifications",
+    "GET /api/v1/admin/reviews/{review_id}",
+    "GET /api/v1/admin/storage/assets",
+    "GET /api/v1/admin/storage/inbound",
+    "GET /api/v1/auth/capabilities",
+    "GET /api/v1/auth/compatibility-credentials",
+    "GET /api/v1/auth/notification-subscriptions",
+    "GET /api/v1/auth/preferences",
+    "GET /api/v1/genres",
+    "GET /api/v1/history",
+    "GET /api/v1/history/recent",
+    "GET /api/v1/mql/fields",
+    "GET /api/v1/notifications",
+    "GET /api/v1/playback/autoplay",
+    "GET /api/v1/playlists",
+    "GET /api/v1/playlists/{playlist_id}",
+    "GET /api/v1/playlists/{playlist_id}/export",
+    "GET /api/v1/public/shares/{token}",
+    "GET /api/v1/public/shares/{token}/tracks/{track_id}/stream",
+    "GET /api/v1/shares",
+    "GET /api/v1/stats/listening",
+    "GET /api/v1/tracks/{track_id}/listener-state",
+    "GET /api/v1/user-state/export",
+    "GET /api/v1/user-state/imports",
+    "GET /api/v1/user-state/imports/{plan_id}",
+    "GET /api/v1/user-state/unresolved",
+    "POST /api/v1/admin/notifications/test",
+    "POST /api/v1/auth/bootstrap",
+    "POST /api/v1/auth/compatibility-credentials",
+    "POST /api/v1/auth/google/sign-in/nonce",
+    "POST /api/v1/auth/google/sign-in/token",
+    "POST /api/v1/auth/passkeys/step-up/finish",
+    "POST /api/v1/auth/passkeys/step-up/start",
+    "POST /api/v1/auth/refresh",
+    "POST /api/v1/mql/execute",
+    "POST /api/v1/mql/validate",
+    "POST /api/v1/playlists",
+    "POST /api/v1/playlists/import",
+    "POST /api/v1/playlists/{playlist_id}/entries",
+    "POST /api/v1/shares",
+    "POST /api/v1/user-state/import/preview",
+    "POST /api/v1/user-state/imports/{plan_id}/apply",
+    "POST /api/v1/user-state/imports/{plan_id}/apply-job",
+    "POST /api/v1/user-state/unresolved/{unresolved_id}/resolve",
+    "PUT /api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+    "PUT /api/v1/admin/accounts/{account_id}/status",
+    "PUT /api/v1/admin/tracks/{track_id}/genres",
+    "PUT /api/v1/auth/notification-subscriptions",
+    "PUT /api/v1/auth/passkeys/{passkey_id}",
+    "PUT /api/v1/auth/preferences",
+    "PUT /api/v1/notifications/read-all",
+    "PUT /api/v1/notifications/{notification_id}/read",
+    "PUT /api/v1/playlists/{playlist_id}",
+    "PUT /api/v1/playlists/{playlist_id}/entries/{entry_id}",
+    "PUT /api/v1/playlists/{playlist_id}/order",
+    "PUT /api/v1/tracks/{track_id}/dislike",
+    "PUT /api/v1/tracks/{track_id}/rating"
+  ],
+  "operations_removed": [],
+  "changed_operations": {
+    "GET /api/v1/auth/google/sign-in/callback": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Browser session cookie or native bearer (no return URL configured)"
+          },
+          {
+            "path": "/headers",
+            "change": "added",
+            "new": {
+              "Set-Cookie": {
+                "description": "HttpOnly session cookie and readable CSRF cookie (browser responses only)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "field": "response 303",
+        "change": "added",
+        "new": {
+          "description": "Browser redirect to the configured Auth UI return URL with session cookies",
+          "headers": {
+            "Location": {
+              "schema": {
+                "type": "string"
+              }
+            },
+            "Set-Cookie": {
+              "description": "HttpOnly session cookie and readable CSRF cookie (browser responses only)",
+              "schema": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 400",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Invalid request",
+            "new": "Invalid callback"
+          }
+        ]
+      },
+      {
+        "field": "response 401",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 403",
+        "change": "removed",
+        "old": {
+          "description": "Forbidden"
+        }
+      },
+      {
+        "field": "response 404",
+        "change": "removed",
+        "old": {
+          "description": "Not found"
+        }
+      }
+    ],
+    "GET /api/v1/auth/passkeys": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PasskeySummary"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Registered passkeys"
+          }
+        ]
+      },
+      {
+        "field": "response 400",
+        "change": "removed",
+        "old": {
+          "description": "Invalid request"
+        }
+      },
+      {
+        "field": "response 403",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Forbidden",
+            "new": "Authentication/authorization error"
+          }
+        ]
+      },
+      {
+        "field": "response 404",
+        "change": "removed",
+        "old": {
+          "description": "Not found"
+        }
+      },
+      {
+        "field": "response 503",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/magic-links/confirm": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Magic-link sign-in: browser cookie or native bearer"
+          },
+          {
+            "path": "/headers",
+            "change": "added",
+            "new": {
+              "Set-Cookie": {
+                "description": "HttpOnly session cookie and readable CSRF cookie (browser responses only)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "field": "response 401",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 403",
+        "change": "removed",
+        "old": {
+          "description": "Forbidden"
+        }
+      },
+      {
+        "field": "response 404",
+        "change": "removed",
+        "old": {
+          "description": "Not found"
+        }
+      },
+      {
+        "field": "response 409",
+        "change": "added",
+        "new": {
+          "description": "Token consumed",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "request content types",
+        "change": "changed",
+        "old": [],
+        "new": [
+          "application/json"
+        ]
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "",
+            "change": "type",
+            "old": null,
+            "new": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "token"
+                    ],
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "binding": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/passkeys/authenticate/finish": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyAssertionResult"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Verified assertion"
+          }
+        ]
+      },
+      {
+        "field": "response 422",
+        "change": "added",
+        "new": {
+          "description": "Assertion verification failed",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json/schema/$ref",
+            "change": "added",
+            "new": "#/components/schemas/PasskeyAuthenticationResponse"
+          },
+          {
+            "path": "/content/application/json/schema/type",
+            "change": "removed",
+            "old": "object"
+          },
+          {
+            "path": "/required",
+            "change": "value",
+            "old": false,
+            "new": true
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/passkeys/authenticate/start": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyAuthenticationChallenge"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Authentication challenge"
+          }
+        ]
+      },
+      {
+        "field": "response 409",
+        "change": "added",
+        "new": {
+          "description": "No registered passkey",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "POST /api/v1/auth/passkeys/register/finish": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegistrationResult"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Registered credential metadata"
+          }
+        ]
+      },
+      {
+        "field": "response 422",
+        "change": "added",
+        "new": {
+          "description": "Attestation verification failed",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 503",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json/schema/$ref",
+            "change": "added",
+            "new": "#/components/schemas/PasskeyRegistrationResponse"
+          },
+          {
+            "path": "/content/application/json/schema/type",
+            "change": "removed",
+            "old": "object"
+          },
+          {
+            "path": "/required",
+            "change": "value",
+            "old": false,
+            "new": true
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/passkeys/register/start": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyRegistrationChallenge"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Registration challenge"
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/passkeys/sign-in/finish": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json/schema/$ref",
+            "change": "value",
+            "old": "#/components/schemas/Session",
+            "new": "#/components/schemas/SessionResponse"
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Session",
+            "new": "Browser session cookie or native bearer"
+          },
+          {
+            "path": "/headers",
+            "change": "added",
+            "new": {
+              "Set-Cookie": {
+                "description": "HttpOnly session cookie and readable CSRF cookie (browser responses only)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "field": "response 400",
+        "change": "added",
+        "new": {
+          "description": "Invalid request"
+        }
+      },
+      {
+        "field": "response 401",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 409",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Ceremony missing",
+            "new": "Ceremony missing or consumed"
+          }
+        ]
+      },
+      {
+        "field": "response 422",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Verification failed",
+            "new": "Assertion verification failed"
+          }
+        ]
+      },
+      {
+        "field": "response 503",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json/schema/$ref",
+            "change": "added",
+            "new": "#/components/schemas/PasskeyAuthenticationResponse"
+          },
+          {
+            "path": "/content/application/json/schema/type",
+            "change": "removed",
+            "old": "object"
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/recovery/confirm": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Account recovery: browser cookie or native bearer"
+          },
+          {
+            "path": "/headers",
+            "change": "added",
+            "new": {
+              "Set-Cookie": {
+                "description": "HttpOnly session cookie and readable CSRF cookie (browser responses only)",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "field": "response 401",
+        "change": "added",
+        "new": {
+          "description": "Authentication/authorization error",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "response 403",
+        "change": "removed",
+        "old": {
+          "description": "Forbidden"
+        }
+      },
+      {
+        "field": "response 404",
+        "change": "removed",
+        "old": {
+          "description": "Not found"
+        }
+      },
+      {
+        "field": "response 409",
+        "change": "added",
+        "new": {
+          "description": "Token consumed",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Error"
+              }
+            }
+          }
+        }
+      },
+      {
+        "field": "request content types",
+        "change": "changed",
+        "old": [],
+        "new": [
+          "application/json"
+        ]
+      },
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "",
+            "change": "type",
+            "old": null,
+            "new": {
+              "required": true,
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "token"
+                    ],
+                    "properties": {
+                      "token": {
+                        "type": "string"
+                      },
+                      "binding": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "schemas_added": [
+    "AccountCapability",
+    "AccountStatusUpdate",
+    "AdminAccount",
+    "AdminAccountPage",
+    "ArtistChartRow",
+    "AuthCapabilities",
+    "AutoplayPage",
+    "AutoplayPolicy",
+    "BootstrapRequest",
+    "BrowserSession",
+    "CompatibilityCredential",
+    "CompatibilityCredentialCreate",
+    "CompatibilityCredentialCreated",
+    "CompatibilityCredentialList",
+    "Genre",
+    "GenreRegistry",
+    "GoogleCapability",
+    "GoogleSignInNonce",
+    "GoogleSignInToken",
+    "HistoryEvent",
+    "HistoryPage",
+    "ImportApplyRequest",
+    "ImportApplyResponse",
+    "ImportPlan",
+    "ImportPlanDetail",
+    "ImportPlanItem",
+    "ImportPlanList",
+    "ImportPreviewRequest",
+    "ImportPreviewResponse",
+    "InboundEntry",
+    "InboxNotification",
+    "JobInventoryItem",
+    "JobInventoryPage",
+    "LegacyMapping",
+    "ListenerPreference",
+    "ListeningDay",
+    "ListeningStats",
+    "ListeningTotals",
+    "MethodCapability",
+    "MqlError",
+    "MqlExecuteRequest",
+    "MqlExecution",
+    "MqlField",
+    "MqlRegistry",
+    "MqlValidateRequest",
+    "MqlValidation",
+    "NativeRefresh",
+    "NativeSession",
+    "NotificationDelivery",
+    "NotificationInbox",
+    "NotificationMarked",
+    "NotificationSubscription",
+    "NotificationSubscriptionBody",
+    "NotificationSubscriptionList",
+    "NotificationTest",
+    "PasskeyAssertionResult",
+    "PasskeyAuthenticationChallenge",
+    "PasskeyAuthenticationResponse",
+    "PasskeyCapability",
+    "PasskeyLabelUpdate",
+    "PasskeyRegistrationChallenge",
+    "PasskeyRegistrationResponse",
+    "PasskeyRegistrationResult",
+    "PasskeyStepUpResult",
+    "PasskeySummary",
+    "Playlist",
+    "PlaylistAddedEntry",
+    "PlaylistConcert",
+    "PlaylistCreate",
+    "PlaylistDetail",
+    "PlaylistEntry",
+    "PlaylistEntryCreate",
+    "PlaylistEntryMove",
+    "PlaylistEvaluation",
+    "PlaylistExport",
+    "PlaylistImport",
+    "PlaylistImportEntry",
+    "PlaylistImportResult",
+    "PlaylistPage",
+    "PlaylistReorder",
+    "PlaylistRevision",
+    "PlaylistUpdate",
+    "PortableConcert",
+    "PortableDislike",
+    "PortableFavorite",
+    "PortableHistory",
+    "PortableHistoryEvent",
+    "PortableHistorySummary",
+    "PortablePlaylist",
+    "PortablePlaylistEntry",
+    "PortablePreferences",
+    "PortableRating",
+    "PortableSource",
+    "PortableTrackRef",
+    "QueuedImportJob",
+    "RatingUpdate",
+    "RecentPage",
+    "RecentTrack",
+    "RefreshRequest",
+    "RefreshResponse",
+    "ReleaseChartRow",
+    "ResolveReferenceRequest",
+    "ReviewDecision",
+    "ReviewDetail",
+    "ReviewEvidence",
+    "RevokedSessions",
+    "SessionResponse",
+    "ShareCreate",
+    "ShareCreated",
+    "ShareList",
+    "ShareRecipientItem",
+    "ShareRecipientView",
+    "ShareSummary",
+    "StorageAssetInventoryItem",
+    "StorageAssetInventoryPage",
+    "TrackChartRow",
+    "TrackGenresUpdate",
+    "TrackListenerState",
+    "UnresolvedList",
+    "UnresolvedReference",
+    "UserStateDocument",
+    "UserStateExport"
+  ],
+  "schemas_removed": [],
+  "changed_schemas": {
+    "AccountCapability": {
+      "change": "added",
+      "new": {
+        "type": "string",
+        "enum": [
+          "admin_jobs",
+          "admin_catalog",
+          "admin_storage",
+          "admin_providers",
+          "admin_reports",
+          "admin_accounts"
+        ],
+        "description": "Administrative capability granted by account. Runtime and contract registries must not drift."
+      }
+    },
+    "AccountStatusUpdate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          }
+        }
+      }
+    },
+    "AdminAccount": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "status",
+          "createdAtMillis",
+          "activeSessions",
+          "verifiedContacts",
+          "passkeys",
+          "capabilities"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeSessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verifiedContacts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passkeys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountCapability"
+            }
+          }
+        }
+      }
+    },
+    "AdminAccountPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminAccount"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ArtistChartRow": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "artistId",
+          "name",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "AuthCapabilities": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "magicLink",
+          "recovery",
+          "passkey",
+          "google",
+          "browserSessions",
+          "bootstrap"
+        ],
+        "properties": {
+          "magicLink": {
+            "$ref": "#/components/schemas/MethodCapability"
+          },
+          "recovery": {
+            "$ref": "#/components/schemas/MethodCapability"
+          },
+          "passkey": {
+            "$ref": "#/components/schemas/PasskeyCapability"
+          },
+          "google": {
+            "$ref": "#/components/schemas/GoogleCapability"
+          },
+          "browserSessions": {
+            "type": "boolean"
+          },
+          "bootstrap": {
+            "type": "string",
+            "enum": [
+              "uninitialized",
+              "pending",
+              "complete",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    "AutoplayPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items",
+          "policy"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "policy": {
+            "$ref": "#/components/schemas/AutoplayPolicy"
+          }
+        }
+      }
+    },
+    "AutoplayPolicy": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "excludedGenres",
+          "excludesDisliked",
+          "affectsExplicitPlayback"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "excludedGenres": {
+            "type": "integer"
+          },
+          "excludesDisliked": {
+            "type": "boolean"
+          },
+          "affectsExplicitPlayback": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "BootstrapRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "description": "One-time challenge printed by the local bootstrap command."
+          }
+        }
+      }
+    },
+    "BrowserSession": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "description": "Browser session. The reusable credential is delivered only as an HttpOnly cookie; the body carries no token.",
+        "required": [
+          "accountId",
+          "rotateAtMillis",
+          "sessionExpiresAtMillis"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rotateAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessionExpiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "CompatibilityCredential": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "protocol",
+          "label",
+          "createdAtMillis",
+          "revoked"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "CompatibilityCredentialCreate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "protocol",
+          "label"
+        ],
+        "properties": {
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "subsonic",
+              "jellyfin"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "CompatibilityCredentialCreated": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "protocol",
+          "label",
+          "username",
+          "secret",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "One-time compatibility secret; stored only as a SHA-256 digest."
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "CompatibilityCredentialList": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CompatibilityCredential"
+            }
+          }
+        }
+      }
+    },
+    "Genre": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "id3Index",
+          "name",
+          "extension"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "id3Index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "extension": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "GenreRegistry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "registryVersion",
+          "items"
+        ],
+        "properties": {
+          "registryVersion": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Genre"
+            }
+          }
+        }
+      }
+    },
+    "GoogleCapability": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "browserReturnUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "GoogleSignInNonce": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "nonce",
+          "expiresAtMillis"
+        ],
+        "properties": {
+          "nonce": {
+            "type": "string"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "GoogleSignInToken": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "idToken"
+        ],
+        "properties": {
+          "idToken": {
+            "type": "string",
+            "description": "Google ID token whose nonce claim matches an outstanding sign-in nonce."
+          }
+        }
+      }
+    },
+    "HistoryEvent": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "trackId",
+          "title",
+          "occurredAtMillis",
+          "playedMillis",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "HistoryPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryEvent"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ImportApplyRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "planRevision"
+        ],
+        "properties": {
+          "planRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      }
+    },
+    "ImportApplyResponse": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "status",
+          "appliedNow",
+          "remaining",
+          "planRevision",
+          "appliedTotal"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "applied",
+              "failed"
+            ]
+          },
+          "appliedNow": {
+            "type": "integer"
+          },
+          "remaining": {
+            "type": "integer"
+          },
+          "planRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "appliedTotal": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "ImportPlan": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "targetAccountId",
+          "createdBy",
+          "sourceNamespace",
+          "sourceInstance",
+          "schemaVersion",
+          "contentDigest",
+          "status",
+          "itemCount",
+          "appliedCount",
+          "conflictCount",
+          "unresolvedCount",
+          "cursorOrdinal",
+          "planRevision",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetAccountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "sourceNamespace": {
+            "type": "string"
+          },
+          "sourceInstance": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "string"
+          },
+          "contentDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "applied",
+              "failed"
+            ]
+          },
+          "itemCount": {
+            "type": "integer"
+          },
+          "appliedCount": {
+            "type": "integer"
+          },
+          "conflictCount": {
+            "type": "integer"
+          },
+          "unresolvedCount": {
+            "type": "integer"
+          },
+          "cursorOrdinal": {
+            "type": "integer"
+          },
+          "planRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "appliedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "ImportPlanDetail": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "plan",
+          "items"
+        ],
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/ImportPlan"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlanItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ImportPlanItem": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "ordinal",
+          "kind",
+          "decision"
+        ],
+        "properties": {
+          "ordinal": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "favorite",
+              "rating",
+              "dislike",
+              "history_event",
+              "history_summary",
+              "playlist",
+              "preference"
+            ]
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "apply",
+              "applied",
+              "skip_newer",
+              "conflict",
+              "unresolved",
+              "skipped"
+            ]
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ImportPlanList": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlan"
+            }
+          }
+        }
+      }
+    },
+    "ImportPreviewRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "document"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/UserStateDocument"
+          },
+          "mappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LegacyMapping"
+            }
+          },
+          "targetAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "idempotencyKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "ImportPreviewResponse": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "plan",
+          "replayed",
+          "conflicts",
+          "unresolved"
+        ],
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/ImportPlan"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlanItem"
+            }
+          },
+          "unresolved": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportPlanItem"
+            }
+          }
+        }
+      }
+    },
+    "InboundEntry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "modifiedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "InboxNotification": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "eventKind",
+          "severity",
+          "summary",
+          "occurrences",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventKind": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "occurrences": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastOccurredAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "readAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "JobInventoryItem": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "priority",
+          "createdAtMs",
+          "runAfterMs",
+          "updatedAtMs",
+          "attempts",
+          "maxAttempts",
+          "retryEligible",
+          "cancelEligible"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "runAfterMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "startedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "completedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "updatedAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "percent": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "processedBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "processedItems": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "totalItems": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "maxAttempts": {
+            "type": "integer"
+          },
+          "retryEligible": {
+            "type": "boolean"
+          },
+          "cancelEligible": {
+            "type": "boolean"
+          },
+          "scheduleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "storageVolumeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "failureClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failureSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "correlationId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "JobInventoryPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobInventoryItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "LegacyMapping": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "legacyRef",
+          "trackId"
+        ],
+        "properties": {
+          "legacyRef": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "ListenerPreference": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "autoplayEnabled",
+          "preferLossless",
+          "scrobbleEnabled",
+          "excludedGenreIds"
+        ],
+        "properties": {
+          "autoplayEnabled": {
+            "type": "boolean"
+          },
+          "preferLossless": {
+            "type": "boolean"
+          },
+          "scrobbleEnabled": {
+            "type": "boolean"
+          },
+          "excludedGenreIds": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      }
+    },
+    "ListeningDay": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "date",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "ListeningStats": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "fromMillis",
+          "toMillis",
+          "timezone",
+          "totals",
+          "days",
+          "topTracks",
+          "topArtists",
+          "topReleases"
+        ],
+        "properties": {
+          "fromMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "toMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ListeningTotals"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListeningDay"
+            }
+          },
+          "topTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrackChartRow"
+            }
+          },
+          "topArtists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistChartRow"
+            }
+          },
+          "topReleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseChartRow"
+            }
+          }
+        }
+      }
+    },
+    "ListeningTotals": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "plays",
+          "playedMillis",
+          "distinctTracks",
+          "distinctArtists",
+          "distinctReleases"
+        ],
+        "properties": {
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctReleases": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "MethodCapability": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "MqlError": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "start",
+          "end"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "description": "UTF-8 byte offset, inclusive."
+          },
+          "end": {
+            "type": "integer",
+            "description": "UTF-8 byte offset, exclusive."
+          }
+        }
+      }
+    },
+    "MqlExecuteRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 25
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "MqlExecution": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "version",
+          "items"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "mql/1"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "MqlField": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "nullable",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "string",
+              "int",
+              "bool"
+            ]
+          },
+          "nullable": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "MqlRegistry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "version",
+          "fields"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "const": "mql/1"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MqlField"
+            }
+          }
+        }
+      }
+    },
+    "MqlValidateRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "MqlValidation": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "valid",
+          "version",
+          "errors"
+        ],
+        "properties": {
+          "valid": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string",
+            "const": "mql/1"
+          },
+          "nodeCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MqlError"
+            }
+          }
+        }
+      }
+    },
+    "NativeRefresh": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "description": "Native-client refresh result.",
+        "required": [
+          "accessToken",
+          "tokenType",
+          "expiresAtMillis",
+          "rotateAtMillis",
+          "sessionExpiresAtMillis"
+        ],
+        "properties": {
+          "accessToken": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string",
+            "const": "Bearer"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Access-credential rotation deadline. Legacy field; prefer rotateAtMillis."
+          },
+          "rotateAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessionExpiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "NativeSession": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "description": "Native-client session. Returned only to requests without browser headers; the bearer is stored in the platform keystore.",
+        "required": [
+          "token",
+          "tokenType",
+          "expiresAtMillis",
+          "rotateAtMillis",
+          "sessionExpiresAtMillis",
+          "accountId"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string",
+            "const": "Bearer"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Absolute session-family expiry. Legacy field; prefer sessionExpiresAtMillis."
+          },
+          "rotateAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessionExpiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "NotificationDelivery": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "eventKind",
+          "severity",
+          "summary",
+          "state",
+          "attempts",
+          "createdAtMs",
+          "channel",
+          "occurrences"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "eventKind": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "attempts": {
+            "type": "integer"
+          },
+          "lastErrorClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sentAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "in_app",
+              "email",
+              "telegram"
+            ]
+          },
+          "occurrences": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "NotificationInbox": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InboxNotification"
+            }
+          }
+        }
+      }
+    },
+    "NotificationMarked": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "updated"
+        ],
+        "properties": {
+          "updated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "NotificationSubscription": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "channel",
+          "minimumSeverity",
+          "enabled"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "in_app",
+              "email",
+              "telegram"
+            ]
+          },
+          "minimumSeverity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "eventKinds": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "NotificationSubscriptionBody": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/NotificationSubscription"
+            }
+          }
+        }
+      }
+    },
+    "NotificationSubscriptionList": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationSubscription"
+            }
+          }
+        }
+      }
+    },
+    "NotificationTest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "queued"
+        ],
+        "properties": {
+          "queued": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "PasskeyAssertionResult": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "userVerified",
+          "newCounter",
+          "backedUp"
+        ],
+        "properties": {
+          "userVerified": {
+            "type": "boolean"
+          },
+          "newCounter": {
+            "type": "integer"
+          },
+          "backedUp": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "PasskeyAuthenticationChallenge": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "challenge"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "allowCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "userVerification": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PasskeyAuthenticationResponse": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "authenticatorData",
+          "signature",
+          "clientDataJSON"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rawId": {
+            "type": "string"
+          },
+          "authenticatorData": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "clientDataJSON": {
+            "type": "string"
+          },
+          "userHandle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "authenticatorAttachment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientExtensionResults": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PasskeyCapability": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "protectedStorageWritable"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "rpId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Relying-party id the browser must be served from."
+          },
+          "origin": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Expected browser origin."
+          },
+          "protectedStorageWritable": {
+            "type": "boolean",
+            "description": "False when no writable Storage Volume exists, in which case enrollment returns 503."
+          }
+        }
+      }
+    },
+    "PasskeyLabelUpdate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "label"
+        ],
+        "properties": {
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "PasskeyRegistrationChallenge": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "challenge"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string",
+            "description": "Base64url challenge."
+          },
+          "rp": {
+            "type": "object"
+          },
+          "user": {
+            "type": "object"
+          },
+          "pubKeyCredParams": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "timeout": {
+            "type": "integer"
+          },
+          "attestation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "excludeCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "authenticatorSelection": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "userVerification": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PasskeyRegistrationResponse": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "attestationObject",
+          "clientDataJSON"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "rawId": {
+            "type": "string"
+          },
+          "transports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attestationObject": {
+            "type": "string"
+          },
+          "clientDataJSON": {
+            "type": "string"
+          },
+          "authenticatorAttachment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientExtensionResults": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PasskeyRegistrationResult": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "credentialId",
+          "signCount",
+          "backedUp"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "credentialId": {
+            "type": "string"
+          },
+          "signCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "backedUp": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "PasskeyStepUpResult": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "authenticatedAtMillis",
+          "userVerified"
+        ],
+        "properties": {
+          "authenticatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userVerified": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "PasskeySummary": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "description": "Browser-safe passkey metadata. Protected-object and raw credential identifiers are never published.",
+        "required": [
+          "id",
+          "signCount",
+          "transports",
+          "backedUp",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "signCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "transports": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "backedUp": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "Playlist": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "ownerId",
+          "title",
+          "kind",
+          "visibility",
+          "revision",
+          "entryCount",
+          "updatedAtMillis",
+          "owned"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ownerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "static",
+              "dynamic",
+              "concert"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "mqlQuery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "concert": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistConcert"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "entryCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "artworkUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PlaylistAddedEntry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revision",
+          "entryId"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entryId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "PlaylistConcert": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "artistId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 10
+          },
+          "venue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "PlaylistCreate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "title",
+          "kind"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "static",
+              "dynamic",
+              "concert"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "mqlQuery": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "concert": {
+            "$ref": "#/components/schemas/PlaylistConcert"
+          }
+        }
+      }
+    },
+    "PlaylistDetail": {
+      "change": "added",
+      "new": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Playlist"
+          },
+          {
+            "type": "object",
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PlaylistEntry"
+                }
+              },
+              "evaluated": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/PlaylistEvaluation"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "PlaylistEntry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "trackId",
+          "title",
+          "position",
+          "available"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Occurrence identity; the same Track may repeat."
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "PlaylistEntryCreate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revision",
+          "trackId"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "PlaylistEntryMove": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revision",
+          "position"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PlaylistEvaluation": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Track"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PlaylistExport": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "schema",
+          "playlistId",
+          "revision",
+          "title",
+          "kind",
+          "visibility",
+          "exportedAtMillis",
+          "entries"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "melodee-playlist/1"
+          },
+          "playlistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "static",
+              "dynamic",
+              "concert"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "mqlQuery": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "concert": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PlaylistConcert"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exportedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlaylistEntry"
+            }
+          }
+        }
+      }
+    },
+    "PlaylistImport": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "mode",
+          "idempotencyKey",
+          "entries"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "create",
+              "append",
+              "replace"
+            ]
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "playlistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playlist": {
+            "$ref": "#/components/schemas/PlaylistCreate"
+          },
+          "entries": {
+            "type": "array",
+            "maxItems": 9999,
+            "items": {
+              "$ref": "#/components/schemas/PlaylistImportEntry"
+            }
+          }
+        }
+      }
+    },
+    "PlaylistImportEntry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "trackId"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "section": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "PlaylistImportResult": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "playlistId",
+          "revision",
+          "entriesWritten",
+          "replayed"
+        ],
+        "properties": {
+          "playlistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entriesWritten": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "replayed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "PlaylistPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Playlist"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PlaylistReorder": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revision",
+          "entryIds"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "entryIds": {
+            "type": "array",
+            "maxItems": 9999,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      }
+    },
+    "PlaylistRevision": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "PlaylistUpdate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "mqlQuery": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "concert": {
+            "$ref": "#/components/schemas/PlaylistConcert"
+          }
+        }
+      }
+    },
+    "PortableConcert": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "artistId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "venue": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "city": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PortableDislike": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/PortableTrackRef"
+          },
+          "dislikedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "PortableFavorite": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/PortableTrackRef"
+          },
+          "favoritedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "PortableHistory": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortableHistoryEvent"
+            }
+          },
+          "summaries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortableHistorySummary"
+            }
+          }
+        }
+      }
+    },
+    "PortableHistoryEvent": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "track": {
+            "$ref": "#/components/schemas/PortableTrackRef"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "qualification": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "PortableHistorySummary": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/PortableTrackRef"
+          },
+          "playCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "playedMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "lastPlayedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "PortablePlaylist": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "static",
+              "dynamic",
+              "concert"
+            ]
+          },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "private",
+              "public",
+              null
+            ]
+          },
+          "mqlQuery": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "concert": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortableConcert"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortablePlaylistEntry"
+            }
+          }
+        }
+      }
+    },
+    "PortablePlaylistEntry": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/PortableTrackRef"
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 100
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "PortablePreferences": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "autoplayEnabled": {
+            "type": "boolean"
+          },
+          "preferLossless": {
+            "type": "boolean"
+          },
+          "scrobbleEnabled": {
+            "type": "boolean"
+          },
+          "excludedGenres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "PortableRating": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/components/schemas/PortableTrackRef"
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "ratedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "PortableSource": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "namespace": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "instance": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "exportedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "PortableTrackRef": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "properties": {
+          "trackId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "legacyRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "QueuedImportJob": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "jobId"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "RatingUpdate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "rating"
+        ],
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          }
+        }
+      }
+    },
+    "RecentPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentTrack"
+            }
+          }
+        }
+      }
+    },
+    "RecentTrack": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "title",
+          "lastPlayedAtMillis",
+          "playCount"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "lastPlayedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "RefreshRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "description": "Native clients send refreshToken. A browser may omit the body and present the HttpOnly session cookie instead.",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "maxLength": 512
+          }
+        }
+      }
+    },
+    "RefreshResponse": {
+      "change": "added",
+      "new": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BrowserSession"
+          },
+          {
+            "$ref": "#/components/schemas/NativeRefresh"
+          }
+        ],
+        "description": "Browser requests receive rotated cookies and no token; native requests receive a replacement accessToken and no cookies."
+      }
+    },
+    "ReleaseChartRow": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "releaseId",
+          "title",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "ResolveReferenceRequest": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "trackId"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "ReviewDecision": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "actor",
+          "action",
+          "detail",
+          "atMs"
+        ],
+        "properties": {
+          "actor": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "atMs": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "ReviewDetail": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "operationId",
+          "operationKind",
+          "namespace",
+          "generation",
+          "discoveredAtMs",
+          "subject",
+          "reasonCode",
+          "missingFields",
+          "state",
+          "createdAtMs",
+          "evidence",
+          "candidateArtists",
+          "candidateReleases",
+          "candidateTracks",
+          "candidateEvidenceAvailable",
+          "appliedRules",
+          "locks",
+          "previousDecisions",
+          "availableActions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "operationKind": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "discoveredAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "sourcePath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reasonCode": {
+            "type": "string"
+          },
+          "missingFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string"
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolvedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "resolutionNote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEvidence"
+            }
+          },
+          "candidateArtists": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "candidateReleases": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "candidateTracks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "candidateEvidenceAvailable": {
+            "type": "boolean"
+          },
+          "appliedRules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "locks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "previousDecisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewDecision"
+            }
+          },
+          "availableActions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "ReviewEvidence": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "kind",
+          "summary"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "RevokedSessions": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "revoked"
+        ],
+        "properties": {
+          "revoked": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "SessionResponse": {
+      "change": "added",
+      "new": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/BrowserSession"
+          },
+          {
+            "$ref": "#/components/schemas/NativeSession"
+          }
+        ],
+        "description": "Browser requests (Origin or Sec-Fetch-* present) receive BrowserSession plus Set-Cookie and no token. Native requests receive NativeSession and no cookies."
+      }
+    },
+    "ShareCreate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "targetKind",
+          "targetId"
+        ],
+        "properties": {
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "playlist",
+              "release",
+              "track"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expiresInDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 30
+          },
+          "maxUses": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        }
+      }
+    },
+    "ShareCreated": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "token",
+          "sharePath",
+          "expiresAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "token": {
+            "type": "string",
+            "description": "Recipient token, returned exactly once and stored only as a digest."
+          },
+          "sharePath": {
+            "type": "string"
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxUses": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ShareList": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareSummary"
+            }
+          }
+        }
+      }
+    },
+    "ShareRecipientItem": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "title",
+          "playable"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "durationMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "position": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "playable": {
+            "type": "boolean"
+          },
+          "streamPath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ShareRecipientView": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "kind",
+          "expiresAtMillis",
+          "items"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "playlist",
+              "release",
+              "track"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShareRecipientItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "ShareSummary": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "targetKind",
+          "targetId",
+          "expiresAtMillis",
+          "useCount",
+          "revoked",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetKind": {
+            "type": "string",
+            "enum": [
+              "playlist",
+              "release",
+              "track"
+            ]
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "maxUses": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "useCount": {
+            "type": "integer"
+          },
+          "revoked": {
+            "type": "boolean"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "StorageAssetInventoryItem": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "trackId",
+          "mediaFormat",
+          "digestAlgorithm",
+          "contentDigest",
+          "byteSize",
+          "lifecycleState",
+          "preferred",
+          "quarantined",
+          "locked",
+          "available",
+          "createdAtMs"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mediaFormat": {
+            "type": "string"
+          },
+          "digestAlgorithm": {
+            "type": "string"
+          },
+          "contentDigest": {
+            "type": "string"
+          },
+          "storageVolumeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "relativePath": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "byteSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "durationMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "sampleRateHz": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "channelCount": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "bitrateKbps": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "lifecycleState": {
+            "type": "string"
+          },
+          "locationState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preferred": {
+            "type": "boolean"
+          },
+          "quarantined": {
+            "type": "boolean"
+          },
+          "locked": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "createdAtMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "locationCreatedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "verifiedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "quarantinedAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "StorageAssetInventoryPage": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorageAssetInventoryItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "TrackChartRow": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "title",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    },
+    "TrackDetail": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/allOf",
+          "change": "list",
+          "old": [
+            {
+              "$ref": "#/components/schemas/Track"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "preferredAsset": {
+                  "$ref": "#/components/schemas/PreferredAsset"
+                }
+              }
+            }
+          ],
+          "new": [
+            {
+              "$ref": "#/components/schemas/Track"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "preferredAsset": {
+                  "$ref": "#/components/schemas/PreferredAsset"
+                },
+                "genres": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "genres"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "TrackGenresUpdate": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "genres"
+        ],
+        "properties": {
+          "genres": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 100
+            }
+          }
+        }
+      }
+    },
+    "TrackListenerState": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "favorite",
+          "rating",
+          "disliked"
+        ],
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "disliked": {
+            "type": "boolean"
+          }
+        },
+        "description": "Favorite, rating and dislike are independent facts on the canonical Track."
+      }
+    },
+    "UnresolvedList": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedReference"
+            }
+          }
+        }
+      }
+    },
+    "UnresolvedReference": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "legacyRef",
+          "firstSeenMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "legacyRef": {
+            "type": "string"
+          },
+          "hints": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstSeenMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "resolvedTrackId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      }
+    },
+    "UserStateDocument": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "source"
+        ],
+        "properties": {
+          "schema": {
+            "type": "string",
+            "const": "melodee-user-state/1"
+          },
+          "source": {
+            "$ref": "#/components/schemas/PortableSource"
+          },
+          "favorites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortableFavorite"
+            }
+          },
+          "ratings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortableRating"
+            }
+          },
+          "dislikes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortableDislike"
+            }
+          },
+          "history": {
+            "$ref": "#/components/schemas/PortableHistory"
+          },
+          "playlists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortablePlaylist"
+            }
+          },
+          "preferences": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortablePreferences"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "UserStateExport": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "document",
+          "digest"
+        ],
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/UserStateDocument"
+          },
+          "digest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      }
+    }
+  },
+  "security_schemes_changed": false
+}

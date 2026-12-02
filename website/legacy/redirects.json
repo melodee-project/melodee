@@ -1,0 +1,256 @@
+{
+  "schema": 1,
+  "status": "reviewed",
+  "legacySourceCommit": "82f2d53eca65c60483bf9a59f77da137181d381d",
+  "inventoryReviewed": true,
+  "entries": [
+    {
+      "from": "/2026/",
+      "to": "/legacy/archive/archive/"
+    },
+    {
+      "from": "/2026/melodee-1-8-0-released/",
+      "to": "/legacy/archive/2026/melodee-1-8-0-released/"
+    },
+    {
+      "from": "/2026/melodee-2-0-0-released/",
+      "to": "/legacy/archive/2026/melodee-2-0-0-released/"
+    },
+    {
+      "from": "/2026/melodee-2-1-0-released/",
+      "to": "/legacy/archive/2026/melodee-2-1-0-released/"
+    },
+    {
+      "from": "/2026/melodee-2-2-0-released/",
+      "to": "/legacy/archive/2026/melodee-2-2-0-released/"
+    },
+    {
+      "from": "/about/",
+      "to": "/legacy/archive/about/"
+    },
+    {
+      "from": "/api-jellyfin/",
+      "to": "/legacy/archive/api-jellyfin/"
+    },
+    {
+      "from": "/api-opensubsonic/",
+      "to": "/legacy/archive/api-opensubsonic/"
+    },
+    {
+      "from": "/api/",
+      "to": "/legacy/archive/api/"
+    },
+    {
+      "from": "/apis/",
+      "to": "/legacy/archive/apis/"
+    },
+    {
+      "from": "/archive/",
+      "to": "/legacy/archive/archive/"
+    },
+    {
+      "from": "/backup/",
+      "to": "/legacy/archive/backup/"
+    },
+    {
+      "from": "/changelog/",
+      "to": "/legacy/archive/changelog/"
+    },
+    {
+      "from": "/charts/",
+      "to": "/legacy/archive/charts/"
+    },
+    {
+      "from": "/cli-remote-mode/",
+      "to": "/legacy/archive/cli-remote-mode/"
+    },
+    {
+      "from": "/cli/",
+      "to": "/legacy/archive/cli/"
+    },
+    {
+      "from": "/cli/album/",
+      "to": "/legacy/archive/cli/album/"
+    },
+    {
+      "from": "/cli/artist/",
+      "to": "/legacy/archive/cli/artist/"
+    },
+    {
+      "from": "/cli/backup/",
+      "to": "/legacy/archive/cli/backup/"
+    },
+    {
+      "from": "/cli/configuration/",
+      "to": "/legacy/archive/cli/configuration/"
+    },
+    {
+      "from": "/cli/doctor/",
+      "to": "/legacy/archive/cli/doctor/"
+    },
+    {
+      "from": "/cli/file/",
+      "to": "/legacy/archive/cli/file/"
+    },
+    {
+      "from": "/cli/import/",
+      "to": "/legacy/archive/cli/import/"
+    },
+    {
+      "from": "/cli/job/",
+      "to": "/legacy/archive/cli/job/"
+    },
+    {
+      "from": "/cli/library/",
+      "to": "/legacy/archive/cli/library/"
+    },
+    {
+      "from": "/cli/parser/",
+      "to": "/legacy/archive/cli/parser/"
+    },
+    {
+      "from": "/cli/search/",
+      "to": "/legacy/archive/cli/search/"
+    },
+    {
+      "from": "/cli/system/",
+      "to": "/legacy/archive/cli/system/"
+    },
+    {
+      "from": "/cli/tags/",
+      "to": "/legacy/archive/cli/tags/"
+    },
+    {
+      "from": "/cli/user/",
+      "to": "/legacy/archive/cli/user/"
+    },
+    {
+      "from": "/cli/validate/",
+      "to": "/legacy/archive/cli/validate/"
+    },
+    {
+      "from": "/configuration-reference/",
+      "to": "/legacy/archive/configuration-reference/"
+    },
+    {
+      "from": "/configuration/",
+      "to": "/legacy/archive/configuration/"
+    },
+    {
+      "from": "/custom-blocks/",
+      "to": "/legacy/archive/custom-blocks/"
+    },
+    {
+      "from": "/decentdb/",
+      "to": "/legacy/archive/decentdb/"
+    },
+    {
+      "from": "/docs/",
+      "to": "/legacy/archive/docs/"
+    },
+    {
+      "from": "/docs/Archive/1.7.0/",
+      "to": "/legacy/archive/docs/historical-versions/"
+    },
+    {
+      "from": "/docs/Archive/1.8.0/",
+      "to": "/legacy/archive/docs/historical-versions/"
+    },
+    {
+      "from": "/docs/Archive/2.0.0/",
+      "to": "/legacy/archive/docs/historical-versions/"
+    },
+    {
+      "from": "/docs/Archive/2.1.0/",
+      "to": "/legacy/archive/docs/historical-versions/"
+    },
+    {
+      "from": "/docs/Archive/2.2.0/",
+      "to": "/legacy/archive/docs/historical-versions/"
+    },
+    {
+      "from": "/hardware/",
+      "to": "/legacy/archive/hardware/"
+    },
+    {
+      "from": "/homelab/",
+      "to": "/legacy/archive/homelab/"
+    },
+    {
+      "from": "/installing/",
+      "to": "/legacy/archive/installing/"
+    },
+    {
+      "from": "/jobs/",
+      "to": "/legacy/archive/jobs/"
+    },
+    {
+      "from": "/jukebox/",
+      "to": "/legacy/archive/jukebox/"
+    },
+    {
+      "from": "/libraries/",
+      "to": "/legacy/archive/libraries/"
+    },
+    {
+      "from": "/mql/",
+      "to": "/legacy/archive/mql/"
+    },
+    {
+      "from": "/news/",
+      "to": "/legacy/archive/news/"
+    },
+    {
+      "from": "/opensubsonic-matrix/",
+      "to": "/legacy/archive/opensubsonic-matrix/"
+    },
+    {
+      "from": "/party-mode/",
+      "to": "/legacy/archive/party-mode/"
+    },
+    {
+      "from": "/playlists/",
+      "to": "/legacy/archive/playlists/"
+    },
+    {
+      "from": "/podcasts/",
+      "to": "/legacy/archive/podcasts/"
+    },
+    {
+      "from": "/quickstart/",
+      "to": "/legacy/archive/quickstart/"
+    },
+    {
+      "from": "/requests/",
+      "to": "/legacy/archive/requests/"
+    },
+    {
+      "from": "/scripting/",
+      "to": "/legacy/archive/scripting/"
+    },
+    {
+      "from": "/scrobbling/",
+      "to": "/legacy/archive/scrobbling/"
+    },
+    {
+      "from": "/shares/",
+      "to": "/legacy/archive/shares/"
+    },
+    {
+      "from": "/tags/",
+      "to": "/legacy/archive/tags/"
+    },
+    {
+      "from": "/theming/",
+      "to": "/legacy/archive/theming/"
+    },
+    {
+      "from": "/upgrade/",
+      "to": "/legacy/archive/upgrade/"
+    },
+    {
+      "from": "/user-device-profiles/",
+      "to": "/legacy/archive/user-device-profiles/"
+    }
+  ]
+}

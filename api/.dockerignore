@@ -1,0 +1,12 @@
+target
+.git
+.github
+design
+docs
+tests
+scripts
+.ruff_cache
+*.md
+.env
+.env.*
+openapi/v1/PROVENANCE.json

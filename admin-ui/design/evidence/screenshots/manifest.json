@@ -1,0 +1,1054 @@
+{
+  "schema": "melodee-admin-ui-screenshot-manifest/1",
+  "capturedAt": "2026-12-01T00:46:18.488Z",
+  "fixture": "tests/fixtures/mock-api.mjs (test-only synthetic data)",
+  "scenario": "ready",
+  "scenarioNotes": "authorization scenarios use fixture cookies; auth-handoff captured with mock_session=anon and expired scenario",
+  "frontendRevision": "83ff2d3ccba76b72e430764336878496f18b8088",
+  "frontendDirty": true,
+  "api": {
+    "commit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+    "contractVersion": "1.0.0",
+    "sha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34"
+  },
+  "entries": [
+    {
+      "name": "overview",
+      "route": "/",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/overview.png"
+    },
+    {
+      "name": "overview",
+      "route": "/",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/overview.png"
+    },
+    {
+      "name": "search",
+      "route": "/search?q=tidal",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/search.png"
+    },
+    {
+      "name": "search",
+      "route": "/search?q=tidal",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/search.png"
+    },
+    {
+      "name": "tracks",
+      "route": "/library/tracks",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/tracks.png"
+    },
+    {
+      "name": "tracks",
+      "route": "/library/tracks",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/tracks.png"
+    },
+    {
+      "name": "track-detail",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/track-detail.png"
+    },
+    {
+      "name": "track-detail",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/track-detail.png"
+    },
+    {
+      "name": "track-quality",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100/quality",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/track-quality.png"
+    },
+    {
+      "name": "track-quality",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100/quality",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/track-quality.png"
+    },
+    {
+      "name": "artists",
+      "route": "/library/artists",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/artists.png"
+    },
+    {
+      "name": "artists",
+      "route": "/library/artists",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/artists.png"
+    },
+    {
+      "name": "artist-detail",
+      "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/artist-detail.png"
+    },
+    {
+      "name": "artist-detail",
+      "route": "/library/artists/9b571248-0000-4000-8000-000000000200",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/artist-detail.png"
+    },
+    {
+      "name": "releases",
+      "route": "/library/releases",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/releases.png"
+    },
+    {
+      "name": "releases",
+      "route": "/library/releases",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/releases.png"
+    },
+    {
+      "name": "virtual-releases",
+      "route": "/library/releases/virtual",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/virtual-releases.png"
+    },
+    {
+      "name": "virtual-releases",
+      "route": "/library/releases/virtual",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/virtual-releases.png"
+    },
+    {
+      "name": "release-detail",
+      "route": "/library/releases/69029b6c-0000-4000-8000-000000000300",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/release-detail.png"
+    },
+    {
+      "name": "release-detail",
+      "route": "/library/releases/69029b6c-0000-4000-8000-000000000300",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/release-detail.png"
+    },
+    {
+      "name": "reviews",
+      "route": "/corrections/reviews",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/reviews.png"
+    },
+    {
+      "name": "reviews",
+      "route": "/corrections/reviews",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/reviews.png"
+    },
+    {
+      "name": "review-detail",
+      "route": "/corrections/reviews/6d5c4920-0000-4000-8000-000000000800",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/review-detail.png"
+    },
+    {
+      "name": "review-detail",
+      "route": "/corrections/reviews/6d5c4920-0000-4000-8000-000000000800",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/review-detail.png"
+    },
+    {
+      "name": "metadata-locks",
+      "route": "/corrections/locks/track/cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/metadata-locks.png"
+    },
+    {
+      "name": "metadata-locks",
+      "route": "/corrections/locks/track/cdab8924-0000-4000-8000-000000000100",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/metadata-locks.png"
+    },
+    {
+      "name": "merge-track",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/merge-track.png"
+    },
+    {
+      "name": "merge-track",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/merge-track.png"
+    },
+    {
+      "name": "split-merge",
+      "route": "/corrections/split?mergeId=f19dfaf3-0000-4000-8000-000000000995",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/split-merge.png"
+    },
+    {
+      "name": "split-merge",
+      "route": "/corrections/split?mergeId=f19dfaf3-0000-4000-8000-000000000995",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/split-merge.png"
+    },
+    {
+      "name": "correction-transfer",
+      "route": "/corrections/transfer",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/correction-transfer.png"
+    },
+    {
+      "name": "correction-transfer",
+      "route": "/corrections/transfer",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/correction-transfer.png"
+    },
+    {
+      "name": "artwork",
+      "route": "/library/artwork/track/cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/artwork.png"
+    },
+    {
+      "name": "artwork",
+      "route": "/library/artwork/track/cdab8924-0000-4000-8000-000000000100",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/artwork.png"
+    },
+    {
+      "name": "artwork-prune",
+      "route": "/library/artwork/maintenance",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/artwork-prune.png"
+    },
+    {
+      "name": "artwork-prune",
+      "route": "/library/artwork/maintenance",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/artwork-prune.png"
+    },
+    {
+      "name": "inbound",
+      "route": "/ingest/inbound",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/inbound.png"
+    },
+    {
+      "name": "inbound",
+      "route": "/ingest/inbound",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/inbound.png"
+    },
+    {
+      "name": "enqueue-ingest",
+      "route": "/ingest/new",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/enqueue-ingest.png"
+    },
+    {
+      "name": "enqueue-ingest",
+      "route": "/ingest/new",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/enqueue-ingest.png"
+    },
+    {
+      "name": "enqueue-normalize",
+      "route": "/ingest/normalize",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/enqueue-normalize.png"
+    },
+    {
+      "name": "enqueue-normalize",
+      "route": "/ingest/normalize",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/enqueue-normalize.png"
+    },
+    {
+      "name": "jobs",
+      "route": "/operations/jobs",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/jobs.png"
+    },
+    {
+      "name": "jobs",
+      "route": "/operations/jobs",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/jobs.png"
+    },
+    {
+      "name": "job-detail",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/job-detail.png"
+    },
+    {
+      "name": "job-detail",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/job-detail.png"
+    },
+    {
+      "name": "cancel-job",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600?action=cancel",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/cancel-job.png"
+    },
+    {
+      "name": "cancel-job",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600?action=cancel",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/cancel-job.png"
+    },
+    {
+      "name": "job-controls",
+      "route": "/operations/job-controls",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/job-controls.png"
+    },
+    {
+      "name": "job-controls",
+      "route": "/operations/job-controls",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/job-controls.png"
+    },
+    {
+      "name": "schedules",
+      "route": "/operations/schedules",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/schedules.png"
+    },
+    {
+      "name": "schedules",
+      "route": "/operations/schedules",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/schedules.png"
+    },
+    {
+      "name": "schedule-editor",
+      "route": "/operations/schedules/new",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/schedule-editor.png"
+    },
+    {
+      "name": "schedule-editor",
+      "route": "/operations/schedules/new",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/schedule-editor.png"
+    },
+    {
+      "name": "schedule-edit-existing",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/schedule-edit-existing.png"
+    },
+    {
+      "name": "schedule-edit-existing",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/schedule-edit-existing.png"
+    },
+    {
+      "name": "retire-schedule",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700?action=retire",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/retire-schedule.png"
+    },
+    {
+      "name": "retire-schedule",
+      "route": "/operations/schedules/9fb0bffc-0000-4000-8000-000000000700?action=retire",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/retire-schedule.png"
+    },
+    {
+      "name": "storage-volumes",
+      "route": "/storage/volumes",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/storage-volumes.png"
+    },
+    {
+      "name": "storage-volumes",
+      "route": "/storage/volumes",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/storage-volumes.png"
+    },
+    {
+      "name": "volume-editor",
+      "route": "/storage/volumes/36ae2490-0000-4000-8000-000000000400",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/volume-editor.png"
+    },
+    {
+      "name": "volume-editor",
+      "route": "/storage/volumes/36ae2490-0000-4000-8000-000000000400",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/volume-editor.png"
+    },
+    {
+      "name": "storage-assets",
+      "route": "/storage/assets",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/storage-assets.png"
+    },
+    {
+      "name": "storage-assets",
+      "route": "/storage/assets",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/storage-assets.png"
+    },
+    {
+      "name": "asset-detail",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/asset-detail.png"
+    },
+    {
+      "name": "asset-detail",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/asset-detail.png"
+    },
+    {
+      "name": "move-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=move",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/move-asset.png"
+    },
+    {
+      "name": "move-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=move",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/move-asset.png"
+    },
+    {
+      "name": "quarantine-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=quarantine",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/quarantine-asset.png"
+    },
+    {
+      "name": "quarantine-asset",
+      "route": "/storage/assets/0459adb4-0000-4000-8000-000000000500?action=quarantine",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/quarantine-asset.png"
+    },
+    {
+      "name": "report-catalog",
+      "route": "/reports/catalog",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-catalog.png"
+    },
+    {
+      "name": "report-catalog",
+      "route": "/reports/catalog",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-catalog.png"
+    },
+    {
+      "name": "report-ingestion",
+      "route": "/reports/ingestion",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-ingestion.png"
+    },
+    {
+      "name": "report-ingestion",
+      "route": "/reports/ingestion",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-ingestion.png"
+    },
+    {
+      "name": "report-storage",
+      "route": "/reports/storage",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-storage.png"
+    },
+    {
+      "name": "report-storage",
+      "route": "/reports/storage",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-storage.png"
+    },
+    {
+      "name": "report-quality",
+      "route": "/reports/quality",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-quality.png"
+    },
+    {
+      "name": "report-quality",
+      "route": "/reports/quality",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-quality.png"
+    },
+    {
+      "name": "report-providers",
+      "route": "/reports/providers",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-providers.png"
+    },
+    {
+      "name": "report-providers",
+      "route": "/reports/providers",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-providers.png"
+    },
+    {
+      "name": "report-jobs",
+      "route": "/reports/jobs",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-jobs.png"
+    },
+    {
+      "name": "report-jobs",
+      "route": "/reports/jobs",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-jobs.png"
+    },
+    {
+      "name": "report-snapshots",
+      "route": "/reports/snapshots",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-snapshots.png"
+    },
+    {
+      "name": "report-snapshots",
+      "route": "/reports/snapshots",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-snapshots.png"
+    },
+    {
+      "name": "report-snapshot-detail",
+      "route": "/reports/snapshots/ac5dd994-0000-4000-8000-000000000980",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/report-snapshot-detail.png"
+    },
+    {
+      "name": "report-snapshot-detail",
+      "route": "/reports/snapshots/ac5dd994-0000-4000-8000-000000000980",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/report-snapshot-detail.png"
+    },
+    {
+      "name": "accounts",
+      "route": "/access/accounts",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/accounts.png"
+    },
+    {
+      "name": "accounts",
+      "route": "/access/accounts",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/accounts.png"
+    },
+    {
+      "name": "account-detail",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/account-detail.png"
+    },
+    {
+      "name": "account-detail",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/account-detail.png"
+    },
+    {
+      "name": "account-action",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900?action=disable",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/account-action.png"
+    },
+    {
+      "name": "account-action",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900?action=disable",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/account-action.png"
+    },
+    {
+      "name": "devices",
+      "route": "/access/devices",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/devices.png"
+    },
+    {
+      "name": "devices",
+      "route": "/access/devices",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/devices.png"
+    },
+    {
+      "name": "session-revoke",
+      "route": "/access/devices?action=revoke-all",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/session-revoke.png"
+    },
+    {
+      "name": "session-revoke",
+      "route": "/access/devices?action=revoke-all",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/session-revoke.png"
+    },
+    {
+      "name": "automation-credentials",
+      "route": "/integrations/automation",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/automation-credentials.png"
+    },
+    {
+      "name": "automation-credentials",
+      "route": "/integrations/automation",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/automation-credentials.png"
+    },
+    {
+      "name": "automation-issue",
+      "route": "/integrations/automation/new",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/automation-issue.png"
+    },
+    {
+      "name": "automation-issue",
+      "route": "/integrations/automation/new",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/automation-issue.png"
+    },
+    {
+      "name": "credential-revoke",
+      "route": "/integrations/credentials/500857c0-0000-4000-8000-000000000960?action=revoke",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/credential-revoke.png"
+    },
+    {
+      "name": "credential-revoke",
+      "route": "/integrations/credentials/500857c0-0000-4000-8000-000000000960?action=revoke",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/credential-revoke.png"
+    },
+    {
+      "name": "compat-credentials",
+      "route": "/access/compatibility",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/compat-credentials.png"
+    },
+    {
+      "name": "compat-credentials",
+      "route": "/access/compatibility",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/compat-credentials.png"
+    },
+    {
+      "name": "provider-circuits",
+      "route": "/integrations/providers",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/provider-circuits.png"
+    },
+    {
+      "name": "provider-circuits",
+      "route": "/integrations/providers",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/provider-circuits.png"
+    },
+    {
+      "name": "notifications",
+      "route": "/system/notifications",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/notifications.png"
+    },
+    {
+      "name": "notifications",
+      "route": "/system/notifications",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/notifications.png"
+    },
+    {
+      "name": "notification-test",
+      "route": "/system/notifications?action=test",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/notification-test.png"
+    },
+    {
+      "name": "notification-test",
+      "route": "/system/notifications?action=test",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/notification-test.png"
+    },
+    {
+      "name": "notification-preferences",
+      "route": "/settings/notifications",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/notification-preferences.png"
+    },
+    {
+      "name": "notification-preferences",
+      "route": "/settings/notifications",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/notification-preferences.png"
+    },
+    {
+      "name": "legacy",
+      "route": "/system/legacy",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/legacy.png"
+    },
+    {
+      "name": "legacy",
+      "route": "/system/legacy",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/legacy.png"
+    },
+    {
+      "name": "legacy-reconcile",
+      "route": "/system/legacy/reconcile",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/legacy-reconcile.png"
+    },
+    {
+      "name": "legacy-reconcile",
+      "route": "/system/legacy/reconcile",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/legacy-reconcile.png"
+    },
+    {
+      "name": "system",
+      "route": "/system/status",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/system.png"
+    },
+    {
+      "name": "system",
+      "route": "/system/status",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/system.png"
+    },
+    {
+      "name": "appearance",
+      "route": "/settings/appearance",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/appearance.png"
+    },
+    {
+      "name": "appearance",
+      "route": "/settings/appearance",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/appearance.png"
+    },
+    {
+      "name": "authentication-boundary (historical handoff capture)",
+      "route": "\u2014 (automatic boundary; superseded handoff)",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/auth-handoff.png"
+    },
+    {
+      "name": "authentication-boundary (historical handoff capture)",
+      "route": "\u2014 (automatic boundary; superseded handoff)",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/auth-handoff.png"
+    },
+    {
+      "name": "credential-issued",
+      "route": "/integrations/automation?state=issued",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/light/credential-issued.png",
+      "note": "ephemeral synthetic fixture secret; never a real credential"
+    },
+    {
+      "name": "credential-issued",
+      "route": "/integrations/automation?state=issued",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "design/evidence/screenshots/dark/credential-issued.png",
+      "note": "ephemeral synthetic fixture secret; never a real credential"
+    },
+    {
+      "name": "overview-1280",
+      "route": "/",
+      "theme": "light",
+      "viewport": "1280x800",
+      "file": "design/evidence/screenshots/responsive/overview-1280x800.png"
+    },
+    {
+      "name": "tracks-1280",
+      "route": "/library/tracks",
+      "theme": "light",
+      "viewport": "1280x800",
+      "file": "design/evidence/screenshots/responsive/tracks-1280x800.png"
+    },
+    {
+      "name": "job-detail-1280",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "theme": "light",
+      "viewport": "1280x800",
+      "file": "design/evidence/screenshots/responsive/job-detail-1280x800.png"
+    },
+    {
+      "name": "reports-1280",
+      "route": "/reports/ingestion",
+      "theme": "light",
+      "viewport": "1280x800",
+      "file": "design/evidence/screenshots/responsive/reports-1280x800.png"
+    },
+    {
+      "name": "accounts-1280",
+      "route": "/access/accounts",
+      "theme": "light",
+      "viewport": "1280x800",
+      "file": "design/evidence/screenshots/responsive/accounts-1280x800.png"
+    },
+    {
+      "name": "merge-1280",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1280x800",
+      "file": "design/evidence/screenshots/responsive/merge-1280x800.png"
+    },
+    {
+      "name": "overview-1024",
+      "route": "/",
+      "theme": "light",
+      "viewport": "1024x768",
+      "file": "design/evidence/screenshots/responsive/overview-1024x768.png"
+    },
+    {
+      "name": "tracks-1024",
+      "route": "/library/tracks",
+      "theme": "light",
+      "viewport": "1024x768",
+      "file": "design/evidence/screenshots/responsive/tracks-1024x768.png"
+    },
+    {
+      "name": "job-detail-1024",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "theme": "light",
+      "viewport": "1024x768",
+      "file": "design/evidence/screenshots/responsive/job-detail-1024x768.png"
+    },
+    {
+      "name": "reports-1024",
+      "route": "/reports/ingestion",
+      "theme": "light",
+      "viewport": "1024x768",
+      "file": "design/evidence/screenshots/responsive/reports-1024x768.png"
+    },
+    {
+      "name": "accounts-1024",
+      "route": "/access/accounts",
+      "theme": "light",
+      "viewport": "1024x768",
+      "file": "design/evidence/screenshots/responsive/accounts-1024x768.png"
+    },
+    {
+      "name": "merge-1024",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1024x768",
+      "file": "design/evidence/screenshots/responsive/merge-1024x768.png"
+    },
+    {
+      "name": "overview-768",
+      "route": "/",
+      "theme": "light",
+      "viewport": "768x1024",
+      "file": "design/evidence/screenshots/responsive/overview-768x1024.png"
+    },
+    {
+      "name": "tracks-768",
+      "route": "/library/tracks",
+      "theme": "light",
+      "viewport": "768x1024",
+      "file": "design/evidence/screenshots/responsive/tracks-768x1024.png"
+    },
+    {
+      "name": "job-detail-768",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "theme": "light",
+      "viewport": "768x1024",
+      "file": "design/evidence/screenshots/responsive/job-detail-768x1024.png"
+    },
+    {
+      "name": "reports-768",
+      "route": "/reports/ingestion",
+      "theme": "light",
+      "viewport": "768x1024",
+      "file": "design/evidence/screenshots/responsive/reports-768x1024.png"
+    },
+    {
+      "name": "accounts-768",
+      "route": "/access/accounts",
+      "theme": "light",
+      "viewport": "768x1024",
+      "file": "design/evidence/screenshots/responsive/accounts-768x1024.png"
+    },
+    {
+      "name": "merge-768",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "768x1024",
+      "file": "design/evidence/screenshots/responsive/merge-768x1024.png"
+    },
+    {
+      "name": "overview-390",
+      "route": "/",
+      "theme": "light",
+      "viewport": "390x844",
+      "file": "design/evidence/screenshots/responsive/overview-390x844.png"
+    },
+    {
+      "name": "tracks-390",
+      "route": "/library/tracks",
+      "theme": "light",
+      "viewport": "390x844",
+      "file": "design/evidence/screenshots/responsive/tracks-390x844.png"
+    },
+    {
+      "name": "job-detail-390",
+      "route": "/operations/jobs/d20536d8-0000-4000-8000-000000000600",
+      "theme": "light",
+      "viewport": "390x844",
+      "file": "design/evidence/screenshots/responsive/job-detail-390x844.png"
+    },
+    {
+      "name": "reports-390",
+      "route": "/reports/ingestion",
+      "theme": "light",
+      "viewport": "390x844",
+      "file": "design/evidence/screenshots/responsive/reports-390x844.png"
+    },
+    {
+      "name": "accounts-390",
+      "route": "/access/accounts",
+      "theme": "light",
+      "viewport": "390x844",
+      "file": "design/evidence/screenshots/responsive/accounts-390x844.png"
+    },
+    {
+      "name": "merge-390",
+      "route": "/corrections/merge?source=cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "390x844",
+      "file": "design/evidence/screenshots/responsive/merge-390x844.png"
+    }
+  ]
+}
