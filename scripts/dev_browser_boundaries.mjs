@@ -433,8 +433,15 @@ try {
     waitUntil: "networkidle",
   });
   await other.goto(`${origin}/auth/account`, { waitUntil: "networkidle" });
+  // Freeze the protected tab to model a suspended/background tab, log out from
+  // the other tab, then resume and require protected content to be gone before
+  // it can be shown again.
+  const pageCdp = await context.newCDPSession(page);
+  await pageCdp.send("Page.setWebLifecycleState", { state: "frozen" }).catch(() => {});
   await other.getByRole("button", { name: "Sign out" }).click();
   await other.waitForURL(/\/auth\/login/, { timeout: 15000 });
+  await pageCdp.send("Page.setWebLifecycleState", { state: "active" }).catch(() => {});
+  await sleep(300);
   const cleared = await page
     .locator("header.shell-header")
     .waitFor({ state: "detached", timeout: 2000 })

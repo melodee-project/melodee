@@ -13,6 +13,23 @@ qualification.
 
 ## Remediation branch qualification (2026-12-02)
 
+**Identified assembled candidate:** `audit-final-2`, built with
+`python3 scripts/qualification.py prepare --run audit-final-2 --require-clean`
+from source revision `ff09561ef7bc2c3cbf324ff0d08e776ae7be8ead`. All four
+component snapshots are `dirty=false`; image IDs are api
+`sha256:216176a5efb8afdc12c4190fc8d86d11a0a9df421552f43a7636017252e83837`,
+admin-ui `sha256:b3b25b431b9b25915e389795ae958b9d97b3f1ae5183444969a157e54e1e5fa2`,
+auth-ui `sha256:b4191ad65389b593ba36bddd8ef4718e8b6c351854518600f3de7849d51de219`,
+cli `sha256:cfdbbe85a0526537a4bdeb01aced1f4a699978b5d4ae30edb3d013e54b1c6b36`.
+The images are local only (`releaseCandidate=true`, `published=false`).
+First-run/product verification passed 39/39, the real-browser auth boundary
+100/100, browser boundaries 27/27 and the accessibility audit 27/27 on this
+candidate. It remains running at `https://audit-final-2.localhost:18444`
+(Mailpit `http://127.0.0.1:18026`, CA `dev/qualification/audit-final-2/secrets/ca/dev-ca.crt`)
+for owner inspection; stop/remove it with
+`python3 scripts/qualification.py teardown --run audit-final-2`.
+
+
 Branch `work/audit-remediation-102`; the first candidate was built from
 `d3feca6` and the remaining fixes were verified on rebuilt development images of
 the same disposable stack. The four first-party images were built from immutable

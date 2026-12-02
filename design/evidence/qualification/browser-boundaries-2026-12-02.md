@@ -30,3 +30,10 @@ Covered:
 
 Not covered: long-lived bfcache process suspension (Back/forward is exercised),
 cross-browser engines, and physical devices.
+
+## Clean assembled candidate (audit-final-2)
+
+Rerun against the clean candidate built from `ff09561` (immutable snapshots,
+`releaseCandidate=true`, not published): **27/27 checks passed**, including the
+frozen/suspended-tab logout invalidation, constrained-network login and
+storage-failure diagnostics.
