@@ -144,7 +144,7 @@ export function ReviewsPage() {
               (reviews.data?.items.length ?? 0) === 0 && reviews.status === "ready"
             }
             emptyTitle="No review cases"
-            emptyBody="The API returned no ingestion review cases. This is a genuine empty result, not a permission failure."
+            emptyBody="No ingestion review cases found. This is a genuine empty result, not a permission failure."
             loadingLabel="Loading review cases"
             forbiddenCapability="admin_catalog"
             stale={reviews.stale}
@@ -154,7 +154,7 @@ export function ReviewsPage() {
               rows={rows}
               columns={COLUMNS}
               rowKey={(review) => review.id}
-              caption="Ingestion review cases returned by the cursor page"
+              caption="Ingestion review cases on this page"
               selectedKey={selectedId}
               onSelect={(review) => setSelectedId(review.id)}
               onOpen={(review) => navigate(`/corrections/reviews/${review.id}`)}

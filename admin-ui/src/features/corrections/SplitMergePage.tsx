@@ -32,7 +32,7 @@ export function SplitMergePage() {
     <>
       <PageHeader
         title="Reverse a Track merge"
-        description="Use an existing audited merge journal to request a split. The journal identity is required; no merge journal list endpoint is published."
+        description="Use an existing audited merge journal to request a split. The journal identity is required; no merge journal list is available."
         actions={<LinkButton to="/corrections/merge">Merge Tracks</LinkButton>}
       />
       {!mergeId ? (

@@ -187,6 +187,24 @@ async function readJson(response: Response, operationId: string): Promise<unknow
 }
 
 /** Read a documented JSON response. The registered contract schema is enforced. */
+/** Public readiness document; 503 still carries dependency detail for operators. */
+export type Readiness = {
+  status: string;
+  checks?: Record<string, string>;
+};
+
+export async function getReadiness(signal?: AbortSignal): Promise<Readiness> {
+  const response = await fetch("/readyz", {
+    signal,
+    credentials: "same-origin",
+    headers: { accept: "application/json" },
+  });
+  if (response.status !== 200 && response.status !== 503) {
+    throw new Error(`readiness request failed (${response.status})`);
+  }
+  return (await response.json()) as Readiness;
+}
+
 export async function getJson<T>(
   operationId: string,
   url: string,

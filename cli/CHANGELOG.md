@@ -3,69 +3,22 @@
 ## Unreleased — compatibility/CLI remediation (2026-12-02)
 
 - Re-pinned the vendored contract to the current consolidated `1.0.1` artifact
-  (no release tag; OpenAPI 3.1.0, contract `1.0.1`, URL major 1, SHA-256
-  `ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b`,
-  505,260 bytes; 174 paths / 199 operations / 89 administrative operations /
-  245 schemas). The operation catalog was regenerated. Thirteen newly published
-  administrative operations (account invitations, catalog editing and credits,
-  merge journal, owner artworks, storage asset detail) still need CLI command
-  coverage and are tracked as follow-up work.
-- Aligned generated automation scopes with the API authorization table:
-  `providers.read|write` for provider circuits, `operations.read|write` for the
-  job collection and delivery-notification administration, and
-  `listener.read|write` for playlists, MQL, history, notifications, shares and
-  user-state. Added credential-store preflight (native `systemd-creds 256+`
-  round trip; the packaged Debian layer rejects interactive login before any
-  network request) and launcher private-CA support
-  (`MELODEE_CA_FILE`/`MELODEE_CA_BUNDLE`, read-only mount, verification always
-  on). See `design/evidence/PROD-CLI-QUALIFICATION.md`.
-- The previous `1.0.1` pin below remains historical evidence for the earlier
-  artifact; the recorded 45/45 live run used the `1.0.0` baseline.
-- Verified and adopted the official upstream release tag `v1.0.0` (annotated tag
-  object `ab66dfc2…`, commit `f77dba9ea1b85bece26cb72b19088f3f41087371`,
-  source development revision `99148fd3…`) and vendored the exact committed
-  artifact: OpenAPI 3.1.0, contract `1.0.0`, URL major 1, SHA-256
-  `98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`,
-  438,851 bytes, **159 paths / 183 operations / 76 administrative / 214 schemas**.
-  The development-era 1.6.2 pin is history; the transition is a single reviewed
-  re-pin with no highest-version selection or downgrade bypass.
-- Regenerated the 183-operation catalog and audit evidence. The 1.6.2→1.0.0
-  comparison shows zero removed operations/ids, 69 added operations and nine
-  changed auth/response shapes; the previous 114 operations are a strict subset.
-- Implemented C5 listener state: server-owned MQL (fields/validate/execute/
-  preview), static/dynamic/concert playlists with stable occurrence ids,
-  deliberate repeats, revisions, sections, moves, full order, export/snapshot and
-  replay-safe create/append/replace import; independent favorite/rating/dislike;
-  preferences/genre exclusions/autoplay; idempotent play reporting, qualified
-  history/recent/statistics; two-phase user-state export/inspect/preview/apply,
-  conflicts and unresolved reference review; public sharing and notifications.
-- Adopted the actual 1.0.0 authorization boundary: the device grant issues a
-  scoped 30-day **automation** credential and is never refreshed. Added a separate
-  native magic-link/bootstrap **interactive session** with `rotateAtMillis`,
-  single-flight rotation and one bounded 401 retry, plus session/identity/passkey/
-  automation/compatibility account-security commands. The transport's
-  interactive-session requirement for listener state is surfaced as
-  `INTERACTIVE_SESSION_REQUIRED`, not bypassed.
-- Completed C6 administration: **76/76** operations, adding account lifecycle/
-  capabilities/sessions, job inventory, storage asset/inbound inventory, review
-  evidence, delivery notifications, metrics and editorial Track genres; generated
-  the 76-row coverage matrix. `admin jobs list` and delivery notifications are
-  interactive-session-only routes in the 1.0.0 transport and are documented as
-  such.
-- Adopted CalVer `2026.11.0-rc.1` with `VERSION`, Cargo package/lock and
-  `release/metadata.json` agreement; added `melodee version` and separate CLI/API
-  contract reporting, `scripts/release-version.py`, deterministic binary/source
-  packaging, checksums, five shell completions, release CI verification,
-  install/upgrade/rollback docs and signing preparation. Nothing is signed or
-  published.
-- Live qualification against the exact v1.0.0 API: **45/45 checks PASS**, including
-  C5, the 76-operation administrative surface, magic-link login through a
-  loopback SMTP sink, secure storage, session refresh/logout, revocation and
-  scope/capability denial. Fast suite: **142 passed, 0 failed, 1 ignored**.
-  Resource check: 600,000 streamed CSV rows in ~1.06 s at ~15.8 MiB peak child
-  RSS; 274 live CLI commands averaged 0.234 s.
-- Hardened closed-pipe behavior for JSON/CSV/table/streamed stdout; a closed
-  consumer is a normal successful exit with no diagnostic.
+  (OpenAPI 3.1.0, SHA-256
+  `78c7410db250656a53b3c038577770337dec72bc9a7e77c0c4ceba6f44ac02ac`,
+  176 paths / 201 operations / 90 administrative operations / 246 schemas).
+- Added real commands for every administrative operation (90/90 mapped),
+  including account invitations, canonical Artist/Release/Track/credits edits,
+  editing vocabulary, merge journal, owner artwork, storage asset detail and
+  authentication mail diagnostics; added `artist show` and invitation
+  acceptance.
+- Compatibility: indexed direct identity lookups, complete Artist enumeration,
+  batched Jellyfin playlist reads preserving repeated occurrences and
+  normalized indexed search predicates.
+- Credential storage requires Linux `systemd-creds` 256+ with a real
+  encrypt/decrypt round trip and no plaintext fallback; private CA bundles are
+  validated and mounted read-only through the launcher.
+- Automation scope mapping now covers listener and provider scopes and the jobs
+  collection.
 
 ## Unreleased — OpenAPI 1.6.2 and remediation closure (2026-11-29)
 

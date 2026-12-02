@@ -8,6 +8,34 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
 
+### Independent-review remediation (2026-12-02)
+
+- Authentication/authorization: one-time links bound to purpose; automation
+  scopes delegated only with the matching account capability and intersected
+  with current capabilities at request time; device approval bound to the
+  reviewed client and exact scopes; authentication freshness separated from
+  token rotation; session inventory by family validity; atomic
+  last-administrator protection; per-source/global anonymous admission budgets;
+  JWKS cache with bounded rotation refresh; private playlist artwork
+  authorization; contact retirement; mail-delivery diagnostics; SSRF
+  normalization for mapped/NAT64/6to4/shared ranges.
+- Canonical data: merge/split journal restores ratings, dislikes, genres,
+  favorites, history, playlist occurrences and locks; primary-Artist identity is
+  exact; canonical edits carry revisions/editorial locks; retention prunes
+  transient rows while preserving listener history.
+- Ingestion/jobs: supervised scheduled maintenance, bounded worker pool,
+  cancellation and attempt fencing before publication/commit, subprocess group
+  termination, noninteractive tools, stable failure reasons, production
+  attempt/effect recording, one inbound root, and terminal SSE events.
+- Performance: bounded random selection and native search, materialized
+  ingestion rollups with source-change invalidation, chart/export budgets, and
+  measured authentication overhead at 40K/150K/550K synthetic Tracks.
+- Contract: authoritative artifact updated to 1.0.1 SHA-256
+  `78c7410d…` (176 paths / 201 operations / 90 administrative / 246 schemas);
+  consumers re-vendored and bindings regenerated.
+
+
+
 **Release status:** remediation candidate for the unpublished `1.0.0` baseline.
 `1.0.0` is preserved as a tag and is not moved or republished. This candidate is
 automatically verified; it is **not published, deployed or production-qualified**.

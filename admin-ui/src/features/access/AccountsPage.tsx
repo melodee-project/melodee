@@ -166,9 +166,7 @@ export function AccountsPage() {
               (accounts.data?.items.length ?? 0) === 0 && accounts.status === "ready"
             }
             emptyTitle="No accounts"
-            emptyBody={
-              q ? `No account matched “${q}”.` : "The API returned no accounts."
-            }
+            emptyBody={q ? `No account matched “${q}”.` : "No accounts found."}
             forbiddenCapability="admin_accounts"
             stale={accounts.stale}
             updatedAt={accounts.updatedAt}

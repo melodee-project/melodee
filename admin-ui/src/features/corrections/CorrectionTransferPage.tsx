@@ -88,7 +88,7 @@ export function CorrectionTransferPage() {
       file.type !== "application/json"
     ) {
       setFileError(
-        "Select a JSON correction document. This endpoint does not accept arbitrary files.",
+        "Select a JSON correction document. Other file types are not accepted.",
       );
       return;
     }

@@ -2,6 +2,7 @@
 """Unfiltered starter quality gate. Required failures never become skips."""
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -156,10 +157,13 @@ def version():
 
 
 def packaging():
-    result = run_command(["./scripts/package-release.sh"])
+    script = ROOT / "scripts/package-release.sh"
+    if not (script.is_file() and os.access(script, os.X_OK)):
+        raise ValueError(f"required executable {script} is unavailable")
+    result = run_command([str(script)])
     if result.returncode != 0:
         raise ValueError("release packaging failed")
-    result = run_command(["./scripts/package-release.sh", "--check"])
+    result = run_command([str(script), "--check"])
     if result.returncode != 0:
         raise ValueError("packaged artifact verification failed")
     return "deterministic Linux x86_64 binary/source archives built and checksum-verified"

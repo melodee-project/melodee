@@ -344,7 +344,7 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
     let Some(database) = settings.database() else {
         return Ok(AppState::with_build(build));
     };
-    let db = Database::connect(database.expose())
+    let db = Database::connect_with_max(database.expose(), settings.db_max_connections())
         .await
         .map_err(|error| error.reason_code())?;
     let volumes = http::api::load_volumes(db.pool())

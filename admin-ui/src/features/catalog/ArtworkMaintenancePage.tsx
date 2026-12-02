@@ -46,7 +46,7 @@ export function ArtworkMaintenancePage() {
     <>
       <PageHeader
         title="Artwork Maintenance"
-        description="Bounded derivative maintenance. The API publishes explicit request bounds and returns the applied result; the browser never assumes a destructive action succeeded."
+        description="Bounded derivative maintenance. Melodee reports the applied result; the browser never assumes a destructive action succeeded."
         actions={<LinkButton to="/library/tracks">Choose an owner</LinkButton>}
       />
 

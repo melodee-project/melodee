@@ -121,7 +121,7 @@ export function VirtualReleasesPage() {
             rows={rows}
             columns={COLUMNS}
             rowKey={(release) => release.id}
-            caption="Virtual Releases in the loaded cursor page"
+            caption="Virtual Releases on this page"
             minWidth={760}
             empty={<EmptyState title="No Virtual Releases on this page" />}
             footer={

@@ -60,7 +60,7 @@ function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
       .catch((caught) => {
         if (disposed || (caught instanceof ApiError && caught.kind === "aborted"))
           return;
-        setError("The artwork derivative could not be read from the API.");
+        setError("The artwork image could not be loaded.");
       });
     return () => {
       disposed = true;
@@ -305,9 +305,7 @@ export function ArtworkPage() {
                     return;
                   }
                   if (selected.type !== "image/jpeg" && selected.type !== "image/png") {
-                    setFileError(
-                      "Only image/jpeg and image/png are accepted by the API.",
-                    );
+                    setFileError("Only JPEG and PNG images are accepted.");
                     setFile(null);
                     return;
                   }

@@ -142,6 +142,21 @@ async fn security_headers(request: Request, next: middleware::Next) -> Response 
     response
 }
 
+/// Redact path-bearing credentials from the access log.
+///
+/// Public share URLs carry a 256-bit recipient token in the path; a log reader
+/// must not be able to turn an access-log line into a working share link. Other
+/// API paths do not carry secrets (one-time tokens are in request bodies).
+fn redact_log_path(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix("/api/v1/public/shares/") {
+        let token = rest.split('/').next().unwrap_or_default();
+        if !token.is_empty() {
+            return format!("/api/v1/public/shares/<redacted>{}", &rest[token.len()..]);
+        }
+    }
+    path.to_owned()
+}
+
 /// Credential-safe access log.
 ///
 /// Only the method, path (never the query string, which can carry one-time
@@ -151,7 +166,7 @@ pub async fn request_log(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    let path = request.uri().path().to_owned();
+    let path = redact_log_path(request.uri().path());
     if path == "/healthz" || path == "/readyz" {
         return next.run(request).await;
     }
@@ -187,4 +202,29 @@ pub fn router_with_state(state: AppState) -> Router {
         .layer(middleware::from_fn(request_log))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod log_redaction_tests {
+    use super::redact_log_path;
+
+    #[test]
+    fn public_share_tokens_are_redacted_from_access_logs() {
+        assert_eq!(
+            redact_log_path("/api/v1/public/shares/abcdef0123456789"),
+            "/api/v1/public/shares/<redacted>"
+        );
+        assert_eq!(
+            redact_log_path("/api/v1/public/shares/abcdef0123456789/tracks/x/stream"),
+            "/api/v1/public/shares/<redacted>/tracks/x/stream"
+        );
+        assert_eq!(
+            redact_log_path("/api/v1/tracks/abc/stream"),
+            "/api/v1/tracks/abc/stream"
+        );
+        assert_eq!(
+            redact_log_path("/api/v1/public/shares/"),
+            "/api/v1/public/shares/"
+        );
+    }
 }

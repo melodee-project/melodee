@@ -176,7 +176,7 @@ export function SchedulesPage() {
               (schedules.data?.length ?? 0) === 0 && schedules.status === "ready"
             }
             emptyTitle="No schedules"
-            emptyBody="The API returned no interval schedules."
+            emptyBody="No schedules found."
             forbiddenCapability="admin_jobs"
             stale={schedules.stale}
             updatedAt={schedules.updatedAt}

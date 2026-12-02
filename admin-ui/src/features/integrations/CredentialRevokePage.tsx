@@ -110,7 +110,7 @@ export function CredentialRevokePage() {
       <ConfirmDialog
         opened={open && found}
         title="Revoke this credential"
-        intro="Revoke the selected caller-owned credential using its exact type-specific endpoint. The API body is empty; no extra fields are invented."
+        intro="Revoke the selected credential using its exact type-specific action. No extra fields are required."
         entity={{
           label: token ? "Automation token" : "Compatibility credential",
           value: credentialId,

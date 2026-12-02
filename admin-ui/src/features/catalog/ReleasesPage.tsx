@@ -137,7 +137,7 @@ export function ReleasesPage() {
             onRetry={releases.reload}
             isEmpty={rows.length === 0 && releases.status === "ready"}
             emptyTitle="No Releases"
-            emptyBody="The API returned no canonical Releases."
+            emptyBody="No Releases found."
             loadingLabel="Loading Releases"
             stale={releases.stale}
             updatedAt={releases.updatedAt}

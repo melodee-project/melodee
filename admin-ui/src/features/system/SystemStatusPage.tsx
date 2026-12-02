@@ -7,7 +7,12 @@ import {
   IconServer,
   IconShieldCheck,
 } from "@tabler/icons-react";
-import { getHealth, getMetrics, getServedOpenApi } from "../../api/endpoints";
+import {
+  getHealth,
+  getMetrics,
+  getReadiness,
+  getServedOpenApi,
+} from "../../api/endpoints";
 import { useApiResource } from "../../shared/useApiResource";
 import { useSession } from "../session/SessionProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
@@ -33,6 +38,10 @@ export function SystemStatusPage() {
   usePageTitle("System Status");
   const session = useSession();
   const health = useApiResource((signal) => getHealth(signal), "system-health");
+  const readiness = useApiResource(
+    (signal) => getReadiness(signal),
+    "system-readiness",
+  );
   const metrics = useApiResource((signal) => getMetrics(signal), "system-metrics");
   const served = useApiResource(
     (signal) => getServedOpenApi(signal),
@@ -82,6 +91,9 @@ export function SystemStatusPage() {
   const versionMatches = servedInfo?.version === __CONTRACT_VERSION__;
   const auth = session.authCapabilities;
 
+  const storageState = readiness.data?.checks?.storage ?? "unknown";
+  const databaseState = readiness.data?.checks?.database ?? "unknown";
+
   return (
     <>
       <PageHeader
@@ -93,6 +105,7 @@ export function SystemStatusPage() {
               icon={<IconRefresh size={15} />}
               onClick={() => {
                 health.reload();
+                readiness.reload();
                 metrics.reload();
                 served.reload();
               }}
@@ -104,6 +117,40 @@ export function SystemStatusPage() {
           </>
         }
       />
+      <Panel title="Database and storage readiness">
+        <AsyncBoundary
+          status={readiness.status}
+          error={readiness.error}
+          data={readiness.data}
+          onRetry={readiness.reload}
+          stale={readiness.stale}
+          updatedAt={readiness.updatedAt}
+        >
+          <KeyValueList
+            items={[
+              {
+                term: "Overall",
+                value: (
+                  <StatusPill
+                    tone={readiness.data?.status === "ready" ? "success" : "warning"}
+                    label={readiness.data?.status ?? "unknown"}
+                  />
+                ),
+              },
+              { term: "Database", value: databaseState },
+              { term: "Storage", value: storageState },
+            ]}
+          />
+          {storageState !== "ok" ? (
+            <Notice tone="warning" title="Storage is not ready">
+              Diagnostics stay available while storage is missing. Check that the
+              configured library path is mounted, readable by the service account, and
+              registered with the supported storage setup command. Never create a
+              replacement directory in place of a missing NAS mount.
+            </Notice>
+          ) : null}
+        </AsyncBoundary>
+      </Panel>
       <Notice
         tone="warning"
         icon={<IconAlertTriangle size={16} />}

@@ -3,6 +3,7 @@ import {
   deleteNoContent,
   getBlob,
   getJson,
+  getReadiness,
   getText,
   postBinary,
   postJson,
@@ -131,6 +132,9 @@ export const getAuthPrincipal = (signal?: AbortSignal): Promise<Principal> =>
 
 export const getHealth = (signal?: AbortSignal): Promise<Liveness> =>
   getJson("healthz", "/healthz", signal);
+
+export type { Readiness } from "./transport";
+export { getReadiness };
 
 export const logout = (): Promise<void> => postNoContent("/api/v1/auth/logout");
 

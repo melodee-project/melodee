@@ -151,22 +151,51 @@ pub async fn set_status(
     // Serialize account-administration changes so concurrent revocations or
     // disablements cannot each observe another administrator and together commit
     // a state with none usable.
+    if std::env::var("MELODEE_DEBUG_ADMIN").is_ok() {
+        let pid: (i32,) = sqlx::query_as("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx)
+            .await?;
+        eprintln!(
+            "set_status LOCK require target={} pid={}",
+            account.to_hyphenated(),
+            pid.0
+        );
+    }
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(ADMINISTRATION_LOCK)
         .execute(&mut *tx)
         .await?;
+    if std::env::var("MELODEE_DEBUG_ADMIN").is_ok() {
+        eprintln!(
+            "set_status LOCK acquired target={} status={}",
+            account.to_hyphenated(),
+            status
+        );
+    }
     if status == "disabled" {
-        let remaining: (i64,) = sqlx::query_as(
-            "SELECT count(DISTINCT c.account_id)::bigint FROM account_capability c \
-             JOIN account a ON a.id = c.account_id \
-             WHERE c.capability = 'admin_accounts' AND c.revoked_at IS NULL \
-               AND a.status = 'active'",
+        // Disabling an administrator is only safe when another usable
+        // administrator remains. Non-administrator accounts are unaffected.
+        let holds_admin: Option<(i32,)> = sqlx::query_as(
+            "SELECT 1 FROM account_capability c JOIN account a ON a.id = c.account_id \
+             WHERE a.public_id = $1 AND c.capability = 'admin_accounts' \
+               AND c.revoked_at IS NULL",
         )
         .bind(account.as_uuid())
-        .fetch_one(&mut *tx)
+        .fetch_optional(&mut *tx)
         .await?;
-        if remaining.0 == 0 {
-            return Err(StoreError::LastAdministrator);
+        if holds_admin.is_some() {
+            let others: (i64,) = sqlx::query_as(
+                "SELECT count(DISTINCT c.account_id)::bigint FROM account_capability c \
+                 JOIN account a ON a.id = c.account_id \
+                 WHERE c.capability = 'admin_accounts' AND c.revoked_at IS NULL \
+                   AND a.status = 'active' AND a.public_id <> $1",
+            )
+            .bind(account.as_uuid())
+            .fetch_one(&mut *tx)
+            .await?;
+            if others.0 == 0 {
+                return Err(StoreError::LastAdministrator);
+            }
         }
     }
     let updated =

@@ -146,7 +146,7 @@ export function MergeHistoryPage() {
                     }}
                     busy={merges.refreshing}
                     shown={rows.length}
-                    coverage="Reverse-chronological journal; bounded by the API."
+                    coverage="Reverse-chronological history, bounded to this page."
                   />
                 }
               />

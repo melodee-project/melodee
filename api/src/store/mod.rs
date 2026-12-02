@@ -347,8 +347,25 @@ impl Database {
     /// # Errors
     /// Returns [`StoreError::Database`] when the URL is invalid or unreachable.
     pub async fn connect(database_url: &str) -> Result<Self, StoreError> {
+        Self::connect_with_max(database_url, 16).await
+    }
+
+    /// Connect with an explicit bounded pool size.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the URL is invalid, unreachable or
+    /// the pool size is zero.
+    pub async fn connect_with_max(
+        database_url: &str,
+        max_connections: u32,
+    ) -> Result<Self, StoreError> {
+        if max_connections == 0 || max_connections > 100 {
+            return Err(StoreError::InvalidInput(
+                "database pool size must be between 1 and 100".to_owned(),
+            ));
+        }
         let pool = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(16)
+            .max_connections(max_connections)
             .connect(database_url)
             .await?;
         Ok(Self { pool })

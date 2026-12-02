@@ -87,6 +87,11 @@ pub const ENV_DEVICE_CLIENT_ID: &str = "MELODEE_DEVICE_CLIENT_ID";
 /// Optional same-origin browser URL to return to after an OIDC browser sign-in.
 pub const ENV_AUTH_BROWSER_RETURN_URL: &str = "MELODEE_AUTH_BROWSER_RETURN_URL";
 
+/// Maximum PostgreSQL pool connections (1-100), bounded against worker slots.
+pub const ENV_DB_MAX_CONNECTIONS: &str = "MELODEE_DB_MAX_CONNECTIONS";
+/// Default database pool size; the worker pool reserves slots within it.
+pub const DEFAULT_DB_MAX_CONNECTIONS: u32 = 16;
+
 /// Default HTTP listen address: loopback only, never a public interface.
 pub const DEFAULT_HTTP_BIND: &str = "127.0.0.1:8080";
 /// Default tracing filter: informational and above.
@@ -103,6 +108,8 @@ pub struct Settings {
     pub log: LogSettings,
     /// Optional database/API configuration.
     pub database: Option<DatabaseUrl>,
+    /// Maximum PostgreSQL pool connections for the API and workers.
+    pub db_max_connections: u32,
     /// Optional authentication mail configuration.
     pub smtp: Option<SmtpSettings>,
     /// Optional Google ID-token configuration.
@@ -126,6 +133,12 @@ impl Settings {
     #[must_use]
     pub fn database(&self) -> Option<&DatabaseUrl> {
         self.database.as_ref()
+    }
+
+    /// Maximum PostgreSQL pool connections.
+    #[must_use]
+    pub fn db_max_connections(&self) -> u32 {
+        self.db_max_connections
     }
 
     /// Optional authentication mail configuration.
@@ -218,6 +231,7 @@ impl Settings {
             Some(value) => Some(DatabaseUrl::parse(value)?),
         };
 
+        let db_max_connections = parse_db_max_connections(&vars)?;
         let smtp = parse_smtp(&vars)?;
         let google = parse_google(&vars)?;
         let webauthn = parse_webauthn(&vars)?;
@@ -280,6 +294,7 @@ impl Settings {
                 format: LogFormat::parse(&format)?,
             },
             database,
+            db_max_connections,
             smtp,
             google,
             webauthn,
@@ -942,6 +957,13 @@ pub enum ConfigError {
         /// Redaction-safe parser detail.
         reason: String,
     },
+    /// A bounded numeric capacity setting is invalid.
+    InvalidCapacity {
+        /// The environment variable name.
+        variable: &'static str,
+        /// Redaction-safe reason.
+        reason: String,
+    },
     /// The tracing filter directives did not parse.
     InvalidLogFilter {
         /// The rejected value.
@@ -1012,7 +1034,8 @@ impl fmt::Display for ConfigError {
                 )
             }
             Self::IncompleteSmtp { reason } => write!(formatter, "SMTP configuration: {reason}"),
-            Self::InvalidSmtp { variable, reason }
+            Self::InvalidCapacity { variable, reason }
+            | Self::InvalidSmtp { variable, reason }
             | Self::InvalidGoogle { variable, reason }
             | Self::InvalidWebauthn { variable, reason } => {
                 write!(formatter, "{variable} is invalid: {reason}")
@@ -1035,6 +1058,33 @@ impl fmt::Display for ConfigError {
 }
 
 impl Error for ConfigError {}
+
+fn parse_db_max_connections(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<u32, ConfigError> {
+    let Some(raw) = vars.get(ENV_DB_MAX_CONNECTIONS) else {
+        return Ok(DEFAULT_DB_MAX_CONNECTIONS);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ConfigError::EmptyValue {
+            variable: ENV_DB_MAX_CONNECTIONS,
+        });
+    }
+    let value = trimmed
+        .parse::<u32>()
+        .map_err(|_| ConfigError::InvalidCapacity {
+            variable: ENV_DB_MAX_CONNECTIONS,
+            reason: "expected an integer between 1 and 100".to_owned(),
+        })?;
+    if !(1..=100).contains(&value) {
+        return Err(ConfigError::InvalidCapacity {
+            variable: ENV_DB_MAX_CONNECTIONS,
+            reason: "expected an integer between 1 and 100".to_owned(),
+        });
+    }
+    Ok(value)
+}
 
 fn value_or_default(
     vars: &std::collections::BTreeMap<String, String>,
@@ -1073,6 +1123,22 @@ mod tests {
         assert_eq!(settings.http.bind(), "127.0.0.1:8080".parse().unwrap());
         assert_eq!(settings.log.filter().as_str(), "info");
         assert_eq!(settings.log.format(), LogFormat::Text);
+    }
+
+    #[test]
+    fn database_pool_capacity_is_bounded() {
+        let defaults = settings(&[]).expect("defaults");
+        assert_eq!(defaults.db_max_connections(), DEFAULT_DB_MAX_CONNECTIONS);
+        let configured = settings(&[(ENV_DB_MAX_CONNECTIONS, "32")]).expect("explicit");
+        assert_eq!(configured.db_max_connections(), 32);
+        assert!(matches!(
+            settings(&[(ENV_DB_MAX_CONNECTIONS, "0")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
+        assert!(matches!(
+            settings(&[(ENV_DB_MAX_CONNECTIONS, "101")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
     }
 
     #[test]

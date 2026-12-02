@@ -232,6 +232,16 @@ pub async fn revoke_capability(
     // capability revocations, so the check and the update share one transaction
     // under the account-administration advisory lock.
     let mut tx = pool.begin().await?;
+    if std::env::var("MELODEE_DEBUG_ADMIN").is_ok() {
+        let pid: (i32,) = sqlx::query_as("SELECT pg_backend_pid()")
+            .fetch_one(&mut *tx)
+            .await?;
+        eprintln!(
+            "revoke LOCK require target={} pid={}",
+            account.to_hyphenated(),
+            pid.0
+        );
+    }
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(super::accounts::ADMINISTRATION_LOCK)
         .execute(&mut *tx)
@@ -247,6 +257,14 @@ pub async fn revoke_capability(
         .bind(account.as_uuid())
         .fetch_one(&mut *tx)
         .await?;
+        if std::env::var("MELODEE_DEBUG_ADMIN").is_ok() {
+            eprintln!(
+                "revoke {} target={} remaining={}",
+                capability,
+                account.to_hyphenated(),
+                remaining.0
+            );
+        }
         if remaining.0 == 0 {
             return Err(StoreError::LastAdministrator);
         }

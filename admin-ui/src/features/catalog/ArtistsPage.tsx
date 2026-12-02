@@ -36,10 +36,7 @@ const COLUMNS: ReadonlyArray<Column<Artist>> = [
     key: "counts",
     header: "Release counts",
     render: () => (
-      <span
-        className="subtle"
-        title="The pinned API does not publish an Artist release-count endpoint"
-      >
+      <span className="subtle" title="Release counts are not available from this view">
         — (not returned)
       </span>
     ),
@@ -70,7 +67,7 @@ export function ArtistsPage() {
     <>
       <PageHeader
         title="Library · Artists"
-        description="Browse canonical Artist identities. Artist detail is carried from a selected list or search result because the pinned API publishes no dedicated Artist GET operation."
+        description="Browse canonical Artist identities and open one to review its Releases, aliases and editorial locks."
         actions={
           <>
             <Button
@@ -112,7 +109,7 @@ export function ArtistsPage() {
             onRetry={artists.reload}
             isEmpty={rows.length === 0 && artists.status === "ready"}
             emptyTitle="No Artists"
-            emptyBody="The API returned no canonical Artists."
+            emptyBody="No Artists found."
             loadingLabel="Loading Artists"
             stale={artists.stale}
             updatedAt={artists.updatedAt}
@@ -175,7 +172,7 @@ export function ArtistsPage() {
                 <dt>Artist id</dt>
                 <dd className="mono-value">{selected.id}</dd>
                 <dt>Release counts</dt>
-                <dd className="subtle">Not returned by this endpoint</dd>
+                <dd className="subtle">Not available</dd>
               </dl>
               <div className="inspector-actions">
                 <LinkButton

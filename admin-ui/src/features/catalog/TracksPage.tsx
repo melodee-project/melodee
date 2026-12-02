@@ -242,7 +242,7 @@ export function TracksPage() {
     <>
       <PageHeader
         title="Library · Tracks"
-        description="Filters and sorting are applied by the API to the whole catalog. Cursors are stable and deterministic; the browser never filters a loaded page."
+        description="Filters and sorting apply to the whole catalog; paging stays consistent while you browse."
         actions={
           <>
             <Button
@@ -379,8 +379,8 @@ export function TracksPage() {
           </div>
         </form>
         <p className="form-note">
-          Filters are sent to <span className="mono">GET /api/v1/tracks</span> and
-          applied to the full catalog. Changing a filter resets the cursor.
+          Filters apply to the whole catalog. Changing a filter starts again from the
+          first page.
         </p>
       </Panel>
 
@@ -404,9 +404,7 @@ export function TracksPage() {
             isEmpty={rows.length === 0 && tracks.status === "ready"}
             emptyTitle={hasFilters ? "No Track matches the filters" : "No Tracks"}
             emptyBody={
-              hasFilters
-                ? "The API applied these filters to the full catalog and returned no match."
-                : "The API returned no canonical Track identities."
+              hasFilters ? "No Track matches these filters." : "No Tracks found."
             }
             loadingLabel="Loading Tracks"
             forbiddenCapability="catalog read"
@@ -436,7 +434,7 @@ export function TracksPage() {
                   }}
                   busy={tracks.refreshing}
                   shown={rows.length}
-                  coverage="Server-ordered results; the API applies the filters and cursor."
+                  coverage="Results are ordered by the server; filters apply to the whole catalog."
                 />
               }
             />

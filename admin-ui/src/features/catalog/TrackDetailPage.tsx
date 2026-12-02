@@ -124,7 +124,7 @@ function GenresEditor({
       ) : null}
       <MultiSelect
         label="Canonical genres"
-        description="Values come from the API genre registry. Free-text genres are not invented or accepted."
+        description="Genres come from the installation’s controlled vocabulary; free text is not invented."
         data={genres.data?.items.map((genre) => genre.name) ?? []}
         value={selected}
         onChange={setSelected}

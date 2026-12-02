@@ -91,7 +91,7 @@ function Guidance({ health }: { health: AuthMailDiagnostics }) {
       >
         {health.stale
           ? "The last failure is older than the staleness threshold, so it may no longer describe the current relay. Request a new sign-in link to re-test."
-          : "Check the configured SMTP host, port, TLS mode and credentials, then inspect the API logs for this reason code. Request a new sign-in link to re-test."}{" "}
+          : "Check the configured SMTP host, port, TLS mode and credentials, then inspect the service logs for this reason code. Request a new sign-in link to re-test."}{" "}
         A successful delivery clears the degraded state and records a fresh success
         timestamp. This page never shows recipient addresses, links, tokens or relay
         credentials.

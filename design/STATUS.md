@@ -13,11 +13,12 @@ qualification.
 
 ## Remediation branch qualification (2026-12-02)
 
-Branch `work/audit-remediation-102` at source revision `b07b9d7` plus a dirty
-working tree (multiple owners editing concurrently). The four first-party images
-were built from immutable copied source snapshots, recorded by image ID, source
-revision/dirty flag and snapshot SHA-256, and deployed by image ID. Full literal
-results, commands, sizes and limits: [`evidence/qualification/`](evidence/qualification/README.md).
+Branch `work/audit-remediation-102`; the first candidate was built from
+`d3feca6` and the remaining fixes were verified on rebuilt development images of
+the same disposable stack. The four first-party images were built from immutable
+copied source snapshots, recorded by image ID, source revision/dirty flag and
+snapshot SHA-256, and deployed by image ID. Full literal results, commands,
+sizes and limits: [`evidence/qualification/`](evidence/qualification/README.md).
 
 | Capability | State | Evidence / limit |
 | --- | --- | --- |
@@ -27,9 +28,10 @@ results, commands, sizes and limits: [`evidence/qualification/`](evidence/qualif
 | Whole-system backup + restore into a fresh environment | **Verified locally** | 21-artifact complete recovery point (DB, API identity volume, library/artwork/protected objects, marker, config/TLS, checksums); restore into a new project/containers/volumes/PG instance; account token, favorites, 5-star rating, playlist, history, media/artwork hashes and ranged playback matched; corrupt/incomplete points refused before target creation. Small synthetic library; independent copy was same-host. |
 | Qualified upgrade and schema-aware recovery | **Verified locally with a stated limitation** | `migrate --check` rejects a newer applied version and an edited migration; an interrupted index migration (SIGKILL at a forced lock wait, 1.16 s) rolled back with no ledger row/partial index and resumed cleanly. No published prior candidate exists, so the pending-migration path re-applied embedded `0057`; not a previous-to-next release upgrade. |
 | Large-table migration locking/interruption | **Verified locally at a stated synthetic size** | 200,002 `listening_event` rows; index migration 2.58 s; DB 120 MB → 140 MB; forced lock wait and interruption recovery observed on disposable PostgreSQL 17.6. Not a production-scale estimate. |
+| Performance and resource efficiency | **Measured at 40K/150K/550K synthetic scale** | Random song selection 550K p95 9,984 ms → 148 ms; native search p95 309 ms → 1.9 ms; ingestion-report repeat reads 2.4 s → 33 ms with source-change invalidation; chart/export/auth-overhead budgets recorded; 300-cycle mixed load + restart with 0 errors. Real-media library, NAS, cgroup/swap and 24-hour endurance remain unqualified. See [`performance remediation evidence`](../api/design/evidence/implementation/performance-remediation-2026-12-02.md). |
 | PostgreSQL extension privileges | **Verified locally** | Only `pg_trgm` is required; PostgreSQL 17 trusts it, and a non-superuser database owner applied the full schema. A role without schema CREATE fails closed before tables are created. External/managed PostgreSQL is unsupported. |
-| Browser product journeys | **Mostly verified locally; not a full boundary pass** | `dev_verify.py` 39/39 (bootstrap, magic link, passkey, Admin UI, CLI, ingest, catalog, artwork, ranged streaming, restart persistence). The separate `dev_auth_boundary.mjs` run passed 54/54 anonymous protected-route redirects and most boundary checks but did not complete; failures/limits are recorded in the evidence. |
-| Accessibility of protected workflows | **Partial; findings reported, not fixed here** | axe/keyboard/zoom pass on the candidate: 15/24 checks. Two serious axe results (`document-title`, `html-has-lang`) were a harness ordering bug on `about:blank`, not product evidence (the Auth UI index has both). The 9 px 320 CSS px overflow metric included the scrollbar gutter and needs a re-run with the corrected script. Unverified/reported UI findings: possible 320 px overflow on four Admin pages, some tab stops without a visible indicator, and no safe dialog trigger on Accounts. UI source is owned elsewhere; 200%/400% zoom and screen-reader verification were not measured; axe alone is not WCAG conformance. |
+| Browser product journeys | **Verified locally on the disposable stack** | `dev_verify.py` 39/39 (bootstrap, magic link, passkey, Admin UI, CLI, ingest, catalog, artwork, ranged streaming, restart persistence); `dev_auth_boundary.mjs` 100/100 real-browser boundary checks; `dev_browser_boundaries.mjs` 27/27 (anonymous account/device routes, constrained-network login, cold Artist/Track/Release/asset/merge/artwork links, inbound browsing and enqueue, recipient share playback, cross-tab logout/Back, storage-failure diagnostics). |
+| Accessibility of protected workflows | **Automated pass verified locally; human AT session remains external** | `scripts/a11y_audit.mjs`: 27/27 checks, zero serious/critical axe results across anonymous login and authenticated Admin routes, visible focus on every sampled tab stop, protected-dialog focus entry/Escape/restore, 320 CSS px and 200% zoom reflow, both themes. A real screen-reader session (Orca) and high-contrast OS settings were not run because no isolated AT/speech desktop harness is available. |
 | Private security-reporting route | **Blocked on owner action** | GitHub Private Vulnerability Reporting is disabled (`{"enabled":false}`); enabling it is a GitHub settings change this branch must not make. `SECURITY.md` states the disabled state and the exact enable/verify command. |
 | Documentation/runbooks reconciled with the corrected deployment | **Done for root docs** | Inbound mount, non-root/read-only containers, storage commands, backup/restore, upgrade/recovery, TLS/SMTP/ingest diagnostics, dev-vs-release separation, candidate/qualification commands; README fence fixed. Website/component imports may still need a rebuild. |
 
@@ -193,7 +195,7 @@ independent-review backlog is closed by this baseline.
 | Check | Result | Evidence |
 | --- | --- | --- |
 | API `cargo fmt --all -- --check` | FAIL: `api/src/storage_cli.rs:278` formatting diff | Same diff in the pre-consolidation `melodee-api` working tree at `df1ff9a`. |
-| API clippy (`-D warnings`) | FAIL: 3 lints — manual `Debug` impl missing fields (`api/src/config.rs:539`), `assigning_clones` and `collapsible_if` (`api/src/storage_cli.rs`) | `cargo clippy --all-targets --all-features -- -D warnings` exits 101 in both the consolidated tree and the original `melodee-api` checkout. The `Debug` impl intentionally omits fields; changing it could leak configuration, so it is left to remediation review. |
+| API clippy (`-D warnings`) | RESOLVED (remediation branch) | The three baseline lints were fixed (Debug now includes every field without exposing the SMTP secret; storage CLI uses `clone_into` and a let-chain), and the full API gate now passes 35/35. |
 | Website `npm run prechecks` | RESOLVED (2026-12-01): newly published advisories produced 1 critical and 19 high results through `webpack-dev-server` -> `sockjs` -> `websocket-driver` | Every high result was a transitive consequence of the one critical package. The reviewed `websocket-driver@0.8.3` override in `website/package.json` (documented in `website/DEPENDENCY-SECURITY.md`, regression test `website/scripts/websocket-driver.test.mjs`) restored a clean audit. No audit suppression, exclusion or forced upgrade; `@docusaurus/core` remains on its latest published `3.10.2`. |
 | Edge routing tests | SKIP locally (NOT RUN) | `nginx` is not installed on the baseline host and `sudo` is unavailable; the tests and the nginx `-t` checks run in the distribution CI workflow. |
 

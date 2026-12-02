@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — independent-review remediation (branch `work/audit-remediation-102`)
+
+- Address the consolidated 102-action audit (35 SEC, 29 DATA, 38 PROD; 138
+  retained constituent records) on a dedicated branch. Nothing is merged,
+  pushed, tagged, published or deployed.
+- Authentication/authorization: purpose-bound one-time tokens, least-privilege
+  automation delegation, independent authentication freshness, truthful session
+  inventory, atomic last-administrator protection, anonymous admission budgets,
+  device approval binding, JWKS caching, private artwork authorization, contact
+  retirement, operator mail diagnostics, and a real-stack qualification of every
+  supported sign-in method.
+- Canonical domain: merge/split preserves all listener state, exact-byte reuse is
+  separated from semantic Track identity, canonical editing honours editorial
+  locks and revisions, and ingestion/job workers gain real scheduling, bounded
+  concurrency, cancellation/fencing, subprocess containment and truthful
+  attempt/effect reporting.
+- Product: account invitation provisioning, canonical metadata editing, cold
+  Artist/Track/Release detail, full-catalog filtering/sorting, search
+  continuation, asset/merge/artwork inspection, share management and recipient
+  playback, accessibility fixes, and real-browser boundary journeys.
+- Operations: digest-pinned build inputs and provenance, hardened containers and
+  edge headers, dependency advisory gates, first-run/storage setup, verified
+  backup and restore into a fresh project, schema-aware upgrade/recovery,
+  migration-lock measurements and reconciled runbooks.
+- Performance: random selection 550K p95 9,984 ms → 148 ms; search p95 309 ms →
+  1.9 ms; ingestion report repeat reads 2.4 s → 33 ms, with chart, export,
+  authentication-overhead and sustained-mix measurements.
+- Remaining limits are recorded honestly in the private execution register:
+  published immutable images, off-host restore, production-topology/NAS
+  qualification, prior-candidate upgrade, physical authenticators/live identity
+  providers, accessibility AT session, and GitHub private vulnerability
+  reporting (currently disabled at the repository level).
+
+
 ## 1.0.0 — consolidated repository baseline
 
 - Consolidate the API, Admin UI, Auth UI and CLI sources into this repository

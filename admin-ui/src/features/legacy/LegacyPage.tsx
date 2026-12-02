@@ -127,7 +127,7 @@ export function LegacyPage() {
                   inventory.status === "ready"
                 }
                 emptyTitle="No legacy field inventory"
-                emptyBody="The API returned no legacy field disposition rows."
+                emptyBody="No legacy field dispositions found."
                 forbiddenCapability="admin_catalog"
                 stale={inventory.stale}
                 updatedAt={inventory.updatedAt}
