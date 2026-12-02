@@ -48,9 +48,9 @@ Its status is `starter`; every image reference is `null`. Do not invent a tag, d
 
 | Relationship | Declared | Qualified? |
 | --- | --- | --- |
-| CLI → native API | Vendors the authoritative API **1.0.1** OpenAPI artifact byte-for-byte (`make contracts-check`). | Local disposable-stack integration only; no published compatibility commitment. |
-| Admin UI → native API | Vendors the authoritative API **1.0.1** artifact and generated bindings. | Local disposable-stack integration only; no published compatibility commitment. |
-| Auth UI → native API | Vendors the authoritative API **1.0.1** artifact and declares the supported contract range. | Local disposable-stack integration only; no published compatibility commitment. |
+| CLI → native API | Vendors the authoritative API **1.1.0** OpenAPI artifact byte-for-byte (`make contracts-check`). | Local disposable-stack integration only; no published compatibility commitment. |
+| Admin UI → native API | Vendors the authoritative API **1.1.0** artifact and generated bindings. | Local disposable-stack integration only; no published compatibility commitment. |
+| Auth UI → native API | Vendors the authoritative API **1.1.0** artifact and declares the supported contract range. | Local disposable-stack integration only; no published compatibility commitment. |
 | Android app → native API | Uses the native API surface described in its repository. | No distribution-level certification. |
 | MeloAmp → Melodee API | Desktop client for the Melodee API. | No distribution-level certification. |
 | OpenSubsonic clients → API adapter | API documents an OpenSubsonic **1.16.1** surface. | Not a certification for every Subsonic/OpenSubsonic player. |
@@ -66,7 +66,7 @@ documentation.
 Cross-version compatibility is an open distribution blocker. Before any component can be
 called supported, the coordinated stack must record immutable image references and digests,
 verify the real component contracts together and reconcile the API 1.0.0 client declarations
-with the 1.0.1 remediation candidate. The [release status](/releases/) page reports the
+with the 1.1.0 remediation candidate. The [release status](/releases/) page reports the
 manifest truth; this page does not close those blockers.
 
 For the original C#/.NET implementation, use the [legacy archive](/legacy/) instead. It

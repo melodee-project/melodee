@@ -1,49 +1,44 @@
 # Pinned native API OpenAPI contract
 
-This directory vendors the authoritative upstream artifact **byte-for-byte**. Do
-not hand-edit it in this client repository.
+This directory vendors the authoritative artifact from
+`api/openapi/v1/openapi.json` in this consolidated repository **byte-for-byte**.
+Do not hand-edit the copy in this client.
 
 | Item | Value |
 |---|---|
-| Upstream repository | `melodee-project/melodee` |
+| Source repository | `melodee-project/melodee` |
 | Contract status | remediation candidate; not published, not production-qualified |
-| Upstream release tag | none yet for `1.0.1`; previous baseline `v1.0.0` (annotated tag `ab66dfc2…`) |
-| Upstream commit | none; current consolidated working-tree candidate (no release tag) |
-| Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
-| Upstream path | `openapi/v1/openapi.json` |
+| Release tag | none for the current candidate; consolidated baseline tag `v1.0.0` |
+| Source path | `api/openapi/v1/openapi.json` |
 | OpenAPI | 3.1.0 |
-| Contract version | `1.0.1` |
+| Contract version | `1.1.0` |
 | URL major | `1` (`x-melodee-api-major`) |
-| SHA-256 | `ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b` |
-| Size | 505,260 bytes |
-| Surface | 174 paths / 199 operations / 89 administrative operations / 245 schemas |
+| SHA-256 | `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988` |
+| Size | 512,900 bytes |
+| Surface | 176 paths / 201 operations / 90 administrative operations / 247 schemas |
 
-The `1.0.1` artifact is the independent-review remediation of the `1.0.0`
-release baseline. Both are **unpublished** and **not production-qualified**:
-`1.0.1` has no release tag yet, and `1.0.0` was
-prepared but never published. The previous `1.0.0` pin remains historical
-reference material: tag `v1.0.0` (`ab66dfc2…`) points at commit
-`f77dba9ea1b85bece26cb72b19088f3f41087371` with artifact SHA-256
-`98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`.
+The `1.1.0` artifact is the independent-review remediation of the `1.0.0`
+release baseline. Neither version is published or production-qualified. The
+previous `1.0.0` baseline and its digest remain historical reference material.
 
-The artifact was acquired from the exact committed upstream revision, never from
-a dirty working tree:
+The vendored bytes and the generated provenance pin are produced by the root
+regeneration entry point, never by hand:
 
 ```bash
-python3 ../scripts/contracts.py check   # re-vendors/verifies the exact bytes
+make contracts-generate          # validate, re-vendor, regenerate every consumer
+make contracts-check             # fail on any stale vendored or generated artifact
 sha256sum contracts/openapi/v1/openapi.json
-# ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b
+# 7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988
 ```
 
-The upstream contract is also served at `GET /api/v1/openapi.json` without
-authentication. The live integration suite checks that the served bytes, the
-`X-Melodee-API-Version: 1.0.1` header and the `"openapi-1.0.1"` ETag match this
-artifact. That check is pending against the `1.0.1` candidate; the recorded
-45/45 live run qualified the previous `1.0.0` baseline.
+The contract is served at `GET /api/v1/openapi.json` without authentication. The
+live real-stack suite checks that the served bytes, the
+`X-Melodee-API-Version: 1.1.0` header and the `"openapi-1.1.0"` ETag agree with
+this artifact.
 
-## Changes from the 1.0.0 baseline
+## Changes through the 1.1.0 candidate
 
-- Public-share pagination now uses opaque composite **string** cursors
+- Public-share pagination uses opaque composite **string** cursors
   (`(position, entry id)` for playlists and `(disc, position, membership id)` for
   Releases), stable across duplicate entries, multi-disc Releases and exact page
   boundaries. The CLI validates and forwards them verbatim.
@@ -52,35 +47,23 @@ artifact. That check is pending against the `1.0.1` candidate; the recorded
   not consume metadata uses, and revocation or expiry ends authorization
   immediately.
 - Playlist entries publish `discNumber`; response descriptions were corrected.
-- Paths, operations, schemas, authentication, authorization and error shapes are
-  otherwise unchanged (174/199/89/245).
-
-## Transition from development-era pins
-
-The previous pin was the internal development-era revision `1.6.2`
-(`480eb9e0…`, sha `78db671e…`), followed by the never-published `1.0.0`
-baseline. Those revisions were never supported public API versions. This client
-adopts `1.0.1` explicitly by digest and version per
-[upstream ADR 0010](https://github.com/melodee-project/melodee/blob/main/api/design/adr/0010-ecosystem-versioning.md);
-the transition is a single reviewed re-pin, not an open-ended downgrade rule.
-The client never auto-selects the numerically highest contract version.
+- `Search.nextCursors` remains a required, always-serialized continuation
+  structure and `TrackDetail` requires its credits, memberships, membership
+  total, truncation state and revision. `SessionDto` documents the session list.
+- Paths, operations and authentication are otherwise unchanged from the
+  remediation baseline; the automation-scope vocabulary remains the same 12
+  values.
 
 ## Drift policy
 
-`scripts/check-openapi.py` (run by `python3 scripts/do-prechecks.py`) validates
-the digest, OpenAPI version, contract version, URL-major marker, bearer scheme,
-versioned path namespace, unique operation ids, responses, the published surface
-counts and the automation-scope vocabulary. A refresh must:
-
-1. vendor the new committed upstream artifact with
-   `git show <commit>:openapi/v1/openapi.json`;
-2. update `EXPECTED_SHA256`/version/counts in `scripts/check-openapi.py`,
-   `src/contract.rs`, the generator policy and `release/metadata.json`;
-3. regenerate the operation catalog with
-   `python3 scripts/generate-openapi-client.py`;
-4. update `contracts/api-v1.observed.md` and the live-harness pin with the new
-   commit and artifact digest;
-5. review additive/removal changes and rerun unit, contract and live tests.
+`cli/scripts/check-openapi.py` (run by `python3 scripts/do-prechecks.py`) validates
+the digest and surface against `contracts/openapi/PROVENANCE.json`, the OpenAPI
+version, contract version, URL-major marker, bearer scheme, versioned path
+namespace, unique operation ids, responses, published surface counts and the
+automation-scope vocabulary. A refresh must run `make contracts-generate` from
+the repository root; the generator updates the operation catalog and the
+provenance pin together. Review additive/removal changes and rerun unit, contract
+and live tests.
 
 Additive response fields are ignored by the client as required by
 [upstream versioning](https://github.com/melodee-project/melodee/blob/main/api/docs/api-versioning.md).

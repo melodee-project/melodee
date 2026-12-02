@@ -85,7 +85,7 @@ export function SystemStatusPage() {
     } catch {
       return null;
     }
-  }, [served.data, canHash]);
+  }, [served.data]);
 
   const hashMatches = servedHash !== null && servedHash === __CONTRACT_SHA256__;
   const versionMatches = servedInfo?.version === __CONTRACT_VERSION__;

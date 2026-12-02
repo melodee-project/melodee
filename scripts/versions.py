@@ -12,6 +12,7 @@ and `<component>-v<version>` for a component.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -67,6 +68,31 @@ def check() -> list[str]:
     package_version = re.search(r'^version\s*=\s*"([^"]+)"', cli_manifest, re.MULTILINE)
     if not package_version or package_version.group(1) != cli_version:
         problems.append(f"cli Cargo package version does not match cli VERSION {cli_version}")
+
+    artifact_digest = hashlib.sha256((ROOT / "api/openapi/v1/openapi.json").read_bytes()).hexdigest()
+    contract_version = contract.get("info", {}).get("version")
+    for component in ("admin-ui", "auth-ui", "cli"):
+        provenance_path = ROOT / component / "contracts/openapi/PROVENANCE.json"
+        if not provenance_path.is_file():
+            problems.append(f"{component} contract provenance is missing")
+            continue
+        provenance = json.loads(provenance_path.read_text(encoding="utf-8"))
+        if provenance.get("contractVersion") != contract_version:
+            problems.append(f"{component} provenance contractVersion {provenance.get('contractVersion')} "
+                            f"!= {contract_version}")
+        if provenance.get("artifactSha256") != artifact_digest:
+            problems.append(f"{component} provenance artifactSha256 != authoritative digest")
+    pin = json.loads((ROOT / "website/reference/api-pin.json").read_text(encoding="utf-8"))
+    if pin.get("contractVersion") != contract_version or pin.get("sha256") != artifact_digest:
+        problems.append("website/reference/api-pin.json does not match the authoritative contract")
+    reference = json.loads((ROOT / "website/src/generated/openapi-reference.json").read_text(encoding="utf-8"))
+    if reference.get("version") != contract_version:
+        problems.append(f"website generated API reference version {reference.get('version')} != {contract_version}")
+    component_manifest = json.loads((ROOT / "website/components/manifest.json").read_text(encoding="utf-8"))
+    api_component = next((item for item in component_manifest.get("components", [])
+                          if item.get("id") == "melodee-api"), None)
+    if api_component is None or api_component.get("version") != components["api"]["source_version"]:
+        problems.append("website component manifest API version does not match versions.lock.json")
 
     if problems:
         for problem in problems:

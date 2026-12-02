@@ -75,7 +75,7 @@ It never deletes a database, a volume or media.
   revision, component versions, the pinned OpenAPI SHA-256 and the resulting image
   IDs.
   These local identities are deliberately kept out of `versions.lock.json`.
-- All three consumers vendor the same authoritative API contract (`1.0.1`,
+- All three consumers vendor the same authoritative API contract (`1.1.0`,
   `9241a9ab…`) and the edge serves it byte-for-byte; `make contracts-check`
   enforces that.
 

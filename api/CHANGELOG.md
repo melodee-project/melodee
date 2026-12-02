@@ -30,8 +30,10 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
   JWKS forced refreshes are bounded.
 - Contract: request compatibility restored for device approval, prune bodies and
   legacy Track UUID cursors; search `type`/`cursor` and the session response are
-  documented; additive response fields are optional. AutomationScope remains the
-  12-value remediation vocabulary. The URL major remains `/api/v1`; this is a
+  documented. `Search.nextCursors` and the TrackDetail credits, memberships,
+  membership total, truncation state and revision remain required response
+  guarantees because the runtime always serializes them. AutomationScope remains
+  the 12-value remediation vocabulary. The URL major remains `/api/v1`; this is a
   MINOR contract bump, not a published or production-qualified release.
 - Edge/operations: production HSTS is repeated in every location-level
   `add_header` context; request ids reach API access logs; production debug
