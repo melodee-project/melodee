@@ -50,7 +50,7 @@ describe("installation bootstrap", () => {
     mockApi(async () => undefined, { auth: { bootstrap: "uninitialized" } });
     renderAt("/auth/bootstrap");
     expect(
-      await screen.findByText(/must run the local Melodee installation setup command/i),
+      await screen.findByText(/python3 scripts\/system\.py bootstrap/i),
     ).toBeInTheDocument();
   });
 

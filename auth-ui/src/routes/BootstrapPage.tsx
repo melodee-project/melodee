@@ -131,9 +131,10 @@ export function BootstrapPage() {
       <Stack gap="md">
         <Title order={2}>Installation setup</Title>
         <Alert color="yellow" role="alert">
-          The installation is not ready for setup yet. The server operator must run the
-          local Melodee installation setup command to create the first administrator and
-          issue a one-time challenge.
+          The installation is not ready for setup yet. The server operator must run
+          <code> python3 scripts/system.py bootstrap --name "Administrator" </code>
+          on the Melodee host to create the first administrator and issue a one-time
+          challenge.
         </Alert>
         <List size="sm" spacing={6}>
           <List.Item>
