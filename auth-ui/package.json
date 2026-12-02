@@ -45,7 +45,7 @@
     "@testing-library/user-event": "^14.6.13",
     "@types/node": "22.19.5",
     "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
+    "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "^5.1.0",
     "eslint": "9.39.5",
     "eslint-plugin-react-hooks": "7.0.1",
