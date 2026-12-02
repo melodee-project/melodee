@@ -37,7 +37,7 @@ serde = { version = "1.0.229", features = ["derive"] }
 # Async runtime for the HTTP listener and graceful shutdown.
 tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync"] }
 # Request tracing layer (OPS-05 structured logs outside PostgreSQL).
-tower-http = { version = "0.6.11", features = ["trace"] }
+tower-http = { version = "0.7.1", features = ["trace"] }
 # Streaming file bodies for direct range delivery (S1-05). MIT, maintained by the
 # Tokio project; only the `io` feature is needed.
 tokio-util = { version = "0.7.16", features = ["io"] }
