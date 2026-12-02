@@ -509,10 +509,29 @@ pub async fn ingest_release_fenced(
         // Exact-byte identity is one bounded read of the source. It is computed
         // here and reused by publication instead of hashing the same file again.
         let source_digest = media::digest_of_task(source_path.clone()).await?;
+        // Exact byte identity is decided before decode work. If these bytes were
+        // already verified by an earlier ingestion, a probe-only pass may skip
+        // the redundant full decode; scalar facts are still compared below.
+        let exact = catalog::asset_by_digest(pool, "sha256", &source_digest).await?;
+        let stored = if exact.is_some() {
+            catalog::asset_facts_by_digest(pool, "sha256", &source_digest).await?
+        } else {
+            None
+        };
+        let inspected = match stored.as_ref().filter(|facts| facts.is_trustworthy()) {
+            Some(stored_facts) => {
+                match media::inspect_task_trusted(source_path.clone(), cancel.clone()).await {
+                    Ok(facts) if stored_facts.matches(&facts) => Ok(facts),
+                    Ok(_) | Err(_) => {
+                        media::inspect_task(source_path.clone(), cancel.clone()).await
+                    }
+                }
+            }
+            None => media::inspect_task(source_path.clone(), cancel.clone()).await,
+        };
         // Verified media facts. This runs before any Artist/Release creation, so
         // an unreadable/non-audio source cannot leave canonical rows behind.
-        let facts: MediaFacts = match media::inspect_task(source_path.clone(), cancel.clone()).await
-        {
+        let facts: MediaFacts = match inspected {
             Ok(facts) => facts,
             Err(_) if cancel.is_cancelled() => return Err(IngestError::Cancelled),
             Err(error) => {
@@ -543,10 +562,6 @@ pub async fn ingest_release_fenced(
         any_inspected = true;
         mark(pool, input, Milestone::Inspected, now).await?;
         inspect_timer.finish(StageOutcome::Succeeded);
-
-        // Exact byte identity is decided before any conversion work, using the
-        // digest already read above.
-        let exact = catalog::asset_by_digest(pool, "sha256", &source_digest).await?;
 
         let resolve_timer = StageTimer::start(Stage::Resolve);
         // Resolve credits before admission: an unresolved Artist is a missing

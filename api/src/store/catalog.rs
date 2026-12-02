@@ -1056,3 +1056,143 @@ pub async fn artist_key(
     row.map(|(id,)| ArtistId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string())))
         .transpose()
 }
+
+/// Verification-relevant facts of an already-registered asset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredAssetFacts {
+    /// Stored object byte size.
+    pub byte_size: i64,
+    /// Stored media format.
+    pub media_format: String,
+    /// Verified sample rate.
+    pub sample_rate_hz: Option<i32>,
+    /// Verified channel count.
+    pub channel_count: Option<i16>,
+    /// Verified duration.
+    pub duration_ms: Option<i64>,
+    /// Verified bitrate.
+    pub bitrate_kbps: Option<i16>,
+    /// Source lineage evidence.
+    pub source_lineage: Option<String>,
+}
+
+impl StoredAssetFacts {
+    /// Whether prior ingestion proved the bytes decode and produced complete
+    /// scalar facts, so a repeat probe may skip decode verification.
+    #[must_use]
+    pub fn is_trustworthy(&self) -> bool {
+        self.source_lineage
+            .as_deref()
+            .is_some_and(|lineage| lineage.starts_with("verified_"))
+            && self.duration_ms.is_some_and(|value| value > 0)
+            && self.sample_rate_hz.is_some()
+            && self.channel_count.is_some()
+            && self.byte_size > 0
+    }
+
+    /// Compare probe-only facts with the stored asset before trusting them.
+    #[must_use]
+    pub fn matches(&self, facts: &crate::media::MediaFacts) -> bool {
+        self.byte_size == i64::try_from(facts.byte_size).unwrap_or(i64::MAX)
+            && self.duration_ms == Some(i64::try_from(facts.duration_ms).unwrap_or(i64::MAX))
+            && self.sample_rate_hz == facts.sample_rate_hz.and_then(|v| i32::try_from(v).ok())
+            && self.channel_count == facts.channel_count.map(i16::from)
+    }
+}
+
+/// Verification facts for the asset registered for these exact bytes.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::type_complexity)] // one row of nullable asset columns
+pub async fn asset_facts_by_digest(
+    pool: &PgPool,
+    digest_algorithm: &str,
+    content_digest: &str,
+) -> Result<Option<StoredAssetFacts>, StoreError> {
+    let row: Option<(
+        i64,
+        String,
+        Option<i32>,
+        Option<i16>,
+        Option<i64>,
+        Option<i16>,
+        Option<String>,
+    )> = sqlx::query_as(
+        "SELECT byte_size, media_format, sample_rate_hz, channel_count, duration_ms, \
+                    bitrate_kbps::smallint, source_lineage \
+             FROM media_asset WHERE digest_algorithm = $1 AND content_digest = $2",
+    )
+    .bind(digest_algorithm)
+    .bind(content_digest)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(
+        |(
+            byte_size,
+            media_format,
+            sample_rate_hz,
+            channel_count,
+            duration_ms,
+            bitrate_kbps,
+            source_lineage,
+        )| {
+            StoredAssetFacts {
+                byte_size,
+                media_format,
+                sample_rate_hz,
+                channel_count,
+                duration_ms,
+                bitrate_kbps,
+                source_lineage,
+            }
+        },
+    ))
+}
+
+#[cfg(test)]
+mod stored_facts_tests {
+    use super::StoredAssetFacts;
+
+    fn facts() -> StoredAssetFacts {
+        StoredAssetFacts {
+            byte_size: 1024,
+            media_format: "mp3".to_owned(),
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            duration_ms: Some(1_000),
+            bitrate_kbps: Some(320),
+            source_lineage: Some("verified_encoded".to_owned()),
+        }
+    }
+
+    #[test]
+    fn only_complete_verified_facts_are_trusted() {
+        assert!(facts().is_trustworthy());
+        let mut unverified = facts();
+        unverified.source_lineage = Some("unverified".to_owned());
+        assert!(!unverified.is_trustworthy());
+        let mut incomplete = facts();
+        incomplete.duration_ms = None;
+        assert!(!incomplete.is_trustworthy());
+    }
+
+    #[test]
+    fn probe_facts_must_match_the_stored_asset() {
+        let probe = crate::media::MediaFacts {
+            container: "mp3".to_owned(),
+            codec: "mp3".to_owned(),
+            duration_ms: 1_000,
+            bitrate_kbps: Some(320),
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            byte_size: 1024,
+            decode_verified: true,
+            genre: None,
+        };
+        assert!(facts().matches(&probe));
+        let mut longer = probe.clone();
+        longer.duration_ms = 2_000;
+        assert!(!facts().matches(&longer));
+    }
+}

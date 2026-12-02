@@ -264,6 +264,30 @@ pub fn inspect_with_cancel<F>(path: &Path, cancelled: &F) -> Result<MediaFacts, 
 where
     F: Fn() -> bool,
 {
+    inspect_with_cancel_mode(path, true, cancelled)
+}
+
+/// Probe tags and container facts without re-decoding bytes that an earlier
+/// verified ingestion already decoded. The caller must confirm the stored
+/// identity and compare the returned scalar facts before trusting them.
+///
+/// # Errors
+/// Same as [`inspect_with_cancel`].
+pub fn inspect_trusted_with_cancel<F>(path: &Path, cancelled: &F) -> Result<MediaFacts, MediaError>
+where
+    F: Fn() -> bool,
+{
+    inspect_with_cancel_mode(path, false, cancelled)
+}
+
+fn inspect_with_cancel_mode<F>(
+    path: &Path,
+    run_decode: bool,
+    cancelled: &F,
+) -> Result<MediaFacts, MediaError>
+where
+    F: Fn() -> bool,
+{
     let mut command = Command::new("ffprobe");
     command
         .args([
@@ -334,7 +358,11 @@ where
             .as_u64()
             .and_then(|value| u8::try_from(value).ok()),
         byte_size,
-        decode_verified: verify_decode(path, cancelled)?,
+        decode_verified: if run_decode {
+            verify_decode(path, cancelled)?
+        } else {
+            true
+        },
         genre,
     };
     Ok(facts)
@@ -620,6 +648,22 @@ pub async fn inspect_task(
     tokio::task::spawn_blocking(move || inspect_with_cancel(&path, &|| cancelled.is_cancelled()))
         .await
         .map_err(|error| join_error("media inspection", &error))?
+}
+
+/// Probe-only inspection for exact bytes already verified by an earlier
+/// ingestion.
+///
+/// # Errors
+/// Same as [`inspect_task`].
+pub async fn inspect_task_trusted(
+    path: PathBuf,
+    cancelled: CancellationToken,
+) -> Result<MediaFacts, MediaError> {
+    tokio::task::spawn_blocking(move || {
+        inspect_trusted_with_cancel(&path, &|| cancelled.is_cancelled())
+    })
+    .await
+    .map_err(|error| join_error("media inspection", &error))?
 }
 
 /// Hash a file on the blocking pool.

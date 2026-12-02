@@ -374,3 +374,15 @@ lead owns the final candidate gate after all remediation branches are merged.
   instrumented.
 - Search continuation pages keep the original OR query; only the first page has
   the bounded exact/prefix/substring path.
+
+## Exact-byte repeat ingestion (DATA-11 follow-up)
+
+Discovery already records the source device/inode; the pipeline hashes the
+verified descriptor once. For bytes whose digest is already registered, the
+stored asset facts are loaded and a single probe-only inspection replaces the
+full decode. The probe's duration, sample rate, channels and byte size must
+match the stored asset or the pipeline falls back to the full decode path. New
+bytes still take the complete verify-decode path. Regression coverage:
+`production_ingest_handler_records_attempt_effect_and_reason` re-imports
+identical bytes and asserts the second attempt succeeds with an asset-reuse
+effect; the 25-test ingestion suite and 88-test API suite pass.
