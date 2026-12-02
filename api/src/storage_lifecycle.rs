@@ -164,6 +164,7 @@ pub async fn move_asset(
     target_owner_epoch: u64,
     min_free_bytes: u64,
     now: Timestamp,
+    attempt: Option<crate::store::jobs::AttemptFence>,
 ) -> Result<MoveOutcome, LifecycleError> {
     let facts = storage_store::asset_storage(pool, asset)
         .await?
@@ -232,6 +233,7 @@ pub async fn move_asset(
         &published.relative_path,
         i64::try_from(published.byte_size).unwrap_or(i64::MAX),
         i64::try_from(target_owner_epoch).unwrap_or(i64::MAX),
+        attempt,
     )
     .await?;
 

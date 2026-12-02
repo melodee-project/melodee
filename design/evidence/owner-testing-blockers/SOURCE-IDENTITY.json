@@ -1,0 +1,267 @@
+{
+  "schema": "melodee-corrective-source-identity/1",
+  "capturedAt": "2026-12-02T20:30:44.614310Z",
+  "repository": "/home/steven/src/melodee-project/melodee",
+  "branch": "work/audit-remediation-102",
+  "head": "04a0956a6833a07be508c7db88e048b72da2ff79",
+  "headSubject": "feat(api): stream user-state export from a repeatable-read snapshot",
+  "workingTree": "dirty",
+  "productVersion": "1.0.0",
+  "apiVersion": "1.1.0",
+  "openapiSha256": "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d",
+  "migrations": {
+    "count": 69,
+    "last": "0075_shared_media_identity.sql",
+    "sha256": "f5e9ce14e269c978bc3909050d7d2fe7ead3b06ac8ade7be7c0e45aca103c2c9"
+  },
+  "cargoLock": {
+    "path": "api/Cargo.lock",
+    "sha256": "569f0b77c865193a73082156b24dbf76f596c951e46c13ed6d6ded19162358ab"
+  },
+  "cargoManifest": {
+    "path": "api/Cargo.toml",
+    "sha256": "48dc8f38f98f51fabe2571a39ed5a02c2ea99d7ae783c99ffff67198a9313cb2"
+  },
+  "toolchain": {
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  },
+  "trackedChanges": [
+    {
+      "path": "HANGELOG.md"
+    },
+    {
+      "path": "api/Cargo.lock",
+      "sha256": "569f0b77c865193a73082156b24dbf76f596c951e46c13ed6d6ded19162358ab"
+    },
+    {
+      "path": "api/Cargo.toml",
+      "sha256": "48dc8f38f98f51fabe2571a39ed5a02c2ea99d7ae783c99ffff67198a9313cb2"
+    },
+    {
+      "path": "api/src/bin/report_benchmark.rs",
+      "sha256": "b7507a1149957974afac348393fcd91b0c77d76e1e489cb6ea163da84f8eff1f"
+    },
+    {
+      "path": "api/src/http/api/portability.rs",
+      "sha256": "9b56b3717a4872266079b11e053361da6e10d576ed363e6fddd29b3ff80f7e18"
+    },
+    {
+      "path": "api/src/http/api/quality.rs",
+      "sha256": "1d1758fa7afe4ed0d278ba3b65885a627366bc20ebedda1aaa2464c3f8afb0cd"
+    },
+    {
+      "path": "api/src/http/api/storage.rs",
+      "sha256": "39ba5d4bc2d0f31faa6cb7d3eecff5a0720ed82bbd63ebe9302fbcaa9fe38ddf"
+    },
+    {
+      "path": "api/src/ingest/mod.rs",
+      "sha256": "48039922dd9955c838cf614463c794f2baee35f46527fe693bc582d3e144a434"
+    },
+    {
+      "path": "api/src/ingest/pipeline.rs",
+      "sha256": "46476076f2e49fe837b1f30dc8ad076d224547704b0815686fb97a780a1fa0b3"
+    },
+    {
+      "path": "api/src/job_handlers.rs",
+      "sha256": "1d7c7627735a6d1159bcc85f1618267b15ba999f51b3ce87d563e81ed700316c"
+    },
+    {
+      "path": "api/src/jobs_runtime.rs",
+      "sha256": "d39297d169e8757dd3a2cde382cc4c642822fa29fd28bfe41f929af2e3b0d3da"
+    },
+    {
+      "path": "api/src/storage_lifecycle.rs",
+      "sha256": "1e93e5acaf1808d3fb2f6c9d9ac03ff8742fae20e1f1f970daa99b7fea3bc6ed"
+    },
+    {
+      "path": "api/src/store/fingerprint.rs",
+      "sha256": "8246cab23ba5f1c166102b46791697d36bd1a6c185804f1f911bd4ecb0ebf73a"
+    },
+    {
+      "path": "api/src/store/ingest.rs",
+      "sha256": "ada99517d114e310eb76e86b08cb3d57389190f1ad41c2704505935f51d0ccd9"
+    },
+    {
+      "path": "api/src/store/jobs.rs",
+      "sha256": "e9046b413793316697a4ffd4214a949100b2b91026f5a0ab3833b059f94f3eb5"
+    },
+    {
+      "path": "api/src/store/listener.rs",
+      "sha256": "dbef6374b64f7f94f8e43806f4e6f69ddd377e5fd93024f5538dcebb79ac8754"
+    },
+    {
+      "path": "api/src/store/operations.rs",
+      "sha256": "ef21528aef5e113572edaa497a32c5e9299b348a8838521148d18bf1551861b1"
+    },
+    {
+      "path": "api/src/store/portability.rs",
+      "sha256": "4cd95a0d379089307ac84b29c3fb28a4b7163dc5a7c5eefdeeab71a1d91d6ab6"
+    },
+    {
+      "path": "api/src/store/quality.rs",
+      "sha256": "6e440706a671469fdc1434f8414555562262bb832ce7bbdeb28a69a30299800b"
+    },
+    {
+      "path": "api/src/store/reporting.rs",
+      "sha256": "76d1ef83ee1f00975c1b8e18e198ed21bdf49603e2f221805b484f7f76de44cd"
+    },
+    {
+      "path": "api/src/store/reports.rs",
+      "sha256": "a16430cc7ee56daa55febdcb3129bfa8924935dc3555d6cd2842db467094fc35"
+    },
+    {
+      "path": "api/src/store/storage.rs",
+      "sha256": "3803ef3487f9128fbaf17ce90fb37379b1a1c0b41ea48a15a54ff663c8c59bac"
+    },
+    {
+      "path": "api/tests/database.rs",
+      "sha256": "24f9c94a0d3c345f45ef63644a7d2ae972c47fdeccfd0b1f621a2adc65a605bb"
+    },
+    {
+      "path": "api/tests/ingest.rs",
+      "sha256": "ffc26a7e99629ab182a830275bf9b1897ed137587f57c43b74ba9452ac50a3e0"
+    },
+    {
+      "path": "design/STATUS.md",
+      "sha256": "4e8a813f1f03a77e4808a4e0b7d84f5c3a17d9ced24297aba5461d18966034e3"
+    },
+    {
+      "path": "design/evidence/independent-audit-remediation/CORRECTIVE-ACTION-REGISTER.csv",
+      "sha256": "645973bfd82908550fa7c633092b2209954ebd843f5ee3110a39eab9edf4e111"
+    },
+    {
+      "path": "design/evidence/independent-audit-remediation/CORRECTIVE-ACTION-REGISTER.json",
+      "sha256": "4b2ef89bdaae70991bca1e9f25b2f8a0937189aaaa0733d39dc192e50fe48057"
+    }
+  ],
+  "diffSha256": "069d01b9a16087cebf76555440bf871c00a2b99d66529e9474083d103a5147bb",
+  "untrackedFiles": [
+    {
+      "path": "design/evidence/owner-testing-blockers/API-GATE-literal.log",
+      "sha256": "93493527304c2a20a0cc174bb09bddcb7a493c26f84c5003a47ce322b0d2a988"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/API-GATE.md",
+      "sha256": "c28d498fb850f51efb1076859d3861934d34f486fd45b07e9d71c214a5642102"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/harness/Cargo.toml",
+      "sha256": "be02f64165733b4a1a36731462fc9075f9e92730a8d6067e8b3933191eb6a303"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/harness/src/bin/stale-worker.rs",
+      "sha256": "4945cc792e8bc177f60d5312d54a304def8e68a175eb52c8e99fbfc47d2e9104"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/harness/src/main.rs",
+      "sha256": "b42e2240f55e7ed3525c36f49b3f0b0dd74897aa215dc018fc5fa780875d51d9"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/results/data02-shared-reimport.json",
+      "sha256": "6fc19a22fc8f87909441f27f567ae57f525e6c93d2a792422d9c5c15ae305c6a"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/results/data08-stale-worker.json",
+      "sha256": "9fbbb3a1fdec572cb8d47a0a1fa50d43d391f8be94318a94be0e9a7ec576ca58"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION.md",
+      "sha256": "664dba661abf7ecc9bc53486c4101f35c1af51377815fd716474d499a3ca7810"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/CORRECTIVE-IMPLEMENTATION-REPORT.md",
+      "sha256": "8a361720e606a2d1bcae42e3dc6277b17728e64fec9855faf37ebab5924aacae"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/ORIGINAL-REPRODUCTION/data02-shared-reimport.json",
+      "sha256": "27d6658e7b09ea56d62b823bb2c8f265d25b32eedd978abf0522c27398627b20"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/ORIGINAL-REPRODUCTION/data08-runner-lock-deadlock.json",
+      "sha256": "7927623624b5d39e5edfbeb9dd7b6a9566f211506a11827d254978e29a79a6ba"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/ORIGINAL-REPRODUCTION/data08-stale-worker.json",
+      "sha256": "756363d2476e4c4f1117701044e654918e40316e989c3744972753a79f9306d0"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/ORIGINAL-REPRODUCTION.md",
+      "sha256": "cf37df303b5bc6160d11cae007ca6feab8b86e512cbfd2236f0b53765add8a69"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/OWNER-TESTING-QUICKSTART.md",
+      "sha256": "ada11976af204286d1cbb410cb765a6a6d45ffdf57005921f929973f11983949"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/OWNER-TESTING-REHEARSAL-result.json",
+      "sha256": "c8c4b84425cd2a586d85eaa946850d127ac96e285478ccb7a28b25bd2c852e52"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/OWNER-TESTING-REHEARSAL.md",
+      "sha256": "16244c53784b5ccf9b096503abf8fe7b0909967a5ca020e9d5694d7ea0b7d3c3"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/README.md",
+      "sha256": "762fc7dc85f7ec9183431c34b82a5ae749249c4baba4d6e02cac982e09b08a34"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/REGRESSION-TESTS.md",
+      "sha256": "0df8ff180f5023a5c744bb5008abd93c0e02764077276cff3e1ae8117bd46da5"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/REHEARSAL-CANDIDATE.json",
+      "sha256": "8de760fbf50b74bd2bafa7c262fe872f5caf60d75ed3a8ad003fbcf358bcc8c4"
+    },
+    {
+      "path": "design/evidence/owner-testing-blockers/REMAINING-LIMITATIONS.md",
+      "sha256": "58cfdc0640cc538c6ae769ff56ee0e180848a5aaae09bb0d666475e67289ae13"
+    },
+    {
+      "path": "scripts/owner_testing_rehearsal.py",
+      "sha256": "d4e0c3be208abc93e411a0b5789cee0466d0c8f1e18ee89bdd87788ed7f1a483"
+    }
+  ],
+  "candidate": {
+    "path": "design/evidence/owner-testing-blockers/REHEARSAL-CANDIDATE.json",
+    "generatedAt": "2026-12-02T20:20:29Z",
+    "releaseCandidate": false,
+    "apiImageId": "sha256:d9670367ac0fb19ba65596fe3bd0d0ed6892651015e1c18e02dc1daf75ef7121",
+    "apiSourceSha256": "sha256:d77924d988157855d28fcedd0e7ce7a601ce80bc5fd6aca990de9ef4433a0ab6",
+    "apiSourceDirtyFileCount": 23
+  },
+  "gate": {
+    "command": "bash scripts/dev-db.sh exec python3 scripts/do-prechecks.py",
+    "result": "PASS 35/35 (0 failed, 0 skipped, 0 warnings; 114.0s)",
+    "literalLog": {
+      "path": "design/evidence/owner-testing-blockers/API-GATE-literal.log",
+      "sha256": "93493527304c2a20a0cc174bb09bddcb7a493c26f84c5003a47ce322b0d2a988"
+    }
+  },
+  "reproductions": {
+    "data02": {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/results/data02-shared-reimport.json",
+      "sha256": "6fc19a22fc8f87909441f27f567ae57f525e6c93d2a792422d9c5c15ae305c6a",
+      "actualRequirementMet": true
+    },
+    "data08": {
+      "path": "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/results/data08-stale-worker.json",
+      "sha256": "9fbbb3a1fdec572cb8d47a0a1fa50d43d391f8be94318a94be0e9a7ec576ca58",
+      "actualRequirementMet": true
+    }
+  },
+  "ownerTestingRehearsal": {
+    "path": "design/evidence/owner-testing-blockers/OWNER-TESTING-REHEARSAL-result.json",
+    "sha256": "c8c4b84425cd2a586d85eaa946850d127ac96e285478ccb7a28b25bd2c852e52",
+    "runId": "ownerblock5-20261202t1500z",
+    "passed": true,
+    "checkCount": 79
+  },
+  "notes": [
+    "Working tree is intentionally uncommitted; no commit, tag, push, publish or deploy was performed.",
+    "The API source is byte-identical to the snapshot used for the composed rehearsal and the full API gate.",
+    "The API component is the only runtime component changed; Admin UI, Auth UI and CLI source are unchanged by this pass.",
+    "The composed rehearsal and first run used disposable generated media and isolated Compose resources only.",
+    "SOURCE-IDENTITY.json does not hash itself."
+  ]
+}

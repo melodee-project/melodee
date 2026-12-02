@@ -187,6 +187,7 @@ pub struct NewEffect<'a> {
 pub async fn commit_effect(
     pool: &PgPool,
     input: &NewEffect<'_>,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<RecordOutcome<EffectId>, StoreError> {
     let outcome = input.outcome;
     if !outcome.has_effects() {
@@ -262,6 +263,13 @@ pub async fn commit_effect(
         }
         RecordOutcome::AlreadyRecorded(input.effect)
     };
+    // A committed effect is authoritative success. Verify the claim in the same
+    // transaction so a stale attempt cannot record an effect after a retry owns
+    // the job. The epoch (not the state) identifies the claim: replaying the same
+    // attempt after it completed its job remains idempotent and allowed.
+    if let Some(fence) = attempt {
+        fence.verify_claim(&mut transaction).await?;
+    }
     transaction.commit().await?;
     Ok(result)
 }
@@ -301,6 +309,53 @@ pub async fn record_milestone(
             .await?;
     exists.ok_or(StoreError::NotFound)?;
     Ok(RecordOutcome::AlreadyRecorded(()))
+}
+
+/// Record a milestone only while the presenting attempt still owns the job.
+///
+/// Milestones are externally visible ingestion progress. The insert and the
+/// epoch verification share a transaction so a replaced attempt cannot report a
+/// milestone for work its replacement now owns.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+pub async fn record_milestone_fenced(
+    pool: &PgPool,
+    operation: OperationId,
+    source_generation: SourceGeneration,
+    milestone: Milestone,
+    occurred_at: Timestamp,
+    attempt: super::jobs::AttemptFence,
+) -> Result<RecordOutcome<()>, StoreError> {
+    let mut transaction = pool.begin().await?;
+    let inserted: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO ingestion_milestone \
+         (operation_id, source_generation, milestone, occurred_at) \
+         SELECT id, $2, $3, to_timestamp($4::bigint / 1000.0) \
+         FROM ingestion_operation WHERE public_id = $1 \
+         ON CONFLICT (operation_id, source_generation, milestone) DO NOTHING \
+         RETURNING id",
+    )
+    .bind(operation.public_id().as_uuid())
+    .bind(generation(source_generation)?)
+    .bind(milestone.as_str())
+    .bind(millis(occurred_at)?)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let result = if inserted.is_some() {
+        RecordOutcome::Recorded(())
+    } else {
+        let exists: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM ingestion_operation WHERE public_id = $1")
+                .bind(operation.public_id().as_uuid())
+                .fetch_optional(&mut *transaction)
+                .await?;
+        exists.ok_or(StoreError::NotFound)?;
+        RecordOutcome::AlreadyRecorded(())
+    };
+    attempt.verify_running(&mut transaction).await?;
+    transaction.commit().await?;
+    Ok(result)
 }
 
 /// Input for [`record_listening_event`].

@@ -93,6 +93,34 @@ pub async fn record_fingerprint(
     pool: &PgPool,
     input: &NewFingerprint<'_>,
 ) -> Result<RecordOutcome<MediaFingerprintId>, StoreError> {
+    let mut transaction = pool.begin().await?;
+    let result = record_fingerprint_tx(&mut transaction, input).await?;
+    transaction.commit().await?;
+    Ok(result)
+}
+
+/// Record fingerprint evidence only while the presenting attempt still owns the
+/// job. The insert and the epoch verification share a transaction, so a stale
+/// attempt cannot publish evidence after a retry became authoritative.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+pub async fn record_fingerprint_fenced(
+    pool: &PgPool,
+    input: &NewFingerprint<'_>,
+    attempt: super::jobs::AttemptFence,
+) -> Result<RecordOutcome<MediaFingerprintId>, StoreError> {
+    let mut transaction = pool.begin().await?;
+    let result = record_fingerprint_tx(&mut transaction, input).await?;
+    attempt.verify_running(&mut transaction).await?;
+    transaction.commit().await?;
+    Ok(result)
+}
+
+async fn record_fingerprint_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    input: &NewFingerprint<'_>,
+) -> Result<RecordOutcome<MediaFingerprintId>, StoreError> {
     if input.algorithm != "chromaprint" {
         return Err(StoreError::InvalidInput(format!(
             "unsupported fingerprint algorithm {:?}",
@@ -135,7 +163,7 @@ pub async fn record_fingerprint(
     .bind(input.payload_digest)
     .bind(input.payload_relative_path)
     .bind(input.payload_byte_size)
-    .fetch_optional(pool)
+    .fetch_optional(&mut **transaction)
     .await?;
 
     if let Some((id,)) = inserted {
@@ -153,7 +181,7 @@ pub async fn record_fingerprint(
     )
     .bind(input.media_asset_id.raw())
     .bind(input.algorithm)
-    .fetch_optional(pool)
+    .fetch_optional(&mut **transaction)
     .await?;
     let existing = existing.ok_or_else(|| {
         StoreError::InvalidInput("fingerprint conflict without an existing row".to_owned())

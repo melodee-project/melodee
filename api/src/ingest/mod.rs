@@ -158,6 +158,10 @@ pub async fn complete_success(
             registry_version: started.capture.registry_version,
             committed_at,
         },
+        Some(crate::store::jobs::AttemptFence::new(
+            started.job_id,
+            started.owner_epoch,
+        )),
     )
     .await?;
     reporting::record_milestone(

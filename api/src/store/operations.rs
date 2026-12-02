@@ -905,11 +905,30 @@ pub async fn retry_job(
         ));
     }
     let updated = sqlx::query(
-        "UPDATE job SET state = 'queued', attempts = 0, \
-                max_attempts = GREATEST(max_attempts, 1), run_after = now(), \
+        "WITH last AS ( \
+           SELECT COALESCE(MAX(a.attempt_number), 0) AS n \
+           FROM job_attempt a JOIN job j ON j.id = a.job_id \
+           WHERE j.public_id = $1 \
+         ) \
+         UPDATE job SET state = 'queued', \
+                attempts = last.n, \
+                max_attempts = GREATEST(max_attempts, last.n + 1), \
+                run_after = now(), \
                 failure_class = NULL, reason_code = NULL, lease_owner = NULL, \
                 lease_expires_at = NULL, cancel_requested_at = NULL, updated_at = now() \
-         WHERE public_id = $1 AND state IN ('failed', 'cancelled')",
+         FROM last \
+         WHERE public_id = $1 AND ( \
+           state IN ('failed', 'cancelled') \
+           OR ( \
+             state = 'succeeded' AND kind = 'ingest' AND EXISTS ( \
+               SELECT 1 FROM ingestion_review r \
+               JOIN ingestion_operation o ON o.id = r.operation_id \
+               WHERE o.public_id = job.public_id \
+                 AND r.reason_code = 'ingest.identity_conflict' \
+                 AND r.state = 'resolved' \
+             ) \
+           ) \
+         )",
     )
     .bind(job.public_id().as_uuid())
     .execute(pool)
@@ -950,10 +969,65 @@ pub async fn update_progress(
     bytes_processed: Option<u64>,
     actor: &str,
 ) -> Result<(), StoreError> {
+    update_progress_inner(pool, job, stage, percent, bytes_processed, actor, None).await
+}
+
+/// Update a job's progress only while the presenting attempt still owns it.
+///
+/// The verification and the write share one transaction; a replacement attempt
+/// increments the owner epoch, so a stale worker cannot advance visible progress.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+pub async fn update_progress_fenced(
+    pool: &PgPool,
+    job: JobId,
+    stage: &str,
+    percent: Option<u8>,
+    bytes_processed: Option<u64>,
+    actor: &str,
+    fence: super::jobs::AttemptFence,
+) -> Result<(), StoreError> {
+    update_progress_inner(
+        pool,
+        job,
+        stage,
+        percent,
+        bytes_processed,
+        actor,
+        Some(fence),
+    )
+    .await
+}
+
+async fn update_progress_inner(
+    pool: &PgPool,
+    job: JobId,
+    stage: &str,
+    percent: Option<u8>,
+    bytes_processed: Option<u64>,
+    actor: &str,
+    fence: Option<super::jobs::AttemptFence>,
+) -> Result<(), StoreError> {
     if stage.trim().is_empty() || percent.is_some_and(|value| value > 100) {
         return Err(StoreError::InvalidInput(
             "progress stage/value is invalid".to_owned(),
         ));
+    }
+    let mut transaction = pool.begin().await?;
+    if let Some(fence) = fence {
+        let current: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM job WHERE id = $1 AND public_id = $2 AND owner_epoch = $3 \
+             FOR UPDATE",
+        )
+        .bind(fence.job)
+        .bind(job.public_id().as_uuid())
+        .bind(fence.owner_epoch)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if current.is_none() {
+            return Err(StoreError::StaleAttempt);
+        }
     }
     let updated = sqlx::query(
         "INSERT INTO job_progress (job_id, stage, percent, bytes_processed, updated_by) \
@@ -967,11 +1041,12 @@ pub async fn update_progress(
     .bind(percent.map(i16::from))
     .bind(bytes_processed.map(|value| i64::try_from(value).unwrap_or(i64::MAX)))
     .bind(actor)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
     if updated.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -1013,7 +1088,58 @@ pub async fn record_audit(
     target: &str,
     detail: &str,
 ) -> Result<(), StoreError> {
-    audit(pool, actor, action, target, detail).await
+    let mut transaction = pool.begin().await?;
+    insert_audit_in_tx(&mut transaction, actor, action, target, detail).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Record an audit row only while the presenting attempt still owns the job.
+///
+/// The audit record is an externally visible worker effect. Verification and the
+/// insert share a transaction, so a replaced attempt cannot append evidence after
+/// a retry has become authoritative. The epoch (not the state) identifies the
+/// claim, allowing the same attempt to record post-completion evidence after it
+/// has itself marked the job succeeded; every replacement increments the epoch.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+pub async fn record_audit_fenced(
+    pool: &PgPool,
+    actor: &str,
+    action: &str,
+    target: &str,
+    detail: &str,
+    fence: super::jobs::AttemptFence,
+) -> Result<(), StoreError> {
+    let mut transaction = pool.begin().await?;
+    fence.verify_claim(&mut transaction).await?;
+    insert_audit_in_tx(&mut transaction, actor, action, target, detail).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Insert an audit row inside an existing transaction.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn insert_audit_in_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: &str,
+    action: &str,
+    target: &str,
+    detail: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(actor)
+    .bind(action)
+    .bind(target)
+    .bind(detail)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }
 
 async fn audit(

@@ -770,6 +770,7 @@ pub async fn asset_storage(
 /// Returns [`StoreError::AssetNotAvailable`] for a non-available asset,
 /// [`StoreError::NotFound`] for a stale generation and [`StoreError`] for database
 /// failure.
+#[allow(clippy::too_many_arguments)] // explicit location/ownership inputs, no hidden struct
 pub async fn switch_location_after_copy(
     pool: &PgPool,
     asset: MediaAssetId,
@@ -778,6 +779,7 @@ pub async fn switch_location_after_copy(
     target_relative_path: &str,
     byte_size: i64,
     owner_epoch: i64,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<i32, StoreError> {
     if byte_size <= 0 || owner_epoch <= 0 {
         return Err(StoreError::InvalidInput(
@@ -785,8 +787,12 @@ pub async fn switch_location_after_copy(
         ));
     }
     let mut tx = pool.begin().await?;
+    // Serialize the location switch on the asset row. The job fence is verified
+    // after this resource lock and immediately before the commit, so a stale move
+    // cannot switch the catalog to a target object it copied before a retry
+    // became authoritative.
     let lifecycle: Option<(String,)> =
-        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1")
+        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1 FOR UPDATE")
             .bind(asset.raw())
             .fetch_optional(&mut *tx)
             .await?;
@@ -841,6 +847,9 @@ pub async fn switch_location_after_copy(
     .await?;
     if retired.rows_affected() == 0 {
         return Err(StoreError::NotFound);
+    }
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut tx).await?;
     }
     tx.commit().await?;
     Ok(next_generation)
@@ -1011,6 +1020,17 @@ pub async fn asset_key(
     .transpose()
 }
 
+/// Audit row written atomically with a worker quarantine transition.
+#[derive(Debug, Clone, Copy)]
+pub struct QuarantineAudit<'a> {
+    /// Stable audit action code.
+    pub action: &'a str,
+    /// Audit target (the asset public identifier).
+    pub target: &'a str,
+    /// Human-readable detail.
+    pub detail: &'a str,
+}
+
 /// Quarantine or release a media asset without deleting its bytes.
 ///
 /// # Errors
@@ -1022,11 +1042,40 @@ pub async fn set_asset_quarantine(
     quarantine: bool,
     now: Timestamp,
 ) -> Result<(), StoreError> {
+    set_asset_quarantine_fenced(pool, asset, quarantine, now, None, None).await
+}
+
+/// Apply a quarantine transition fenced to a claimed job attempt.
+///
+/// The asset row lock is acquired before the job-row fence: a handler stalled on
+/// a contended asset must not hold its job row while waiting. Once the asset lock
+/// is ours, the job epoch is locked and verified in the same transaction, so a
+/// replacement that won while we waited makes this transition fail and roll back
+/// instead of committing stale state. When `audit` is supplied the audit row is
+/// inserted under the same fence and transaction, so a stale attempt can neither
+/// quarantine the asset nor add an audit record.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when a retry owns the job, plus the normal
+/// state/validation errors.
+pub async fn set_asset_quarantine_fenced(
+    pool: &PgPool,
+    asset: i64,
+    quarantine: bool,
+    now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
+    audit: Option<QuarantineAudit<'_>>,
+) -> Result<(), StoreError> {
+    let mut transaction = pool.begin().await?;
+    // Potentially blocking resource lock first; never hold the job row across it.
     let row: Option<(String,)> =
-        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1")
+        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1 FOR UPDATE")
             .bind(asset)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *transaction)
             .await?;
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut transaction).await?;
+    }
     let Some((state,)) = row else {
         return Err(StoreError::NotFound);
     };
@@ -1047,7 +1096,7 @@ pub async fn set_asset_quarantine(
         )
         .bind(asset)
         .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
-        .execute(pool)
+        .execute(&mut *transaction)
         .await?;
     } else {
         sqlx::query(
@@ -1055,9 +1104,20 @@ pub async fn set_asset_quarantine(
              WHERE id = $1",
         )
         .bind(asset)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await?;
     }
+    if let Some(audit) = audit {
+        super::operations::insert_audit_in_tx(
+            &mut transaction,
+            "worker",
+            audit.action,
+            audit.target,
+            audit.detail,
+        )
+        .await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 

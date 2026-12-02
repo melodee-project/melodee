@@ -1,6 +1,51 @@
 # Changelog
 
+## Unreleased — owner-testing blockers corrective pass (2026-12-02)
+
+Targeted correction of the two material defects in the second independent
+acceptance review (`kimi-followup-20261202T185857Z`, base `04a0956`). Uncommitted,
+unpublished and **not** merge- or release-ready.
+
+- **DATA-02 / DATA-11 — canonical identity:** select the unique semantically
+  compatible digest owner independently of unrelated owners; keep conflict review
+  when no compatible owner exists; keep ambiguity only for multiple compatible
+  owners. Preserves migration 0075, shared physical objects, independent listener
+  state and reference-aware reclamation. A resolved conflict review can now be
+  applied by re-running the originating succeeded ingest job, and retried jobs no
+  longer collide with the previous attempt number. Third/subsequent, reversed,
+  concurrent, approved-conflict and membership-idempotence regressions added. The
+  reviewer's independent harness now passes.
+- **DATA-08 / KF-02 — worker safety:** a reusable attempt fence locks and verifies
+  the job row inside every protected commit transaction (catalog/membership,
+  quarantine + audit, move switch, committed effect, quality/genre/fingerprint/
+  milestones, progress, audit, reports, import batches, normalize output). Lease
+  renewal runs in a dedicated bounded task; it can no longer wait on a handler-held
+  job row while the handler cannot resume. Same-claim terminal completion is
+  distinguished from a real retry. Grace-window success, cancellation, timeout,
+  lease loss, recovery and bounded shutdown are preserved. The reviewer's stale
+  `MoveHandler` reproduction now leaves the asset available with zero audit rows;
+  the deterministic lock interleaving and the formerly stuck production ingest
+  test complete normally.
+- **KF-03 — dependencies:** replace yanked `sha2 0.11.2` with `0.11.3` and
+  `pin-project-lite 0.2.18` with `0.2.19`; advisory checking remains enabled.
+- **Verification:** full API gate **PASS 35/35** (0 failed/skipped/warnings);
+  ingest suite 36/36; database suite 86 passed/1 skipped; both independent adverse
+  harnesses pass; composed disposable first run 40/40; composed owner-testing
+  rehearsal 79/79 including conflict review, approved distinct Tracks sharing
+  bytes, subsequent equivalent reimports, favourites, streaming, cancellation/
+  retry and restart persistence.
+- **Still outstanding:** independent re-acceptance, SEC-07 recovery, PROD-07/
+  NEW-02 contract compatibility, DATA-25 large import, DATA-27/28 real-media and
+  endurance evidence, DATA-17 NAS profiles, PROD-13/14/19 publication and
+  off-host recovery, live providers/WebAuthn/AT, ARM64 and SEC-03 owner decision.
+  See `design/evidence/owner-testing-blockers/REMAINING-LIMITATIONS.md`.
+
 ## Unreleased — independent-audit corrective pass (branch `work/audit-remediation-102`)
+
+> Superseded for the two owner-testing areas by the corrective pass above. The
+> follow-up independent review found that this pass's "API gate 35/35" claim was
+> not reproducible (two yanked dependencies) and that DATA-02/DATA-08 remained
+> incorrect.
 
 - Correct the 39 actions reopened by the Gemini 4 Neon and Kimi K3.1 Pro
   acceptance reviews plus seven additional findings. Still uncommitted and

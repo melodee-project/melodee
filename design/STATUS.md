@@ -1,110 +1,107 @@
-# Status — independent-audit corrective working tree
+# Status — owner-testing blockers corrective pass
 
-**Outcome: an uncommitted corrective working tree, locally gated. Nothing is
-committed, published, released or production-qualified.** The distribution lock
-remains `starter`; every image pin in `versions.lock.json` is still `null`.
+**Outcome: an uncommitted corrective working tree on top of the reviewed
+`04a0956` source. The two material owner-testing blockers identified by the second
+independent acceptance review are corrected and locally verified. Nothing is
+committed, published, released or production-qualified, and this pass is not an
+independent re-acceptance.** The distribution lock remains `starter`; every image
+pin in `versions.lock.json` is still `null`.
 
 ## Current source identity (2026-12-02)
 
 - Branch: `work/audit-remediation-102` (unchanged)
-- HEAD: `b8deec93238d9b16d2fa80f4b0ba178700c2b0a2` (advanced externally during the session;
-  this agent did not reset, tag, merge or push it)
-- Working tree: **dirty and uncommitted** against b8deec: 20 modified tracked files
-  plus 12 untracked evidence/source paths. The exact component source digests, OpenAPI digest,
-  migrations, lock hashes, toolchain and gate results are recorded in
-  [`evidence/independent-audit-remediation/WORKING-TREE-CANDIDATE-MANIFEST.json`](evidence/independent-audit-remediation/WORKING-TREE-CANDIDATE-MANIFEST.json).
+- Reviewed base HEAD: `04a0956a6833a07be508c7db88e048b72da2ff79`
+- Working tree: **dirty and uncommitted** on top of that commit. The exact changed
+  file list, per-file SHA-256, diff digest, OpenAPI digest, lockfile hashes,
+  toolchain and tested candidate identity are recorded in
+  [`evidence/owner-testing-blockers/SOURCE-IDENTITY.json`](evidence/owner-testing-blockers/SOURCE-IDENTITY.json).
 - Product version `1.0.0`; API version `1.1.0`; OpenAPI 1.1.0, SHA-256
   `f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`.
-- The independent reviewers' candidate `b076066` and runtime `32d28ae` are the
-  historical review context. They are **not** the tested source of this
-  corrective pass; the dirty working tree is.
+- Migration set unchanged: 68 forward migrations through
+  `0075_shared_media_identity.sql`.
 
-## Corrective implementation
+## Second independent review and this corrective pass
 
-The 39 reopened actions and seven additional findings are tracked action-by-action
-in
-[`evidence/independent-audit-remediation/CORRECTIVE-ACTION-REGISTER.json`](evidence/independent-audit-remediation/CORRECTIVE-ACTION-REGISTER.json).
-The main corrections are:
+The follow-up review
+(`kimi-followup-20261202T185857Z`, base `04a0956`) accepted 82 of 102 original
+actions, left 19 unaccepted and one externally blocked, and classified four fixes
+as incorrect. It identified two material blockers for importing a copied music
+collection:
 
-- **Storage containment:** every media, artwork, passkey and probe read uses a
-  descriptor-relative no-follow verified handle; `libc::O_NOFOLLOW` replaces the
-  x86_64-only constant; inbound discovery walks parent components without
-  following symlinks; the old lexical `object_path` is debug-only.
-- **Canonical identity:** physical byte identity is separated from semantic Track
-  identity. Exact-byte reuse requires a matching title and exact primary-Artist
-  set; conflicting evidence enters review; a reviewed distinct Track may share the
-  verified object with independent listener state and preferred assets. Migration
-  `0075_shared_media_identity.sql`; reclamation and moves are reference-aware.
-- **Durability:** exact-byte membership commits are fenced transactionally;
-  post-commit effects re-check the fence; a successful grace-window completion is
-  no longer overwritten by a timeout/cancellation.
-- **Authentication:** recovery, device, magic-link, passkey and invitation
-  finalization are atomic; retired contacts are excluded from every path, count,
-  notification and bootstrap decision; contact retirement, identity unlink and
-  passkey revocation share one serialized last-usable-path invariant.
-- **Authorization:** capability gates run in middleware before body extraction;
-  an OpenAPI-derived behavioral matrix covers every administrative operation;
-  account, storage and diagnostics administration are interactive-only; principal
-  capabilities intersect credential scopes; destructive operations require recent
-  interactive proof; native listener/MQL scopes are explicit; cookie refresh
-  requires CSRF.
-- **Abuse bounds:** anonymous admission covers all public auth endpoints; trusted
-  proxies are explicit CIDRs; device attempt budgets are atomic; JWKS refresh is
-  single-flight with a cooldown.
-- **Contract and provenance:** legacy device approval, prune bodies and Track UUID
-  cursors are accepted again; search continuation and the session response are
-  documented; additive response fields are optional; API contract bumped to 1.1.0
-  and all consumers regenerated. `candidate.py` and `provenance.py` share one
-  `.dockerignore`-accurate hashing algorithm.
-- **Operations:** production HSTS is present on every proxied/redirect response;
-  API access logs carry the edge request id; `MELODEE_DEBUG_ADMIN` diagnostics are
-  removed; mail delivery is instrumented once; test credentials are compiled out
-  of release builds.
+1. **DATA-02 / DATA-11:** after an approved distinct Track shared verified bytes,
+   a third equivalent import returned `ingest.identity_ambiguous` with zero reuse
+   and zero membership.
+2. **DATA-08 / KF-02:** a stale `MoveHandler` committed quarantine and audit state
+   after its owner epoch was replaced, and a heartbeat/job-row lock self-deadlock
+   stalled a full-gate ingestion test for over nine minutes.
 
-## Verification actually executed on this working tree
+This pass corrects those two areas only:
 
-| Check | Result |
+- **Identity:** the resolver selects the unique semantically compatible digest
+  owner independently of unrelated owners, keeps conflict review when no
+  compatible owner exists, and keeps ambiguity only for multiple compatible
+  owners. Migration 0075 and the shared-object model are preserved. A resolved
+  conflict review can now be applied by re-running the originating succeeded
+  ingest job (the retry path also no longer collides with the original attempt
+  number).
+- **Worker safety:** a reusable attempt fence locks and verifies the job row inside
+  the transaction that commits each protected effect (catalog, membership,
+  quarantine + audit, move switch, committed effect, quality/genre/fingerprint/
+  milestones, progress, audit, reports, import batches, normalize output).
+  Lease renewal runs in a dedicated bounded task, so it cannot stop the handler
+  from being polled; same-claim terminal completion is distinguished from a real
+  retry. Grace-window success, cancellation, timeout, lease loss, recovery and
+  shutdown are preserved.
+- **Dependencies:** yanked `sha2 0.11.2` → `0.11.3` and
+  `pin-project-lite 0.2.18` → `0.2.19`; advisories pass without disabling checks or
+  adding exceptions.
+
+## Verification executed on this working tree
+
+| Check | Actual result |
 |---|---|
-| API full pre-commit gate on disposable PostgreSQL | **PASS**, 35/35 checks |
-| Admin UI gate | **PASS** (110 tests plus typecheck/lint/contract/build) |
-| Auth UI gate | **PASS** |
-| CLI gate | **PASS**, 17/17 checks |
-| Live `systemd-creds` round-trip/preflight | **PASS**, 2/2 |
-| Root distribution tests | **PASS**, 47/47 |
-| Real-nginx edge routing (container nginx 1.29.2) | **PASS**, 9/9 |
-| Disposable backup/restore | **PASS** |
-| Contracts, versions, security route, static checks | **PASS** |
-| Website production build and output verification | **PASS** (API 1.1.0 imported, 41 component pages, 23 routes) |
-| Full live CLI matrix against a clean export and real disposable API | **PASS**, 45/45 checks |
-| Packaged CLI container against a real disposable API | **PASS** (status/contract/read/scope denial/automation-only login) |
-| Composed candidate first run | **PASS**, 40/40 integrated checks |
-| Real-browser SSE reconnect / refresh replay | **PASS**, 11/11 checks |
-| Real-browser a11y / boundary journeys | **PASS**, 27/27 each |
-| Coherent backup and fresh restore | **PASS**, listener/media/artwork/identity match |
-| Streaming export 200K/550K + disconnect/DB failure | **PASS** |
-| Lost refresh response, Web Locks on/off | **PASS**, 8/8 each |
-| 40K/150K/550K streaming resource probes | **PASS**, 0/7,500 failures, 30/30 exports |
-| Release binary test-credential scan | zero matches |
+| Full API quality gate on disposable PostgreSQL | **PASS**, 35/35 checks, 0 failed, 0 skipped, 0 warnings |
+| `suite:ingest` | **36/36 passed** (includes the formerly deadlocked production handler) |
+| `suite:database` | **86 passed, 1 skipped** (includes grace-window, retry and lease fencing) |
+| Reviewer's DATA-02 harness on corrected source | **PASS**, `actualRequirementMet=true` |
+| Reviewer's DATA-08 stale-worker harness | **PASS**, lifecycle `available`, 0 audit rows |
+| Deterministic heartbeat/job-row lock regression | **PASS** |
+| Composed disposable first run | **PASS**, 40/40 checks on the corrected images |
+| Composed owner-testing rehearsal (`scripts/owner_testing_rehearsal.py`) | **PASS**, 79/79 checks |
+| Dependency advisory check | **PASS**, no known advisories |
 
-These are local deterministic gates. They do not qualify a real corpus, NAS,
-external providers/clients, clean-host install, off-host restore or a 24-hour
-production-like run.
+Evidence package:
+[`evidence/owner-testing-blockers/`](evidence/owner-testing-blockers/README.md).
+
+These are local deterministic gates and a disposable composed journey. They are
+not independent acceptance, a real-corpus run, NAS qualification, provider
+qualification, off-host recovery or sustained-scale evidence.
 
 ## Still not qualified
 
-- Independent acceptance of this corrective pass (not performed; this is the
-  implementing agent's evidence).
-- Published digest-pinned multi-architecture images and artifact-only clean-host
-  install (PROD-13/PROD-14).
-- Live Google OIDC, physical WebAuthn, Telegram/SMTP provider smokes
-  (SEC-32/PROD-15).
-- Representative NFS/NAS root-squash, stale-handle and reconnect profiles (DATA-17).
-- Representative real-media 40K/150K/550K and whole-stack worker/container
-  memory (DATA-27). Synthetic 40K/150K/550K probes now pass with streaming export
-  (0/7,500 failures, 30/30 exports, API RSS <=25 MB).
-- The required 24-hour composed-stack endurance run (DATA-28).
-- Off-host encrypted restore, representative RTO/RPO (PROD-19).
-- Human assistive-technology/high-contrast qualification (PROD-10).
+- **Independent re-acceptance** of this corrective pass (the evidence is the
+  implementing agent's; the independent reviewer has not retested it).
+- **SEC-07:** delayed/lost cross-app refresh can still force reauthentication; the
+  replay/revocation defense is intact but product recovery is not fixed here.
+- **PROD-07 / NEW-02:** `AutomationScope` values rejected by the real baseline Auth
+  UI validator; the 1.1.0 compatibility claim remains unsupportable under the
+  repository policy.
+- **DATA-25:** large-state import remains capped (20,000 items) with per-item
+  resolution; no segmented large-import workflow.
+- **DATA-27/DATA-28/DATA-17:** representative real-media capacity, the nine
+  independent mixed-probe statistics failures, 24-hour endurance and NAS/NFS
+  profiles remain unqualified.
+- **PROD-13/PROD-14/PROD-19:** published multi-architecture digests, clean-host
+  artifact-only install, off-host protected recovery and representative RTO/RPO.
+- **SEC-32/PROD-15/PROD-10:** live Google OIDC/physical WebAuthn, live provider
+  smokes and human assistive-technology qualification.
+- **SEC-03:** the conservative interactive-only account/storage/diagnostics policy
+  still requires an explicit owner decision.
+- **Platform:** ARM64 was not executed.
+
+**Do not describe this branch as merge-ready or release-ready.** The milestone
+that this pass supports is narrowly scoped, isolated local testing with a small
+copied collection and disposable/synthetic fixtures first.
 
 ## Historical sections
 

@@ -1193,6 +1193,7 @@ pub async fn apply(
     expected_revision: i64,
     limit: u32,
     now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<ApplyOutcome, StoreError> {
     let batch = limit.clamp(1, MAX_BATCH);
     let mut tx = pool.begin().await?;
@@ -1230,6 +1231,10 @@ pub async fn apply(
     .bind(i64::from(batch))
     .fetch_all(&mut *tx)
     .await?;
+    // A batch may only begin while this attempt still owns the job.
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut tx).await?;
+    }
     tx.commit().await?;
 
     let account_public: (Uuid,) = sqlx::query_as("SELECT public_id FROM account WHERE id = $1")
@@ -1246,6 +1251,11 @@ pub async fn apply(
     let mut conflicts_now = 0_i32;
     let mut last_ordinal = 0_i32;
     for (item_id, ordinal, kind, target_track, payload) in &items {
+        if let Some(fence) = attempt
+            && !fence.is_current(pool).await?
+        {
+            return Err(StoreError::StaleAttempt);
+        }
         last_ordinal = *ordinal;
         let value: serde_json::Value = serde_json::from_str(payload)
             .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
@@ -1289,6 +1299,7 @@ pub async fn apply(
     let remaining = i32::try_from(remaining.0).unwrap_or(i32::MAX);
     let new_revision = expected_revision + 1;
     let status = if remaining == 0 { "applied" } else { "preview" };
+    let mut finalize = pool.begin().await?;
     sqlx::query(
         "UPDATE user_state_import SET cursor_ordinal = GREATEST(cursor_ordinal, $2), \
                 applied_count = applied_count + $3, conflict_count = conflict_count + $4, \
@@ -1304,8 +1315,12 @@ pub async fn apply(
     .bind(conflicts_now)
     .bind(status)
     .bind(millis(now))
-    .execute(pool)
+    .execute(&mut *finalize)
     .await?;
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut finalize).await?;
+    }
+    finalize.commit().await?;
     Ok(ApplyOutcome {
         status: status.to_owned(),
         applied_now,
@@ -2144,7 +2159,7 @@ pub async fn apply_to_completion(
                 applied_total: summary.applied_count,
             });
         }
-        let outcome = apply(pool, plan, summary.plan_revision, batch, now).await?;
+        let outcome = apply(pool, plan, summary.plan_revision, batch, now, None).await?;
         if outcome.status == "applied" {
             return Ok(outcome);
         }

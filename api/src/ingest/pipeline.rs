@@ -367,7 +367,7 @@ pub async fn ingest_release_fenced(
         },
     )
     .await?;
-    mark(pool, input, Milestone::Discovered, now).await?;
+    mark(pool, input, Milestone::Discovered, now, fence).await?;
     discover.finish(StageOutcome::Succeeded);
 
     let mut effects = CommittedEffects::default();
@@ -458,7 +458,7 @@ pub async fn ingest_release_fenced(
                 continue;
             }
         }
-        mark(pool, input, Milestone::Ready, now).await?;
+        mark(pool, input, Milestone::Ready, now, fence).await?;
 
         // Intentional live material is visibly labelled and therefore a distinct
         // Track identity from the studio recording, even with the same credits.
@@ -566,7 +566,7 @@ pub async fn ingest_release_fenced(
             }
         };
         any_inspected = true;
-        mark(pool, input, Milestone::Inspected, now).await?;
+        mark(pool, input, Milestone::Inspected, now, fence).await?;
         inspect_timer.finish(StageOutcome::Succeeded);
 
         let resolve_timer = StageTimer::start(Stage::Resolve);
@@ -649,7 +649,7 @@ pub async fn ingest_release_fenced(
 
         if release.is_none() {
             release = Some(resolve_release(pool, input, main_artist_id, &mut effects).await?);
-            mark(pool, input, Milestone::Resolved, now).await?;
+            mark(pool, input, Milestone::Resolved, now, fence).await?;
         }
         let release_ref = release.as_ref().expect("resolved just above");
         let membership = MembershipInput {
@@ -685,10 +685,13 @@ pub async fn ingest_release_fenced(
                 })
                 .collect();
             match compatible.as_slice() {
-                [owner] if digest_owners.len() == 1 => {
+                [owner] => {
                     // Exact bytes with the same canonical identity: reuse the
                     // immutable asset and Track. The only possible new effect is
-                    // a membership (or nothing).
+                    // a membership (or nothing). Unrelated digest owners are
+                    // reviewed distinct recordings and must not make this
+                    // semantically unique match ambiguous: repeated and reversed
+                    // equivalent imports converge on their own canonical Track.
                     let track_ref = ingest_store::track_ref(pool, owner.track).await?;
                     let (_, added) = ingest_store::ensure_membership(
                         pool,
@@ -720,10 +723,13 @@ pub async fn ingest_release_fenced(
                     });
                     continue;
                 }
-                [] if digest_owners.len() == 1 => {
-                    // An operator may explicitly resolve the conflict, which
-                    // accepts a distinct canonical Track that references the same
-                    // verified bytes. Until then the source stays in review.
+                [] => {
+                    // No compatible owner: the bytes are already registered under
+                    // one or more genuinely different semantic identities. An
+                    // operator may explicitly resolve the conflict, which accepts
+                    // a distinct canonical Track that references the same verified
+                    // bytes. Until then the source stays in review; this is the
+                    // conflict policy, not ambiguity among compatible candidates.
                     reviewed_distinct = crate::store::review::resolved_distinct_decision(
                         pool,
                         input.operation,
@@ -757,8 +763,9 @@ pub async fn ingest_release_fenced(
                     }
                 }
                 _ => {
-                    // More than one owner or more than one compatible identity:
-                    // neither can be chosen without an explicit review decision.
+                    // Two or more genuinely compatible Tracks already own these
+                    // bytes. There is no evidenced way to choose one without an
+                    // explicit review decision.
                     resolve_timer.finish(StageOutcome::Review);
                     let review = record_review(
                         pool,
@@ -883,39 +890,55 @@ pub async fn ingest_release_fenced(
         )
         .await?;
         // Post-commit catalog effects must not be produced by an attempt whose
-        // lease has been superseded. Re-check the durable fence immediately
-        // before them; the primary commit above is already transactional.
-        let post_commit_owned = ensure_fence(fence).await.is_ok();
+        // lease has been superseded. Each effect is fenced in its own transaction
+        // at the write boundary, so a check cannot pass and then race a retry.
+        let attempt_fence = fence.map(|fence| {
+            let (job, owner_epoch) = fence.attempt();
+            crate::store::jobs::AttemptFence::new(job, owner_epoch)
+        });
+        let mut post_commit_owned;
+        // Persist the deterministic assessment used for this committed Track.
+        // An unknown audio lineage yields an unknown AQS rather than zero.
+        let quality_policy = QualityPolicy::reference();
+        let metadata_assessment =
+            assess_metadata(&metadata_score_inputs(&metadata), &quality_policy);
+        let audio_assessment = assess_audio(&quality_audio_facts(&step), &quality_policy);
+        let combined =
+            combined_display_score(&metadata_assessment, &audio_assessment, &quality_policy);
+        match crate::store::quality::record(
+            pool,
+            committed.track.public_id(),
+            committed.asset_id,
+            &metadata_assessment,
+            &audio_assessment,
+            combined,
+            &quality_policy,
+            now,
+            attempt_fence,
+        )
+        .await
+        {
+            Ok(_) => post_commit_owned = true,
+            Err(StoreError::StaleAttempt) => post_commit_owned = false,
+            Err(error) => return Err(IngestError::Store(error)),
+        }
         if post_commit_owned {
-            // Persist the deterministic assessment used for this committed Track.
-            // An unknown audio lineage yields an unknown AQS rather than zero.
-            let quality_policy = QualityPolicy::reference();
-            let metadata_assessment =
-                assess_metadata(&metadata_score_inputs(&metadata), &quality_policy);
-            let audio_assessment = assess_audio(&quality_audio_facts(&step), &quality_policy);
-            let combined =
-                combined_display_score(&metadata_assessment, &audio_assessment, &quality_policy);
-            crate::store::quality::record(
-                pool,
-                committed.track.public_id(),
-                committed.asset_id,
-                &metadata_assessment,
-                &audio_assessment,
-                combined,
-                &quality_policy,
-                now,
-            )
-            .await?;
             // Canonical genre assignment is evidence-driven and bounded: unknown
             // tag text becomes `Other`, never a new canonical genre.
             if let Some(observed) = facts.genre.as_deref() {
-                crate::store::listener::assign_observed_genres(
+                match crate::store::listener::assign_observed_genres(
                     pool,
                     committed.track.id(),
                     observed,
                     "tag",
+                    attempt_fence,
                 )
-                .await?;
+                .await
+                {
+                    Ok(_) => {}
+                    Err(StoreError::StaleAttempt) => post_commit_owned = false,
+                    Err(error) => return Err(IngestError::Store(error)),
+                }
             }
         }
         publish_timer.finish(if post_commit_owned {
@@ -926,7 +949,7 @@ pub async fn ingest_release_fenced(
         any_published = true;
         any_membership = true;
         if post_commit_owned {
-            mark(pool, input, Milestone::Published, now).await?;
+            mark(pool, input, Milestone::Published, now, fence).await?;
         }
 
         if committed.created_track {
@@ -953,6 +976,7 @@ pub async fn ingest_release_fenced(
             committed.asset_id,
             verified_source.path(),
             cancel.clone(),
+            attempt_fence,
         )
         .await;
 
@@ -1048,8 +1072,22 @@ async fn mark(
     input: &ReleaseInput,
     milestone: Milestone,
     at: Timestamp,
+    fence: Option<&EffectFence>,
 ) -> Result<(), StoreError> {
-    reporting::record_milestone(pool, input.operation, input.generation, milestone, at).await?;
+    if let Some(fence) = fence {
+        let (job, owner_epoch) = fence.attempt();
+        reporting::record_milestone_fenced(
+            pool,
+            input.operation,
+            input.generation,
+            milestone,
+            at,
+            crate::store::jobs::AttemptFence::new(job, owner_epoch),
+        )
+        .await?;
+    } else {
+        reporting::record_milestone(pool, input.operation, input.generation, milestone, at).await?;
+    }
     Ok(())
 }
 
@@ -1303,6 +1341,7 @@ async fn record_fingerprint_evidence(
     asset: melodee_domain::MediaAssetId,
     source: &std::path::Path,
     cancel: CancellationToken,
+    attempt: Option<crate::store::jobs::AttemptFence>,
 ) {
     let source = source.to_path_buf();
     let capture_cancel = cancel.clone();
@@ -1329,6 +1368,15 @@ async fn record_fingerprint_evidence(
             return;
         }
     };
+    if let Some(fence) = attempt
+        && !fence.is_current(pool).await.unwrap_or(false)
+    {
+        tracing::warn!(
+            asset = asset.raw(),
+            "fingerprint evidence skipped: the attempt no longer owns the job"
+        );
+        return;
+    }
     let publish_volume = volume.clone();
     let payload_digest = evidence.payload_digest.clone();
     let payload = evidence.payload.clone();
@@ -1361,21 +1409,26 @@ async fn record_fingerprint_evidence(
             return;
         }
     };
-    match fingerprint_store::record_fingerprint(
-        pool,
-        &fingerprint_store::NewFingerprint {
-            media_asset_id: asset,
-            algorithm: fingerprint::ALGORITHM,
-            algorithm_version: &evidence.algorithm_version,
-            duration_ms: i64::try_from(evidence.duration_ms).unwrap_or(i64::MAX),
-            payload_digest: &evidence.payload_digest,
-            payload_relative_path: &published.relative_path,
-            payload_byte_size: i64::try_from(evidence.payload_byte_size).unwrap_or(i64::MAX),
-        },
-    )
-    .await
-    {
+    let evidence_input = fingerprint_store::NewFingerprint {
+        media_asset_id: asset,
+        algorithm: fingerprint::ALGORITHM,
+        algorithm_version: &evidence.algorithm_version,
+        duration_ms: i64::try_from(evidence.duration_ms).unwrap_or(i64::MAX),
+        payload_digest: &evidence.payload_digest,
+        payload_relative_path: &published.relative_path,
+        payload_byte_size: i64::try_from(evidence.payload_byte_size).unwrap_or(i64::MAX),
+    };
+    let recorded = if let Some(fence) = attempt {
+        fingerprint_store::record_fingerprint_fenced(pool, &evidence_input, fence).await
+    } else {
+        fingerprint_store::record_fingerprint(pool, &evidence_input).await
+    };
+    match recorded {
         Ok(RecordOutcome::Recorded(_) | RecordOutcome::AlreadyRecorded(_)) => {}
+        Err(StoreError::StaleAttempt) => tracing::warn!(
+            asset = asset.raw(),
+            "fingerprint evidence skipped: the attempt no longer owns the job"
+        ),
         Err(error) => tracing::warn!(
             asset = asset.raw(),
             reason = error.reason_code(),

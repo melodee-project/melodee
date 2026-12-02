@@ -1,0 +1,106 @@
+{
+  "schema": "melodee-local-candidate/1",
+  "generatedAt": "2026-12-02T20:20:29Z",
+  "productVersion": "1.0.0",
+  "distributionLockStatus": "starter",
+  "published": false,
+  "releaseCandidate": false,
+  "components": {
+    "api": {
+      "tag": "melodee-qual/ownerblock5-20261202t1500z/api:local",
+      "imageId": "sha256:d9670367ac0fb19ba65596fe3bd0d0ed6892651015e1c18e02dc1daf75ef7121",
+      "source": {
+        "revision": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "dirty": true,
+        "state": "dirty",
+        "dirtyFiles": [
+          "api/Cargo.lock",
+          "api/Cargo.toml",
+          "api/src/bin/report_benchmark.rs",
+          "api/src/http/api/portability.rs",
+          "api/src/http/api/quality.rs",
+          "api/src/http/api/storage.rs",
+          "api/src/ingest/mod.rs",
+          "api/src/ingest/pipeline.rs",
+          "api/src/job_handlers.rs",
+          "api/src/jobs_runtime.rs",
+          "api/src/storage_lifecycle.rs",
+          "api/src/store/fingerprint.rs",
+          "api/src/store/ingest.rs",
+          "api/src/store/jobs.rs",
+          "api/src/store/listener.rs",
+          "api/src/store/operations.rs",
+          "api/src/store/portability.rs",
+          "api/src/store/quality.rs",
+          "api/src/store/reporting.rs",
+          "api/src/store/reports.rs",
+          "api/src/store/storage.rs",
+          "api/tests/database.rs",
+          "api/tests/ingest.rs"
+        ],
+        "dirtyFileCount": 23,
+        "sha256": "sha256:d77924d988157855d28fcedd0e7ce7a601ce80bc5fd6aca990de9ef4433a0ab6",
+        "fileCount": 246,
+        "identityScope": "immutable build snapshot of api: copied paths and bytes"
+      },
+      "releaseCandidate": false,
+      "sourceChangedDuringBuild": false,
+      "snapshot": true,
+      "manifest": "/home/steven/src/melodee-project/melodee/dev/qualification/ownerblock5-20261202t1500z/api.json"
+    },
+    "admin-ui": {
+      "tag": "melodee-qual/ownerblock5-20261202t1500z/admin-ui:local",
+      "imageId": "sha256:7566d2ffaf009e9e86284fe11bb9d7eecac212134571637c6446e6f4c061f30c",
+      "source": {
+        "revision": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "dirty": false,
+        "state": "clean",
+        "dirtyFiles": [],
+        "dirtyFileCount": 0,
+        "sha256": "sha256:8809d7b8c4e57cb951a6f96a6ca872c2e1e6e6e611d62e6a7c24024359cac353",
+        "fileCount": 177,
+        "identityScope": "immutable build snapshot of admin-ui: copied paths and bytes"
+      },
+      "releaseCandidate": true,
+      "sourceChangedDuringBuild": false,
+      "snapshot": true,
+      "manifest": "/home/steven/src/melodee-project/melodee/dev/qualification/ownerblock5-20261202t1500z/admin-ui.json"
+    },
+    "auth-ui": {
+      "tag": "melodee-qual/ownerblock5-20261202t1500z/auth-ui:local",
+      "imageId": "sha256:094582f997550aa24d997d415e43abe90010bf824dbdb33d7df754d8be11512f",
+      "source": {
+        "revision": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "dirty": false,
+        "state": "clean",
+        "dirtyFiles": [],
+        "dirtyFileCount": 0,
+        "sha256": "sha256:4a292d3b8d82eba797985f414e5f95a75fe162d049ad8b2766ac4149f7830641",
+        "fileCount": 190,
+        "identityScope": "immutable build snapshot of auth-ui: copied paths and bytes"
+      },
+      "releaseCandidate": true,
+      "sourceChangedDuringBuild": false,
+      "snapshot": true,
+      "manifest": "/home/steven/src/melodee-project/melodee/dev/qualification/ownerblock5-20261202t1500z/auth-ui.json"
+    },
+    "cli": {
+      "tag": "melodee-qual/ownerblock5-20261202t1500z/cli:local",
+      "imageId": "sha256:e55c54937b4ad4c65687aae41034f3c287aa8b461dc9fadb29c82a9a381abe2e",
+      "source": {
+        "revision": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "dirty": false,
+        "state": "clean",
+        "dirtyFiles": [],
+        "dirtyFileCount": 0,
+        "sha256": "sha256:41de91e73c27ab1c971d0e52c67d68ceff440481f2c3e2ab6748fb8f402c5adb",
+        "fileCount": 128,
+        "identityScope": "immutable build snapshot of cli: copied paths and bytes"
+      },
+      "releaseCandidate": true,
+      "sourceChangedDuringBuild": false,
+      "snapshot": true,
+      "manifest": "/home/steven/src/melodee-project/melodee/dev/qualification/ownerblock5-20261202t1500z/cli.json"
+    }
+  }
+}

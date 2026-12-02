@@ -37,7 +37,17 @@ impl JobHandler for ReassessHandler {
                     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
                 }),
         );
-        match quality::reassess_stale(context.pool(), &QualityPolicy::reference(), limit, now).await
+        match quality::reassess_stale(
+            context.pool(),
+            &QualityPolicy::reference(),
+            limit,
+            now,
+            Some(crate::store::jobs::AttemptFence::new(
+                context.internal_id,
+                context.owner_epoch,
+            )),
+        )
+        .await
         {
             Ok(report) => {
                 let _ = context
@@ -176,7 +186,18 @@ impl JobHandler for ReportHandler {
             now_ms
                 .saturating_sub(u64::try_from(days.saturating_mul(86_400_000)).unwrap_or(u64::MAX)),
         );
-        match crate::store::reports::recompute_ingestion(context.pool(), from, to, "UTC").await {
+        match crate::store::reports::recompute_ingestion(
+            context.pool(),
+            from,
+            to,
+            "UTC",
+            Some(crate::store::jobs::AttemptFence::new(
+                context.internal_id,
+                context.owner_epoch,
+            )),
+        )
+        .await
+        {
             Ok(written) => {
                 let _ = context
                     .progress("report_rollup", Some(100), Some(written))
@@ -242,28 +263,36 @@ impl JobHandler for MoveHandler {
         let action = payload["action"].as_str();
         if matches!(action, Some("quarantine" | "release-quarantine")) {
             let quarantine = action == Some("quarantine");
-            if let Err(error) = crate::store::storage::set_asset_quarantine(
+            let audit_action = if quarantine {
+                "storage.asset.quarantine_job"
+            } else {
+                "storage.asset.quarantine.release_job"
+            };
+            match crate::store::storage::set_asset_quarantine_fenced(
                 context.pool(),
                 asset.raw(),
                 quarantine,
                 now,
+                Some(crate::store::jobs::AttemptFence::new(
+                    context.internal_id,
+                    context.owner_epoch,
+                )),
+                Some(crate::store::storage::QuarantineAudit {
+                    action: audit_action,
+                    target: asset_text,
+                    detail: "scheduled/admin job",
+                }),
             )
             .await
             {
-                return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
+                Ok(()) => {}
+                Err(crate::store::StoreError::StaleAttempt) => {
+                    return HandlerOutcome::Cancelled;
+                }
+                Err(error) => {
+                    return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
+                }
             }
-            let _ = crate::store::operations::record_audit(
-                context.pool(),
-                "worker",
-                if quarantine {
-                    "storage.asset.quarantine_job"
-                } else {
-                    "storage.asset.quarantine.release_job"
-                },
-                asset_text,
-                "scheduled/admin job",
-            )
-            .await;
             let _ = context
                 .progress("asset_quarantine", Some(100), Some(1))
                 .await;
@@ -357,6 +386,10 @@ impl JobHandler for MoveHandler {
             target.owner_epoch(),
             target_record.min_free_bytes,
             now,
+            Some(crate::store::jobs::AttemptFence::new(
+                context.internal_id,
+                context.owner_epoch,
+            )),
         )
         .await
         {
@@ -364,19 +397,21 @@ impl JobHandler for MoveHandler {
                 let _ = context
                     .progress("storage_move", Some(100), Some(outcome.target.byte_size))
                     .await;
-                let _ = crate::store::operations::record_audit(
-                    context.pool(),
-                    "worker",
-                    "storage.asset.move_job",
-                    asset_text,
-                    &format!(
-                        "generation={} bytes={}",
-                        outcome.generation, outcome.target.byte_size
-                    ),
-                )
-                .await;
+                let _ = context
+                    .audit(
+                        "storage.asset.move_job",
+                        asset_text,
+                        &format!(
+                            "generation={} bytes={}",
+                            outcome.generation, outcome.target.byte_size
+                        ),
+                    )
+                    .await;
                 HandlerOutcome::Succeeded
             }
+            Err(crate::storage_lifecycle::LifecycleError::Store(
+                crate::store::StoreError::StaleAttempt,
+            )) => HandlerOutcome::Cancelled,
             Err(error) => HandlerOutcome::TransientFailure(format!("storage.move.{error}")),
         }
     }
@@ -499,37 +534,43 @@ impl JobHandler for ProbeHandler {
             }
         };
         if actual != facts.content_digest || size != u64::try_from(facts.byte_size).unwrap_or(0) {
-            let _ = crate::store::storage::set_asset_quarantine(
+            let now = Timestamp::from_millis(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |duration| {
+                        u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                    }),
+            );
+            match crate::store::storage::set_asset_quarantine_fenced(
                 context.pool(),
                 asset.raw(),
                 true,
-                Timestamp::from_millis(
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map_or(0, |duration| {
-                            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-                        }),
-                ),
+                now,
+                Some(crate::store::jobs::AttemptFence::new(
+                    context.internal_id,
+                    context.owner_epoch,
+                )),
+                Some(crate::store::storage::QuarantineAudit {
+                    action: "storage.integrity.failed",
+                    target: asset_text,
+                    detail: "digest/size mismatch; quarantined",
+                }),
             )
-            .await;
-            let _ = crate::store::operations::record_audit(
-                context.pool(),
-                "worker",
-                "storage.integrity.failed",
-                asset_text,
-                "digest/size mismatch; quarantined",
-            )
-            .await;
+            .await
+            {
+                Ok(()) => {}
+                Err(crate::store::StoreError::StaleAttempt) => {
+                    return HandlerOutcome::Cancelled;
+                }
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            }
             return HandlerOutcome::PermanentFailure("storage.integrity.mismatch".to_owned());
         }
-        let _ = crate::store::operations::record_audit(
-            context.pool(),
-            "worker",
-            "storage.integrity.ok",
-            asset_text,
-            "digest/size verified",
-        )
-        .await;
+        let _ = context
+            .audit("storage.integrity.ok", asset_text, "digest/size verified")
+            .await;
         HandlerOutcome::Succeeded
     }
 }
@@ -576,17 +617,16 @@ impl JobHandler for ReconcileHandler {
             Ok(report) => report,
             Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
         };
-        let _ = crate::store::operations::record_audit(
-            context.pool(),
-            "worker",
-            "legacy.reconcile_job",
-            "legacy_import",
-            &format!(
-                "rows={} matched={} ambiguous={} unmatched={} writes={}",
-                report.rows, report.matched, report.ambiguous, report.unmatched, report.writes
-            ),
-        )
-        .await;
+        let _ = context
+            .audit(
+                "legacy.reconcile_job",
+                "legacy_import",
+                &format!(
+                    "rows={} matched={} ambiguous={} unmatched={} writes={}",
+                    report.rows, report.matched, report.ambiguous, report.unmatched, report.writes
+                ),
+            )
+            .await;
         let _ = context
             .progress("legacy_reconcile", Some(100), Some(report.rows))
             .await;
@@ -740,14 +780,9 @@ impl JobHandler for IngestHandler {
         {
             Ok(Ok(source)) => source,
             Ok(Err(error)) => {
-                let _ = crate::store::operations::record_audit(
-                    context.pool(),
-                    "worker",
-                    "ingest.source_rejected",
-                    source_path,
-                    error.reason_code(),
-                )
-                .await;
+                let _ = context
+                    .audit("ingest.source_rejected", source_path, error.reason_code())
+                    .await;
                 return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
             }
             Err(_) => return HandlerOutcome::TransientFailure("job.source.read".to_owned()),
@@ -762,14 +797,9 @@ impl JobHandler for IngestHandler {
         ) {
             Ok(input) => input,
             Err(error) => {
-                let _ = crate::store::operations::record_audit(
-                    context.pool(),
-                    "worker",
-                    "ingest.source_incomplete",
-                    source_path,
-                    error.reason_code(),
-                )
-                .await;
+                let _ = context
+                    .audit("ingest.source_incomplete", source_path, error.reason_code())
+                    .await;
                 return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
             }
         };
@@ -836,14 +866,9 @@ impl JobHandler for IngestHandler {
                     Some(error.reason_code()),
                 )
                 .await;
-                let _ = crate::store::operations::record_audit(
-                    context.pool(),
-                    "worker",
-                    "ingest.failed",
-                    source_path,
-                    error.reason_code(),
-                )
-                .await;
+                let _ = context
+                    .audit("ingest.failed", source_path, error.reason_code())
+                    .await;
                 return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
             }
         };
@@ -913,19 +938,18 @@ impl JobHandler for IngestHandler {
         {
             return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
         }
-        let _ = crate::store::operations::record_audit(
-            context.pool(),
-            "worker",
-            "ingest.completed",
-            source_path,
-            &format!(
-                "tracks={} reviews={} elapsed_ms={}",
-                report.tracks.len(),
-                report.reviews.len(),
-                report.elapsed_ms
-            ),
-        )
-        .await;
+        let _ = context
+            .audit(
+                "ingest.completed",
+                source_path,
+                &format!(
+                    "tracks={} reviews={} elapsed_ms={}",
+                    report.tracks.len(),
+                    report.reviews.len(),
+                    report.elapsed_ms
+                ),
+            )
+            .await;
         let _ = context
             .progress(
                 "ingest",
@@ -952,6 +976,7 @@ impl ImportStateHandler {
 }
 
 impl JobHandler for ImportStateHandler {
+    #[allow(clippy::too_many_lines)] // explicit argument, batching and fence sequence
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let payload = match crate::store::jobs::argument(context.pool(), context.internal_id).await
         {
@@ -1018,12 +1043,17 @@ impl JobHandler for ImportStateHandler {
                     .await;
                 return HandlerOutcome::Succeeded;
             }
+            let attempt = Some(crate::store::jobs::AttemptFence::new(
+                context.internal_id,
+                context.owner_epoch,
+            ));
             match crate::store::portability::apply(
                 context.pool(),
                 plan_public,
                 summary.plan_revision,
                 batch,
                 now,
+                attempt,
             )
             .await
             {
@@ -1039,6 +1069,9 @@ impl JobHandler for ImportStateHandler {
                     }
                 }
                 Err(crate::store::StoreError::RevisionConflict { .. }) => {}
+                Err(crate::store::StoreError::StaleAttempt) => {
+                    return HandlerOutcome::Cancelled;
+                }
                 Err(crate::store::StoreError::NotFound) => {
                     return HandlerOutcome::PermanentFailure("import plan is unknown".to_owned());
                 }
@@ -1194,20 +1227,34 @@ impl JobHandler for NormalizeHandler {
         if !facts.matches_target_profile() {
             return HandlerOutcome::PermanentFailure("media.profile_mismatch".to_owned());
         }
+        // The output rename is a nontransactional filesystem effect. Verify the
+        // claim immediately before it and again after it; if ownership changed
+        // during the rename, remove only the file this attempt created so a
+        // replacement's output is not shadowed by stale bytes.
+        let fence = EffectFence::new(context.pool(), context.internal_id, context.owner_epoch);
+        if !fence.is_current().await.unwrap_or(false) {
+            return HandlerOutcome::Cancelled;
+        }
+        let output_existed = tokio::fs::try_exists(&output).await.unwrap_or(false);
         if tokio::fs::rename(&temporary, &output).await.is_err() {
             return HandlerOutcome::PermanentFailure("job.output".to_owned());
         }
-        let _ = crate::store::operations::record_audit(
-            context.pool(),
-            "worker",
-            "media.normalize_job",
-            source_path,
-            &format!(
-                "output={output_path} preparation={:?} bitrate={:?} sample_rate={:?}",
-                preparation, facts.bitrate_kbps, facts.sample_rate_hz
-            ),
-        )
-        .await;
+        if !fence.is_current().await.unwrap_or(false) {
+            if !output_existed {
+                let _ = tokio::fs::remove_file(&output).await;
+            }
+            return HandlerOutcome::Cancelled;
+        }
+        let _ = context
+            .audit(
+                "media.normalize_job",
+                source_path,
+                &format!(
+                    "output={output_path} preparation={:?} bitrate={:?} sample_rate={:?}",
+                    preparation, facts.bitrate_kbps, facts.sample_rate_hz
+                ),
+            )
+            .await;
         let _ = context
             .progress("normalize", Some(100), Some(facts.byte_size))
             .await;

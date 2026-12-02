@@ -517,6 +517,130 @@ async fn resources_available(
     Ok(true)
 }
 
+/// Durable attempt ownership used to fence externally visible worker effects.
+///
+/// The pair is carried from the claim into every mutation boundary. A transaction
+/// that will commit a protected effect locks and verifies the same job row before
+/// it commits; a retry or lease expiry increments `owner_epoch`, so the stale
+/// transaction can never observe its own row and is rolled back. Locking the row
+/// in the mutating transaction (rather than checking just before an unfenced
+/// write) closes the check/write race: a concurrent replacement either wins first
+/// and makes the fence fail, or waits for the bounded mutation to commit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttemptFence {
+    /// Internal job row identifier.
+    pub job: i64,
+    /// Claim epoch observed by the executing worker.
+    pub owner_epoch: i64,
+}
+
+impl AttemptFence {
+    /// Build a fence from a claim.
+    #[must_use]
+    pub fn new(job: i64, owner_epoch: i64) -> Self {
+        Self { job, owner_epoch }
+    }
+
+    /// Whether this execution still owns the job lease.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] for database failure.
+    pub async fn is_current(&self, pool: &PgPool) -> Result<bool, StoreError> {
+        owns_attempt(pool, self.job, self.owner_epoch).await
+    }
+
+    /// Lock and verify this attempt inside a caller transaction.
+    ///
+    /// The caller must acquire any potentially blocking domain resource locks
+    /// first, then call this method immediately before the protected mutations and
+    /// commit. That ordering keeps the job row from being held across a wait while
+    /// still making the epoch check atomic with the commit.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::StaleAttempt`] when the row no longer matches.
+    pub async fn verify_running(
+        &self,
+        transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<(), StoreError> {
+        verify_attempt_in_tx(transaction, self.job, self.owner_epoch).await
+    }
+
+    /// Lock and verify the claim identity regardless of the recorded job state.
+    ///
+    /// Used only for post-completion evidence (audit/progress) that is written by
+    /// the same attempt after it has recorded authoritative success. A replacement
+    /// attempt always increments `owner_epoch`, so the epoch alone still fences a
+    /// stale writer; the state is intentionally not part of this check.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+    pub async fn verify_claim(
+        &self,
+        transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    ) -> Result<(), StoreError> {
+        let current: Option<(i32,)> =
+            sqlx::query_as("SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 FOR UPDATE")
+                .bind(self.job)
+                .bind(self.owner_epoch)
+                .fetch_optional(&mut **transaction)
+                .await?;
+        if current.is_none() {
+            return Err(StoreError::StaleAttempt);
+        }
+        Ok(())
+    }
+}
+
+/// Lock and verify a running attempt inside a caller transaction.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the job no longer has this epoch or
+/// is no longer running.
+pub async fn verify_attempt_in_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    job: i64,
+    owner_epoch: i64,
+) -> Result<(), StoreError> {
+    let current: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 AND state = 'running' FOR UPDATE",
+    )
+    .bind(job)
+    .bind(owner_epoch)
+    .fetch_optional(&mut **transaction)
+    .await?;
+    if current.is_none() {
+        return Err(StoreError::StaleAttempt);
+    }
+    Ok(())
+}
+
+/// Whether this exact claim has already recorded an authoritative terminal state.
+///
+/// A handler may record its own terminal state before it returns (for example
+/// `complete_success` completes the job under the same claim). This read
+/// distinguishes that case from a retry that owns the job: a replacement always
+/// increments `owner_epoch`, while the same attempt keeps its epoch. A queued row
+/// with the same epoch is not accepted here, so a retry that reuses the epoch can
+/// never be mistaken for this attempt's completion.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn claim_is_terminal(
+    pool: &PgPool,
+    job: i64,
+    owner_epoch: i64,
+) -> Result<bool, StoreError> {
+    let row: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 \
+         AND state IN ('succeeded', 'cancelled', 'failed')",
+    )
+    .bind(job)
+    .bind(owner_epoch)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.is_some())
+}
+
 /// Extend a running job's lease while its owner is still working.
 ///
 /// Returns `false` when the owner epoch is stale or the job is no longer running.

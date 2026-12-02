@@ -39,20 +39,28 @@
       "title": "Validate canonical Track identity and its relationship to exact-byte reuse",
       "geminiClassification": "REOPEN_INCORRECT_FIX",
       "kimiClassification": "REOPEN_INCORRECT_FIX",
-      "currentImplementationStatus": "IMPLEMENTED_VERIFIED",
-      "correctiveWork": "Separated byte identity from semantic Track identity; exact-byte reuse requires matching title+primary Artist set; conflicts enter review; reviewed distinct Tracks share the verified object with independent listener state. Migration 0075; new ingest and database tests.",
-      "requiredIndependentRetest": "Re-run the original acceptance case plus the new regression named in REGRESSION-TEST-MATRIX.md.",
+      "currentImplementationStatus": "CORRECTED_PENDING_INDEPENDENT_RETEST",
+      "correctiveWork": "Kimi follow-up showed a third equivalent import returning identity_ambiguous after two approved distinct Tracks shared bytes. The resolver now selects the unique compatible digest owner regardless of unrelated owners, keeps conflict review when no compatible owner exists, and keeps ambiguity only for multiple compatible owners. Migration 0075 and the shared-object model are preserved. A resolved conflict review can be applied by re-running the originating succeeded ingest job. Regression coverage: third/subsequent, reversed, concurrent, approved-conflict re-run, membership idempotence, independent favorites/preferred assets and reference-aware reclamation. Kimi's independent harness now reports actualRequirementMet=true.",
+      "requiredIndependentRetest": "Re-run scripts/shared-bytes-reimport against the corrected source; the reviewer's corrected PASS and the in-repo regressions are recorded in design/evidence/owner-testing-blockers/.",
       "relatedNewFindings": [],
       "evidenceReferences": [
-        "api/tests/security.rs",
-        "api/tests/database.rs",
-        "api/tests/ingest.rs",
-        "api/tests/api_v1.rs",
-        "admin-ui/src/api/transport.sse.test.ts",
-        "tests/test_provenance_identity.py",
-        "/tmp/api-gate3.log"
+        "design/evidence/owner-testing-blockers/CORRECTIVE-IMPLEMENTATION-REPORT.md",
+        "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION.md",
+        "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/results/data02-shared-reimport.json",
+        "api/src/ingest/pipeline.rs",
+        "api/src/store/operations.rs",
+        "api/tests/ingest.rs"
       ],
-      "outstandingExternalDependency": null
+      "outstandingExternalDependency": null,
+      "correctivePass": {
+        "date": "2026-12-02",
+        "name": "owner-testing-blockers corrective pass",
+        "baseCommit": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "branch": "work/audit-remediation-102",
+        "sourceState": "uncommitted working tree; exact tested identity in design/evidence/owner-testing-blockers/SOURCE-IDENTITY.json",
+        "independentReacceptance": "not performed",
+        "evidencePackage": "design/evidence/owner-testing-blockers/"
+      }
     },
     {
       "actionId": "DATA-03",
@@ -171,20 +179,30 @@
       "title": "Cancel timed-out work and prevent stale effects before retry",
       "geminiClassification": "REOPEN_INCOMPLETE",
       "kimiClassification": "REOPEN_INCOMPLETE",
-      "currentImplementationStatus": "IMPLEMENTED_VERIFIED",
-      "correctiveWork": "Fenced exact-byte membership commits in-transaction; re-check fence before post-commit quality/genre/milestone effects; grace-window success is preserved. New stale-membership and grace-window tests.",
-      "requiredIndependentRetest": "Re-run the original acceptance case plus the new regression named in REGRESSION-TEST-MATRIX.md.",
+      "currentImplementationStatus": "CORRECTED_PENDING_INDEPENDENT_RETEST",
+      "correctiveWork": "Kimi follow-up showed a stale MoveHandler committing quarantine plus audit after epoch replacement, and a reproducible heartbeat/job-row lock self-deadlock lasting over nine minutes. A reusable AttemptFence now locks and verifies the job row inside every protected commit transaction (catalog, membership, quarantine+audit, move location switch, committed effect, quality/genre/fingerprint/milestone, progress, audit, report rollups, import batches and fenced normalize output). Lease renewal runs in a dedicated task with bounded attempts, so it can never stop the handler from being polled; a same-claim terminal row is distinguished from a retry. Grace-window success, cancellation, timeout, lease loss, recovery and bounded shutdown are preserved. Kimi's independent stale-worker harness now reports available/0 audit rows.",
+      "requiredIndependentRetest": "Re-run scripts/shared-bytes-reimport --bin stale-worker and the full gate; results are recorded in design/evidence/owner-testing-blockers/.",
       "relatedNewFindings": [],
       "evidenceReferences": [
-        "api/tests/security.rs",
-        "api/tests/database.rs",
-        "api/tests/ingest.rs",
-        "api/tests/api_v1.rs",
-        "admin-ui/src/api/transport.sse.test.ts",
-        "tests/test_provenance_identity.py",
-        "/tmp/api-gate3.log"
+        "design/evidence/owner-testing-blockers/CORRECTIVE-IMPLEMENTATION-REPORT.md",
+        "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION.md",
+        "design/evidence/owner-testing-blockers/CORRECTED-REPRODUCTION/results/data08-stale-worker.json",
+        "api/src/jobs_runtime.rs",
+        "api/src/store/jobs.rs",
+        "api/src/store/ingest.rs",
+        "api/src/store/storage.rs",
+        "api/tests/ingest.rs"
       ],
-      "outstandingExternalDependency": null
+      "outstandingExternalDependency": null,
+      "correctivePass": {
+        "date": "2026-12-02",
+        "name": "owner-testing-blockers corrective pass",
+        "baseCommit": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "branch": "work/audit-remediation-102",
+        "sourceState": "uncommitted working tree; exact tested identity in design/evidence/owner-testing-blockers/SOURCE-IDENTITY.json",
+        "independentReacceptance": "not performed",
+        "evidencePackage": "design/evidence/owner-testing-blockers/"
+      }
     },
     {
       "actionId": "DATA-09",
@@ -237,20 +255,25 @@
       "title": "Eliminate redundant ingestion probes, decodes and hashes safely",
       "geminiClassification": "REOPEN_INCORRECT_FIX",
       "kimiClassification": "REOPEN_INCOMPLETE",
-      "currentImplementationStatus": "IMPLEMENTED_VERIFIED",
-      "correctiveWork": "Instrumented discovery, tag probe, media probe/decode, fingerprint, hash bytes, publication, reuse and conflict decisions; benchmark emits work counters; exact reuse verifies semantics before skipping decode.",
+      "currentImplementationStatus": "CORRECTED_PENDING_INDEPENDENT_RETEST",
+      "correctiveWork": "Ingestion optimizations are preserved. Exact-byte reuse still requires the semantic identity check before decode/publication is skipped, and the corrected unique-owner selection reuses assets only for the compatible Track. No digest-only deduplication was introduced.",
       "requiredIndependentRetest": "Re-run the original acceptance case plus the new regression named in REGRESSION-TEST-MATRIX.md.",
       "relatedNewFindings": [],
       "evidenceReferences": [
-        "api/tests/security.rs",
-        "api/tests/database.rs",
-        "api/tests/ingest.rs",
-        "api/tests/api_v1.rs",
-        "admin-ui/src/api/transport.sse.test.ts",
-        "tests/test_provenance_identity.py",
-        "/tmp/api-gate3.log"
+        "design/evidence/owner-testing-blockers/CORRECTIVE-IMPLEMENTATION-REPORT.md",
+        "api/src/ingest/pipeline.rs",
+        "api/tests/ingest.rs"
       ],
-      "outstandingExternalDependency": null
+      "outstandingExternalDependency": null,
+      "correctivePass": {
+        "date": "2026-12-02",
+        "name": "owner-testing-blockers corrective pass",
+        "baseCommit": "04a0956a6833a07be508c7db88e048b72da2ff79",
+        "branch": "work/audit-remediation-102",
+        "sourceState": "uncommitted working tree; exact tested identity in design/evidence/owner-testing-blockers/SOURCE-IDENTITY.json",
+        "independentReacceptance": "not performed",
+        "evidencePackage": "design/evidence/owner-testing-blockers/"
+      }
     },
     {
       "actionId": "DATA-12",
@@ -2382,6 +2405,38 @@
         "design/evidence/independent-audit-remediation/README.md"
       ],
       "outstandingExternalDependency": null
+    }
+  ],
+  "followupFindings": [
+    {
+      "id": "KF-02",
+      "owningAction": "DATA-08",
+      "status": "CORRECTED_PENDING_INDEPENDENT_RETEST",
+      "summary": "Runner heartbeat could wait on a job-row lock held by the handler transaction while the handler could not resume.",
+      "resolution": "Dedicated bounded heartbeat task plus same-claim terminal detection; deterministic lock regression and full-suite production test complete.",
+      "evidence": "design/evidence/owner-testing-blockers/CORRECTIVE-REPRODUCTION.md",
+      "date": "2026-12-02",
+      "name": "owner-testing-blockers corrective pass",
+      "baseCommit": "04a0956a6833a07be508c7db88e048b72da2ff79",
+      "branch": "work/audit-remediation-102",
+      "sourceState": "uncommitted working tree; exact tested identity in design/evidence/owner-testing-blockers/SOURCE-IDENTITY.json",
+      "independentReacceptance": "not performed",
+      "evidencePackage": "design/evidence/owner-testing-blockers/"
+    },
+    {
+      "id": "KF-03",
+      "owningAction": "PROD-29",
+      "status": "CORRECTED_PENDING_INDEPENDENT_RETEST",
+      "summary": "pin-project-lite 0.2.18 and sha2 0.11.2 were yanked, preventing a clean advisory gate.",
+      "resolution": "Updated to non-yanked pin-project-lite 0.2.19 and sha2 0.11.3; cargo deny advisories ok; no unrelated dependency upgrade.",
+      "evidence": "design/evidence/owner-testing-blockers/API-GATE.md",
+      "date": "2026-12-02",
+      "name": "owner-testing-blockers corrective pass",
+      "baseCommit": "04a0956a6833a07be508c7db88e048b72da2ff79",
+      "branch": "work/audit-remediation-102",
+      "sourceState": "uncommitted working tree; exact tested identity in design/evidence/owner-testing-blockers/SOURCE-IDENTITY.json",
+      "independentReacceptance": "not performed",
+      "evidencePackage": "design/evidence/owner-testing-blockers/"
     }
   ]
 }

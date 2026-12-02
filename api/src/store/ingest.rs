@@ -185,22 +185,20 @@ pub async fn commit_track(
     input: &CommitTrackInput<'_>,
 ) -> Result<CommittedTrack, StoreError> {
     let mut transaction = pool.begin().await?;
-    if let Some(fence) = input.attempt {
-        // Take the job row lock and verify the claim in the same transaction as
-        // every catalog effect. A retry that increments owner_epoch must wait for
-        // this commit, and a retry that won first makes this check fail.
-        let current: Option<(i32,)> = sqlx::query_as(
-            "SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 AND state = 'running' \
-             FOR UPDATE",
-        )
-        .bind(fence.job)
-        .bind(fence.owner_epoch)
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if current.is_none() {
-            return Err(StoreError::StaleAttempt);
-        }
+    // Fast, non-blocking rejection for an already-replaced attempt. The
+    // authoritative check is still the row lock taken at the commit boundary
+    // below; this only preserves the invariant that a stale attempt is refused
+    // before it performs meaningful work.
+    if let Some(fence) = input.attempt
+        && !super::jobs::owns_attempt(pool, fence.job, fence.owner_epoch).await?
+    {
+        return Err(StoreError::StaleAttempt);
     }
+    // The fence is verified again at the actual commit boundary, after any
+    // potentially blocking domain writes. The job row is not locked across those
+    // waits (which could deadlock with a heartbeat or a replacement attempt);
+    // locking it here and committing immediately makes the epoch check atomic
+    // with the commit.
 
     let (track_id, track_public_id, track_title, created_track) = match &input.target {
         TrackTarget::Existing(id) => {
@@ -507,6 +505,9 @@ pub async fn commit_track(
         )
     };
 
+    if let Some(fence) = input.attempt {
+        super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch).await?;
+    }
     transaction.commit().await?;
 
     let track = Track::new(track_id, track_public_id, track_title.as_str())
@@ -545,21 +546,6 @@ pub async fn ensure_membership(
     let position = i16::try_from(membership.position.get())
         .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?;
     let mut transaction = pool.begin().await?;
-    if let Some(fence) = attempt {
-        // The membership is a catalog effect: it must be refused when a retry or
-        // another worker has become authoritative, exactly like commit_track.
-        let current: Option<(i32,)> = sqlx::query_as(
-            "SELECT 1 FROM job WHERE id = $1 AND owner_epoch = $2 AND state = 'running' \
-             FOR UPDATE",
-        )
-        .bind(fence.job)
-        .bind(fence.owner_epoch)
-        .fetch_optional(&mut *transaction)
-        .await?;
-        if current.is_none() {
-            return Err(StoreError::StaleAttempt);
-        }
-    }
     let inserted: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO release_membership \
          (public_id, release_id, track_id, disc_number, position, is_addition, \
@@ -607,6 +593,9 @@ pub async fn ensure_membership(
             false,
         )
     };
+    if let Some(fence) = attempt {
+        super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch).await?;
+    }
     transaction.commit().await?;
     Ok(result)
 }

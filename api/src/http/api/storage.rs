@@ -193,6 +193,7 @@ pub async fn move_asset(
         target.owner_epoch(),
         volume_record.min_free_bytes,
         Timestamp::from_millis(super::system_now_ms()),
+        None,
     )
     .await
     .map_err(lifecycle_error)?;

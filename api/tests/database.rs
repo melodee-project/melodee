@@ -938,6 +938,7 @@ async fn commit_publication(
             registry_version: 1,
             committed_at: Timestamp::from_millis(committed_at_ms),
         },
+        None,
     )
     .await
 }
@@ -3294,6 +3295,7 @@ async fn cross_volume_move_copies_verifies_switches_and_reclaims_the_old_generat
         target_volume.owner_epoch(),
         0,
         now,
+        None,
     )
     .await
     .expect("move");

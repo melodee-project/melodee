@@ -161,7 +161,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             totals = serde_json::to_value(&report.totals)?;
         }
         let recompute_started = Instant::now();
-        let written = reports::recompute_ingestion(db.pool(), window_from, at, "UTC").await?;
+        let written = reports::recompute_ingestion(db.pool(), window_from, at, "UTC", None).await?;
         let recompute_ms = recompute_started.elapsed().as_millis();
         windows.insert(
             format!("{days}d"),

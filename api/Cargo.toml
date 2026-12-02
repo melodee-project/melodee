@@ -64,7 +64,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio
 getrandom = "0.4.3"
 # SHA-256 for storage publication verification (S0-05). Mature, MIT/Apache-2.0;
 # the same digest domain the schema already constrains to hex text.
-sha2 = "0.11.2"
+sha2 = "0.11.3"
 # Platform-correct filesystem constants (O_NOFOLLOW/O_DIRECTORY) for verified
 # descriptor-relative source access. Already in the resolved graph; the values
 # differ by architecture and must never be hardcoded.

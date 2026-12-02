@@ -216,6 +216,7 @@ pub async fn recompute_ingestion(
     from: Timestamp,
     to: Timestamp,
     timezone: &str,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<u64, StoreError> {
     let _ = bounded_days(from, to)?;
     let timezone = timezone.trim();
@@ -316,6 +317,9 @@ pub async fn recompute_ingestion(
             .await?;
         written = written.saturating_add(result.rows_affected());
     }
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut tx).await?;
+    }
     tx.commit().await?;
     Ok(written)
 }
@@ -340,7 +344,7 @@ pub async fn ingestion_report(
     let from_ms = i64::try_from(from.as_millis()).unwrap_or(i64::MAX);
     let to_ms = i64::try_from(to.as_millis()).unwrap_or(i64::MAX);
     if !rollup_is_fresh(pool, from_ms, to_ms, timezone).await? {
-        recompute_ingestion(pool, from, to, timezone).await?;
+        recompute_ingestion(pool, from, to, timezone, None).await?;
     }
     let rows: Vec<RawRollup> = sqlx::query_as(
         "SELECT metric_id, to_char(bucket_start, 'YYYY-MM-DD'), value, coverage, \

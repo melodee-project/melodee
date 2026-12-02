@@ -112,13 +112,33 @@ impl JobContext {
         percent: Option<u8>,
         bytes_processed: Option<u64>,
     ) -> Result<(), StoreError> {
-        operations::update_progress(
+        operations::update_progress_fenced(
             &self.pool,
             self.job,
             stage,
             percent,
             bytes_processed,
             &self.owner,
+            jobs::AttemptFence::new(self.internal_id, self.owner_epoch),
+        )
+        .await
+    }
+
+    /// Record an audit row fenced to this claimed attempt.
+    ///
+    /// A replaced attempt cannot append externally visible audit evidence. The
+    /// insert and the epoch verification share one transaction.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::StaleAttempt`] when a retry owns the job.
+    pub async fn audit(&self, action: &str, target: &str, detail: &str) -> Result<(), StoreError> {
+        operations::record_audit_fenced(
+            &self.pool,
+            "worker",
+            action,
+            target,
+            detail,
+            jobs::AttemptFence::new(self.internal_id, self.owner_epoch),
         )
         .await
     }
@@ -264,6 +284,24 @@ async fn run_once_matching<H: JobHandler + Sync>(
     // subprocess stopped, so the token is always raised before this window.
     let grace = Duration::from_millis((lease_ms / 2).clamp(100, 5_000));
     let heartbeat = Duration::from_millis((lease_ms / 4).clamp(10, 1_000));
+    // Lease renewal must never share a task with the handler. The handler owns
+    // database transactions that lock its own job row; waiting for that row lock
+    // on the handler-polling task would stop the very future that must commit and
+    // release it. A dedicated heartbeat task renews the lease, reports ownership
+    // loss over a channel, and bounds every renewal attempt so a lock wait cannot
+    // silently expire the lease.
+    let heartbeat_budget = Duration::from_millis((lease_ms / 2).clamp(50, 5_000));
+    let (heartbeat_tx, mut heartbeat_rx) = tokio::sync::mpsc::channel(4);
+    let heartbeat_task = tokio::spawn(heartbeat_loop(
+        pool.clone(),
+        claimed.id,
+        claimed.owner_epoch,
+        lease_ms,
+        heartbeat,
+        heartbeat_budget,
+        context.cancel.clone(),
+        heartbeat_tx,
+    ));
     let mut handler_future = Box::pin(handler.handle(&context));
     let mut outcome: Option<HandlerOutcome> = None;
     let mut timed_out = false;
@@ -292,33 +330,26 @@ async fn run_once_matching<H: JobHandler + Sync>(
                 shutdown_requested = true;
                 break;
             }
-            () = tokio::time::sleep(heartbeat) => {
-                let now = Timestamp::from_millis(system_now_ms());
-                let extended = jobs::extend_lease(pool, claimed.id, claimed.owner_epoch, lease_ms, now)
-                    .await
-                    .and_then(|owned| {
-                        if owned {
-                            Ok(())
-                        } else {
-                            Err(StoreError::InvalidState {
-                                entity: "job",
-                                state: "lease_lost".to_owned(),
-                            })
-                        }
-                    });
-                if let Err(error) = extended {
-                    // Lost ownership: stop the handler before a retry can claim
-                    // the same work, and refuse to record any outcome.
-                    context.cancel.cancel();
-                    lease_error = Some(error);
-                    break;
-                }
-                match jobs::cancellation_requested(pool, claimed.id).await {
-                    Ok(true) => context.cancel.cancel(),
-                    Ok(false) => {}
-                    Err(error) => {
+            event = heartbeat_rx.recv() => {
+                match event {
+                    Some(HeartbeatEvent::LeaseLost(error)) => {
+                        // Lost ownership: stop the handler before a retry can
+                        // claim the same work, and refuse to record any outcome.
                         context.cancel.cancel();
                         lease_error = Some(error);
+                        break;
+                    }
+                    Some(HeartbeatEvent::CancelRequested) => {
+                        context.cancel.cancel();
+                    }
+                    None => {
+                        // The renewal task is gone without a lease verdict. Treat
+                        // that as lost ownership rather than run unbounded.
+                        context.cancel.cancel();
+                        lease_error = Some(StoreError::InvalidState {
+                            entity: "job",
+                            state: "heartbeat_stopped".to_owned(),
+                        });
                         break;
                     }
                 }
@@ -329,14 +360,18 @@ async fn run_once_matching<H: JobHandler + Sync>(
     if let Some(error) = lease_error {
         // Bounded join boundary: cooperative handlers observe the token; the
         // durable epoch already fences further catalog/reservation effects.
+        heartbeat_task.abort();
         let _ = tokio::time::timeout(grace, &mut handler_future).await;
+        let _ = heartbeat_task.await;
         return Err(error);
     }
     if timed_out || shutdown_requested {
         // The handler gets a bounded window to finish. A successful completion
         // inside that window is authoritative: overwriting it with a synthetic
         // timeout/cancellation would both lose real committed work and report a
-        // false state. A non-success result still follows timeout semantics.
+        // false state. A non-success result still follows timeout semantics. The
+        // heartbeat keeps running during this window so a real commit is not lost
+        // because the lease was allowed to expire.
         if let Ok(HandlerOutcome::Succeeded) =
             tokio::time::timeout(grace, &mut handler_future).await
         {
@@ -345,6 +380,8 @@ async fn run_once_matching<H: JobHandler + Sync>(
             shutdown_requested = false;
         }
     }
+    heartbeat_task.abort();
+    let _ = heartbeat_task.await;
 
     let outcome = if timed_out {
         HandlerOutcome::TransientFailure("job.timeout".to_owned())
@@ -453,6 +490,129 @@ async fn run_once_matching<H: JobHandler + Sync>(
         owner_epoch: claimed.owner_epoch,
         terminal_failure,
     }))
+}
+
+/// Events reported by the dedicated lease-renewal task.
+enum HeartbeatEvent {
+    /// The attempt no longer owns the job lease.
+    LeaseLost(StoreError),
+    /// An administrator requested cancellation of the running job.
+    CancelRequested,
+}
+
+/// Renew one claimed job's lease independently of the handler.
+///
+/// The handler frequently holds a transaction that locks its own job row (for
+/// example the fenced catalog/membership commit or the terminal completion). If
+/// lease renewal ran on the same task that polls the handler, waiting for that
+/// row lock would stop the handler from ever committing and releasing it — a
+/// self-deadlock. Running here means the handler keeps making progress; every
+/// renewal attempt is bounded so a lock wait cannot hold a connection or silently
+/// let the lease expire, and ownership is confirmed with a read (which is not
+/// blocked by the handler's row lock) before a deferral is tolerated.
+#[allow(clippy::too_many_arguments)] // one explicit lease-renewal boundary
+async fn heartbeat_loop(
+    pool: PgPool,
+    job: i64,
+    owner_epoch: i64,
+    lease_ms: u64,
+    interval: Duration,
+    budget: Duration,
+    cancel: CancellationToken,
+    events: tokio::sync::mpsc::Sender<HeartbeatEvent>,
+) {
+    let mut ticker = tokio::time::interval(interval);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut cancellation_reported = false;
+    loop {
+        ticker.tick().await;
+        let now = Timestamp::from_millis(system_now_ms());
+        match tokio::time::timeout(
+            budget,
+            jobs::extend_lease(&pool, job, owner_epoch, lease_ms, now),
+        )
+        .await
+        {
+            Ok(Ok(true)) => {}
+            Ok(Ok(false)) => {
+                // The row did not change. Either this attempt already recorded
+                // its own terminal state (the handler may complete its job before
+                // returning) or a retry owns the job. A replacement always
+                // increments the epoch, so same-claim terminal completion means
+                // success, not lease loss.
+                let terminal = matches!(
+                    tokio::time::timeout(budget, jobs::claim_is_terminal(&pool, job, owner_epoch),)
+                        .await,
+                    Ok(Ok(true))
+                );
+                if !terminal {
+                    let _ = events
+                        .send(HeartbeatEvent::LeaseLost(StoreError::InvalidState {
+                            entity: "job",
+                            state: "lease_lost".to_owned(),
+                        }))
+                        .await;
+                    return;
+                }
+                tracing::debug!(job, "job already terminal for this claim");
+            }
+            Ok(Err(error)) => {
+                let _ = events.send(HeartbeatEvent::LeaseLost(error)).await;
+                return;
+            }
+            Err(_) => {
+                // The renewal UPDATE is waiting on a row lock held by this
+                // attempt's own transaction. Do not declare loss: confirm durable
+                // running ownership, or same-claim terminal completion, with
+                // non-blocking reads and renew again next tick.
+                let owned = matches!(
+                    tokio::time::timeout(budget, jobs::owns_attempt(&pool, job, owner_epoch)).await,
+                    Ok(Ok(true))
+                );
+                if owned {
+                    tracing::warn!(
+                        job,
+                        "lease renewal deferred by a job-row lock; ownership retained"
+                    );
+                } else {
+                    let terminal = matches!(
+                        tokio::time::timeout(
+                            budget,
+                            jobs::claim_is_terminal(&pool, job, owner_epoch),
+                        )
+                        .await,
+                        Ok(Ok(true))
+                    );
+                    if !terminal {
+                        let _ = events
+                            .send(HeartbeatEvent::LeaseLost(StoreError::InvalidState {
+                                entity: "job",
+                                state: "lease_lost".to_owned(),
+                            }))
+                            .await;
+                        return;
+                    }
+                    tracing::debug!(job, "job already terminal for this claim");
+                }
+            }
+        }
+        if !cancellation_reported {
+            match tokio::time::timeout(budget, jobs::cancellation_requested(&pool, job)).await {
+                Ok(Ok(true)) => {
+                    cancellation_reported = true;
+                    cancel.cancel();
+                    let _ = events.send(HeartbeatEvent::CancelRequested).await;
+                }
+                // A read that cannot complete is retried next tick; the bounded
+                // renewal above already protects ownership.
+                Ok(Ok(false)) | Err(_) => {}
+                Ok(Err(error)) => {
+                    let _ = events.send(HeartbeatEvent::LeaseLost(error)).await;
+                    return;
+                }
+            }
+        }
+    }
 }
 
 /// Durable attempt ownership used to fence side effects from a stale execution.

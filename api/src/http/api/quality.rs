@@ -130,6 +130,7 @@ pub async fn reassess(
         &QualityPolicy::reference(),
         query.limit.unwrap_or(100),
         melodee_domain::reporting::Timestamp::from_millis(super::system_now_ms()),
+        None,
     )
     .await
     .map_err(ApiError::from_store)?;

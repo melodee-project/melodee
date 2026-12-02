@@ -421,8 +421,10 @@ pub async fn assign_observed_genres(
     track: TrackId,
     observed: &str,
     source: &str,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<Vec<String>, StoreError> {
     let names = crate::genres::canonical_names_for_observed(observed);
+    let mut transaction = pool.begin().await?;
     for name in &names {
         sqlx::query(
             "INSERT INTO track_genre (track_id, genre_id, source) \
@@ -432,9 +434,13 @@ pub async fn assign_observed_genres(
         .bind(track.raw())
         .bind(crate::genres::normalize_key(name))
         .bind(source)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await?;
     }
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut transaction).await?;
+    }
+    transaction.commit().await?;
     Ok(names.into_iter().map(str::to_owned).collect())
 }
 
