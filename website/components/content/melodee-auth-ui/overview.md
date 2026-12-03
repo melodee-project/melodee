@@ -14,13 +14,13 @@ This repository is a separately built static application served on the same
 origin as `melodee-api`; it is **not** an identity server and holds no identity
 database.
 
-**Status: A0–A10 implemented and verified on a disposable real API 1.0.0 stack.**
+**Status: A0–A10 implemented and verified on a disposable real API stack.**
 The device grant, passkeys, Google (controlled provider), account contacts,
 sessions, automation credentials, compatibility credentials, recovery and
 installation bootstrap have automated real-browser evidence. The vendored
-contract has since advanced to the `1.0.1` independent-review remediation
-candidate (not published or tagged); its generated bindings and contract drift
-checks pass, while live re-qualification against `1.0.1` remains pending.
+contract is the `1.1.0` independent-review remediation candidate (not published
+or tagged); its generated bindings, drift checks and the real-stack browser
+suite pass.
 Publication, production deployment, live Google, physical/synchronized
 authenticators and independent security approval remain external. The application
 version is CalVer
@@ -72,7 +72,7 @@ required and no API base URL is compiled into the bundle.
 
 ## Development
 
-Prerequisites: Node `22.23.1`, npm `10.9.8`, and a running Melodee API `1.0.1`
+Prerequisites: Node `22.23.1`, npm `10.9.8`, and a running Melodee API `1.1.0`
 (remediation candidate) for live flows. The committed lockfile is deterministic:
 
 ```sh
@@ -102,13 +102,12 @@ The gate is not real-browser qualification. Run the separate disposable stack:
 bash tests/integration/run.sh
 ```
 
-It builds API revision `0267c458…` (the `1.0.1` remediation candidate; no `v1.0.1`
-tag exists) with `git archive`, provisions
+It builds the API from this repository at the tested candidate source, provisions
 a fresh database through the API's own operator bootstrap command, adds two marked
 test accounts, starts Mailpit, a controlled OpenID Connect fixture and the API
 with WebAuthn and writable protected storage, builds and serves the UI behind an
 HTTPS nginx front door with a disposable test CA, and runs Chromium. It covers the
-device grant with a deterministic native client (the CLI pin predates 1.0.1),
+device grant with a deterministic native client,
 passkeys with a virtual authenticator, Google linking/sign-in with a controlled
 provider, contacts, sessions, automation, compatibility, recovery, bootstrap,
 accessibility, headers, route precedence and log/browser-storage hygiene.
@@ -117,9 +116,10 @@ See [tests/integration/README.md](https://github.com/melodee-project/melodee/blo
 ## Contract
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
-[`contracts/openapi/v1/openapi.json`](/api-reference/) from API
-revision `0267c458…`, contract `1.0.1` (independent-review remediation candidate;
-no `v1.0.1` tag exists), SHA-256 `9241a9ab…`. The
+[`contracts/openapi/v1/openapi.json`](/api-reference/) from
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.1.0`
+(independent-review remediation candidate; not published or tagged), SHA-256
+`7ec27e49…`. The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
 application declares support for API `>=1.0.0 <2.0.0` separately from its CalVer
@@ -194,8 +194,7 @@ Passkey verification is **virtual-authenticator only** in automated evidence.
 Physical security keys, platform biometrics, synchronized passkey providers,
 Android/iOS devices, protected-object recovery and hardware replacement are not
 qualified. Google is exercised against a controlled OpenID Connect fixture, not
-live Google. The CLI pin observed here still declares contract `1.6.2` and is not
-joint-qualified against 1.0.1; the unchanged device wire flow is proven with a
+live Google. The CLI vendors the same `1.1.0` contract; the device wire flow is proven with a
 deterministic native client.
 
 ## Documentation

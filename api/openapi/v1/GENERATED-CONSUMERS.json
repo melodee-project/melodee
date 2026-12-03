@@ -1,9 +1,11 @@
 {
   "files": {
-    "admin-ui/design/evidence/implementation/operation-contracts.json": "3c48e579b25dcffa03107fd0b24c475c4fe9e62b8fc387f0e43ec5feaccae9b9",
-    "admin-ui/design/evidence/implementation/route-operation-capability.md": "c120c4853985b1ce242ffae8ea3a16713f8fb43979ce765e90cbc77d1c8baa6b",
+    "admin-ui/design/evidence/implementation/operation-contracts.json": "49539d41db301d1155e7a665771505367de6c2c1299c7b01c9c0c0ad905cc978",
+    "admin-ui/design/evidence/implementation/route-operation-capability.md": "a808b751c359dab178e3253e679551765b4f3345f0961382d66de66e9188b0d0",
     "admin-ui/src/api/schema.d.ts": "e3d14b406705bec00588ca83c06979d2196e567441b02b48ae38f2e9b2814a1b",
     "admin-ui/src/api/validators.generated.ts": "2b1d0d9a798b1a52213877f636b5594e935ee87bfd8573cc828e8b1e6da1fbeb",
+    "api/design/evidence/implementation/admin-operation-inventory.json": "127a99ef93980dcca29675b949e8dd11f7fde19360e22c43878455e6eac60d5d",
+    "api/design/evidence/implementation/admin-operation-inventory.md": "5f6ca484bc2c5d3eb11cf552b33e300b8ef0b045d0bbd97ebeb6e5902c21729e",
     "auth-ui/src/api/schema.d.ts": "e3d14b406705bec00588ca83c06979d2196e567441b02b48ae38f2e9b2814a1b",
     "cli/contracts/openapi/PROVENANCE.json": "0379ecda4b2a26bb1689b25546feba0ef8dbbb05762730adc5ac35549f70e0af",
     "cli/src/generated/operations.rs": "4f027a551e56214eb4e74f3878003b5e75c1d5337be7df1b539eb1dfa97dc50d",

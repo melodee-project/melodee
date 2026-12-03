@@ -415,10 +415,16 @@ def migrate() -> None:
     compose("run", "--rm", "migrate", capture=False)
 
 
+def admin_database_url() -> str:
+    values = read_env()
+    return f"postgres://melodee:{values['MELODEE_DB_PASSWORD']}@postgres:5432/melodee"
+
+
 def register_volume() -> None:
     step("Registering the development Storage Volume")
     result = compose(
-        "run", "--rm", "api", "storage", "init",
+        "run", "--rm", "-e", f"MELODEE_DATABASE_URL={admin_database_url()}",
+        "api", "storage", "init",
         "--name", "Development library",
         "--kind", "local",
         "--mount", "/media/library",
@@ -526,7 +532,8 @@ def start() -> None:
 
 def bootstrap(name: str, reset: bool = False) -> None:
     step("Creating the first administrator and one-time challenge")
-    args = ["run", "--rm", "api", "bootstrap", "--name", name]
+    args = ["run", "--rm", "-e", f"MELODEE_DATABASE_URL={admin_database_url()}",
+            "api", "bootstrap", "--name", name]
     if reset:
         args.append("--reset")
     compose(*args)

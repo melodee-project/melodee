@@ -3,7 +3,7 @@
   "generatedFrom": {
     "contractVersion": "1.1.0",
     "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
-    "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a"
+    "upstreamCommit": null
   },
   "capabilityRegistry": [
     "admin_jobs",

@@ -366,6 +366,10 @@ def check_pins(values: dict[str, str], lock: dict, candidate: bool) -> None:
             raise Failure(f'{name}: local pin differs from versions.lock.json; review before changing it.')
 
 
+def admin_database_url(values: dict[str, str]) -> str:
+    return f'postgres://melodee:{values["MELODEE_DB_PASSWORD"]}@postgres:5432/melodee'
+
+
 def compose_cmd(values: dict[str, str], *args: str) -> list[str]:
     return ['docker', 'compose', '--project-directory', str(ROOT), '--env-file', str(ENV),
             '-f', str(ROOT / 'compose.yaml'), '-p', values['COMPOSE_PROJECT_NAME'], *args]
@@ -453,7 +457,9 @@ def storage_probe(values: dict[str, str]) -> None:
 
 def register_volume(values: dict[str, str], name: str = 'Library', kind: str = 'local') -> None:
     """Idempotently initialise and register the initial Storage Volume."""
-    result = compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'storage', 'init',
+    result = compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
+                     f'MELODEE_DATABASE_URL={admin_database_url(values)}',
+                     'api', 'storage', 'init',
                      '--name', name, '--kind', kind, '--mount', '/media/library',
                      check=False, capture_output=True, text=True)
     output = ((result.stdout or '') + (result.stderr or '')).strip()
@@ -501,8 +507,7 @@ def install(values: dict[str, str], resume: bool = False, storage_name: str = 'L
     storage_probe(values)
     # migrate applies pending migrations and is expected to be idempotent for a
     # partial install; --check --require-current proves the result before serve.
-    admin_url = (f'postgres://melodee:{values["MELODEE_DB_PASSWORD"]}'
-                 '@postgres:5432/melodee')
+    admin_url = admin_database_url(values)
     compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
             f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate')
     compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
@@ -810,7 +815,9 @@ def main() -> int:
     elif args.action == 'bootstrap':
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             raise Failure('Bootstrap prints a one-time secret; run from a private interactive terminal.')
-        compose(values, 'run', '--rm', '--no-deps', 'api', 'bootstrap', '--name', args.name)
+        compose(values, 'run', '--rm', '--no-deps', '-e',
+                f'MELODEE_DATABASE_URL={admin_database_url(values)}',
+                'api', 'bootstrap', '--name', args.name)
     elif args.action == 'db-backup':
         db_backup(values)
     elif args.action == 'smoke':

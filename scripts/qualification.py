@@ -239,6 +239,12 @@ class Qual:
     def token(self) -> str:
         return (self.cli_work / "token").read_text(encoding="utf-8").strip()
 
+    def admin_url(self, db: str = "melodee") -> str:
+        values = dict(line.split("=", 1) for line in
+                      self.env_file.read_text(encoding="utf-8").splitlines()
+                      if "=" in line and not line.startswith("#"))
+        return f"postgres://melodee:{values['MELODEE_DB_PASSWORD']}@postgres:5432/{db}"
+
 
 def _load_or_create_state(run_id: str | None) -> dict:
     if run_id:
@@ -441,13 +447,17 @@ def firstrun(args: argparse.Namespace) -> None:
     qual.compose("run", "--rm", "api", "migrate", "--check", "--require-current")
     out("PASS candidate API reports schema current before first start")
     # Storage registration is the supported fresh-install command, not SQL.
-    registration = qual.compose("run", "--rm", "api", "storage", "init", "--name",
+    registration = qual.compose("run", "--rm", "-e",
+                                f"MELODEE_DATABASE_URL={qual.admin_url()}",
+                                "api", "storage", "init", "--name",
                                 "Qualification library", "--kind", "local",
                                 "--mount", "/media/library")
     out((registration.stdout or "").strip())
     marker_before = (qual.library / ".melodee-volume").read_text(encoding="utf-8")
     # Idempotent resume: re-running must report the same identity, not re-create it.
-    again = qual.compose("run", "--rm", "api", "storage", "init", "--name",
+    again = qual.compose("run", "--rm", "-e",
+                         f"MELODEE_DATABASE_URL={qual.admin_url()}",
+                         "api", "storage", "init", "--name",
                          "Qualification library", "--kind", "local", "--mount", "/media/library")
     if "already registered" not in (again.stdout or ""):
         raise QualError("idempotent storage registration did not report 'already registered'")
@@ -459,7 +469,9 @@ def firstrun(args: argparse.Namespace) -> None:
     # container rather than weakening the directory permissions.
     original_marker = marker_before
     _write_marker(qual, "volume_id=00000000-0000-4000-8000-000000000000\n")
-    mismatch = qual.compose("run", "--rm", "api", "storage", "init", "--name",
+    mismatch = qual.compose("run", "--rm", "-e",
+                            f"MELODEE_DATABASE_URL={qual.admin_url()}",
+                            "api", "storage", "init", "--name",
                             "Qualification library", "--kind", "local", "--mount", "/media/library",
                             check=False)
     _write_marker(qual, original_marker)

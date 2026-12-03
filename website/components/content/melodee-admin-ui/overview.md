@@ -14,10 +14,10 @@ deployed browser client for the authoritative `melodee-api`; interactive sign-in
 device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
-**Release status:** release candidate `2026.11.0-rc.0`, pinned to native API
-contract **1.0.1** at upstream commit
-`0267c458207082337d9baf1130deeb65f43c9d4a`. Not published, deployed, production
-qualified or security-reviewed. Read [Readiness](#readiness-and-known-blockers)
+**Release status:** release candidate `2026.11.0-rc.0`, pinned to the native API
+contract **1.1.0** (`api/openapi/v1/openapi.json`, SHA-256 `7ec27e49…`) in this
+consolidated repository. Not published, deployed, production qualified or
+security-reviewed. Read [Readiness](#readiness-and-known-blockers)
 before making availability claims.
 
 Design authority: Melodee Operations design system **1.0.0** retained unchanged

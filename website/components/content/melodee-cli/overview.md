@@ -12,7 +12,7 @@ custom_edit_url: null
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.0.1-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.1.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
 [![Version](https://img.shields.io/badge/CLI-2026.11.0--rc.1-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
@@ -23,7 +23,7 @@ production-qualified.** The executable is `melodee`; it never accesses the Catal
 database or media volumes directly and never evaluates MQL or canonical identity
 locally.
 
-The CLI implements the native API **1.0.1** candidate surface authorized for a client:
+The CLI implements the native API **1.1.0** candidate surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1
@@ -172,7 +172,7 @@ melodee completion bash
 
 - Fast tests: unit + controlled loopback mocks; no database, network or service.
 - Real-service qualification: `python3 scripts/c3/live.py` checks out the pinned
-  `1.0.1` candidate commit, builds a clean API and seed helper, creates isolated PostgreSQL, two temporary
+  `1.1.0` candidate tree, builds a clean API and seed helper, creates isolated PostgreSQL, two temporary
   Storage Volumes and synthetic media, logs in via the device grant and a loopback
   SMTP magic link, exercises C3–C6 over HTTP only, runs upstream server tests,
   measures resources and removes everything. The sanitized report is
@@ -211,7 +211,7 @@ melodee completion bash
 | [STATUS](https://github.com/melodee-project/melodee/blob/main/cli/design/STATUS.md) | Implementation, verification and qualification ledger |
 | [COMPLETION-AUDIT](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/COMPLETION-AUDIT.md) | Master C0–C7 completion audit |
 | [ADRs](https://github.com/melodee-project/melodee/blob/main/cli/design/adr/README.md) | Decisions and rationale |
-| [OpenAPI provenance](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md) | Pinned 1.0.1 candidate artifact, digest and refresh policy |
+| [OpenAPI provenance](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md) | Pinned 1.1.0 candidate artifact, digest and refresh policy |
 | [API contract summary](https://github.com/melodee-project/melodee/blob/main/cli/contracts/api-v1.observed.md) | Operations, authentication boundary, wire conventions |
 | [Legacy schema-1 dossier](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/LEGACY-SCHEMA-1.md) | Redacted observed export format |
 | [Agent instructions](https://github.com/melodee-project/melodee/blob/main/cli/AGENTS.md) | Repository rules and completion gate |
