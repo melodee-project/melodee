@@ -85,7 +85,11 @@ def lint_checks() -> int:
     except RuntimeError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
-    if subprocess.run(["shellcheck", *targets], cwd=ROOT).returncode != 0:
+    # Severity floor: info-level advisories (SC2015, SC2317) are reported
+    # inconsistently across shellcheck releases; warning-and-above findings are
+    # the stable contract. gcc format keeps output compact in CI logs.
+    if subprocess.run(["shellcheck", "--format=gcc", "--severity=warning", *targets],
+                      cwd=ROOT).returncode != 0:
         print("FAIL: shellcheck findings in the distribution shell entrypoints.", file=sys.stderr)
         return 1
     print("PASS: root lint (ruff + shellcheck).")
