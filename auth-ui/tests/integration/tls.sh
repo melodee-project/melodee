@@ -36,7 +36,11 @@ EOF
   openssl x509 -req -sha256 -days 2 \
     -in "$out/server.csr" -CA "$out/ca.crt" -CAkey "$out/ca.key" \
     -CAcreateserial -out "$out/server.crt" -extfile "$out/server.ext" >/dev/null 2>&1
-  chmod 600 "$out/ca.key" "$out/server.key"
+  # ca.key never leaves this host. server.key is mounted read-only into the
+  # non-root (USER nginx) static container, which must be able to read it; a
+  # 48-hour disposable leaf key is world-readable by design here.
+  chmod 600 "$out/ca.key"
+  chmod 644 "$out/server.key"
   openssl verify -CAfile "$out/ca.crt" "$out/server.crt" >/dev/null
 }
 

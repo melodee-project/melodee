@@ -45,10 +45,19 @@ docker run -d --name "$NAME" --network host \
   -v "$STATE/tls/server.key:/etc/nginx/tls/server.key:ro" \
   "$IMAGE" >/dev/null
 
+READY=no
 for _ in $(seq 1 30); do
-  curl -fsS --cacert "$STATE/tls/ca.crt" "https://localhost:${PORT}/auth/login" >/dev/null 2>&1 && break
+  if curl -fsS --cacert "$STATE/tls/ca.crt" "https://localhost:${PORT}/auth/login" >/dev/null 2>&1; then
+    READY=yes
+    break
+  fi
   sleep 1
 done
+if [ "$READY" != yes ]; then
+  printf 'container-check: listener on port %s never became ready; container logs:\n' "$PORT" >&2
+  docker logs "$NAME" >&2 2>&1 || true
+  exit 1
+fi
 
 LABELS="$(docker inspect "$IMAGE" --format '{{json .Config.Labels}}')"
 EXPECTED_VERSION="$VERSION" EXPECTED_CONTRACT="$CONTRACT" node -e '
