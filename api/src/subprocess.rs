@@ -102,10 +102,14 @@ fn read_bounded<R: Read + Send + 'static>(
 fn terminate(child: &mut Child) {
     #[cfg(unix)]
     {
+        // Numeric `-9` with a negated group id is the one kill form dash and
+        // bash both accept; `kill -KILL -- -PGID` (verified on Ubuntu 24.04)
+        // exits 2 in dash without signalling anyone, which silently spared
+        // descendants on bash-vs-dash CI hosts. Keep this form shell-tested.
         let group = child.id();
         let _ = Command::new("sh")
-            .args(["-c", "kill -KILL -- \"$1\" 2>/dev/null", "sh"])
-            .arg(format!("-{group}"))
+            .args(["-c", "kill -9 -\"$1\" 2>/dev/null", "sh"])
+            .arg(group.to_string())
             .status();
     }
     let _ = child.kill();
