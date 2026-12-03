@@ -28,6 +28,8 @@ def load_root_gate():
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
     spec.loader.exec_module(module)
+    # Deterministic plain-mode transcripts even when the suite runs in a terminal.
+    module.PROGRESS.active = False
     return module
 
 
@@ -42,7 +44,7 @@ class RootLintGateTests(unittest.TestCase):
     def test_ruff_finding_fails_the_aggregate(self):
         with mock.patch.object(self.gate.shutil, "which", return_value="/usr/bin/tool"), \
                 mock.patch.object(self.gate.subprocess, "run",
-                                  return_value=SimpleNamespace(returncode=1)):
+                                  return_value=SimpleNamespace(returncode=1, stdout="", stderr="")):
             self.assertEqual(self.gate.lint_checks(), 1)
 
     def test_missing_shellcheck_fails_instead_of_skipping(self):
@@ -51,7 +53,7 @@ class RootLintGateTests(unittest.TestCase):
 
         with mock.patch.object(self.gate.shutil, "which", side_effect=which), \
                 mock.patch.object(self.gate.subprocess, "run",
-                                  return_value=SimpleNamespace(returncode=0)):
+                                  return_value=SimpleNamespace(returncode=0, stdout="", stderr="")):
             self.assertEqual(self.gate.lint_checks(), 1)
 
     def test_shellcheck_finding_fails_the_aggregate(self):
@@ -99,29 +101,30 @@ class UnitTestSuiteTests(unittest.TestCase):
         self.gate = load_root_gate()
 
     @staticmethod
-    def _completed(returncode):
-        stderr = ("test_a (t) ... ok\n" if returncode == 0 else "test_a (t) ... FAIL\n") \
-            + f"Ran 2 tests in 0.1s\n\n{'OK' if returncode == 0 else 'FAILED (failures=1)'}\n"
-        return SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
+    def _popen(returncode):
+        lines = ["test_a (t) ... ok\n" if returncode == 0 else "test_a (t) ...\n",
+                 "ok\n" if returncode == 0 else "FAIL\n",
+                 "Ran 1 test in 0.1s\n", "\n",
+                 "OK\n" if returncode == 0 else "FAILED (failures=1)\n"]
+        process = SimpleNamespace(stdout=iter(lines), wait=lambda: returncode)
+        return mock.MagicMock(return_value=process)
 
     def test_passing_suite_reports_only_a_summary(self):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(self.gate.subprocess, "run",
-                               return_value=self._completed(0)), \
+        with mock.patch.object(self.gate.subprocess, "Popen", self._popen(0)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(self.gate.unit_test_suite(), 0)
         printed = out.getvalue() + err.getvalue()
-        self.assertIn("PASS: distribution unit tests (2 tests).", printed)
+        self.assertIn("PASS: distribution unit tests (1 tests).", printed)
         self.assertNotIn("FAIL", printed)
 
     def test_failing_suite_dumps_the_transcript(self):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(self.gate.subprocess, "run",
-                               return_value=self._completed(1)), \
+        with mock.patch.object(self.gate.subprocess, "Popen", self._popen(1)), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(self.gate.unit_test_suite(), 1)
         printed = out.getvalue() + err.getvalue()
-        self.assertIn("test_a (t) ... FAIL", printed)
+        self.assertIn("test_a (t) ...", printed)
         self.assertIn("FAIL: distribution unit tests.", printed)
 
 

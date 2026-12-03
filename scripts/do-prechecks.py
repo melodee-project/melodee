@@ -20,8 +20,13 @@ component's own documented entry point does. Without a harness the suites
 report coverage gaps; the root gate then says so in a coverage rollup, and
 --ci treats any rollup gap as a failure. Hosted CI runs the per-component
 workflows (with services) plus this repository's distribution checks.
+
+Interactive terminals get live per-step progress (spinners, file and test
+counters) when `rich` is installed (requirements-dev.txt); piped and CI
+output stays plain text, byte-for-byte the same log.
 """
 import argparse
+import contextlib
 import os
 import re
 import shutil
@@ -46,6 +51,98 @@ CI_AWARE = {"api", "admin-ui"}
 
 
 SHELL_LINT_ALWAYS = ("melodee", "scripts/dev", ".githooks/pre-commit")
+
+try:  # optional interactive dependency; plain and CI logs never require it
+    from rich.console import Console
+    from rich.progress import BarColumn, MofNCompleteColumn, Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
+    _HAVE_RICH = True
+except ImportError:
+    _HAVE_RICH = False
+
+
+class _TaskHandle:
+    """Live task handle yielded by GateProgress.task(); a no-op without a live bar."""
+
+    def __init__(self, live, task_id):
+        self._live, self._id = live, task_id
+
+    def advance(self, n=1):
+        if self._live is not None:
+            self._live.advance(self._id, n)
+
+    def close(self, ok=True, note="FAILED"):
+        if self._live is None:
+            return
+        task = self._live.tasks[self._id]
+        total = task.total if task.total is not None else max(task.completed, 1)
+        description = task.description + (f" [red]{note}[/]" if not ok else "")
+        self._live.update(self._id, description=description, total=total, completed=total)
+
+
+class GateProgress:
+    """rich live progress on an interactive terminal; a silent no-op otherwise.
+
+    Piped and CI output stays plain text. When active, gate messages route
+    through the same rich console so output never tears the live display, and
+    every finished step remains in the scrollback as a task line.
+    """
+
+    def __init__(self):
+        self.active = _HAVE_RICH and sys.stdout.isatty()
+        self.console = Console() if self.active else None
+        self._live = None
+
+    def __enter__(self):
+        if self.active:
+            self._live = Progress(SpinnerColumn(finished_text="[green]\u2713[/]"),
+                                  TextColumn("[bold]{task.description}"),
+                                  BarColumn(bar_width=24), MofNCompleteColumn(),
+                                  TimeElapsedColumn(), console=self.console)
+            self._live.start()
+        return self
+
+    def __exit__(self, *exc_info):
+        if self._live is not None:
+            self._live.stop()
+            self._live = None
+        return False
+
+    def print(self, message=""):
+        if self.active:
+            self.console.print(message, markup=False, highlight=False, soft_wrap=True)
+        elif message:
+            print(message)
+
+    @contextlib.contextmanager
+    def task(self, description, total=None):
+        handle = (_TaskHandle(self._live, self._live.add_task(description, total=total))
+                  if self._live is not None else _TaskHandle(None, None))
+        try:
+            yield handle
+        except BaseException:
+            handle.close(ok=False)
+            raise
+        else:
+            handle.close()
+
+
+PROGRESS = GateProgress()
+
+
+def run_captured(description, command, cwd=None, env=None):
+    """Run one gate subprocess as a single live task, then replay its output.
+
+    Child processes inherit the capture pipe, so their PASS/FAIL lines reach
+    the log exactly once and stay ordered against the live display.
+    """
+    with PROGRESS.task(description) as task:
+        completed = subprocess.run(command, cwd=cwd or ROOT, env=env,
+                                   capture_output=True, text=True, errors="replace")
+        output = ((completed.stdout or "") + (completed.stderr or "")).rstrip("\n")
+        task.close(ok=completed.returncode == 0)
+    if output:
+        PROGRESS.print(output)
+    return completed.returncode
 
 
 def tracked_files(root, patterns=()):
@@ -74,7 +171,7 @@ def lint_checks() -> int:
         print("FAIL: ruff is not installed; root lint cannot run (install requirements-dev.txt).",
               file=sys.stderr)
         return 1
-    if subprocess.run(["ruff", "check", "scripts", "tests"], cwd=ROOT).returncode != 0:
+    if run_captured("ruff (Python lint)", ["ruff", "check", "scripts", "tests"]) != 0:
         print("FAIL: ruff findings in scripts/ or tests/.", file=sys.stderr)
         return 1
     if shutil.which("shellcheck") is None:
@@ -88,8 +185,8 @@ def lint_checks() -> int:
     # Severity floor: info-level advisories (SC2015, SC2317) are reported
     # inconsistently across shellcheck releases; warning-and-above findings are
     # the stable contract. gcc format keeps output compact in CI logs.
-    if subprocess.run(["shellcheck", "--format=gcc", "--severity=warning", *targets],
-                      cwd=ROOT).returncode != 0:
+    command = ["shellcheck", "--format=gcc", "--severity=warning", *targets]
+    if run_captured(f"shellcheck ({len(targets)} shell files)", command) != 0:
         print("FAIL: shellcheck findings in the distribution shell entrypoints.", file=sys.stderr)
         return 1
     print("PASS: root lint (ruff + shellcheck).")
@@ -111,10 +208,12 @@ SECRET_SCAN_SELF = "scripts/do-prechecks.py"
 SECRET_SCAN_LIMIT = 4 * 1024 * 1024
 
 
-def secret_problems(root, files):
+def secret_problems(root, files, tick=None):
     """Files under `root` whose tracked content matches a credential signature."""
     problems = []
     for name in files:
+        if tick is not None:
+            tick()
         if name == SECRET_SCAN_SELF:
             continue
         path = root / name
@@ -139,7 +238,8 @@ def secret_scan() -> int:
     except RuntimeError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
-    problems = secret_problems(ROOT, files)
+    with PROGRESS.task("repository secret scan", total=len(files)) as task:
+        problems = secret_problems(ROOT, files, tick=task.advance)
     if problems:
         print("FAIL: credential material in tracked files: " + "; ".join(problems[:8]), file=sys.stderr)
         return 1
@@ -147,22 +247,38 @@ def secret_scan() -> int:
     return 0
 
 
+_TEST_RESULT = re.compile(r"\.\.\.\s+(?:ok|FAIL|ERROR|skipped|expected|unexpected)\b")
+_TEST_RESULT_BARE = re.compile(r"ok|FAIL|ERROR|skipped|expected failure|expected success|"
+                               r"unexpected success")
+
+
 def unit_test_suite() -> int:
-    """Run the distribution unit tests, then report one summary line.
+    """Run the distribution unit tests with a live counter; summary unless failing.
 
     Negative-path tests deliberately drive the gate's failure branches, so
     they emit genuine-looking "FAIL: ..." gate messages while still passing
-    ("... ok"). Streamed inline those read as a failing gate; capture the
-    transcript and only dump it verbatim when the suite actually fails.
+    ("... ok"). Streamed inline those read as a failing gate; count result
+    lines into the progress bar and dump the transcript verbatim only when
+    the suite actually fails.
     """
-    completed = subprocess.run(
-        [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"],
-        cwd=ROOT, capture_output=True, text=True)
-    if completed.returncode != 0:
-        sys.stdout.write(completed.stdout + completed.stderr)
+    command = [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"]
+    transcript = []
+    with PROGRESS.task("distribution unit tests") as task:
+        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, errors="replace",
+                                   bufsize=1)
+        assert process.stdout is not None
+        for line in process.stdout:
+            transcript.append(line)
+            if _TEST_RESULT.search(line) or _TEST_RESULT_BARE.fullmatch(line.strip()):
+                task.advance()
+        returncode = process.wait()
+        task.close(ok=returncode == 0)
+    if returncode != 0:
+        PROGRESS.print("".join(transcript).rstrip("\n"))
         print("FAIL: distribution unit tests.", file=sys.stderr)
         return 1
-    match = re.search(r"^Ran (\d+) tests", completed.stderr, re.MULTILINE)
+    match = re.search(r"^Ran (\d+) tests?", "".join(transcript), re.MULTILINE)
     print(f"PASS: distribution unit tests ({match.group(1) if match else 'all'} tests).")
     return 0
 
@@ -175,19 +291,19 @@ def root_checks(args: argparse.Namespace) -> int:
         return 1
     if secret_scan() != 0:
         return 1
-    for tool in ("scripts/versions.py", "scripts/contracts.py"):
-        command = [sys.executable, str(ROOT / tool)] + (["check"] if tool.endswith("contracts.py") else [])
-        if subprocess.run(command, cwd=ROOT).returncode != 0:
-            return 1
+    if run_captured("version consistency", [sys.executable, str(ROOT / "scripts/versions.py")]) != 0:
+        return 1
+    if run_captured("OpenAPI contract drift", [sys.executable, str(ROOT / "scripts/contracts.py"),
+                                               "check"]) != 0:
+        return 1
     # Supply-chain gates: immutable first-party base images and pinned,
     # least-privilege GitHub Actions (PROD-25, PROD-26, PROD-27).
-    if subprocess.run([sys.executable, str(ROOT / "scripts/base-images.py"), "--check"],
-                      cwd=ROOT).returncode != 0:
+    if run_captured("base image pins", [sys.executable, str(ROOT / "scripts/base-images.py"),
+                                        "--check"]) != 0:
         return 1
-    if subprocess.run([sys.executable, str(ROOT / "scripts/ci-hardening.py")],
-                      cwd=ROOT).returncode != 0:
+    if run_captured("GitHub Actions hardening", [sys.executable, str(ROOT / "scripts/ci-hardening.py")]) != 0:
         return 1
-    if subprocess.run(["sh", "-n", str(ROOT / "melodee")]).returncode != 0:
+    if run_captured("launcher syntax", ["sh", "-n", str(ROOT / "melodee")]) != 0:
         return 1
     if shutil.which("docker") and subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0:
         # Test rendering with syntactically valid but intentionally fictitious
@@ -201,8 +317,9 @@ def root_checks(args: argparse.Namespace) -> int:
                     'MELODEE_STORAGE_GID': '1000'})
         for repo, key in system.KEYS.values():
             env[key] = repo + '@sha256:' + '0'*64
-        if subprocess.run(['docker', 'compose', '--env-file', '/dev/null', '-f', str(ROOT / 'compose.yaml'),
-                           '--profile', 'tools', 'config', '--quiet'], cwd=ROOT, env=env).returncode != 0:
+        compose_command = ['docker', 'compose', '--env-file', '/dev/null', '-f',
+                           str(ROOT / 'compose.yaml'), '--profile', 'tools', 'config', '--quiet']
+        if run_captured('Docker Compose interpolation', compose_command, env=env) != 0:
             return 1
         print('PASS: real Docker Compose interpolation (no pull/start).')
     elif args.require_compose:
@@ -213,7 +330,7 @@ def root_checks(args: argparse.Namespace) -> int:
     extras = [sys.executable, str(ROOT / 'scripts/do-static-extras.py')]
     if args.require_nginx:
         extras.append('--require-nginx')
-    if subprocess.run(extras, cwd=ROOT).returncode != 0:
+    if run_captured('static extras (links, headers, nginx)', extras) != 0:
         return 1
     edge = 'including edge routing' if shutil.which('nginx') and shutil.which('openssl') \
         else '(edge routing skipped: nginx/openssl unavailable)'
@@ -317,8 +434,11 @@ def main() -> int:
     parser.add_argument('--component', action='append', choices=sorted(COMPONENT_GATES),
                         help='run one component gate (repeatable)')
     args = parser.parse_args()
-    if root_checks(args) != 0:
-        return 1
+    with PROGRESS:
+        if root_checks(args) != 0:
+            return 1
+    # The component phase streams each gate's own progress output verbatim;
+    # a live overlay would only fight it.
     if args.components or args.components_fast or args.component:
         return component_checks(args)
     return 0

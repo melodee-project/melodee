@@ -1,3 +1,6 @@
 # Development tooling. Runtime operator scripts use the Python standard library only.
 ruff==0.15.14
 # shellcheck is a system package (CI: apt-get install shellcheck).
+# rich powers the root gate's interactive live progress; the gate degrades to
+# plain text without it (CI logs never need it).
+rich==15.0.0
