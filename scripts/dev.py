@@ -651,6 +651,12 @@ def reset(yes: bool) -> None:
 def cli_command(args: list[str]) -> None:
     # --profile is a global Compose flag and must precede the `run`
     # subcommand; `compose run --profile ...` fails with "unknown flag".
+    # Like the production `./melodee` launcher (system.py cli), inject the
+    # TLS-validated dev origin so the documented `./scripts/dev cli <args>`
+    # works against the dev stack without every caller repeating --server.
+    if "--server" not in args:
+        host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
+        args = ["--server", f"https://{host}:{EDGE_PORT}", *args]
     compose("--profile", "tools", "run", "--rm", "cli", *args)
 
 

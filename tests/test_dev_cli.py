@@ -48,6 +48,24 @@ class DevCliInvocationTest(unittest.TestCase):
         self.assertEqual(argv[argv.index("--profile") + 1], "tools")
         self.assertEqual(argv[-4:], ["server", "capabilities", "-o", "json"])
 
+    def test_dev_origin_is_injected_like_the_production_launcher(self) -> None:
+        captured: list[list[str]] = []
+        dev = import_dev(captured)
+        dev.read_env = lambda: {"MELODEE_DEV_HOSTNAME": "test.localhost"}
+        dev.EDGE_PORT = 8443
+        dev.cli_command(["status"])
+        argv = captured[0]
+        self.assertEqual(argv[argv.index("cli") + 1:argv.index("cli") + 3],
+                         ["--server", "https://test.localhost:8443"])
+
+    def test_explicit_server_flag_is_not_duplicated(self) -> None:
+        captured: list[list[str]] = []
+        dev = import_dev(captured)
+        dev.cli_command(["--server", "https://other.host:9443", "status"])
+        argv = captured[0]
+        self.assertEqual(argv.count("--server"), 1)
+        self.assertIn("https://other.host:9443", argv)
+
 
 if __name__ == "__main__":
     unittest.main()
