@@ -184,7 +184,7 @@ if (
       `${provenance.surface.administrativeOperations}`,
   );
 }
-if (provenance.upstreamTag !== undefined && !provenance.upstreamCommit) {
+if (provenance.upstreamTag && !provenance.upstreamCommit) {
   fail("provenance names an upstream tag without the reviewed commit");
 }
 

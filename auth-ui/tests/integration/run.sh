@@ -40,6 +40,8 @@ GOOGLE_ISSUER="https://google-fixture.test"
 VOLUME_PATH="$STATE/volume"
 DB_NAME="melodee_test_root"
 DB_URL="postgres://melodee@127.0.0.1:${PG_PORT}/${DB_NAME}"
+APP_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+APP_URL="postgres://melodee_app:${APP_PASSWORD}@127.0.0.1:${PG_PORT}/${DB_NAME}"
 
 for command in docker psql openssl certutil cargo node npm curl git; do
   command -v "$command" >/dev/null 2>&1 || {
@@ -119,7 +121,7 @@ docker run -d --name "$PG_NAME" \
   -e POSTGRES_USER=melodee \
   -e POSTGRES_HOST_AUTH_METHOD=trust \
   -e POSTGRES_DB="$DB_NAME" \
-  -p "${PG_PORT}:5432" postgres:18-alpine >/dev/null
+  -p "${PG_PORT}:5432" postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3 >/dev/null
 for _ in $(seq 1 60); do
   pg_isready -h 127.0.0.1 -p "$PG_PORT" -U melodee >/dev/null 2>&1 && break
   sleep 1
@@ -212,7 +214,7 @@ curl -fsS "http://127.0.0.1:${GOOGLE_HTTP_PORT}/health" >/dev/null || {
 
 printf 'integration: starting real API with Google and WebAuthn fixtures\n'
 env \
-  MELODEE_DATABASE_URL="$DB_URL" \
+  MELODEE_DATABASE_URL="$APP_URL" \
   MELODEE_HTTP_BIND="127.0.0.1:${API_PORT}" \
   MELODEE_PUBLIC_BASE_URL="https://localhost:${UI_PORT}" \
   MELODEE_SMTP_HOST=127.0.0.1 \

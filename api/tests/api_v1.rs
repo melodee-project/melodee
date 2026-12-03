@@ -15088,11 +15088,30 @@ async fn published_contract_documents_search_and_session_shapes() {
         .find(|parameter| parameter["name"] == "limit")
         .expect("limit parameter");
     assert_eq!(limit["schema"]["type"], "integer");
-    // Additive response fields must not be required for legacy decoders.
+    // The runtime always serializes the continuation structure, so it remains a
+    // required response guarantee rather than an optional additive field.
     let search_required = document["components"]["schemas"]["Search"]["required"]
         .as_array()
         .expect("search required");
-    assert!(!search_required.iter().any(|value| value == "nextCursors"));
+    assert!(search_required.iter().any(|value| value == "nextCursors"));
+    // Track detail always returns credits, memberships, truncation and revision.
+    let track_detail_required = document["components"]["schemas"]["TrackDetail"]["allOf"][1]
+        ["required"]
+        .as_array()
+        .expect("TrackDetail required");
+    for field in [
+        "credits",
+        "genres",
+        "membershipTotal",
+        "memberships",
+        "membershipsTruncated",
+        "revision",
+    ] {
+        assert!(
+            track_detail_required.iter().any(|value| value == field),
+            "TrackDetail required field {field} missing"
+        );
+    }
     // The session list response is no longer schema-less.
     let sessions_schema = &document["paths"]["/api/v1/auth/sessions"]["get"]["responses"]["200"]["content"]
         ["application/json"]["schema"];

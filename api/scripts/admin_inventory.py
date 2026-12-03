@@ -8,6 +8,7 @@ This is a contract inventory, not a test fixture.
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 
@@ -59,7 +60,11 @@ def classify(path: str, method: str) -> tuple[str, str]:
     )
 
 
-def main() -> None:
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true",
+                        help="fail when the committed inventory is stale")
+    args = parser.parse_args()
     document = json.loads(ARTIFACT.read_text())
     operations = []
     for path, item in document["paths"].items():
@@ -90,9 +95,8 @@ def main() -> None:
         },
         "operations": operations,
     }
-    (ROOT / "design" / "evidence" / "implementation" / "admin-operation-inventory.json").write_text(
-        json.dumps(inventory, indent=2) + "\n"
-    )
+    json_target = ROOT / "design" / "evidence" / "implementation" / "admin-operation-inventory.json"
+    json_content = json.dumps(inventory, indent=2) + "\n"
     lines = [
         "# Administrative operation inventory",
         "",
@@ -110,11 +114,24 @@ def main() -> None:
             f"| `{row['operationId']}` | {row['method']} | `{row['path']}` "
             f"| `{row['scope']}` | `{row['capability']}` |"
         )
-    (ROOT / "design" / "evidence" / "implementation" / "admin-operation-inventory.md").write_text(
-        "\n".join(lines) + "\n"
+    markdown_target = (
+        ROOT / "design" / "evidence" / "implementation" / "admin-operation-inventory.md"
     )
+    markdown_content = "\n".join(lines) + "\n"
+    if args.check:
+        stale = [str(target.relative_to(ROOT)) for target, content in (
+            (json_target, json_content), (markdown_target, markdown_content))
+            if not target.is_file() or target.read_text(encoding="utf-8") != content]
+        if stale:
+            print("admin-inventory: stale: " + ", ".join(stale))
+            return 1
+        print(f"admin-inventory: current ({len(operations)} operations)")
+        return 0
+    json_target.write_text(json_content, encoding="utf-8")
+    markdown_target.write_text(markdown_content, encoding="utf-8")
     print(json.dumps({"total": len(operations), "byScope": inventory["byScope"]}))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -48,9 +48,7 @@ test("authenticated shell reads the real API and matches the served contract", a
   );
   expect(served.ok()).toBe(true);
   const servedBytes = await served.body();
-  expect(createHash("sha256").update(servedBytes).digest("hex")).toBe(
-    CONTRACT_SHA256,
-  );
+  expect(createHash("sha256").update(servedBytes).digest("hex")).toBe(CONTRACT_SHA256);
   const servedContract = JSON.parse(servedBytes.toString("utf8")) as {
     info: { version: string };
   };
@@ -532,9 +530,10 @@ test("sign-out revokes the server session and closes every same-origin tab", asy
 
   // The other tab receives the shared invalidation and must not keep protected
   // navigation or content.
-  await expect(
-    second.getByRole("navigation", { name: "Administration" }),
-  ).toHaveCount(0, { timeout: 15_000 });
+  await expect(second.getByRole("navigation", { name: "Administration" })).toHaveCount(
+    0,
+    { timeout: 15_000 },
+  );
 
   const denied = await context.request.get(
     `${process.env.INTEGRATION_API_BASE}/api/v1/capabilities`,

@@ -37,8 +37,11 @@ for (const [label, actual, expected] of [
 }
 if (!metadata.releaseStatus || !metadata.publication)
   fail("release status is incomplete");
-if (!/^[0-9a-f]{40}$/.test(metadata.apiUpstreamCommit))
-  fail("API commit is not a full SHA");
+if (
+  metadata.apiUpstreamCommit !== null &&
+  !/^[0-9a-f]{40}$/.test(metadata.apiUpstreamCommit)
+)
+  fail("API commit is not a full SHA or null for a consolidated content origin");
 if (
   provenance.publicationStatus === "published" ||
   provenance.productionQualification === "qualified"
