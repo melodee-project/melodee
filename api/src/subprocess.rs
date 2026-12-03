@@ -340,6 +340,19 @@ mod tests {
 
     #[cfg(unix)]
     fn process_alive(pid: &str) -> bool {
+        // A SIGKILLED process can linger as a zombie until its reaper collects
+        // it, and `kill -0` succeeds on a zombie. A zombie runs nothing and
+        // holds no pipes or memory, so it has not survived the cancellation
+        // boundary; count only a live (non-zombie) process as alive. Platforms
+        // without procfs fall back to the kill probe.
+        if let Ok(stat) = std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+            // Format: "pid (comm) state ..."; comm may contain spaces and
+            // parentheses, so parse after the final ')'.
+            return match stat.rsplit_once(')') {
+                Some((_, rest)) => !rest.trim_start().starts_with('Z'),
+                None => true,
+            };
+        }
         Command::new("sh")
             .args(["-c", "kill -0 \"$1\" 2>/dev/null", "sh", pid])
             .status()
