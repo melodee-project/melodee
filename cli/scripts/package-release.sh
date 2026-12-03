@@ -91,6 +91,8 @@ for shell in bash zsh fish elvish powershell; do
 done
 (
   cd "$stage"
+  # shellcheck disable=SC2094  # the digest file is excluded from its own input by
+  # the -name guard, and sort buffers every entry before xargs writes it
   find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
 )
 tar --sort=name --mtime="@${epoch}" --owner=0 --group=0 --numeric-owner \

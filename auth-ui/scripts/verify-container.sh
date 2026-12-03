@@ -60,6 +60,7 @@ if [ "$READY" != yes ]; then
 fi
 
 LABELS="$(docker inspect "$IMAGE" --format '{{json .Config.Labels}}')"
+# shellcheck disable=SC2016  # quoted node script; values arrive via EXPECTED_* env
 EXPECTED_VERSION="$VERSION" EXPECTED_CONTRACT="$CONTRACT" node -e '
   const labels = JSON.parse(process.argv[1]);
   const required = {
@@ -92,6 +93,7 @@ done
 printf 'container-check: security headers OK\n'
 
 VERSION_JSON="$(curl -fsS --cacert "$STATE/tls/ca.crt" "https://localhost:${PORT}/version.json")"
+# shellcheck disable=SC2016  # quoted node script; values arrive via EXPECTED_* env
 printf '%s' "$VERSION_JSON" | EXPECTED_VERSION="$VERSION" EXPECTED_CONTRACT="$CONTRACT" node -e '
   let data = "";
   process.stdin.on("data", (chunk) => (data += chunk));

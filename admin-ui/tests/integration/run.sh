@@ -21,6 +21,7 @@ ui_port="${MELODEE_INTEGRATION_UI_PORT:-5174}"
 api_pid=""
 ui_pid=""
 
+# shellcheck disable=SC2329  # invoked indirectly by the trap below
 cleanup() {
   if [ -n "$ui_pid" ]; then
     kill -- -"$ui_pid" 2>/dev/null || kill "$ui_pid" 2>/dev/null || true

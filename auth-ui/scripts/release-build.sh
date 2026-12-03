@@ -7,7 +7,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 VERSION="$(tr -d '\n' < VERSION)"
-METADATA="release-metadata.json"
 CONTRACT="$(
   node -e 'process.stdout.write(require("./release-metadata.json").supportedApiContract)'
 )"
@@ -40,6 +39,8 @@ docker build \
   "$ROOT"
 
 printf 'release: verifying OCI labels and emitted version metadata\n'
+# shellcheck disable=SC2016  # the node script below is single-quoted on purpose;
+# the expected values reach it through the exported EXPECTED_* environment
 docker inspect "$IMAGE" --format '{{json .Config.Labels}}' | EXPECTED_VERSION="$VERSION" EXPECTED_CONTRACT="$CONTRACT" node -e '
   let data = "";
   process.stdin.on("data", (chunk) => (data += chunk));

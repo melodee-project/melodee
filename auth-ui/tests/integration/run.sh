@@ -57,7 +57,7 @@ esac
 REUSE_STATE="${MELODEE_REUSE_STATE:-0}"
 if [ "$REUSE_STATE" = "1" ] && [ -x "$STATE/target/api/release/melodee-api" ]; then
   printf 'integration: reusing retained API build and exported source\n'
-  rm -rf "$STATE/evidence" "$STATE/report" "$STATE/home"
+  rm -rf "${STATE:?}/evidence" "${STATE:?}/report" "${STATE:?}/home"
 else
   rm -rf "$STATE"
 fi
@@ -315,7 +315,7 @@ set +e
     NODE_EXTRA_CA_CERTS="$STATE/tls/ca.crt" \
     HOME="$STATE/home" \
     PLAYWRIGHT_BROWSERS_PATH="${ORIGINAL_HOME}/.cache/ms-playwright" \
-    npx playwright test --config playwright.config.ts ${MELODEE_PLAYWRIGHT_TARGET:-}
+    npx playwright test --config playwright.config.ts ${MELODEE_PLAYWRIGHT_TARGET:+"$MELODEE_PLAYWRIGHT_TARGET"}
 )
 PLAYWRIGHT_STATUS=$?
 set -e

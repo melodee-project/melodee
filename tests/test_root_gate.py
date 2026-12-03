@@ -53,13 +53,21 @@ class RootLintGateTests(unittest.TestCase):
             self.assertEqual(self.gate.lint_checks(), 1)
 
     def test_shellcheck_finding_fails_the_aggregate(self):
+        calls = []
+
         def which(name):
             return f"/usr/bin/{name}"
 
+        def run(command, *args, **kwargs):
+            calls.append(command)
+            # ruff and git ls-files succeed; the shellcheck invocation fails.
+            return SimpleNamespace(returncode=1 if command[0] == "shellcheck" else 0,
+                                   stderr="", stdout="")
+
         with mock.patch.object(self.gate.shutil, "which", side_effect=which), \
-                mock.patch.object(self.gate.subprocess, "run",
-                                  return_value=SimpleNamespace(returncode=1)):
+                mock.patch.object(self.gate.subprocess, "run", side_effect=run):
             self.assertEqual(self.gate.lint_checks(), 1)
+        self.assertTrue(any(call[0] == "shellcheck" for call in calls))
 
     def test_clean_lint_passes(self):
         def which(name):
@@ -67,8 +75,99 @@ class RootLintGateTests(unittest.TestCase):
 
         with mock.patch.object(self.gate.shutil, "which", side_effect=which), \
                 mock.patch.object(self.gate.subprocess, "run",
-                                  return_value=SimpleNamespace(returncode=0)):
+                                  return_value=SimpleNamespace(returncode=0, stderr="", stdout="")):
             self.assertEqual(self.gate.lint_checks(), 0)
+
+    def test_shell_lint_covers_every_tracked_shell_script(self):
+        targets = self.gate.shell_lint_targets(self.gate.ROOT)
+        for expected in ("melodee", "scripts/dev", ".githooks/pre-commit", "api/scripts/dev-db.sh",
+                         "auth-ui/tests/integration/run.sh", "admin-ui/tests/integration/run.sh"):
+            self.assertIn(expected, targets)
+        self.assertEqual(len(targets), len(set(targets)))
+
+
+class SecretScanTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = load_root_gate()
+
+    def test_planted_credential_is_detected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "config").mkdir()
+            token = "gh" + "p" + "_" + "A" * 24  # assembled at runtime, never literal
+            (root / "config" / "app.py").write_text(f"KEY = {token!r}\n", encoding="utf-8")
+            problems = self.gate.secret_problems(root, ["config/app.py"])
+        self.assertEqual(len(problems), 1)
+        self.assertIn("config/app.py", problems[0])
+
+    def test_clean_tree_scans_clean(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "README.md").write_text("# melodee\nNo secrets here.\n", encoding="utf-8")
+            (root / "blob.bin").write_bytes(b"\x00binary\x00" + b"x" * 100)
+            self.assertEqual(self.gate.secret_problems(root, ["README.md", "blob.bin"]), [])
+
+    def test_current_repository_is_scanned_clean(self):
+        files = self.gate.tracked_files(self.gate.ROOT)
+        self.assertGreater(len(files), 100)
+        self.assertEqual(self.gate.secret_problems(self.gate.ROOT, files), [])
+
+
+class ApiGateHarnessTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = load_root_gate()
+        self.args = SimpleNamespace(ci=False, components_fast=False,
+                                    component=None, require_compose=False, require_nginx=False)
+
+    def test_harness_wraps_the_api_gate_when_a_disposable_database_exists(self):
+        command = self.gate.component_command("api", self.args, harness=True)
+        self.assertEqual(command, ["bash", "scripts/dev-db.sh", "exec",
+                                   "python3", "scripts/do-prechecks.py"])
+
+    def test_api_gate_still_runs_without_a_harness(self):
+        command = self.gate.component_command("api", self.args, harness=False)
+        self.assertEqual(command, ["python3", "scripts/do-prechecks.py"])
+
+    def test_harness_detection_follows_environment(self):
+        with mock.patch.object(self.gate.shutil, "which", return_value=None), \
+                mock.patch.dict(self.gate.os.environ, {}, clear=True):
+            self.assertFalse(self.gate.api_db_harness_available())
+        with mock.patch.dict(self.gate.os.environ,
+                             {"MELODEE_TEST_DATABASE_URL": "postgres://x/melodee_test_x"}):
+            self.assertTrue(self.gate.api_db_harness_available())
+
+    def test_ci_mode_refuses_an_api_gate_without_a_database(self):
+        args = SimpleNamespace(**{**vars(self.args), "ci": True})
+        with mock.patch.object(self.gate, "api_db_harness_available", return_value=False), \
+                mock.patch.object(self.gate, "run_component") as run_component:
+            self.assertEqual(self.gate.component_checks(args), 1)
+        run_component.assert_not_called()
+
+
+class CoverageRollupTests(unittest.TestCase):
+    def setUp(self):
+        self.gate = load_root_gate()
+
+    def test_gap_lines_are_collected_and_nothing_else(self):
+        lines = ["[5/36] SKIP suite:soak   suite is implemented … coverage gap, not a pass.\n",
+                 "[6/36] PASS advisories\n"]
+        self.assertEqual(len(self.gate.coverage_gaps(lines)), 1)
+
+    def test_ci_fails_when_component_gates_report_gaps(self):
+        args = SimpleNamespace(ci=True, components_fast=False, component=["cli"],
+                               require_compose=False, require_nginx=False)
+        with mock.patch.object(self.gate, "api_db_harness_available", return_value=True), \
+                mock.patch.object(self.gate, "run_component",
+                                  return_value=(0, ["this is a coverage gap"])):
+            self.assertEqual(self.gate.component_checks(args), 1)
+
+    def test_local_mode_passes_with_a_visible_gap_rollup(self):
+        args = SimpleNamespace(ci=False, components_fast=False, component=["cli"],
+                               require_compose=False, require_nginx=False)
+        with mock.patch.object(self.gate, "api_db_harness_available", return_value=True), \
+                mock.patch.object(self.gate, "run_component",
+                                  return_value=(0, ["this is a coverage gap"])):
+            self.assertEqual(self.gate.component_checks(args), 0)
 
 
 class GeneratedContractManifestTests(unittest.TestCase):

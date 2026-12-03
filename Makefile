@@ -17,8 +17,11 @@ PYTHON ?= python3
 
 help:
 	@printf 'Melodee repository make targets\n\n'
-	@printf '  make check          local quality gate: distribution checks plus component gates\n'
-	@printf '  make check-ci       CI quality gate (requires docker compose and nginx)\n'
+	@printf '  make check          local gate: distribution checks + every component gate (API gate\n'
+	@printf '                        under its disposable-DB harness when available; gaps are rolled up)\n'
+	@printf '  make check-ci       strict aggregate gate: forwards --ci, fails on missing tools,\n'
+	@printf '                        compose/nginx or any component coverage gap; hosted CI runs the\n'
+	@printf '                        per-component workflows with services plus the distribution checks\n'
 	@printf '  make check-fast     quick iteration subset; never the completion gate\n'
 	@printf '  make test           distribution unit tests\n'
 	@printf '  make static         Markdown link and nginx configuration checks\n'

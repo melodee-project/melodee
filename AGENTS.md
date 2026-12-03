@@ -76,7 +76,12 @@ component images or create an application release.
 
 ```sh
 make check            # local quality gate: distribution checks + every component gate
-make check-ci         # CI gate; requires docker compose and nginx
+                      # (the API gate runs under its disposable-DB harness when initdb or
+                      #  MELODEE_TEST_DATABASE_URL is available; otherwise the database suites
+                      #  report coverage gaps and the root gate prints a coverage rollup)
+make check-ci         # strict aggregate gate: forwards --ci and fails on any component
+                      #  coverage gap; requires docker compose and nginx. Hosted CI runs the
+                      #  per-component workflows (with services) plus the distribution checks
 make check-fast       # iteration only; never the completion gate
 make test             # distribution unit tests
 make contracts-check  # contract drift
