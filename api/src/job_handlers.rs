@@ -1499,7 +1499,10 @@ pub fn auto_ingest_signature(
 ///
 /// # Errors
 /// Returns a stable reason code when a path is unsafe or the scan exceeds its
-/// bounds; a missing drop directory is created, not an error.
+/// bounds; a missing drop directory is created group-writable (mode 2770 with
+/// setgid), not an error. The container user owns a created drop directory, so
+/// it must stay group-writable or the operator could never drop a release into
+/// the very folder the watcher watches.
 pub fn scan_auto_ingest_drop(
     volume_root: &std::path::Path,
     drop_directory: &str,
@@ -1514,7 +1517,16 @@ pub fn scan_auto_ingest_drop(
         }
         drop = next;
     }
+    let drop_existed = drop.exists();
     std::fs::create_dir_all(&drop).map_err(|_| "job.source.missing")?;
+    if !drop_existed {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&drop, std::fs::Permissions::from_mode(0o2770))
+                .map_err(|_| "job.source.missing")?;
+        }
+    }
     // Candidates are named from the inbound root, so a release discovered at
     // any drop nesting depth is addressable by the ingest job argument.
     let drop_relative = drop
@@ -2059,6 +2071,26 @@ mod tests {
         fixture.write("drop/other.txt", b"notes");
         let third = auto_ingest_signature(&fixture.root.join("drop")).expect("signature");
         assert_ne!(second, third, "non-audio files are part of the release");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_creates_a_missing_drop_directory_group_writable() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let fixture = WatcherFixture::create();
+        // `inbound` exists but `incoming` does not: the scan creates it as the
+        // container user, and a default 0755 would lock the host operator out
+        // of the drop box (exactly the overmounted-inbound bug).
+        scan_auto_ingest_drop(&fixture.root, "incoming").expect("scan");
+        let mode = std::fs::metadata(fixture.root.join("inbound/incoming"))
+            .expect("drop directory")
+            .permissions()
+            .mode();
+        assert_eq!(
+            mode & 0o7777,
+            0o2770,
+            "a container-created drop directory must be group-writable with setgid"
+        );
     }
 
     #[test]

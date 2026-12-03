@@ -235,6 +235,7 @@ def configure(force: bool = False) -> None:
         DEV / "data",
         DEV / "data/library",
         DEV / "data/library/inbound",
+        DEV / "data/library/inbound/incoming",
         DEV / "data/library/objects",
         DEV / "data/library/.staging",
         DEV / "secrets",
@@ -561,11 +562,32 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
             "-v", "ON_ERROR_STOP=1", "-c", sql, capture=True)
 
 
+def ensure_drop_directory() -> None:
+    """Keep the auto-ingest drop directory usable by the operator.
+
+    The API watcher creates inbound/incoming when missing, owned by the
+    container user; if that happens first, the host user cannot drop releases
+    into it. The dev launcher owns this disposable tree, so it pre-creates the
+    folder and repairs a drop box the operator can still take back ownership
+    of. A directory owned by someone else gets an exact repair command.
+    """
+    drop = DEV / "data/library/inbound/incoming"
+    drop.mkdir(parents=True, exist_ok=True)
+    if not os.access(drop, os.W_OK):
+        fail(
+            f"{drop} is not writable by uid {os.getuid()} "
+            "(the API container probably created it before the launcher did)",
+            f"repair it once with: sudo chown {os.getuid()}:{os.getgid()} {drop}",
+        )
+    drop.chmod(0o2775)
+
+
 def up(no_build: bool = False) -> None:
     require_ports()
     if not ENV_FILE.exists():
         configure()
     ensure_app_credential()
+    ensure_drop_directory()
     if not no_build:
         present = existing_images()
         missing = [component for component in SERVICES if component not in present]

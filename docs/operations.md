@@ -79,9 +79,15 @@ Every active volume has an `auto_ingest` watcher — an ordinary scheduled job
 installed automatically once and listed in Admin UI → Operations → Schedules
 (kind `auto_ingest`, payload names the volume and the drop directory). Each
 scan looks inside the volume's inbound drop directory (by default
-`/media/library/inbound/incoming`, created on first scan) for release
-directories — folders containing audio files — and queues the normal ingest
-job for every new or changed folder. Nothing else is different: the same
+`/media/library/inbound/incoming`) for release directories — folders
+containing audio files — and queues the normal ingest job for every new or
+changed folder. A drop directory that does not exist yet is created on the
+first scan group-writable (mode `2770`, setgid): the API service user owns
+it, and members of the storage group keep write access, so the operator can
+always drop folders in. If your drop folder is owned by another user (for
+example created before this rule existed), repair it with
+`chown <service-user>:<storage-group> -R` (the dev launcher does this for
+its own disposable tree automatically). Nothing else is different: the same
 validation, exact-duplicate merging and job diagnostics apply, originals are
 never deleted, and manual ingestion stays available.
 

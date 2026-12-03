@@ -422,6 +422,8 @@ def stage_auto_ingest(token: str, admin: str) -> None:
         fail("no fixture album available for the automatic ingestion drop")
     drop = DEV / "data/library/inbound/incoming" / f"{artist} - {album}"
     drop.mkdir(parents=True, exist_ok=True)
+    # group-writable so the container's storage group can consume what we drop
+    os.chmod(drop, 0o2775)
     tracks = sorted(source.glob("*.mp3"))
     if not tracks:
         fail("fixture album has no audio to re-tag for the automatic ingestion drop")
