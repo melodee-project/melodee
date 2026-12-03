@@ -610,7 +610,7 @@ pub fn prepare_and_publish_verified_in(
             )
         }
         Preparation::Normalize => {
-            let output = workspace.join("normalized.mp3");
+            let output = workspace.join(scratch_name("normalized"));
             let published_facts =
                 normalize_verified_with_cancel(source, source_facts, &output, &|| false)?;
             let (published, digest) = publish_file(volume, owner_epoch, &output, MediaFormat::Mp3)?;
@@ -766,9 +766,22 @@ pub async fn prepare_and_publish_task_verified(
 }
 
 /// A temporary media working directory that cleans itself up.
+///
+/// Each ingest/normalize operation owns its `WorkDir` exclusively (production
+/// job handlers create one per job); normalization scratch names are unique
+/// per call so operations that ever share a directory cannot clobber each
+/// other's scratch files.
 #[derive(Debug)]
 pub struct WorkDir {
     path: PathBuf,
+}
+
+/// Collision-resistant scratch file name inside a [`WorkDir`].
+fn scratch_name(prefix: &str) -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_nanos());
+    format!("{prefix}-{}-{nanos:x}.mp3", std::process::id())
 }
 
 impl WorkDir {

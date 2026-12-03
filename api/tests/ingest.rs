@@ -776,7 +776,11 @@ async fn same_title_with_a_different_performance_artist_is_a_new_track() {
 async fn concurrent_imports_converge_on_one_identity() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "concurrent").await;
-    let workspace = WorkDir::create("concurrent").expect("workspace");
+    // Production ingest jobs each own a private scratch workspace (see
+    // job_handlers.rs); sharing one across concurrent ingests would let the
+    // two normalization passes clobber the same scratch file.
+    let left_workspace = WorkDir::create("concurrent-left").expect("left workspace");
+    let right_workspace = WorkDir::create("concurrent-right").expect("right workspace");
     let now = Timestamp::from_millis(1_700_000_000_000);
     let tone = space.tone("same.wav", 440, 2);
 
@@ -809,7 +813,7 @@ async fn concurrent_imports_converge_on_one_identity() {
             space.volume_id,
             space.volume.owner_epoch(),
             &first,
-            &workspace,
+            &left_workspace,
             now,
         ),
         pipeline::ingest_release(
@@ -818,7 +822,7 @@ async fn concurrent_imports_converge_on_one_identity() {
             space.volume_id,
             space.volume.owner_epoch(),
             &second,
-            &workspace,
+            &right_workspace,
             now,
         )
     );
