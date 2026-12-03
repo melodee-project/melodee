@@ -23,6 +23,11 @@ left by the preceding round.
   endurance run. Evidence is under `design/evidence/`.
 - **Verification:** API 35/35, Admin UI real-stack 17/17 plus scale 3/3, Auth UI
   6/6 twice, contracts/versions PASS, restricted database role verified.
+- **Tooling:** `./scripts/dev` now loads the Compose project and loopback ports
+  from the private `dev/dev.env` when they are not exported. Previously a plain
+  `./scripts/dev status` used 8443/8025 and could probe an unrelated process
+  instead of the configured 9443/9025 stack. Added regression tests for
+  dev.env precedence and one-off environment overrides.
 
 ## Unreleased — independent-review closure and integrated acceptance (2026-12-02)
 

@@ -27,24 +27,69 @@ import provenance  # noqa: E402  (repository-local build provenance helper)
 
 ROOT = Path(__file__).resolve().parent.parent
 DEV = ROOT / "dev"
-ENV_FILE = DEV / "dev.env"
+ENV_FILE = Path(os.environ.get("MELODEE_DEV_ENV_FILE") or DEV / "dev.env")
 COMPOSE_FILE = ROOT / "compose.dev.yaml"
+
+
+def read_env() -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not ENV_FILE.exists():
+        return values
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+# The private dev.env is the durable source for the project namespace and
+# loopback ports. A command-line environment value still wins for one-off
+# overrides, but a plain `./scripts/dev status` must probe the ports the stack
+# actually uses (previously it fell back to 8443/8025 and reported a healthy
+# stack as unreachable).
+_SETTINGS = read_env()
 # A dedicated development namespace and non-conflicting ports can be selected
 # without touching an existing installation:
 #   MELODEE_DEV_PROJECT=melodee-baseline MELODEE_DEV_EDGE_PORT=9443 \
 #   MELODEE_DEV_MAILPIT_PORT=9025 ./scripts/dev up
-PROJECT = os.environ.get("MELODEE_DEV_PROJECT") or "melodee-dev"
-IMAGE_PREFIX = os.environ.get("MELODEE_DEV_IMAGE_PREFIX") or PROJECT
+PROJECT = (
+    os.environ.get("MELODEE_DEV_PROJECT")
+    or _SETTINGS.get("COMPOSE_PROJECT_NAME")
+    or "melodee-dev"
+)
+IMAGE_PREFIX = (
+    os.environ.get("MELODEE_DEV_IMAGE_PREFIX")
+    or _SETTINGS.get("MELODEE_DEV_IMAGE_PREFIX")
+    or PROJECT
+)
 DEFAULT_HOST = "melodee.localhost"
-EDGE_PORT = int(os.environ.get("MELODEE_DEV_EDGE_PORT") or 8443)
-MAILPIT_PORT = int(os.environ.get("MELODEE_DEV_MAILPIT_PORT") or 8025)
+EDGE_PORT = int(
+    os.environ.get("MELODEE_DEV_EDGE_PORT")
+    or _SETTINGS.get("MELODEE_DEV_EDGE_PORT")
+    or 8443
+)
+MAILPIT_PORT = int(
+    os.environ.get("MELODEE_DEV_MAILPIT_PORT")
+    or _SETTINGS.get("MELODEE_DEV_MAILPIT_PORT")
+    or 8025
+)
 # Component source locations inside this repository. The environment overrides
 # stay for a renamed checkout directory; no source lives outside this repository.
 COMPONENTS = {
-    "api": Path(os.environ.get("MELODEE_API_SRC") or ROOT / "api"),
-    "admin-ui": Path(os.environ.get("MELODEE_ADMIN_UI_SRC") or ROOT / "admin-ui"),
-    "auth-ui": Path(os.environ.get("MELODEE_AUTH_UI_SRC") or ROOT / "auth-ui"),
-    "cli": Path(os.environ.get("MELODEE_CLI_SRC") or ROOT / "cli"),
+    "api": Path(os.environ.get("MELODEE_API_SRC") or _SETTINGS.get("MELODEE_API_SRC") or ROOT / "api"),
+    "admin-ui": Path(
+        os.environ.get("MELODEE_ADMIN_UI_SRC")
+        or _SETTINGS.get("MELODEE_ADMIN_UI_SRC")
+        or ROOT / "admin-ui"
+    ),
+    "auth-ui": Path(
+        os.environ.get("MELODEE_AUTH_UI_SRC")
+        or _SETTINGS.get("MELODEE_AUTH_UI_SRC")
+        or ROOT / "auth-ui"
+    ),
+    "cli": Path(os.environ.get("MELODEE_CLI_SRC") or _SETTINGS.get("MELODEE_CLI_SRC") or ROOT / "cli"),
 }
 SERVICES = {
     "api": "api",
@@ -122,19 +167,6 @@ def compose(*args: str, capture: bool = False, check: bool = True,
 
 def image_tag(component: str) -> str:
     return f"{IMAGE_PREFIX}/{component}:local"
-
-
-def read_env() -> dict[str, str]:
-    values: dict[str, str] = {}
-    if not ENV_FILE.exists():
-        return values
-    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip()
-    return values
 
 
 def write_private(path: Path, content: str, mode: int = 0o600) -> None:
