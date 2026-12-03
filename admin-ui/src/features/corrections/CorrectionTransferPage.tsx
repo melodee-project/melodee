@@ -21,6 +21,7 @@ import {
 } from "../../design-system/layout";
 import { AsyncBoundary, MutationError } from "../../design-system/AsyncBoundary";
 import { Button } from "../../design-system/Button";
+import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { formatCount, formatDateTime } from "../../shared/format";
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -62,14 +63,25 @@ export function CorrectionTransferPage() {
   const [document, setDocument] = useState<CorrectionDocument | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [report, setReport] = useState<CorrectionImportReport | null>(null);
+  const [reviewedDigest, setReviewedDigest] = useState<string | null>(null);
   const dryRun = useMutation((value: CorrectionDocument) =>
     importCorrections(value, true),
   );
+  const apply = useMutation((value: CorrectionDocument) =>
+    importCorrections(value, false),
+  );
+  const [confirmApply, setConfirmApply] = useState(false);
   const { notify } = useToast();
+  const documentDigest = document ? JSON.stringify(document) : null;
+  const reviewed =
+    Boolean(report?.dryRun) &&
+    reviewedDigest !== null &&
+    documentDigest === reviewedDigest;
 
   const onFile = async (file: File | undefined) => {
     setFileError(null);
     setReport(null);
+    setReviewedDigest(null);
     setDocument(null);
     if (!file) return;
     if (file.size > MAX_FILE_BYTES) {
@@ -83,7 +95,7 @@ export function CorrectionTransferPage() {
       file.type !== "application/json"
     ) {
       setFileError(
-        "Select a JSON correction document. This endpoint does not accept arbitrary files.",
+        "Select a JSON correction document. Other file types are not accepted.",
       );
       return;
     }
@@ -221,9 +233,11 @@ export function CorrectionTransferPage() {
                     disabled={Boolean(catalogDenied)}
                     onClick={async () => {
                       if (!document) return;
+                      const reviewedValue = JSON.stringify(document);
                       const value = await dryRun.run(document);
                       if (value) {
                         setReport(value);
+                        setReviewedDigest(reviewedValue);
                         notify({
                           tone: "success",
                           title: "Dry run complete",
@@ -235,12 +249,20 @@ export function CorrectionTransferPage() {
                     Validate (dry run)
                   </Button>
                   <Button
-                    disabled
-                    title="Apply remains disabled until the pinned OpenAPI documents preview/dry-run semantics"
+                    variant="primary"
+                    icon={<IconUpload size={15} />}
+                    disabled={Boolean(catalogDenied) || !reviewed}
+                    aria-describedby="apply-import-help"
+                    onClick={() => setConfirmApply(true)}
                   >
-                    Apply import (disabled)
+                    Apply import
                   </Button>
                 </div>
+                <small id="apply-import-help" className="form-note">
+                  {reviewed
+                    ? "Document reviewed: apply is bound to this exact dry-run result."
+                    : "Run the validation dry run first; apply stays unavailable until this exact document has been reviewed."}
+                </small>
               </>
             ) : null}
           </Panel>
@@ -272,27 +294,23 @@ export function CorrectionTransferPage() {
 
         <div className="stack">
           <Panel title="Contract status" icon={<IconAlertTriangle size={17} />}>
-            <Notice tone="warning" title="Apply is gated">
+            <Notice tone="success" title="Preview and apply are enabled">
               <p>
-                <span className="mono">adminImportCorrections</span> publishes a{" "}
-                <span className="mono">CorrectionDocument</span> request body but no
-                documented dry-run query parameter or preview semantics. The committed
-                server implementation accepts <span className="mono">?dryRun=true</span>
-                ; the UI uses that implementation evidence only for a validation dry
-                run.
+                <span className="mono">adminImportCorrections</span> now publishes the{" "}
+                <span className="mono">dryRun</span> query parameter and the{" "}
+                <span className="mono">CorrectionImportReport</span> response. Apply
+                stays disabled until a dry run has returned{" "}
+                <span className="mono">dryRun: true</span> for the loaded document, so
+                an unreviewed write cannot be submitted.
               </p>
               <p>
-                Applying records remains disabled until the contract publishes explicit
-                preview semantics. This state is recorded in{" "}
-                <span className="mono">
-                  design/evidence/implementation/contract-gaps.md
-                </span>
-                .
+                Validation failure, a stale lock/decision conflict and forbidden access
+                are shown from the real API response; no placeholder reports success.
               </p>
             </Notice>
             <p className="muted-block">
-              No fake dry run is performed in the browser. The dry-run counts above come
-              from the API response.
+              The dry-run counts above come from the API response, not from a browser
+              simulation.
             </p>
           </Panel>
           <Panel title="Portable corrections">
@@ -305,6 +323,39 @@ export function CorrectionTransferPage() {
           </Panel>
         </div>
       </div>
+      <ConfirmDialog
+        opened={confirmApply}
+        title="Apply this correction document?"
+        intro="The server will create the correction records in one import. The dry-run preview above is the review; applying is a real write and is not reversible by re-importing."
+        entity={{
+          label: "Document",
+          value: `${countSection(document ?? ({} as CorrectionDocument), "aliases")} aliases · ${countSection(document ?? ({} as CorrectionDocument), "fieldLocks")} locks · ${countSection(document ?? ({} as CorrectionDocument), "merges")} merges`,
+        }}
+        confirmLabel="Apply import"
+        pending={apply.pending}
+        error={apply.error}
+        onCancel={() => {
+          setConfirmApply(false);
+          apply.reset();
+        }}
+        onConfirm={async () => {
+          if (!document) return;
+          const value = await apply.run(document);
+          if (value) {
+            setReport(value);
+            setConfirmApply(false);
+            notify({
+              tone: "success",
+              title: "Correction import applied",
+              message: `Dry run: ${value.dryRun ? "yes" : "no"}.`,
+            });
+          }
+        }}
+        onResolveConflict={() => {
+          setConfirmApply(false);
+          apply.reset();
+        }}
+      />
     </>
   );
 }

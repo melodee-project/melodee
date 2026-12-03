@@ -31,7 +31,7 @@ function StateBlock({
         {icon}
       </div>
       <h2>{title}</h2>
-      <p>{children}</p>
+      <div className="state-body">{children}</div>
       {actions ? <div className="state-actions">{actions}</div> : null}
     </div>
   );

@@ -144,6 +144,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let from = Timestamp::from_millis(at.as_millis().saturating_sub(24 * 60 * 60 * 1_000));
     let ingestion = reports::ingestion_report(db.pool(), from, at, "UTC").await?;
     let ingestion_ms = started.elapsed().as_millis();
+    // Long reporting windows: the first read may pay for the rollup, a repeated
+    // read of unchanged data must not. Each window is measured twice.
+    let mut windows = serde_json::Map::new();
+    for days in [2_u64, 30, 366] {
+        let window_from = Timestamp::from_millis(
+            at.as_millis()
+                .saturating_sub(days.saturating_mul(24 * 60 * 60 * 1_000)),
+        );
+        let mut reads = Vec::new();
+        let mut totals = serde_json::Value::Null;
+        for _ in 0..2 {
+            let read_started = Instant::now();
+            let report = reports::ingestion_report(db.pool(), window_from, at, "UTC").await?;
+            reads.push(read_started.elapsed().as_millis());
+            totals = serde_json::to_value(&report.totals)?;
+        }
+        let recompute_started = Instant::now();
+        let written = reports::recompute_ingestion(db.pool(), window_from, at, "UTC", None).await?;
+        let recompute_ms = recompute_started.elapsed().as_millis();
+        windows.insert(
+            format!("{days}d"),
+            serde_json::json!({
+                "read1Ms": reads.first().copied().unwrap_or(0),
+                "read2Ms": reads.get(1).copied().unwrap_or(0),
+                "explicitRecomputeMs": recompute_ms,
+                "rollupRowsWritten": written,
+                "totals": totals,
+            }),
+        );
+    }
     let started = Instant::now();
     let jobs = reports::job_summary(db.pool()).await?;
     let jobs_ms = started.elapsed().as_millis();
@@ -166,6 +196,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "ingestionDays": ingestion.days.len(),
             "ingestionTotals": ingestion.totals,
             "ingestionMs": ingestion_ms,
+            "ingestionWindows": windows,
             "jobsMs": jobs_ms,
             "storageMs": storage_ms,
             "contentionWorkers": contention_workers,

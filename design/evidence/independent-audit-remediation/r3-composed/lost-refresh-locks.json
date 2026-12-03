@@ -1,0 +1,55 @@
+{
+  "schema": "melodee-lost-refresh/1",
+  "origin": "https://corrective-r11-120054.localhost:18443",
+  "locks": true,
+  "externalStatus": 200,
+  "aborted": 1,
+  "responseStatuses": [],
+  "checks": [
+    {
+      "name": "Admin and Auth applications share one browser context",
+      "ok": true,
+      "detail": "https://corrective-r11-120054.localhost:18443/admin/ | https://corrective-r11-120054.localhost:18443/auth/account"
+    },
+    {
+      "name": "the browser issued a refresh and received no response",
+      "ok": true,
+      "detail": "aborted=1"
+    },
+    {
+      "name": "the upstream refresh committed while the browser was cut off",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "no browser refresh received a replacement credential",
+      "ok": true,
+      "detail": "statuses="
+    },
+    {
+      "name": "the browser replay was rejected and the family revoked",
+      "ok": true,
+      "detail": "statuses= replay=401"
+    },
+    {
+      "name": "old cookie no longer grants access",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "both applications require reauthentication",
+      "ok": true,
+      "detail": "admin=401 auth=401"
+    },
+    {
+      "name": "retries remained bounded",
+      "ok": true,
+      "detail": "aborted=1 beforeUnroute=1"
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0
+  }
+}

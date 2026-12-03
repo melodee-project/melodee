@@ -87,6 +87,7 @@ type RawSession = (
     i64,
     i64,
     i64,
+    i64,
     String,
     bool,
     String,
@@ -98,6 +99,7 @@ fn method_static(value: &str) -> &'static str {
         "passkey" => "passkey",
         "google" => "google",
         "device_code" => "device_code",
+        "bootstrap" => "bootstrap",
         "recovery" => "recovery",
         "refresh" => "refresh",
         "test" => "test",
@@ -121,6 +123,7 @@ fn build_session(row: RawSession) -> Result<Session, DurableAuthError> {
         rotate_at,
         absolute_expiry,
         state_changed_at,
+        authenticated_at,
         method,
         family_revoked,
         account_status,
@@ -151,6 +154,7 @@ fn build_session(row: RawSession) -> Result<Session, DurableAuthError> {
         family: FamilyId::from_public(PublicId::from_uuid(family_public)),
         digest: TokenDigest::from_hex(&digest_value).unwrap_or_else(|| TokenDigest::of("")),
         issued_at: Timestamp::from_millis(u64::try_from(issued_at).unwrap_or(0)),
+        authenticated_at: Timestamp::from_millis(u64::try_from(authenticated_at).unwrap_or(0)),
         rotate_at: Timestamp::from_millis(u64::try_from(rotate_at).unwrap_or(0)),
         absolute_expiry: Timestamp::from_millis(u64::try_from(absolute_expiry).unwrap_or(0)),
         state,
@@ -167,6 +171,7 @@ const AUTHENTICATE_SQL: &str = "SELECT s.public_id, f.public_id, a.public_id, s.
      (EXTRACT(EPOCH FROM s.rotate_at) * 1000)::bigint, \
      (EXTRACT(EPOCH FROM s.absolute_expiry) * 1000)::bigint, \
      (EXTRACT(EPOCH FROM s.state_changed_at) * 1000)::bigint, \
+     (EXTRACT(EPOCH FROM COALESCE(f.reauthenticated_at, f.created_at)) * 1000)::bigint, \
      s.method, f.revoked_at IS NOT NULL, a.status \
      FROM auth_session s \
      JOIN auth_session_family f ON f.id = s.family_id \
@@ -179,6 +184,7 @@ const ROTATE_SQL: &str = "SELECT s.public_id, f.public_id, a.public_id, s.token_
      (EXTRACT(EPOCH FROM s.rotate_at) * 1000)::bigint, \
      (EXTRACT(EPOCH FROM s.absolute_expiry) * 1000)::bigint, \
      (EXTRACT(EPOCH FROM s.state_changed_at) * 1000)::bigint, \
+     (EXTRACT(EPOCH FROM COALESCE(f.reauthenticated_at, f.created_at)) * 1000)::bigint, \
      s.method, f.revoked_at IS NOT NULL, a.status \
      FROM auth_session s \
      JOIN auth_session_family f ON f.id = s.family_id \
@@ -197,16 +203,40 @@ pub async fn issue(
     rotation_ms: u64,
     absolute_ms: u64,
 ) -> Result<IssuedSession, DurableAuthError> {
+    let mut tx = pool.begin().await?;
+    let issued = issue_in_tx(&mut tx, account, method, now, rotation_ms, absolute_ms).await?;
+    tx.commit().await?;
+    Ok(issued)
+}
+
+/// Issue a session inside an existing transaction.
+///
+/// The active-account check, rotation/absolute timestamps and both session rows
+/// are written through `tx`. A caller that consumes a one-time credential in the
+/// same transaction therefore rolls back consumption if issuance fails, and a
+/// disabled account can never consume a credential it cannot use.
+///
+/// # Errors
+/// Returns [`DurableAuthError::Auth`] for an unknown or disabled account and
+/// [`DurableAuthError::Store`] for database failure.
+pub async fn issue_in_tx(
+    tx: &mut sqlx::PgConnection,
+    account: AccountId,
+    method: &'static str,
+    now: Timestamp,
+    rotation_ms: u64,
+    absolute_ms: u64,
+) -> Result<IssuedSession, DurableAuthError> {
     let account_key: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
         .bind(account.public_id().as_uuid())
-        .fetch_optional(pool)
+        .fetch_optional(&mut *tx)
         .await?;
     let (account_key,) = account_key.ok_or(DurableAuthError::Auth(AuthError::UnknownToken))?;
     let status: (String,) = sqlx::query_as("SELECT status FROM account WHERE id = $1")
         .bind(account_key)
-        .fetch_one(pool)
+        .fetch_one(&mut *tx)
         .await?;
-    if status.0 == "disabled" {
+    if status.0 != "active" {
         return Err(DurableAuthError::Auth(AuthError::Revoked));
     }
     let token = SessionToken::generate().map_err(AuthError::Malformed)?;
@@ -220,7 +250,6 @@ pub async fn issue(
     let absolute_expiry = millis(Timestamp::from_millis(
         now.as_millis().saturating_add(absolute_ms),
     ));
-    let mut tx = pool.begin().await?;
     let (family_id,): (i64,) = sqlx::query_as(
         "INSERT INTO auth_session_family \
          (public_id, account_id, method, created_at, absolute_expiry) \
@@ -252,7 +281,6 @@ pub async fn issue(
     .bind(method)
     .execute(&mut *tx)
     .await?;
-    tx.commit().await?;
     Ok(IssuedSession {
         token,
         session: Session {
@@ -261,6 +289,7 @@ pub async fn issue(
             family,
             digest: token_digest,
             issued_at: now,
+            authenticated_at: now,
             rotate_at: Timestamp::from_millis(u64::try_from(rotate_at).unwrap_or(0)),
             absolute_expiry: Timestamp::from_millis(u64::try_from(absolute_expiry).unwrap_or(0)),
             state: SessionState::Active,
@@ -398,6 +427,7 @@ pub async fn rotate(
             family: current.family,
             digest: replacement_token.digest(),
             issued_at: now,
+            authenticated_at: current.authenticated_at,
             rotate_at: Timestamp::from_millis(u64::try_from(rotate_at).unwrap_or(0)),
             absolute_expiry: current.absolute_expiry,
             state: SessionState::Active,
@@ -498,6 +528,7 @@ pub async fn reauthenticate(
 ) -> Result<(), DurableAuthError> {
     let at = millis(now);
     let rotate_at = at.saturating_add(i64::try_from(rotation_ms).unwrap_or(i64::MAX));
+    let mut tx = pool.begin().await?;
     let updated = sqlx::query(
         "UPDATE auth_session s SET issued_at = to_timestamp($2::bigint / 1000.0), \
                 rotate_at = LEAST(to_timestamp($3::bigint / 1000.0), s.absolute_expiry) \
@@ -507,11 +538,23 @@ pub async fn reauthenticate(
     .bind(session.public_id().as_uuid())
     .bind(at)
     .bind(rotate_at)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
-    if updated.rows_affected() == 1 {
-        Ok(())
-    } else {
-        Err(DurableAuthError::Auth(AuthError::Revoked))
+    if updated.rows_affected() != 1 {
+        return Err(DurableAuthError::Auth(AuthError::Revoked));
     }
+    // A genuine step-up is the only operation that advances authentication
+    // freshness; rotation and refresh never do.
+    sqlx::query(
+        "UPDATE auth_session_family f SET reauthenticated_at = to_timestamp($2::bigint / 1000.0) \
+         FROM auth_session s WHERE s.family_id = f.id AND s.public_id = $1 \
+           AND (f.reauthenticated_at IS NULL \
+                OR f.reauthenticated_at < to_timestamp($2::bigint / 1000.0))",
+    )
+    .bind(session.public_id().as_uuid())
+    .bind(at)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
 }

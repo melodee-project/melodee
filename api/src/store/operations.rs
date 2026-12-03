@@ -228,6 +228,29 @@ pub async fn revoke_capability(
     actor: &str,
 ) -> Result<bool, StoreError> {
     validate_capability(capability)?;
+    // The last-administrator invariant must hold atomically across concurrent
+    // capability revocations, so the check and the update share one transaction
+    // under the account-administration advisory lock.
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(super::accounts::ADMINISTRATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    if capability == "admin_accounts" {
+        let remaining: (i64,) = sqlx::query_as(
+            "SELECT count(DISTINCT c.account_id)::bigint FROM account_capability c \
+             JOIN account a ON a.id = c.account_id \
+             WHERE c.capability = $1 AND c.revoked_at IS NULL \
+               AND a.status = 'active' AND a.public_id <> $2",
+        )
+        .bind(capability)
+        .bind(account.as_uuid())
+        .fetch_one(&mut *tx)
+        .await?;
+        if remaining.0 == 0 {
+            return Err(StoreError::LastAdministrator);
+        }
+    }
     let updated = sqlx::query(
         "UPDATE account_capability c SET revoked_at = now() FROM account a \
          WHERE a.id = c.account_id AND a.public_id = $1 AND c.capability = $2 \
@@ -235,9 +258,10 @@ pub async fn revoke_capability(
     )
     .bind(account.as_uuid())
     .bind(capability)
-    .execute(pool)
+    .execute(&mut *tx)
     .await?;
     if updated.rows_affected() > 0 {
+        tx.commit().await?;
         audit(
             pool,
             actor,
@@ -597,6 +621,60 @@ pub async fn delete_schedule(
     Ok(())
 }
 
+/// Advisory-lock key that serializes reference-schedule installation.
+const REFERENCE_SCHEDULE_LOCK_KEY: i64 = 0x4D45_4C4F_4445_5343;
+
+/// Reviewed maintenance schedule interval (24 hours).
+pub const MAINTENANCE_INTERVAL_MS: i64 = 24 * 60 * 60 * 1_000;
+
+/// Install the reviewed maintenance schedules once for an installation.
+///
+/// A fresh installation must execute retention cleanup automatically; handlers
+/// alone are not execution evidence. The cleanup schedule is created due
+/// immediately and then every [`MAINTENANCE_INTERVAL_MS`]. Installation is
+/// idempotent and never recreates a schedule the operator retired or replaced:
+/// any existing cleanup schedule (including a retired one) suppresses the seed,
+/// so a restart cannot duplicate maintenance work.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn ensure_reference_schedules(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(REFERENCE_SCHEDULE_LOCK_KEY)
+        .execute(&mut *transaction)
+        .await?;
+    let existing: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM job_schedule WHERE kind = 'cleanup' LIMIT 1")
+            .fetch_optional(&mut *transaction)
+            .await?;
+    if existing.is_some() {
+        transaction.rollback().await?;
+        return Ok(0);
+    }
+    let public_id = PublicId::<kind::Job>::generate();
+    sqlx::query(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, overlap_policy, updated_by) \
+         VALUES ($1, 'cleanup', $2, to_timestamp($3::bigint / 1000.0), 'coalesce', 'system')",
+    )
+    .bind(public_id.as_uuid())
+    .bind(MAINTENANCE_INTERVAL_MS)
+    .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    audit(
+        pool,
+        "system",
+        "job_schedule.seed",
+        &public_id.to_hyphenated(),
+        &format!("kind=cleanup interval_ms={MAINTENANCE_INTERVAL_MS}"),
+    )
+    .await?;
+    Ok(1)
+}
+
 /// Coalesce missed intervals and enqueue one job per due schedule.
 ///
 /// Returns the number of newly enqueued occurrences. Re-running for the same
@@ -827,11 +905,30 @@ pub async fn retry_job(
         ));
     }
     let updated = sqlx::query(
-        "UPDATE job SET state = 'queued', attempts = 0, \
-                max_attempts = GREATEST(max_attempts, 1), run_after = now(), \
+        "WITH last AS ( \
+           SELECT COALESCE(MAX(a.attempt_number), 0) AS n \
+           FROM job_attempt a JOIN job j ON j.id = a.job_id \
+           WHERE j.public_id = $1 \
+         ) \
+         UPDATE job SET state = 'queued', \
+                attempts = last.n, \
+                max_attempts = GREATEST(max_attempts, last.n + 1), \
+                run_after = now(), \
                 failure_class = NULL, reason_code = NULL, lease_owner = NULL, \
                 lease_expires_at = NULL, cancel_requested_at = NULL, updated_at = now() \
-         WHERE public_id = $1 AND state IN ('failed', 'cancelled')",
+         FROM last \
+         WHERE public_id = $1 AND ( \
+           state IN ('failed', 'cancelled') \
+           OR ( \
+             state = 'succeeded' AND kind = 'ingest' AND EXISTS ( \
+               SELECT 1 FROM ingestion_review r \
+               JOIN ingestion_operation o ON o.id = r.operation_id \
+               WHERE o.public_id = job.public_id \
+                 AND r.reason_code = 'ingest.identity_conflict' \
+                 AND r.state = 'resolved' \
+             ) \
+           ) \
+         )",
     )
     .bind(job.public_id().as_uuid())
     .execute(pool)
@@ -872,10 +969,65 @@ pub async fn update_progress(
     bytes_processed: Option<u64>,
     actor: &str,
 ) -> Result<(), StoreError> {
+    update_progress_inner(pool, job, stage, percent, bytes_processed, actor, None).await
+}
+
+/// Update a job's progress only while the presenting attempt still owns it.
+///
+/// The verification and the write share one transaction; a replacement attempt
+/// increments the owner epoch, so a stale worker cannot advance visible progress.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+pub async fn update_progress_fenced(
+    pool: &PgPool,
+    job: JobId,
+    stage: &str,
+    percent: Option<u8>,
+    bytes_processed: Option<u64>,
+    actor: &str,
+    fence: super::jobs::AttemptFence,
+) -> Result<(), StoreError> {
+    update_progress_inner(
+        pool,
+        job,
+        stage,
+        percent,
+        bytes_processed,
+        actor,
+        Some(fence),
+    )
+    .await
+}
+
+async fn update_progress_inner(
+    pool: &PgPool,
+    job: JobId,
+    stage: &str,
+    percent: Option<u8>,
+    bytes_processed: Option<u64>,
+    actor: &str,
+    fence: Option<super::jobs::AttemptFence>,
+) -> Result<(), StoreError> {
     if stage.trim().is_empty() || percent.is_some_and(|value| value > 100) {
         return Err(StoreError::InvalidInput(
             "progress stage/value is invalid".to_owned(),
         ));
+    }
+    let mut transaction = pool.begin().await?;
+    if let Some(fence) = fence {
+        let current: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM job WHERE id = $1 AND public_id = $2 AND owner_epoch = $3 \
+             FOR UPDATE",
+        )
+        .bind(fence.job)
+        .bind(job.public_id().as_uuid())
+        .bind(fence.owner_epoch)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if current.is_none() {
+            return Err(StoreError::StaleAttempt);
+        }
     }
     let updated = sqlx::query(
         "INSERT INTO job_progress (job_id, stage, percent, bytes_processed, updated_by) \
@@ -889,11 +1041,12 @@ pub async fn update_progress(
     .bind(percent.map(i16::from))
     .bind(bytes_processed.map(|value| i64::try_from(value).unwrap_or(i64::MAX)))
     .bind(actor)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
     if updated.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -935,7 +1088,58 @@ pub async fn record_audit(
     target: &str,
     detail: &str,
 ) -> Result<(), StoreError> {
-    audit(pool, actor, action, target, detail).await
+    let mut transaction = pool.begin().await?;
+    insert_audit_in_tx(&mut transaction, actor, action, target, detail).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Record an audit row only while the presenting attempt still owns the job.
+///
+/// The audit record is an externally visible worker effect. Verification and the
+/// insert share a transaction, so a replaced attempt cannot append evidence after
+/// a retry has become authoritative. The epoch (not the state) identifies the
+/// claim, allowing the same attempt to record post-completion evidence after it
+/// has itself marked the job succeeded; every replacement increments the epoch.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when the epoch no longer matches.
+pub async fn record_audit_fenced(
+    pool: &PgPool,
+    actor: &str,
+    action: &str,
+    target: &str,
+    detail: &str,
+    fence: super::jobs::AttemptFence,
+) -> Result<(), StoreError> {
+    let mut transaction = pool.begin().await?;
+    fence.verify_claim(&mut transaction).await?;
+    insert_audit_in_tx(&mut transaction, actor, action, target, detail).await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
+/// Insert an audit row inside an existing transaction.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn insert_audit_in_tx(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    actor: &str,
+    action: &str,
+    target: &str,
+    detail: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(actor)
+    .bind(action)
+    .bind(target)
+    .bind(detail)
+    .execute(&mut **transaction)
+    .await?;
+    Ok(())
 }
 
 async fn audit(
@@ -1128,4 +1332,352 @@ pub async fn associate_job(
         return Err(StoreError::NotFound);
     }
     Ok(())
+}
+
+// ------------------------------------------------------------------------- //
+// Operational retention (DATA-13 / DATA-14)
+// ------------------------------------------------------------------------- //
+//
+// Retention is deliberately split by semantic class:
+//
+// * **durable listener history** (`listening_event`, `historical_play_summary`,
+//   `report_rollup`, `ingestion_attempt`, `ingestion_effect`) is never pruned by
+//   this module; it is the evidence behind user statistics and reports;
+// * **security history** (`auth_event`) is retained for two years so credential
+//   and recovery investigations stay possible;
+// * **administrative audit** (`operations_audit`) is retained for one year;
+// * **transient operational bookkeeping** (terminal jobs/attempts/arguments and
+//   their schedule occurrences, terminal notification deliveries, bounded
+//   notification events, ingestion stage milestones) is pruned after its window.
+//
+// Every delete is bounded by [`RETENTION_BATCH_ROWS`] so one maintenance run
+// cannot hold long locks or turn into an unbounded transaction. The defaults are
+// explicit constants; an operator-tuned policy can be passed to
+// [`prune_operational_history`].
+
+/// Security-event retention: two years of credential/session history.
+pub const AUTH_EVENT_RETENTION_DAYS: i32 = 730;
+/// Administrative audit retention: one year.
+pub const OPERATIONS_AUDIT_RETENTION_DAYS: i32 = 365;
+/// Terminal job/attempt/argument retention: 30 days.
+pub const TERMINAL_JOB_RETENTION_DAYS: i32 = 30;
+/// Terminal notification delivery retention: 30 days.
+pub const NOTIFICATION_DELIVERY_RETENTION_DAYS: i32 = 30;
+/// Bounded notification event evidence retention: 90 days.
+pub const NOTIFICATION_EVENT_RETENTION_DAYS: i32 = 90;
+/// Ingestion stage-milestone retention: one year (attempts/effects are durable).
+pub const INGESTION_MILESTONE_RETENTION_DAYS: i32 = 365;
+/// Expired authentication ceremony grace period, matching session/link cleanup.
+pub const AUTH_CEREMONY_EXPIRY_GRACE_HOURS: i32 = 24;
+/// Maximum rows removed per table in one cleanup run.
+pub const RETENTION_BATCH_ROWS: i64 = 5_000;
+
+/// Configurable operational retention windows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RetentionPolicy {
+    /// Days a terminal job (and its attempts/arguments) is kept.
+    pub terminal_job_days: i32,
+    /// Days a terminal notification delivery is kept.
+    pub notification_delivery_days: i32,
+    /// Days notification event evidence is kept without a linked delivery.
+    pub notification_event_days: i32,
+    /// Days ingestion stage milestones are kept.
+    pub ingestion_milestone_days: i32,
+    /// Days authentication security events are kept.
+    pub auth_event_days: i32,
+    /// Days administrative audit events are kept.
+    pub operations_audit_days: i32,
+    /// Rows removed per table per run.
+    pub batch_rows: i64,
+}
+
+impl Default for RetentionPolicy {
+    fn default() -> Self {
+        Self {
+            terminal_job_days: TERMINAL_JOB_RETENTION_DAYS,
+            notification_delivery_days: NOTIFICATION_DELIVERY_RETENTION_DAYS,
+            notification_event_days: NOTIFICATION_EVENT_RETENTION_DAYS,
+            ingestion_milestone_days: INGESTION_MILESTONE_RETENTION_DAYS,
+            auth_event_days: AUTH_EVENT_RETENTION_DAYS,
+            operations_audit_days: OPERATIONS_AUDIT_RETENTION_DAYS,
+            batch_rows: RETENTION_BATCH_ROWS,
+        }
+    }
+}
+
+impl RetentionPolicy {
+    fn validate(self) -> Result<Self, StoreError> {
+        let windows = [
+            self.terminal_job_days,
+            self.notification_delivery_days,
+            self.notification_event_days,
+            self.ingestion_milestone_days,
+            self.auth_event_days,
+            self.operations_audit_days,
+        ];
+        if windows.iter().any(|days| !(1..=3_650).contains(days)) {
+            return Err(StoreError::InvalidInput(
+                "retention windows must be between 1 and 3650 days".to_owned(),
+            ));
+        }
+        if !(1..=100_000).contains(&self.batch_rows) {
+            return Err(StoreError::InvalidInput(
+                "retention batch size must be between 1 and 100000 rows".to_owned(),
+            ));
+        }
+        Ok(self)
+    }
+}
+
+/// Rows removed by one operational-retention run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RetentionReport {
+    /// Terminal jobs removed.
+    pub jobs: u64,
+    /// Attempts of removed jobs.
+    pub job_attempts: u64,
+    /// Schedule occurrences of removed jobs.
+    pub schedule_occurrences: u64,
+    /// Terminal notification deliveries removed.
+    pub notification_deliveries: u64,
+    /// Notification events removed.
+    pub notification_events: u64,
+    /// Ingestion stage milestones removed.
+    pub ingestion_milestones: u64,
+    /// Authentication security events removed.
+    pub auth_events: u64,
+    /// Administrative audit rows removed.
+    pub operations_audit: u64,
+}
+
+impl RetentionReport {
+    /// Total removed rows across every table.
+    #[must_use]
+    pub fn total(self) -> u64 {
+        self.jobs
+            .saturating_add(self.job_attempts)
+            .saturating_add(self.schedule_occurrences)
+            .saturating_add(self.notification_deliveries)
+            .saturating_add(self.notification_events)
+            .saturating_add(self.ingestion_milestones)
+            .saturating_add(self.auth_events)
+            .saturating_add(self.operations_audit)
+    }
+}
+
+/// Rows removed by one authentication ceremony prune.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AuthCeremonyReport {
+    /// Expired account-bound passkey ceremonies.
+    pub passkey_ceremonies: u64,
+    /// Expired discoverable passkey sign-in ceremonies.
+    pub passkey_sign_ins: u64,
+}
+
+impl AuthCeremonyReport {
+    /// Total removed rows.
+    #[must_use]
+    pub fn total(self) -> u64 {
+        self.passkey_ceremonies
+            .saturating_add(self.passkey_sign_ins)
+    }
+}
+
+/// Delete expired authentication ceremony state in bounded batches.
+///
+/// Passkey ceremonies are the only ceremony state not already covered by the
+/// existing auth cleanup functions. The grace period matches the session/link
+/// cleanup policy: a row is pruned only after `expires_at` is at least
+/// [`AUTH_CEREMONY_EXPIRY_GRACE_HOURS`] in the past. A ceremony being completed
+/// concurrently has `expires_at > now`, so it is never a deletion candidate and
+/// cannot produce a usable replay.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn prune_expired_auth_ceremonies(
+    pool: &PgPool,
+    now: Timestamp,
+) -> Result<AuthCeremonyReport, StoreError> {
+    let at = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+    let passkey_ceremonies = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM auth_passkey_ceremony \
+             WHERE expires_at < to_timestamp($1::bigint / 1000.0) \
+                                 - make_interval(hours => $2) \
+             ORDER BY expires_at, id LIMIT $3 \
+         ) \
+         DELETE FROM auth_passkey_ceremony c USING doomed d WHERE c.id = d.id",
+    )
+    .bind(at)
+    .bind(AUTH_CEREMONY_EXPIRY_GRACE_HOURS)
+    .bind(RETENTION_BATCH_ROWS)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    let passkey_sign_ins = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM auth_passkey_sign_in \
+             WHERE expires_at < to_timestamp($1::bigint / 1000.0) \
+                                 - make_interval(hours => $2) \
+             ORDER BY expires_at, id LIMIT $3 \
+         ) \
+         DELETE FROM auth_passkey_sign_in c USING doomed d WHERE c.id = d.id",
+    )
+    .bind(at)
+    .bind(AUTH_CEREMONY_EXPIRY_GRACE_HOURS)
+    .bind(RETENTION_BATCH_ROWS)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(AuthCeremonyReport {
+        passkey_ceremonies,
+        passkey_sign_ins,
+    })
+}
+
+/// Apply the default operational-retention policy.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn prune_operational_history(
+    pool: &PgPool,
+    now: Timestamp,
+) -> Result<RetentionReport, StoreError> {
+    prune_operational_history_with(pool, now, RetentionPolicy::default()).await
+}
+
+/// Apply one explicit operational-retention policy.
+///
+/// Running jobs, queued jobs and any terminal row inside its window are never
+/// touched. Ingest attempts/effects and listener history are outside this
+/// policy by design.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an out-of-range policy and
+/// [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // explicit per-table retention sequence
+pub async fn prune_operational_history_with(
+    pool: &PgPool,
+    now: Timestamp,
+    policy: RetentionPolicy,
+) -> Result<RetentionReport, StoreError> {
+    let policy = policy.validate()?;
+    let at = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+    let mut report = RetentionReport::default();
+
+    let mut tx = pool.begin().await?;
+    // One bounded, consistent set of terminal jobs for this run; SKIP LOCKED
+    // makes a second concurrent cleanup harmless.
+    sqlx::query("DROP TABLE IF EXISTS melodee_retention_job")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "CREATE TEMP TABLE melodee_retention_job ON COMMIT DROP AS \
+         SELECT id FROM job \
+         WHERE state IN ('succeeded', 'failed', 'cancelled') \
+           AND updated_at < to_timestamp($1::bigint / 1000.0) - make_interval(days => $2) \
+         ORDER BY updated_at, id LIMIT $3 FOR UPDATE SKIP LOCKED",
+    )
+    .bind(at)
+    .bind(policy.terminal_job_days)
+    .bind(policy.batch_rows)
+    .execute(&mut *tx)
+    .await?;
+    report.job_attempts = sqlx::query(
+        "DELETE FROM job_attempt a USING melodee_retention_job d WHERE a.job_id = d.id",
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    report.schedule_occurrences = sqlx::query(
+        "DELETE FROM job_schedule_occurrence o USING melodee_retention_job d \
+         WHERE o.job_id = d.id",
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    report.jobs = sqlx::query("DELETE FROM job j USING melodee_retention_job d WHERE j.id = d.id")
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+    tx.commit().await?;
+
+    report.notification_deliveries = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM notification_delivery \
+             WHERE state IN ('sent', 'failed', 'suppressed') \
+               AND created_at < to_timestamp($1::bigint / 1000.0) \
+                               - make_interval(days => $2) \
+             ORDER BY created_at, id LIMIT $3 \
+         ) \
+         DELETE FROM notification_delivery d USING doomed x WHERE d.id = x.id",
+    )
+    .bind(at)
+    .bind(policy.notification_delivery_days)
+    .bind(policy.batch_rows)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    report.notification_events = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT e.id FROM notification_event e \
+             WHERE e.created_at < to_timestamp($1::bigint / 1000.0) \
+                                 - make_interval(days => $2) \
+               AND NOT EXISTS (SELECT 1 FROM notification_delivery d WHERE d.event_id = e.id) \
+             ORDER BY e.created_at, e.id LIMIT $3 \
+         ) \
+         DELETE FROM notification_event e USING doomed x WHERE e.id = x.id",
+    )
+    .bind(at)
+    .bind(policy.notification_event_days)
+    .bind(policy.batch_rows)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    report.ingestion_milestones = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM ingestion_milestone \
+             WHERE occurred_at < to_timestamp($1::bigint / 1000.0) \
+                                 - make_interval(days => $2) \
+             ORDER BY occurred_at, id LIMIT $3 \
+         ) \
+         DELETE FROM ingestion_milestone m USING doomed x WHERE m.id = x.id",
+    )
+    .bind(at)
+    .bind(policy.ingestion_milestone_days)
+    .bind(policy.batch_rows)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    report.auth_events = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM auth_event \
+             WHERE created_at < to_timestamp($1::bigint / 1000.0) \
+                               - make_interval(days => $2) \
+             ORDER BY created_at, id LIMIT $3 \
+         ) \
+         DELETE FROM auth_event e USING doomed x WHERE e.id = x.id",
+    )
+    .bind(at)
+    .bind(policy.auth_event_days)
+    .bind(policy.batch_rows)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    report.operations_audit = sqlx::query(
+        "WITH doomed AS ( \
+             SELECT id FROM operations_audit \
+             WHERE created_at < to_timestamp($1::bigint / 1000.0) \
+                               - make_interval(days => $2) \
+             ORDER BY created_at, id LIMIT $3 \
+         ) \
+         DELETE FROM operations_audit a USING doomed x WHERE a.id = x.id",
+    )
+    .bind(at)
+    .bind(policy.operations_audit_days)
+    .bind(policy.batch_rows)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(report)
 }

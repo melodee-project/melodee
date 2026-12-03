@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, NavLink } from "react-router";
 import { IconSearch } from "@tabler/icons-react";
-import { searchCatalog } from "../../api/endpoints";
+import { searchCatalog, searchCatalogPage } from "../../api/endpoints";
 import { useApiResource } from "../../shared/useApiResource";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
@@ -8,6 +9,7 @@ import { DataTable, type Column } from "../../design-system/DataTable";
 import type { Artist, Release, Track } from "../../api/types";
 import { formatDuration, humanizeToken } from "../../shared/format";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { Button } from "../../design-system/Button";
 
 const artistColumns: ReadonlyArray<Column<Artist>> = [
   {
@@ -104,14 +106,74 @@ export function SearchPage() {
     { enabled: query.length > 0 },
   );
 
+  const [extraArtists, setExtraArtists] = useState<Artist[]>([]);
+  const [extraReleases, setExtraReleases] = useState<Release[]>([]);
+  const [extraTracks, setExtraTracks] = useState<Track[]>([]);
+  const [cursors, setCursors] = useState<{
+    artists?: string | null;
+    releases?: string | null;
+    tracks?: string | null;
+  }>({});
+  const [pending, setPending] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setExtraArtists([]);
+    setExtraReleases([]);
+    setExtraTracks([]);
+    setCursors({});
+    setPending(null);
+    setLoadError(null);
+  }, [query, result.updatedAt]);
+
+  const artists = [...(result.data?.artists ?? []), ...extraArtists];
+  const releases = [...(result.data?.releases ?? []), ...extraReleases];
+  const tracks = [...(result.data?.tracks ?? []), ...extraTracks];
+  const nextArtists =
+    "artists" in cursors ? cursors.artists : result.data?.nextCursors?.artists;
+  const nextReleases =
+    "releases" in cursors ? cursors.releases : result.data?.nextCursors?.releases;
+  const nextTracks =
+    "tracks" in cursors ? cursors.tracks : result.data?.nextCursors?.tracks;
+
+  async function loadMore(kind: "artists" | "releases" | "tracks") {
+    const cursor =
+      kind === "artists"
+        ? nextArtists
+        : kind === "releases"
+          ? nextReleases
+          : nextTracks;
+    if (!cursor) return;
+    setPending(kind);
+    setLoadError(null);
+    try {
+      const page = await searchCatalogPage(query, kind, 50, cursor);
+      if (kind === "artists") {
+        setExtraArtists((current) => [...current, ...page.artists]);
+      } else if (kind === "releases") {
+        setExtraReleases((current) => [...current, ...page.releases]);
+      } else {
+        setExtraTracks((current) => [...current, ...page.tracks]);
+      }
+      setCursors((current) => ({
+        ...current,
+        [kind]: page.nextCursors?.[kind] ?? null,
+      }));
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Continuation failed");
+    } finally {
+      setPending(null);
+    }
+  }
+
   const counts = result.data
-    ? `${result.data.artists.length} artists · ${result.data.releases.length} releases · ${result.data.tracks.length} tracks`
+    ? `${artists.length} artists · ${releases.length} releases · ${tracks.length} tracks`
     : null;
   const isEmpty =
     result.data !== null &&
-    result.data.artists.length === 0 &&
-    result.data.releases.length === 0 &&
-    result.data.tracks.length === 0;
+    artists.length === 0 &&
+    releases.length === 0 &&
+    tracks.length === 0;
 
   return (
     <>
@@ -161,9 +223,9 @@ export function SearchPage() {
             </NavLink>
           }
         >
-          Search reads a bounded result page from the API. Facets and unrestricted
-          full-catalog filtering are not offered because the contract does not support
-          them.
+          Search is bounded and server-side. Every result type exposes an opaque
+          continuation cursor when more matches exist, so a query with more matches than
+          one page can still be walked to the end.
         </EmptyState>
       ) : (
         <AsyncBoundary
@@ -179,9 +241,27 @@ export function SearchPage() {
           updatedAt={result.updatedAt}
         >
           <div className="stack">
-            <Panel title={`Artists (${result.data?.artists.length ?? 0})`} flush>
+            {loadError ? (
+              <p className="form-note" role="alert">
+                Continuation failed: {loadError}
+              </p>
+            ) : null}
+            <Panel
+              title={`Artists (${artists.length})`}
+              flush
+              actions={
+                nextArtists ? (
+                  <Button
+                    onClick={() => void loadMore("artists")}
+                    pending={pending === "artists"}
+                  >
+                    Load more Artists
+                  </Button>
+                ) : null
+              }
+            >
               <DataTable
-                rows={result.data?.artists ?? []}
+                rows={artists}
                 columns={artistColumns}
                 rowKey={(artist) => artist.id}
                 caption="Artists matching the search query"
@@ -189,9 +269,22 @@ export function SearchPage() {
                 empty={<EmptyState title="No matching Artists" />}
               />
             </Panel>
-            <Panel title={`Releases (${result.data?.releases.length ?? 0})`} flush>
+            <Panel
+              title={`Releases (${releases.length})`}
+              flush
+              actions={
+                nextReleases ? (
+                  <Button
+                    onClick={() => void loadMore("releases")}
+                    pending={pending === "releases"}
+                  >
+                    Load more Releases
+                  </Button>
+                ) : null
+              }
+            >
               <DataTable
-                rows={result.data?.releases ?? []}
+                rows={releases}
                 columns={releaseColumns}
                 rowKey={(release) => release.id}
                 caption="Releases matching the search query"
@@ -199,9 +292,22 @@ export function SearchPage() {
                 empty={<EmptyState title="No matching Releases" />}
               />
             </Panel>
-            <Panel title={`Tracks (${result.data?.tracks.length ?? 0})`} flush>
+            <Panel
+              title={`Tracks (${tracks.length})`}
+              flush
+              actions={
+                nextTracks ? (
+                  <Button
+                    onClick={() => void loadMore("tracks")}
+                    pending={pending === "tracks"}
+                  >
+                    Load more Tracks
+                  </Button>
+                ) : null
+              }
+            >
               <DataTable
-                rows={result.data?.tracks ?? []}
+                rows={tracks}
                 columns={trackColumns}
                 rowKey={(track) => track.id}
                 caption="Tracks matching the search query"
@@ -210,8 +316,8 @@ export function SearchPage() {
               />
             </Panel>
             <p className="subtle tiny">
-              Result counts describe the returned page only. The API does not return a
-              total or support server-side faceting for search.
+              Result counts describe the rows loaded so far. Continuation uses the
+              server-issued opaque cursor for each result type; no total is fabricated.
             </p>
           </div>
         </AsyncBoundary>

@@ -8,8 +8,11 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   workers: 1,
-  timeout: 45_000,
-  expect: { timeout: 10_000 },
+  // The acceptance run starts a cold Vite dev server, so the first visit to a
+  // lazy page includes its on-demand transform. Allow for that compile without
+  // weakening any assertion: every locator still has to become visible.
+  timeout: 60_000,
+  expect: { timeout: 20_000 },
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
   use: {
     baseURL,

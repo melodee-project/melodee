@@ -223,9 +223,29 @@ fn ensure_private_directory(path: &Path) -> Result<()> {
 
 trait Backend {
     fn label(&self) -> &'static str;
+    /// Prove the backend can actually protect a credential before one is
+    /// collected. The default is a no-op for in-memory/test backends.
+    fn preflight(&self) -> Result<()> {
+        Ok(())
+    }
     fn encrypt(&self, name: &str, plaintext: &[u8], output: &Path) -> Result<()>;
     fn decrypt(&self, name: &str, input: &Path) -> Result<Vec<u8>>;
 }
+
+/// Parse the major version from `systemd-creds --version` output.
+///
+/// The command prints e.g. `systemd 256 (256.5-2)` on stderr/stdout depending on
+/// the build; only the first integer after the tool name is relevant.
+fn parse_systemd_major(output: &str) -> Option<u32> {
+    let mut words = output.split_whitespace();
+    if words.next()? != "systemd" {
+        return None;
+    }
+    words.next()?.parse().ok()
+}
+
+/// Minimum `systemd-creds` version supporting the user-scoped encrypted store.
+const MIN_SYSTEMD_CREDS_MAJOR: u32 = 256;
 
 struct SystemdCreds;
 
@@ -233,6 +253,67 @@ struct SystemdCreds;
 impl Backend for SystemdCreds {
     fn label(&self) -> &'static str {
         "systemd-creds/user"
+    }
+
+    fn preflight(&self) -> Result<()> {
+        let output = Command::new("systemd-creds")
+            .arg("--version")
+            .output()
+            .map_err(|_| {
+                CliError::config(
+                    "interactive credential storage requires Linux systemd-creds 256+; it is not installed. \
+                     The packaged CLI container is automation-only: use --token-file or MELODEE_AUTOMATION_TOKEN, \
+                     or run the native Linux binary for interactive login. Plaintext fallback is disabled.",
+                )
+            })?;
+        let text = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let Some(major) = parse_systemd_major(&text) else {
+            return Err(CliError::config(
+                "cannot determine the installed systemd-creds version; interactive credential storage requires systemd 256+",
+            ));
+        };
+        if output.status.code().is_none() || major < MIN_SYSTEMD_CREDS_MAJOR {
+            return Err(CliError::config(format!(
+                "interactive credential storage requires Linux systemd-creds {MIN_SYSTEMD_CREDS_MAJOR}+; installed version is {major}"
+            )));
+        }
+        // Prove a real encrypt/decrypt round trip before the operator completes
+        // a one-time device or magic-link approval. A version string alone does
+        // not prove the user-scoped host key is usable.
+        let probe = env::temp_dir().join(format!(
+            "melodee-cli-credential-probe-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        let result = self
+            .encrypt(
+                "melodee-cli-preflight",
+                b"melodee-credential-preflight",
+                &probe,
+            )
+            .and_then(|()| self.decrypt("melodee-cli-preflight", &probe))
+            .and_then(|plaintext| {
+                if plaintext == b"melodee-credential-preflight" {
+                    Ok(())
+                } else {
+                    Err(CliError::config(
+                        "the OS credential store returned different plaintext during preflight",
+                    ))
+                }
+            });
+        let _ = fs::remove_file(&probe);
+        result.map_err(|_| {
+            CliError::config(
+                "the Linux user-scoped systemd-creds store is not usable in this session; interactive login is not supported here. \
+                 Use --token-file/MELODEE_AUTOMATION_TOKEN automation, or run the native binary in a systemd user session.",
+            )
+        })
     }
 
     fn encrypt(&self, name: &str, plaintext: &[u8], output: &Path) -> Result<()> {
@@ -293,6 +374,12 @@ impl Backend for SystemdCreds {
     fn label(&self) -> &'static str {
         "unsupported"
     }
+    fn preflight(&self) -> Result<()> {
+        Err(CliError::config(
+            "secure interactive credential storage is supported on Linux (systemd-creds 256+) only; \
+             use --token-file or MELODEE_AUTOMATION_TOKEN automation on this platform. Plaintext fallback is disabled.",
+        ))
+    }
     fn encrypt(&self, _name: &str, _plaintext: &[u8], _output: &Path) -> Result<()> {
         Err(CliError::config(
             "C4 credential storage is currently supported on Linux with systemd-creds 256+",
@@ -308,6 +395,10 @@ impl Backend for SystemdCreds {
 /// Credential persistence boundary used by the auth flow and testable without
 /// an OS keyring.
 pub trait Persistence {
+    /// Verify the backing store can protect a credential before one is collected.
+    fn preflight(&self) -> Result<()> {
+        Ok(())
+    }
     fn save(
         &self,
         profile: Option<&str>,
@@ -336,6 +427,11 @@ impl Store {
 
     pub fn label(&self) -> &'static str {
         self.backend.label()
+    }
+
+    /// Verify the OS store is present, version-compatible and actually usable.
+    pub fn preflight(&self) -> Result<()> {
+        self.backend.preflight()
     }
 
     pub fn path(&self, profile: Option<&str>, server_url: &str) -> PathBuf {
@@ -443,6 +539,10 @@ impl Store {
 }
 
 impl Persistence for Store {
+    fn preflight(&self) -> Result<()> {
+        Store::preflight(self)
+    }
+
     fn save(
         &self,
         profile: Option<&str>,
@@ -572,6 +672,23 @@ mod tests {
             token
         );
         assert!(store.delete(Some("home"), server).unwrap());
+    }
+
+    #[test]
+    fn systemd_version_parsing_requires_the_supported_major() {
+        assert_eq!(parse_systemd_major("systemd 262 (262.2-1.fc45)"), Some(262));
+        assert_eq!(parse_systemd_major("systemd 256"), Some(256));
+        assert_eq!(parse_systemd_major("systemd 255 (255.4-1)"), Some(255));
+        assert_eq!(parse_systemd_major("not-systemd 262"), None);
+        assert_eq!(parse_systemd_major("garbage"), None);
+    }
+
+    #[test]
+    #[ignore = "requires Linux systemd-creds 256+ and a usable user session; run explicitly for C4 evidence"]
+    fn systemd_store_preflight_proves_a_real_round_trip() {
+        let store = Store::system().expect("store root");
+        store.preflight().expect("systemd-creds preflight");
+        assert_eq!(store.label(), "systemd-creds/user");
     }
 
     #[test]

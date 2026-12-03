@@ -2,7 +2,7 @@
 
 This document describes how the Melodee ecosystem prepares and versions releases.
 It is a **prepared process**, not a publication authorization. The `1.0.0` API
-baseline is preserved and was never published; `1.0.1` is the independent-review
+baseline is preserved and was never published; `1.1.0` is the independent-review
 remediation candidate. Neither is deployed or production-qualified.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
@@ -107,7 +107,7 @@ A release candidate may be built without changing the stable source baseline:
 - `python3 scripts/release-version.py --check --tag v1.0.0-rc.1` validates the
   tag and prints the artifact/contract split.
 
-`v1.0.0` is preserved and was never published. `v1.0.1` is the remediation
+`v1.0.0` is preserved and was never published. `v1.1.0` is the remediation
 candidate; RC tags remain disposable verification artifacts.
 
 ## Reproducibility and packaging metadata

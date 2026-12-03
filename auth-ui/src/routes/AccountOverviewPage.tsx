@@ -15,6 +15,7 @@ import { Link, useSearchParams } from "react-router";
 import { listContacts, listIdentities, listSessions } from "../api/account";
 import { listPasskeys } from "../api/passkeys";
 import { useSessionResource } from "../features/session/useSessionResource";
+import { SignInReadinessPanel } from "../features/account/SignInReadinessPanel";
 import { ErrorState, LoadingState, SignInRequired } from "../components/feedback";
 
 interface Overview {
@@ -92,6 +93,12 @@ export function AccountOverviewPage() {
           one now so you can sign in again later.
         </Alert>
       )}
+
+      <SignInReadinessPanel
+        verifiedContacts={verifiedContacts.length}
+        passkeys={passkeys.length}
+        identities={identities.length}
+      />
 
       <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
         <Paper withBorder p="md" component="section" aria-labelledby="methods-heading">

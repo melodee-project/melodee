@@ -514,8 +514,9 @@ pub async fn current(
 /// # Errors
 /// Returns [`ArtworkError`] for storage or I/O failure.
 pub fn read_variant(volume: &Volume, record: &VariantRecord) -> Result<Vec<u8>, ArtworkError> {
-    let path = volume.object_path(&record.relative_path)?;
-    fs::read(&path).map_err(|error| ArtworkError::Process(format!("read artwork object: {error}")))
+    volume
+        .read_object(&record.relative_path)
+        .map_err(|error| ArtworkError::Process(format!("read artwork object: {error}")))
 }
 
 /// Remove derivative rows for retired revisions older than the retained window.
@@ -594,14 +595,10 @@ pub async fn path_referenced(pool: &PgPool, relative_path: &str) -> Result<bool,
 /// # Errors
 /// Returns [`ArtworkError`] for storage or I/O failure.
 pub fn remove_file(volume: &Volume, relative_path: &str) -> Result<(), ArtworkError> {
-    let path = volume.object_path(relative_path)?;
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(ArtworkError::Process(format!(
-            "remove artwork derivative: {error}"
-        ))),
-    }
+    volume
+        .remove_object(relative_path)
+        .map(|_removed| ())
+        .map_err(|error| ArtworkError::Process(format!("remove artwork derivative: {error}")))
 }
 
 /// Total distinct derivative-cache bytes across all artwork variants.

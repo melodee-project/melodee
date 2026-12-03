@@ -30,7 +30,10 @@ import {
   serializeAssertionCredential,
   toRequestOptions,
 } from "../features/passkeys/encoding";
-import { passkeySignInErrorMessage } from "../features/passkeys/errors";
+import {
+  passkeySignInErrorMessage,
+  passkeySignInAlternatives,
+} from "../features/passkeys/errors";
 import { magicLinkRequestMessage } from "../features/auth/messages";
 import { useCapabilities } from "../features/capabilities/useCapabilities";
 import { useSession } from "../features/session/useSession";
@@ -67,6 +70,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyError, setPasskeyError] = useState<string | null>(null);
+  const [passkeyHint, setPasskeyHint] = useState<string | null>(null);
   const passkeyBusyRef = useRef(false);
   const {
     status: capabilitiesStatus,
@@ -106,10 +110,17 @@ export function LoginPage() {
     passkeyBusyRef.current = true;
     setPasskeyBusy(true);
     setPasskeyError(null);
+    setPasskeyHint(null);
     try {
       if (!isWebAuthnSupported()) {
         setPasskeyError(
           "This browser does not support passkeys. Use another available method.",
+        );
+        setPasskeyHint(
+          passkeySignInAlternatives(
+            new DOMException("unsupported", "NotSupportedError"),
+            capabilities?.auth,
+          ),
         );
         return;
       }
@@ -119,7 +130,13 @@ export function LoginPage() {
       });
       const payload = serializeAssertionCredential(credential);
       if (!payload) {
-        setPasskeyError("Passkey sign-in was cancelled.");
+        setPasskeyError("Passkey sign-in was cancelled. Nothing was signed in.");
+        setPasskeyHint(
+          passkeySignInAlternatives(
+            new DOMException("cancelled", "AbortError"),
+            capabilities?.auth,
+          ),
+        );
         return;
       }
       const session = await finishPasskeySignIn(payload);
@@ -132,6 +149,7 @@ export function LoginPage() {
       navigate(target, { replace: true });
     } catch (failure) {
       setPasskeyError(passkeySignInErrorMessage(failure));
+      setPasskeyHint(passkeySignInAlternatives(failure, capabilities?.auth));
     } finally {
       passkeyBusyRef.current = false;
       setPasskeyBusy(false);
@@ -298,7 +316,14 @@ export function LoginPage() {
                 </Text>
                 {passkeyError && (
                   <Alert color="red" role="alert">
-                    {passkeyError}
+                    <Stack gap={4}>
+                      <Text size="sm">{passkeyError}</Text>
+                      {passkeyHint && (
+                        <Text size="sm" c="dimmed">
+                          {passkeyHint}
+                        </Text>
+                      )}
+                    </Stack>
                   </Alert>
                 )}
               </Stack>

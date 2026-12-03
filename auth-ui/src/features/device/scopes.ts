@@ -46,7 +46,51 @@ const SCOPES: Readonly<Record<string, Omit<ScopeDescription, "id">>> = {
     description: "Modify administrative catalog data, reviews and corrections.",
     elevated: true,
   },
+  "providers.read": {
+    label: "View provider health",
+    description:
+      "View provider circuit-breaker status and provider operational health. Requires the provider administration capability.",
+    elevated: true,
+  },
+  "providers.write": {
+    label: "Reset provider circuits",
+    description:
+      "Reset provider circuit breakers so Melodee retries failed providers. Requires the provider administration capability.",
+    elevated: true,
+  },
+  "listener.read": {
+    label: "Read your listening data",
+    description:
+      "Read your playlists, listening history, notifications, shares and listener exports.",
+    elevated: false,
+  },
+  "listener.write": {
+    label: "Change your listening data",
+    description:
+      "Create, change or remove your playlists, listening history, notifications, shares and listener exports.",
+    elevated: false,
+  },
 };
+
+/**
+ * The exact scope vocabulary published by the API for device grants and
+ * automation credentials. Keep this list in lockstep with the OpenAPI
+ * `AutomationScope` enum; `scopes.test.ts` fails on drift.
+ */
+export const SUPPORTED_SCOPE_IDS: readonly string[] = Object.freeze([
+  "catalog.read",
+  "catalog.favorite.write",
+  "playback.report",
+  "reporting.read",
+  "operations.read",
+  "operations.write",
+  "catalog.admin.read",
+  "catalog.admin.write",
+  "providers.read",
+  "providers.write",
+  "listener.read",
+  "listener.write",
+]);
 
 export function describeScope(id: string): ScopeDescription | null {
   const entry = SCOPES[id];

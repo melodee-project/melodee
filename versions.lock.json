@@ -3,13 +3,46 @@
   "distribution_version": "1.0.0",
   "status": "starter",
   "status_note": "Unqualified consolidated baseline. No component image pin is qualified in this lock; candidate/qualified status requires real integration evidence and immutable digests.",
-  "platforms": ["linux/amd64", "linux/arm64"],
+  "platforms": [
+    "linux/amd64",
+    "linux/arm64"
+  ],
   "components": {
-    "api": {"repository": "ghcr.io/melodee-project/melodee-api", "source_version": "1.0.1", "image": null, "env": "MELODEE_API_IMAGE"},
-    "admin-ui": {"repository": "ghcr.io/melodee-project/melodee-admin-ui", "source_version": "2026.11.0-rc.0", "image": null, "env": "MELODEE_ADMIN_UI_IMAGE"},
-    "auth-ui": {"repository": "ghcr.io/melodee-project/melodee-auth-ui", "source_version": "2026.11.0-rc.0", "image": null, "env": "MELODEE_AUTH_UI_IMAGE"},
-    "cli": {"repository": "ghcr.io/melodee-project/melodee-cli", "source_version": "2026.11.0-rc.1", "image": null, "env": "MELODEE_CLI_IMAGE"},
-    "postgres": {"repository": "docker.io/library/postgres", "source_version": "17", "image": null, "env": "MELODEE_POSTGRES_IMAGE"},
-    "proxy": {"repository": "docker.io/library/nginx", "source_version": "1.29", "image": null, "env": "MELODEE_PROXY_IMAGE"}
+    "api": {
+      "repository": "ghcr.io/melodee-project/melodee-api",
+      "source_version": "1.1.0",
+      "image": null,
+      "env": "MELODEE_API_IMAGE"
+    },
+    "admin-ui": {
+      "repository": "ghcr.io/melodee-project/melodee-admin-ui",
+      "source_version": "2026.11.0-rc.0",
+      "image": null,
+      "env": "MELODEE_ADMIN_UI_IMAGE"
+    },
+    "auth-ui": {
+      "repository": "ghcr.io/melodee-project/melodee-auth-ui",
+      "source_version": "2026.11.0-rc.0",
+      "image": null,
+      "env": "MELODEE_AUTH_UI_IMAGE"
+    },
+    "cli": {
+      "repository": "ghcr.io/melodee-project/melodee-cli",
+      "source_version": "2026.11.0-rc.1",
+      "image": null,
+      "env": "MELODEE_CLI_IMAGE"
+    },
+    "postgres": {
+      "repository": "docker.io/library/postgres",
+      "source_version": "17",
+      "image": null,
+      "env": "MELODEE_POSTGRES_IMAGE"
+    },
+    "proxy": {
+      "repository": "docker.io/library/nginx",
+      "source_version": "1.29",
+      "image": null,
+      "env": "MELODEE_PROXY_IMAGE"
+    }
   }
 }

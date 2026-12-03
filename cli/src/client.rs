@@ -217,6 +217,17 @@ pub struct SearchResults {
     pub artists: Vec<Artist>,
     pub releases: Vec<Release>,
     pub tracks: Vec<Track>,
+    /// Per-type continuation cursors; absent from older servers.
+    #[serde(default)]
+    pub next_cursors: SearchCursors,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchCursors {
+    pub artists: Option<String>,
+    pub releases: Option<String>,
+    pub tracks: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -737,12 +748,25 @@ impl ApiClient {
         self.capabilities()
     }
 
-    pub fn search(&self, query: &str, limit: Option<u32>, max: u32) -> Result<SearchResults> {
+    pub fn search(
+        &self,
+        query: &str,
+        kind: Option<&str>,
+        cursor: Option<&str>,
+        limit: Option<u32>,
+        max: u32,
+    ) -> Result<SearchResults> {
         let limit = validate_limit(limit, max)?;
         let mut url = self.endpoint("api/v1/search")?;
         url.query_pairs_mut()
             .append_pair("q", query)
             .append_pair("limit", &limit.to_string());
+        if let Some(kind) = kind {
+            url.query_pairs_mut().append_pair("type", kind);
+        }
+        if let Some(cursor) = cursor {
+            url.query_pairs_mut().append_pair("cursor", cursor);
+        }
         self.json(url, true)
     }
 
@@ -754,6 +778,18 @@ impl ApiClient {
     ) -> Result<Page<Artist>> {
         let url = page_url(self.endpoint("api/v1/artists")?, limit, cursor, max)?;
         self.json(url, true)
+    }
+
+    /// Show one Artist with aliases and a bounded Release page.
+    pub fn artist_detail(
+        &self,
+        id: &str,
+        limit: Option<u32>,
+        cursor: Option<&str>,
+        max: u32,
+    ) -> Result<Value> {
+        let url = self.endpoint_id("api/v1/artists", id)?;
+        self.json(page_url(url, limit, cursor, max)?, true)
     }
 
     pub fn releases(
@@ -905,6 +941,22 @@ impl ApiClient {
         let bytes = self.success_body(response)?;
         let session: NativeSession = serde_json::from_slice(&bytes)
             .map_err(|_| CliError::contract("magic-link confirmation is malformed"))?;
+        session.validate()?;
+        Ok(session)
+    }
+
+    /// Accept a one-time account invitation and return the issued native session.
+    pub fn accept_invitation(&self, token: &str) -> Result<NativeSession> {
+        let url = self.endpoint("api/v1/auth/invitations/accept")?;
+        let response = self.send_body(
+            reqwest::Method::POST,
+            url,
+            false,
+            Some(&serde_json::json!({"token": token})),
+        )?;
+        let bytes = self.success_body(response)?;
+        let session: NativeSession = serde_json::from_slice(&bytes)
+            .map_err(|_| CliError::contract("invitation acceptance is malformed"))?;
         session.validate()?;
         Ok(session)
     }

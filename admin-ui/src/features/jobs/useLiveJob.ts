@@ -77,6 +77,16 @@ export function useLiveJob(jobId: string | null) {
           setConnection("disconnected");
         }
       },
+      onTerminal: () => {
+        if (disposed) return;
+        // The terminal event is the final authoritative snapshot. Stop the GET
+        // fallback and reconnection: the stream is complete.
+        setConnection("live");
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timer = undefined;
+        }
+      },
     });
     return () => {
       disposed = true;

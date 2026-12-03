@@ -28,6 +28,7 @@
 
 use melodee_domain::public_id::{PublicId, kind};
 use sha2::{Digest, Sha256};
+use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -152,6 +153,15 @@ pub enum StorageError {
         /// Bounded explanation.
         detail: String,
     },
+    /// A verified object path changed identity or traversed a symlink while the
+    /// operation was in flight. Nothing outside the volume may be read, written
+    /// or deleted.
+    ContainmentViolation {
+        /// The affected relative path, bounded.
+        path: String,
+        /// What was detected.
+        detail: &'static str,
+    },
 }
 
 /// Why a reclaim request was refused.
@@ -189,6 +199,7 @@ impl StorageError {
             Self::ExistingObjectCorrupt { .. } => "storage.existing_object_corrupt",
             Self::ReclaimRefused { .. } => "storage.reclaim_refused",
             Self::CapacityProbe { .. } => "storage.capacity_probe",
+            Self::ContainmentViolation { .. } => "storage.containment_violation",
         }
     }
 }
@@ -260,6 +271,12 @@ impl core::fmt::Display for StorageError {
             },
             Self::CapacityProbe { detail } => {
                 write!(formatter, "cannot determine volume free space: {detail}")
+            }
+            Self::ContainmentViolation { path, detail } => {
+                write!(
+                    formatter,
+                    "object containment failed for {path:?}: {detail}"
+                )
             }
         }
     }
@@ -486,11 +503,18 @@ impl Volume {
         ))
     }
 
-    /// Resolve a stored relative path to an absolute path inside the object root.
+    /// Lexically resolve a stored relative path inside the object root.
+    ///
+    /// This deliberately does **not** touch the filesystem or verify the
+    /// components. It exists for internal containment construction and for
+    /// debug/test fixtures that must plant a hostile entry; production reads and
+    /// writes must use [`Volume::open_object`], [`Volume::read_object`],
+    /// [`Volume::publish`] or [`Volume::remove_object`]. The public accessor is
+    /// compiled out of release builds so it cannot become an escape hatch.
     ///
     /// # Errors
     /// Rejects absolute paths, `.`/`..` components and paths outside `objects/`.
-    pub fn object_path(&self, relative_path: &str) -> Result<PathBuf, StorageError> {
+    fn object_path_impl(&self, relative_path: &str) -> Result<PathBuf, StorageError> {
         let relative = Path::new(relative_path);
         let mut components = relative.components();
         let first = components.next();
@@ -514,6 +538,15 @@ impl Volume {
         Ok(self.root.join(relative))
     }
 
+    /// Debug/test-only lexical path accessor. Never present in release builds.
+    ///
+    /// # Errors
+    /// Same as [`Volume::object_path_impl`].
+    #[cfg(any(test, debug_assertions))]
+    pub fn object_path(&self, relative_path: &str) -> Result<PathBuf, StorageError> {
+        self.object_path_impl(relative_path)
+    }
+
     /// Publish content at its deterministic path.
     ///
     /// `presented_epoch` must equal this handle's owner epoch; a worker that lost
@@ -526,10 +559,16 @@ impl Volume {
     /// reused, different content is reported as corruption rather than
     /// overwritten.
     ///
+    /// Every parent directory is opened component by component with a no-follow
+    /// identity check, and file operations then run relative to the verified
+    /// directory handle. A symlinked or replaced object-tree parent therefore
+    /// cannot redirect a write outside the volume, and a replacement during the
+    /// operation is detected instead of silently followed.
+    ///
     /// # Errors
     /// Returns [`StorageError`] for a locked/missing volume, stale owner, identity
-    /// loss, invalid digest, read/write failure, digest mismatch or corrupt
-    /// existing object.
+    /// loss, invalid digest, read/write failure, digest mismatch, containment
+    /// violation or corrupt existing object.
     pub fn publish(
         &self,
         presented_epoch: u64,
@@ -601,20 +640,16 @@ impl Volume {
         digest: &str,
         mut content: impl Read,
     ) -> Result<PublishedObject, StorageError> {
-        // Re-check identity at the creation point: this is the last guard before
-        // `create_dir_all` can materialise an object tree at a stale root.
+        // Re-check identity at the creation point: the containment walk below
+        // re-verifies the marker through the opened root handle before any
+        // directory or file is created.
         self.verify_identity()?;
-        let destination = self.object_path(relative_path)?;
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent).map_err(|error| {
-                StorageError::io("create object directory", Some(parent), error)
-            })?;
-        }
-
-        let staging_path = self.root.join(STAGING_DIR).join(format!(
+        let target = self.contained_target(relative_path, true)?;
+        let staging_dir = self.contained_dir(&[STAGING_DIR], false)?;
+        let staging_path = staging_dir.child(OsStr::new(&format!(
             "{}.part",
             PublicId::<kind::StorageVolume>::generate()
-        ));
+        )));
         let (staged_size, computed) = Self::stage(&staging_path, &mut content)?;
         if computed != digest {
             let _ = fs::remove_file(&staging_path);
@@ -624,35 +659,261 @@ impl Volume {
             });
         }
 
-        if destination.exists() {
-            let existing = Self::digest_of(&destination)?;
-            let _ = fs::remove_file(&staging_path);
-            if existing == digest {
-                return Ok(PublishedObject {
-                    relative_path: relative_path.to_owned(),
-                    byte_size: staged_size,
-                    reused: true,
+        match fs::symlink_metadata(&target.path) {
+            Ok(existing) if existing.file_type().is_symlink() || !existing.is_file() => {
+                let _ = fs::remove_file(&staging_path);
+                return Err(StorageError::ContainmentViolation {
+                    path: bounded(relative_path),
+                    detail: "existing destination is not a regular object",
                 });
             }
-            return Err(StorageError::ExistingObjectCorrupt {
-                relative_path: relative_path.to_owned(),
-            });
+            Ok(_) => {
+                crate::metrics::WORK.record_existing_object_check();
+                let existing = Self::digest_of_path(&target.path)?;
+                let _ = fs::remove_file(&staging_path);
+                if existing == digest {
+                    return Ok(PublishedObject {
+                        relative_path: relative_path.to_owned(),
+                        byte_size: staged_size,
+                        reused: true,
+                    });
+                }
+                return Err(StorageError::ExistingObjectCorrupt {
+                    relative_path: relative_path.to_owned(),
+                });
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => {
+                let _ = fs::remove_file(&staging_path);
+                return Err(StorageError::io(
+                    "stat object destination",
+                    Some(&target.path),
+                    error,
+                ));
+            }
         }
 
-        fs::rename(&staging_path, &destination)
-            .map_err(|error| StorageError::io("rename staged object", Some(&destination), error))?;
-        sync_directory(
-            destination
-                .parent()
-                .ok_or_else(|| StorageError::UnsafePath {
-                    path: relative_path.to_owned(),
-                })?,
-        )?;
+        crate::metrics::WORK.record_publication();
+        fs::rename(&staging_path, &target.path).map_err(|error| {
+            let _ = fs::remove_file(&staging_path);
+            StorageError::io("rename staged object", Some(&target.path), error)
+        })?;
+        target.sync_parent()?;
         Ok(PublishedObject {
             relative_path: relative_path.to_owned(),
             byte_size: staged_size,
             reused: false,
         })
+    }
+
+    /// Read one published object through the containment boundary.
+    ///
+    /// The parent chain is opened component by component with a no-follow
+    /// identity check and the final component is rejected if it is a symlink or
+    /// was replaced between the identity check and the open. Reading therefore
+    /// cannot be redirected outside the verified object root.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::ContainmentViolation`] for a symlinked/replaced
+    /// component, [`StorageError::UnsafePath`] for a path outside `objects/`, and
+    /// [`StorageError::Io`] for a missing or unreadable object.
+    pub fn read_object(&self, relative_path: &str) -> Result<Vec<u8>, StorageError> {
+        let mut file = self.open_object(relative_path)?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)
+            .map_err(|error| StorageError::io("read object", None, error))?;
+        Ok(bytes)
+    }
+
+    /// Open one published object for streaming through the containment boundary.
+    ///
+    /// The returned handle refers to the verified inode, so a replacement of the
+    /// path after validation cannot redirect the reader.
+    ///
+    /// # Errors
+    /// Same as [`Volume::read_object`].
+    pub fn open_object(&self, relative_path: &str) -> Result<File, StorageError> {
+        self.verify_identity()?;
+        let target = self.contained_target(relative_path, false)?;
+        let before = fs::symlink_metadata(&target.path)
+            .map_err(|error| StorageError::io("stat object", Some(&target.path), error))?;
+        if before.file_type().is_symlink() || !before.is_file() {
+            return Err(StorageError::ContainmentViolation {
+                path: bounded(relative_path),
+                detail: "object is not a regular file",
+            });
+        }
+        let file = File::open(&target.path)
+            .map_err(|error| StorageError::io("open object", Some(&target.path), error))?;
+        verify_open_identity(&before, &file, relative_path)?;
+        Ok(file)
+    }
+
+    /// Remove one published object through the containment boundary.
+    ///
+    /// Returns `false` when the object is already absent. A symlinked or
+    /// non-regular path is refused instead of being followed.
+    ///
+    /// # Errors
+    /// Returns [`StorageError::ContainmentViolation`] for a symlink/non-regular
+    /// entry and [`StorageError::Io`] for a failed removal.
+    pub fn remove_object(&self, relative_path: &str) -> Result<bool, StorageError> {
+        self.verify_identity()?;
+        let target = self.contained_target(relative_path, false)?;
+        match fs::symlink_metadata(&target.path) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
+                Err(StorageError::ContainmentViolation {
+                    path: bounded(relative_path),
+                    detail: "remove target is not a regular object",
+                })
+            }
+            Ok(_) => {
+                fs::remove_file(&target.path).map_err(|error| {
+                    StorageError::io("remove object", Some(&target.path), error)
+                })?;
+                target.sync_parent()?;
+                Ok(true)
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(StorageError::io("stat object", Some(&target.path), error)),
+        }
+    }
+
+    /// Resolve an object destination through the verified no-follow chain.
+    fn contained_target(
+        &self,
+        relative_path: &str,
+        create: bool,
+    ) -> Result<ContainedTarget, StorageError> {
+        // Validate the lexical shape first: absolute paths, `..` and paths that
+        // do not start at `objects/` are rejected before the filesystem is touched.
+        self.object_path_impl(relative_path)?;
+        let relative = Path::new(relative_path);
+        let mut names: Vec<&OsStr> = Vec::new();
+        for component in relative.components() {
+            match component {
+                Component::Normal(name) => names.push(name),
+                _ => {
+                    return Err(StorageError::UnsafePath {
+                        path: bounded(relative_path),
+                    });
+                }
+            }
+        }
+        let (parent_components, file_name) = names.split_at(names.len().saturating_sub(1));
+        let file_name = file_name.first().ok_or_else(|| StorageError::UnsafePath {
+            path: bounded(relative_path),
+        })?;
+        let parent = self.contained_dir_os(parent_components, create)?;
+        Ok(ContainedTarget {
+            path: parent.child(file_name),
+            parent,
+        })
+    }
+
+    /// Resolve a fixed directory below the volume root through the same
+    /// no-follow chain.
+    fn contained_dir(
+        &self,
+        components: &[&str],
+        create: bool,
+    ) -> Result<ContainedDir, StorageError> {
+        let names: Vec<&OsStr> = components.iter().map(OsStr::new).collect();
+        self.contained_dir_os(&names, create)
+    }
+
+    #[allow(clippy::unnecessary_wraps)] // keeps one call shape across platforms
+    fn contained_dir_os(
+        &self,
+        components: &[&OsStr],
+        create: bool,
+    ) -> Result<ContainedDir, StorageError> {
+        self.verify_identity()?;
+        #[cfg(target_os = "linux")]
+        {
+            let mut directory = File::open(&self.root).map_err(|error| {
+                StorageError::io("open volume root directory", Some(&self.root), error)
+            })?;
+            let marker = read_marker_bounded(&proc_fd_path(&directory, OsStr::new("")))?;
+            let expected = self.public_id.to_hyphenated();
+            if marker.as_deref() != Some(expected.as_str()) {
+                return Err(StorageError::VolumeIdentityMismatch {
+                    expected,
+                    found: marker,
+                });
+            }
+            for name in components {
+                let child = proc_fd_path(&directory, name);
+                if create {
+                    match fs::create_dir(&child) {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                        Err(error) => {
+                            return Err(StorageError::io(
+                                "create object directory",
+                                Some(&child),
+                                error,
+                            ));
+                        }
+                    }
+                }
+                let before = fs::symlink_metadata(&child).map_err(|error| {
+                    StorageError::io("stat object directory", Some(&child), error)
+                })?;
+                if before.file_type().is_symlink() {
+                    return Err(StorageError::ContainmentViolation {
+                        path: bounded(&child.to_string_lossy()),
+                        detail: "object directory component is a symlink",
+                    });
+                }
+                if !before.is_dir() {
+                    return Err(StorageError::ContainmentViolation {
+                        path: bounded(&child.to_string_lossy()),
+                        detail: "object directory component is not a directory",
+                    });
+                }
+                let next = File::open(&child).map_err(|error| {
+                    StorageError::io("open object directory", Some(&child), error)
+                })?;
+                verify_open_identity(&before, &next, &child.to_string_lossy())?;
+                directory = next;
+            }
+            Ok(ContainedDir::Fd(directory))
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            // Portable fallback: canonicalise the parent and require it to equal
+            // the canonical root plus the lexical components. This rejects
+            // symlinked parents but cannot fully close a concurrent swap between
+            // the check and the following path operation; Linux uses the
+            // descriptor-relative path above.
+            let mut path = self.root.clone();
+            for name in components {
+                path.push(name);
+            }
+            if create {
+                fs::create_dir_all(&path).map_err(|error| {
+                    StorageError::io("create object directory", Some(&path), error)
+                })?;
+            }
+            let canonical_root = fs::canonicalize(&self.root).map_err(|error| {
+                StorageError::io("canonicalize volume root", Some(&self.root), error)
+            })?;
+            let canonical = fs::canonicalize(&path).map_err(|error| {
+                StorageError::io("canonicalize object directory", Some(&path), error)
+            })?;
+            let expected = components.iter().fold(canonical_root, |mut base, name| {
+                base.push(name);
+                base
+            });
+            if canonical != expected {
+                return Err(StorageError::ContainmentViolation {
+                    path: bounded(&path.to_string_lossy()),
+                    detail: "object directory resolves outside the verified volume",
+                });
+            }
+            Ok(ContainedDir::Path(canonical))
+        }
     }
 
     fn stage(staging_path: &Path, content: &mut impl Read) -> Result<(u64, String), StorageError> {
@@ -688,7 +949,7 @@ impl Volume {
         Ok((written, hex_lower(&hasher.finalize())))
     }
 
-    fn digest_of(path: &Path) -> Result<String, StorageError> {
+    fn digest_of_path(path: &Path) -> Result<String, StorageError> {
         let mut file = File::open(path)
             .map_err(|error| StorageError::io("open existing object", Some(path), error))?;
         let mut hasher = Sha256::new();
@@ -717,14 +978,17 @@ impl Volume {
     /// staging directory cannot be read/cleaned.
     pub fn recover_staging(&self, older_than: Duration) -> Result<Vec<PathBuf>, StorageError> {
         self.verify_identity()?;
-        let staging = self.root.join(STAGING_DIR);
-        let entries = match fs::read_dir(&staging) {
+        // The staging directory travels through the same no-follow containment
+        // chain, so a replaced `.staging` symlink cannot redirect deletion.
+        let staging = self.contained_dir(&[STAGING_DIR], false)?;
+        let staging_path = staging.path();
+        let entries = match fs::read_dir(&staging_path) {
             Ok(entries) => entries,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
             Err(error) => {
                 return Err(StorageError::io(
                     "read staging directory",
-                    Some(&staging),
+                    Some(&staging_path),
                     error,
                 ));
             }
@@ -732,13 +996,18 @@ impl Volume {
         let now = SystemTime::now();
         let mut removed = Vec::new();
         for entry in entries {
-            let entry = entry
-                .map_err(|error| StorageError::io("read staging entry", Some(&staging), error))?;
+            let entry = entry.map_err(|error| {
+                StorageError::io("read staging entry", Some(&staging_path), error)
+            })?;
             let path = entry.path();
-            let modified = entry
+            let metadata = entry
                 .metadata()
-                .and_then(|metadata| metadata.modified())
-                .unwrap_or(SystemTime::UNIX_EPOCH);
+                .map_err(|error| StorageError::io("stat staging entry", Some(&path), error))?;
+            if metadata.file_type().is_symlink() || !metadata.is_file() {
+                // Never follow a planted link; leave it for the operator.
+                continue;
+            }
+            let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
             let age = now.duration_since(modified).unwrap_or_default();
             if age >= older_than {
                 fs::remove_file(&path)
@@ -747,7 +1016,7 @@ impl Volume {
             }
         }
         if !removed.is_empty() {
-            sync_directory(&staging)?;
+            staging.sync()?;
         }
         Ok(removed)
     }
@@ -789,8 +1058,8 @@ impl Volume {
                 reason: ReclaimRefusal::ActivePlayback,
             });
         }
-        let path = self.object_path(relative_path)?;
-        let metadata = match fs::metadata(&path) {
+        let target = self.contained_target(relative_path, false)?;
+        let metadata = match fs::symlink_metadata(&target.path) {
             Ok(metadata) => metadata,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Err(StorageError::ReclaimRefused {
@@ -798,15 +1067,19 @@ impl Volume {
                 });
             }
             Err(error) => {
-                return Err(StorageError::io("stat object", Some(&path), error));
+                return Err(StorageError::io("stat object", Some(&target.path), error));
             }
         };
-        let byte_size = metadata.len();
-        fs::remove_file(&path)
-            .map_err(|error| StorageError::io("remove object", Some(&path), error))?;
-        if let Some(parent) = path.parent() {
-            sync_directory(parent)?;
+        if metadata.file_type().is_symlink() || !metadata.is_file() {
+            return Err(StorageError::ContainmentViolation {
+                path: bounded(relative_path),
+                detail: "reclaim target is not a regular object",
+            });
         }
+        let byte_size = metadata.len();
+        fs::remove_file(&target.path)
+            .map_err(|error| StorageError::io("remove object", Some(&target.path), error))?;
+        target.sync_parent()?;
         Ok(ReclaimedObject {
             relative_path: relative_path.to_owned(),
             byte_size,
@@ -965,6 +1238,98 @@ pub struct Inventory {
     pub objects: u64,
     /// Total bytes.
     pub bytes: u64,
+}
+
+/// A directory handle/path whose chain was verified against the volume root.
+enum ContainedDir {
+    /// Linux: an opened directory descriptor. Children resolve through
+    /// `/proc/self/fd/<n>`, which is inode-based and immune to a later path swap.
+    #[cfg(target_os = "linux")]
+    Fd(File),
+    /// Portable fallback: a canonical directory path checked against the root.
+    #[cfg(not(target_os = "linux"))]
+    Path(PathBuf),
+}
+
+impl ContainedDir {
+    fn child(&self, name: &OsStr) -> PathBuf {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Fd(file) => proc_fd_path(file, name),
+            #[cfg(not(target_os = "linux"))]
+            Self::Path(path) => path.join(name),
+        }
+    }
+
+    fn path(&self) -> PathBuf {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Fd(file) => proc_fd_path(file, OsStr::new("")),
+            #[cfg(not(target_os = "linux"))]
+            Self::Path(path) => path.clone(),
+        }
+    }
+
+    fn sync(&self) -> Result<(), StorageError> {
+        match self {
+            #[cfg(target_os = "linux")]
+            Self::Fd(file) => file
+                .sync_all()
+                .map_err(|error| StorageError::io("fsync object directory", None, error)),
+            #[cfg(not(target_os = "linux"))]
+            Self::Path(path) => sync_directory(path),
+        }
+    }
+}
+
+/// A resolved object destination plus the verified parent directory.
+struct ContainedTarget {
+    path: PathBuf,
+    parent: ContainedDir,
+}
+
+impl ContainedTarget {
+    fn sync_parent(&self) -> Result<(), StorageError> {
+        self.parent.sync()
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn proc_fd_path(directory: &File, name: &OsStr) -> PathBuf {
+    use std::os::fd::AsRawFd;
+    PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd())).join(name)
+}
+
+/// Compare the identity of a path entry with the handle just opened for it.
+///
+/// A writer that replaces a component between the no-follow stat and the open is
+/// detected here instead of being followed.
+#[cfg(unix)]
+fn verify_open_identity(
+    expected: &fs::Metadata,
+    file: &File,
+    path: &str,
+) -> Result<(), StorageError> {
+    use std::os::unix::fs::MetadataExt;
+    let actual = file
+        .metadata()
+        .map_err(|error| StorageError::io("stat opened object", None, error))?;
+    if (actual.dev(), actual.ino()) != (expected.dev(), expected.ino()) {
+        return Err(StorageError::ContainmentViolation {
+            path: bounded(path),
+            detail: "opened entry changed identity during the operation",
+        });
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn verify_open_identity(
+    _expected: &fs::Metadata,
+    _file: &File,
+    _path: &str,
+) -> Result<(), StorageError> {
+    Ok(())
 }
 
 fn walk(directory: &Path, inventory: &mut Inventory) -> Result<(), StorageError> {

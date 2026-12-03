@@ -1,0 +1,287 @@
+{
+  "description": "Shared continuation security rule vectors. Admin UI and Auth UI tests must produce exactly these results; scripts/check-cross-app.mjs fails when the two copies differ.",
+  "parse": [
+    {
+      "name": "local administration path",
+      "input": "/library/tracks/abc?tab=quality",
+      "expected": {
+        "pathname": "/library/tracks/abc",
+        "search": "?tab=quality"
+      }
+    },
+    {
+      "name": "administration root",
+      "input": "/",
+      "expected": {
+        "pathname": "/",
+        "search": ""
+      }
+    },
+    {
+      "name": "external absolute URL",
+      "input": "https://evil.example/library",
+      "expected": null
+    },
+    {
+      "name": "external scheme without slashes",
+      "input": "javascript:alert(1)",
+      "expected": null
+    },
+    {
+      "name": "scheme-relative authority",
+      "input": "//evil.example/library",
+      "expected": null
+    },
+    {
+      "name": "backslash authority",
+      "input": "/\\evil.example/library",
+      "expected": null
+    },
+    {
+      "name": "fragment",
+      "input": "/library/tracks#secret",
+      "expected": null
+    },
+    {
+      "name": "literal traversal",
+      "input": "/library/../auth/login",
+      "expected": null
+    },
+    {
+      "name": "dot segment",
+      "input": "/library/./tracks",
+      "expected": null
+    },
+    {
+      "name": "encoded traversal",
+      "input": "/library/%2e%2e/auth/login",
+      "expected": null
+    },
+    {
+      "name": "encoded slash",
+      "input": "/library%2F..%2Fauth",
+      "expected": null
+    },
+    {
+      "name": "control character",
+      "input": "/library/tracks\u0000",
+      "expected": null
+    },
+    {
+      "name": "surrounding whitespace",
+      "input": " /library/tracks",
+      "expected": null
+    },
+    {
+      "name": "empty value",
+      "input": "",
+      "expected": null
+    },
+    {
+      "name": "double slash path",
+      "input": "//library/tracks",
+      "expected": null
+    },
+    {
+      "name": "functional query preserved",
+      "input": "/search?q=tidal%20forms&limit=50&cursor=abc",
+      "expected": {
+        "pathname": "/search",
+        "search": "?q=tidal+forms&limit=50&cursor=abc"
+      }
+    },
+    {
+      "name": "tracking parameters stripped",
+      "input": "/library/tracks?utm_source=mail&utm_campaign=x&ref=feed&q=tidal",
+      "expected": {
+        "pathname": "/library/tracks",
+        "search": "?q=tidal"
+      }
+    },
+    {
+      "name": "ad click id stripped",
+      "input": "/library/tracks?gclid=abc&fbclid=def",
+      "expected": {
+        "pathname": "/library/tracks",
+        "search": ""
+      }
+    },
+    {
+      "name": "redirect parameter stripped",
+      "input": "/library/tracks?returnTo=https%3A%2F%2Fevil.example",
+      "expected": {
+        "pathname": "/library/tracks",
+        "search": ""
+      }
+    },
+    {
+      "name": "overlong query value dropped",
+      "input": "/search?q=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&limit=50",
+      "expected": {
+        "pathname": "/search",
+        "search": "?limit=50"
+      }
+    },
+    {
+      "name": "overlong path",
+      "input": "/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": null
+    },
+    {
+      "name": "overlong whole value",
+      "input": "/library/tracks?q=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expected": null
+    }
+  ],
+  "adminContinuation": [
+    {
+      "name": "administration tracks",
+      "input": "/library/tracks/abc?tab=quality&utm_source=mail",
+      "expected": "/library/tracks/abc?tab=quality"
+    },
+    {
+      "name": "administration search",
+      "input": "/search?q=tidal%20forms&limit=50",
+      "expected": "/search?q=tidal+forms&limit=50"
+    },
+    {
+      "name": "administration root",
+      "input": "/",
+      "expected": "/"
+    },
+    {
+      "name": "administration jobs",
+      "input": "/operations/jobs?state=queued&active=true",
+      "expected": "/operations/jobs?state=queued&active=true"
+    },
+    {
+      "name": "prefix lookalike",
+      "input": "/libraryx",
+      "expected": null
+    },
+    {
+      "name": "unsupported top-level route",
+      "input": "/etc/passwd",
+      "expected": null
+    },
+    {
+      "name": "api route",
+      "input": "/api/v1/admin/accounts",
+      "expected": null
+    },
+    {
+      "name": "health route",
+      "input": "/healthz",
+      "expected": null
+    },
+    {
+      "name": "auth route",
+      "input": "/auth/account",
+      "expected": null
+    },
+    {
+      "name": "administration mount inside itself",
+      "input": "/admin/library/tracks",
+      "expected": null
+    },
+    {
+      "name": "trailing slash",
+      "input": "/library/tracks/",
+      "expected": null
+    },
+    {
+      "name": "query on rejected route",
+      "input": "/reportsx?utm_source=x",
+      "expected": null
+    },
+    {
+      "name": "encoded route",
+      "input": "/library%2Ftracks",
+      "expected": null
+    },
+    {
+      "name": "internal admin path",
+      "input": "/access/accounts",
+      "expected": "/access/accounts"
+    },
+    {
+      "name": "integrating route",
+      "input": "/integrations/automation",
+      "expected": "/integrations/automation"
+    }
+  ],
+  "authContinuation": [
+    {
+      "name": "device entry",
+      "input": "/auth/device",
+      "expected": "/auth/device"
+    },
+    {
+      "name": "account overview",
+      "input": "/auth/account",
+      "expected": "/auth/account"
+    },
+    {
+      "name": "account sessions",
+      "input": "/auth/account/sessions",
+      "expected": "/auth/account/sessions"
+    },
+    {
+      "name": "unknown account tab",
+      "input": "/auth/account/unknown",
+      "expected": null
+    },
+    {
+      "name": "device lookup query dropped",
+      "input": "/auth/device?userCode=ABCD",
+      "expected": null
+    },
+    {
+      "name": "auth fragment",
+      "input": "/auth/device#fragment",
+      "expected": null
+    },
+    {
+      "name": "auth traversal",
+      "input": "/auth/account/../../etc/passwd",
+      "expected": null
+    },
+    {
+      "name": "unknown application route",
+      "input": "/not-a-route",
+      "expected": null
+    }
+  ],
+  "authAdminContinuation": [
+    {
+      "name": "administration root",
+      "input": "/",
+      "expected": "/admin/"
+    },
+    {
+      "name": "administration tracks with query",
+      "input": "/library/tracks/abc?tab=quality",
+      "expected": "/admin/library/tracks/abc?tab=quality"
+    },
+    {
+      "name": "administration root with trailing slash",
+      "input": "/",
+      "expected": "/admin/"
+    },
+    {
+      "name": "administration tracks trailing slash",
+      "input": "/library/tracks/",
+      "expected": null
+    },
+    {
+      "name": "administration unknown route",
+      "input": "/unknown",
+      "expected": null
+    },
+    {
+      "name": "administration api route",
+      "input": "/api/v1/admin/accounts",
+      "expected": null
+    }
+  ]
+}

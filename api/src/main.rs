@@ -10,10 +10,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use melodee_api::http::{AppState, BuildInfo, NativeApi};
-use melodee_api::job_handlers::{
-    CleanupHandler, ImportStateHandler, IngestHandler, MoveHandler, NormalizeHandler, ProbeHandler,
-    ReassessHandler, ReconcileHandler, ReportHandler,
-};
+use melodee_api::job_handlers::LibraryHandlers;
+use melodee_api::jobs_runtime::WorkerSettings;
 use melodee_api::{Database, config::Settings, http, jobs_runtime, notify, telemetry};
 use tokio::net::TcpListener;
 use tracing::{error, info};
@@ -232,217 +230,23 @@ async fn storage_command(args: &[String]) -> ExitCode {
     }
 }
 
-/// Durable worker loop for the registered library handlers.
+/// Supervised durable worker for the registered library handlers.
 ///
-/// Only specialized kinds are claimed, so the Reassess handler cannot consume an
-/// Ingest or Cleanup job it does not implement. The loop backs off on idle/error and
-/// is aborted after the HTTP server finishes its graceful shutdown; an in-flight
-/// job lease expires and is retried if the process stops.
-#[allow(clippy::too_many_lines)] // explicit ordered specialized-kind dispatch
+/// All concurrency, scheduler and cancellation logic lives in
+/// [`melodee_api::jobs_runtime::run_worker`]; this binary only registers the
+/// handler set and the process shutdown token.
 async fn worker_loop(pool: sqlx::PgPool, shutdown: melodee_api::cancel::CancellationToken) {
-    let reassess = ReassessHandler::new();
-    let cleanup = CleanupHandler::new();
-    let report = ReportHandler::new();
-    let move_asset = MoveHandler::new();
-    let probe = ProbeHandler::new();
-    let reconcile = ReconcileHandler::new();
-    let ingest = IngestHandler::new();
-    let normalize = NormalizeHandler::new();
-    let import_state = ImportStateHandler::new();
-    loop {
-        if shutdown.is_cancelled() {
-            info!("worker loop stopped for shutdown");
-            return;
-        }
-        let now = melodee_domain::reporting::Timestamp::from_millis(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |duration| {
-                    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
-                }),
-        );
-        let mut executed = false;
-        match jobs_runtime::run_once_kind_with_shutdown(
-            &pool,
-            "api-worker",
-            &reassess,
-            now,
-            30_000,
-            melodee_domain::jobs::JobKind::Reassess,
-            &shutdown,
-        )
-        .await
-        {
-            Ok(Some(report)) => {
-                info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                executed = true;
-            }
-            Ok(None) => {}
-            Err(error) => error!(reason = error.reason_code(), "worker reassess failed"),
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &cleanup,
-                now,
-                30_000,
-                melodee_domain::jobs::JobKind::Cleanup,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker cleanup failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &report,
-                now,
-                30_000,
-                melodee_domain::jobs::JobKind::Report,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker report failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &move_asset,
-                now,
-                30_000,
-                melodee_domain::jobs::JobKind::Publish,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker move failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &probe,
-                now,
-                30_000,
-                melodee_domain::jobs::JobKind::Probe,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker probe failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &reconcile,
-                now,
-                30_000,
-                melodee_domain::jobs::JobKind::Reconcile,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker reconcile failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &ingest,
-                now,
-                120_000,
-                melodee_domain::jobs::JobKind::Ingest,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker ingest failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &normalize,
-                now,
-                60_000,
-                melodee_domain::jobs::JobKind::Normalize,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker normalize failed"),
-            }
-        }
-        if !executed {
-            match jobs_runtime::run_once_kind_with_shutdown(
-                &pool,
-                "api-worker",
-                &import_state,
-                now,
-                30_000,
-                melodee_domain::jobs::JobKind::ImportState,
-                &shutdown,
-            )
-            .await
-            {
-                Ok(Some(report)) => {
-                    info!(job = %report.job.public_id().to_hyphenated(), state = report.state, "worker job finished");
-                    executed = true;
-                }
-                Ok(None) => {}
-                Err(error) => error!(reason = error.reason_code(), "worker import state failed"),
-            }
-        }
-        if !executed {
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        }
+    let handlers = Arc::new(LibraryHandlers::new());
+    if let Err(error) = jobs_runtime::run_worker(
+        pool,
+        "api-worker",
+        handlers,
+        shutdown,
+        WorkerSettings::default(),
+    )
+    .await
+    {
+        error!(reason = error.reason_code(), "worker supervisor stopped");
     }
 }
 
@@ -520,9 +324,12 @@ async fn serve(bind: SocketAddr, state: AppState) -> std::io::Result<()> {
     let app = http::router_with_state(state);
     let listener = TcpListener::bind(bind).await?;
     info!(address = %listener.local_addr()?, "http listener bound");
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
 }
 
 /// Build application state, connecting optional dependencies before the listener.
@@ -537,7 +344,7 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
     let Some(database) = settings.database() else {
         return Ok(AppState::with_build(build));
     };
-    let db = Database::connect(database.expose())
+    let db = Database::connect_with_max(database.expose(), settings.db_max_connections())
         .await
         .map_err(|error| error.reason_code())?;
     let volumes = http::api::load_volumes(db.pool())
@@ -552,6 +359,8 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
             );
             error.reason_code()
         })?;
+        // NativeApi::with_magic_link_delivery owns the single instrumentation
+        // wrapper; wrapping here as well recorded every delivery attempt twice.
         api = api.with_magic_link_delivery(delivery);
         info!(smtp_host = %smtp.host, smtp_tls = ?smtp.tls, "authentication mail enabled");
     }
@@ -566,7 +375,9 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
     api = api.with_provider_artwork_hosts(settings.artwork_provider_hosts());
     api = api.with_device_client_id(settings.device_client_id());
     api = api.with_public_base_url(settings.public_base_url());
+    api = api.with_trusted_proxies(settings.trusted_proxies().to_vec());
     api = api.with_browser_return_url(settings.auth_browser_return_url());
+    #[cfg(debug_assertions)]
     if let Some(test) = settings.test_credential() {
         let now = melodee_domain::reporting::Timestamp::from_millis(
             std::time::SystemTime::now()

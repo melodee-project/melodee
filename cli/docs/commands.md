@@ -1,8 +1,8 @@
 # Commands
 
-Implemented against the pinned native API contract **1.0.1** candidate. The
+Implemented against the pinned native API contract **1.1.0** candidate. The
 recorded live verification used the never-published `1.0.0` baseline, whose
-operation surface is unchanged; `1.0.1` re-qualification is pending. Run
+operation surface is unchanged; `1.1.0` re-qualification is pending. Run
 `melodee --help` for the exact current surface. There are no placeholder commands
 for unavailable contracts.
 
@@ -16,13 +16,14 @@ route. Administrative and listener-state commands use only published operations.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.0.1 contract, and the CLI does not call unpublished routes) |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.1.0 contract, and the CLI does not call unpublished routes) |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
 | `version` | CLI CalVer version, release channel, pinned/supported API contract |
 | `search QUERY [--limit N]` | Global Artist/Release/Track search |
 | `artist list [--limit N] [--cursor C]` | Bounded Artist page |
+| `artist show ID [--limit N] [--cursor C]` | Artist detail with aliases and a bounded Release page |
 | `release list [...]` / `release show ID` | Release page / Release with ordered memberships |
 | `track list [...]` / `track show ID` | Track page / Track with preferred asset |
 | `favorite list [...]` | Account-scoped favorite page |
@@ -37,6 +38,7 @@ route. Administrative and listener-state commands use only published operations.
 | `auth login [--method device] [--scope S] [--client-id ID]` | Device grant; issues a scoped, 30-day **automation** credential. Prints the user code and server-supplied verification URI on stderr; the CLI never approves it |
 | `auth login --method magic-link --email EMAIL [--link-token-file FILE]` | Requests a magic link and confirms the one-time token as a native client (stdin when no file); stores a rotating **interactive session** |
 | `auth bootstrap --code-file FILE` | One-time installation bootstrap; stores the native session |
+| `auth accept-invitation --invitation-token-file FILE` | Accept a one-time account invitation and store the rotating native session |
 | `auth status [--verify]` | Credential type, account, scopes/deadlines and storage; `--verify` checks server capabilities |
 | `auth refresh` | Rotates the stored interactive session once (not valid for automation credentials) |
 | `auth logout [--local-only]` | Automation: self-revoke endpoint. Session: `POST /auth/logout`. Removes the local credential only after success; `--local-only` is explicit |
@@ -131,10 +133,10 @@ applies the owner's real archive.
 | `share revoke ID --yes` | Immediate revocation |
 | `share view --token-file FILE [--limit] [--cursor]` | Unauthenticated recipient view |
 | `share stream --token-file FILE --track TRACK --out FILE` | Unauthenticated shared Track stream |
-| `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (interactive session) |
-| `notification subscriptions` / `set-subscriptions FILE` / `subscribe ...` / `unsubscribe --channel` | Complete or targeted subscription management (interactive session) |
+| `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
+| `notification subscriptions` / `set-subscriptions FILE` / `subscribe ...` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
-## Administration (all 76 published admin operations)
+## Administration (all 89 published admin operations)
 
 | Command | Behavior |
 |---|---|
@@ -144,13 +146,15 @@ applies the owner's real archive.
 | `admin jobs controls\|control\|schedules\|schedule-create\|schedule-update\|schedule-delete\|run-due` | Job controls and schedules; delete retires and retains history |
 | `admin jobs show\|cancel\|retry\|progress\|events\|watch ID` | Job inspection, controls and SSE |
 | `admin jobs enqueue-ingest\|enqueue-normalize VOLUME ...` | Native ingest/normalize enqueue for an active volume and safe inbound path |
-| `admin storage volumes\|assets\|inbound\|volume-update` | Volume, asset and inbound inventory/policy |
+| `admin storage volumes\|assets\|asset\|inbound\|volume-update` | Volume, asset inventory/detail and inbound policy |
 | `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle |
-| `admin catalog artist\|release\|track ...` | Aliases, locks, classification, asset lock, preferred asset, merge, quality, editorial genres |
+| `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary |
+| `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail |
 | `admin catalog reviews\|review-show\|review-resolve\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows |
-| `admin artwork upload\|fetch\|prune\|prune-cache` | Artwork administration; upload is raw JPEG/PNG (1 byte–10 MiB) |
+| `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG (1 byte–10 MiB) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
 | `admin accounts list\|show\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, capabilities and session revocation; disabling revokes sessions and automation credentials |
+| `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes` | Account invitation lifecycle; the one-time enrollment token is written only to a private `--out` file |
 | `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test |
 | `admin metrics` | Prometheus text exposition |
 | `admin api OPERATION_ID [--param K=V] [--query K=V] [--data JSON] [--yes]` | Low-level typed operation dispatch by published operation id |
@@ -158,12 +162,15 @@ applies the owner's real archive.
 
 Administrative commands require the credential scope **and** the matching account
 capability. A 403 is surfaced as `SCOPE_REQUIRED`, `CAPABILITY_REQUIRED`,
-`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.0.1 transport
-permits automation credentials on catalog/favorite/playback and administrative
-routes; MQL, playlists, listener preferences/ratings/dislikes, user state,
-history, shares, notifications, automation-token and compatibility-credential
-management require an interactive session. `admin notifications list|test` is
-restricted to an interactive session despite the administrative tag.
+`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.1.0 transport
+permits automation credentials on catalog/favorite/playback, administrative,
+provider and listener routes. The listener scopes (`listener.read|write`) cover
+the owning account's MQL, playlists, preferences/ratings/dislikes, user state,
+history, shares and personal notifications; provider administration uses
+`providers.read|write`, and the job collection is `operations.read`. Account
+security, automation-token and compatibility-credential management require an
+interactive session. `admin notifications list|test` is restricted to an
+interactive session despite the administrative tag.
 
 ## Global behavior
 

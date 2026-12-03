@@ -6,6 +6,7 @@ import {
   getRelease,
   getReleaseLocks,
   setReleaseClassification,
+  updateRelease,
 } from "../../api/endpoints";
 import type { Membership } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
@@ -97,7 +98,7 @@ function ClassificationForm({
       <div className="form-grid">
         <div className="field">
           <label htmlFor="classification">
-            Classification <span className="field-required">*</span>
+            New classification <span className="field-required">*</span>
           </label>
           <Select
             id="classification"
@@ -163,6 +164,132 @@ function ClassificationForm({
         </Button>
         <span className="form-note">
           A stale revision is rejected with 409; this form never overwrites silently.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ReleaseEditForm({
+  release,
+  disabledReason,
+  onSaved,
+}: {
+  release: {
+    id: string;
+    revision: number;
+    title: string;
+    originalYear: number;
+    classification: string;
+    mainArtist: { id: string; name: string };
+  };
+  disabledReason?: string;
+  onSaved: () => void;
+}) {
+  const [title, setTitle] = useState(release.title);
+  const [year, setYear] = useState(String(release.originalYear));
+  const [mainArtistId, setMainArtistId] = useState(release.mainArtist.id);
+  const [classification, setClassification] = useState(release.classification);
+  const mutation = useMutation(() =>
+    updateRelease(release.id, {
+      revision: release.revision,
+      title: title.trim(),
+      originalYear: Number(year),
+      mainArtistId: mainArtistId.trim(),
+      classification,
+    }),
+  );
+  const { notify } = useToast();
+  return (
+    <div className="stack-sm">
+      {disabledReason ? (
+        <Notice tone="warning" title="Editing is not available">
+          {disabledReason}
+        </Notice>
+      ) : null}
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="release-edit-title">
+            Title <span className="field-required">*</span>
+          </label>
+          <TextInput
+            id="release-edit-title"
+            value={title}
+            maxLength={1000}
+            onChange={(event) => setTitle(event.currentTarget.value)}
+            disabled={Boolean(disabledReason) || mutation.pending}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="release-edit-year">Original year</label>
+          <TextInput
+            id="release-edit-year"
+            value={year}
+            inputMode="numeric"
+            onChange={(event) => setYear(event.currentTarget.value)}
+            disabled={Boolean(disabledReason) || mutation.pending}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="release-edit-artist">Main Artist id</label>
+          <TextInput
+            id="release-edit-artist"
+            value={mainArtistId}
+            onChange={(event) => setMainArtistId(event.currentTarget.value)}
+            disabled={Boolean(disabledReason) || mutation.pending}
+          />
+          <small>Current: {release.mainArtist.name}</small>
+        </div>
+        <div className="field">
+          <label htmlFor="release-edit-classification">Current classification</label>
+          <Select
+            id="release-edit-classification"
+            data={RELEASE_CLASSIFICATIONS}
+            value={classification}
+            onChange={(value) => setClassification(value ?? classification)}
+            allowDeselect={false}
+            disabled={Boolean(disabledReason) || mutation.pending}
+          />
+        </div>
+      </div>
+      {mutation.error ? (
+        <MutationError error={mutation.error} onReRead={onSaved} />
+      ) : null}
+      <div className="button-row">
+        <Button
+          variant="primary"
+          icon={<IconCheck size={15} />}
+          pending={mutation.pending}
+          disabled={Boolean(disabledReason)}
+          onClick={async () => {
+            const result = await mutation.run();
+            if (result) {
+              notify({
+                tone: "success",
+                title: "Release corrected",
+                message: `Server revision ${result.revision}.`,
+              });
+              onSaved();
+            }
+          }}
+        >
+          Save Release
+        </Button>
+        <Button
+          onClick={() => {
+            setTitle(release.title);
+            setYear(String(release.originalYear));
+            setMainArtistId(release.mainArtist.id);
+            setClassification(release.classification);
+            mutation.reset();
+          }}
+          disabled={mutation.pending}
+        >
+          Reset draft
+        </Button>
+        <span className="form-note">
+          Conditional on revision {release.revision}. Memberships, listener state and
+          Track identities are preserved.
         </span>
       </div>
     </div>
@@ -249,6 +376,23 @@ export function ReleaseDetailPage() {
                   Original year is stable canonical metadata. Codec and bitrate belong
                   to physical assets, not to the Release.
                 </p>
+              </Panel>
+
+              <Panel title="Correct canonical metadata" icon={<IconCheck size={17} />}>
+                {catalogDenied ? (
+                  <ForbiddenState capability="admin_catalog" retry={release.reload} />
+                ) : release.data ? (
+                  <ReleaseEditForm
+                    key={`${release.data.revision}:${release.data.title}`}
+                    release={release.data}
+                    disabledReason={
+                      catalogDenied
+                        ? "The server reports that this account lacks admin_catalog."
+                        : undefined
+                    }
+                    onSaved={release.reload}
+                  />
+                ) : null}
               </Panel>
 
               <Panel title="Classification" icon={<IconCheck size={17} />}>

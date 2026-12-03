@@ -1,0 +1,1708 @@
+{
+  "schema": "melodee-c3-live-report/1",
+  "result": "PASS",
+  "generated_at": "2026-12-02T16:09:21Z",
+  "upstream": {
+    "commit": "5142baefdb9942276a46b9947f00878ec28dad79",
+    "openapi_sha256": "f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d",
+    "contract_version": "1.1.0",
+    "api_major": 1
+  },
+  "checks": [
+    {
+      "name": "contract pin",
+      "detail": "upstream 5142baefdb99 artifact sha256 f31cca80be3f7195\u2026 matches CLI pin"
+    },
+    {
+      "name": "build",
+      "detail": "clean API binary and compiled CLI binary are available"
+    },
+    {
+      "name": "fixture build",
+      "detail": "synthetic ingestion helper built against the clean API"
+    },
+    {
+      "name": "test-credential guard",
+      "detail": "supplying a test token/account without MELODEE_ALLOW_TEST_CREDENTIALS fails startup"
+    },
+    {
+      "name": "system contract",
+      "detail": "health, status, capabilities and major 1 negotiated"
+    },
+    {
+      "name": "served contract",
+      "detail": "GET /api/v1/openapi.json is byte-identical to the vendored artifact with version/ETag headers"
+    },
+    {
+      "name": "search and encoding",
+      "detail": "9 quoted/Unicode/reserved/backslash queries matched; Artist and Release groups returned"
+    },
+    {
+      "name": "pagination bounds",
+      "detail": "bounded cursor pages are disjoint and 0/101 are rejected"
+    },
+    {
+      "name": "original release",
+      "detail": "CLI recorded 10 canonical Track identifiers for release 01a23782\u2026"
+    },
+    {
+      "name": "favorites",
+      "detail": "explicit add/remove/list/show, repeated add, and non-favorite removal are explicit and idempotent"
+    },
+    {
+      "name": "concurrent favorites",
+      "detail": "four concurrent CLI adds converged to the same two favorites"
+    },
+    {
+      "name": "later release",
+      "detail": "same canonical Release; ten IDs preserved; exactly three eligible additions; favorites unchanged"
+    },
+    {
+      "name": "duplicate ingestion",
+      "detail": "equivalent re-import reused ten assets and created no Track, Release or membership"
+    },
+    {
+      "name": "virtual release",
+      "detail": "12 memberships: 10 shared canonical Tracks (favorite state visible) plus 2 exclusives"
+    },
+    {
+      "name": "preferred media",
+      "detail": "accepted asset switch changes the preferred digest while Track id and favorite state remain stable"
+    },
+    {
+      "name": "account isolation",
+      "detail": "a second account sees and mutates only its own favorites"
+    },
+    {
+      "name": "C4 device authorization",
+      "detail": "pending/slow-down/approval/one-time token/replay rejection/denial/expiry"
+    },
+    {
+      "name": "C4 credential storage",
+      "detail": "systemd-creds encrypted credential, mode 0600, profile isolation, status verification"
+    },
+    {
+      "name": "C4 logout and scope",
+      "detail": "remote self-revocation removes only the profile credential; read-only scope is denied"
+    },
+    {
+      "name": "scope enforcement",
+      "detail": "catalog.read permits capabilities/read but denies favorite write with forbidden + request id"
+    },
+    {
+      "name": "C6 reporting",
+      "detail": "six report kinds JSON, CSV passthrough/file, snapshots capture/list/show"
+    },
+    {
+      "name": "C6 jobs/storage",
+      "detail": "controls, schedules, run-due, retirement with retained history, retry, job show/SSE/progress/cancel, second volume, move, queued move, quarantine/release"
+    },
+    {
+      "name": "C6 catalog",
+      "detail": "locks and asset locks, alias, classification, review resolution, corrections dry-run, legacy preview/reconcile, quality, merge/split, raw artwork upload/fetch/prune/variants/ETag, provider circuit, ingest/normalize enqueue"
+    },
+    {
+      "name": "C6 fixture coverage",
+      "detail": "failed-job retry, alternate preferred asset, cross-volume move and queued move, open review resolution, provider artwork fetch and open/reset circuit, native ingest and normalize enqueue all exercised against the disposable API"
+    },
+    {
+      "name": "C6 authorization",
+      "detail": "published eight-scope vocabulary matches runtime; unknown scopes are 422; least-privilege/read/write separation and capability intersection are enforced; tokens revoke; invalid IDs fail locally"
+    },
+    {
+      "name": "API-R01-R04 remediation",
+      "detail": "schedule retirement retains history and is idempotent/404-safe; token scopes match and reject unknown values with read/write separation; report ranges/timezones including DST and JSON/CSV agree; raw JPEG/PNG upload limits, replacement, variants, ETag and 304 are verified"
+    },
+    {
+      "name": "C6 additional admin coverage",
+      "detail": "job/storage/asset/inbound inventory, account lifecycle and sessions, editorial genres, metrics and notification delivery"
+    },
+    {
+      "name": "C5 session login",
+      "detail": "magic-link native session verified, account-scoped and stored encrypted"
+    },
+    {
+      "name": "C5 MQL",
+      "detail": "server registry, authoritative validation with byte offsets, execution and opaque pagination"
+    },
+    {
+      "name": "C5 static playlist",
+      "detail": "repeated Track occurrences retained with distinct ids; moves, full order, export and revision conflicts"
+    },
+    {
+      "name": "C5 dynamic and concert playlists",
+      "detail": "dynamic MQL is evaluated server-side and snapshotted; concert facts, sections and notes survive"
+    },
+    {
+      "name": "C5 playlist import/export",
+      "detail": "create/append/replace modes, replay-safe idempotency, repeated occurrences and retirement"
+    },
+    {
+      "name": "C5 listener state",
+      "detail": "favorite/rating/dislike remain independent; preferences and genre exclusion drive automatic playback only"
+    },
+    {
+      "name": "C5 history",
+      "detail": "idempotent play reporting, qualified history, recently played and UTC statistics/charts"
+    },
+    {
+      "name": "C5 user-state portability",
+      "detail": "export digest verified; synthetic preview planned and revision-bound apply completed with no listener mutation in preview"
+    },
+    {
+      "name": "C5 unresolved references",
+      "detail": "legacy reference preserved through preview, listed in the review queue, and explicitly resolved"
+    },
+    {
+      "name": "C5 public sharing",
+      "detail": "explicit bounded playlist and Track shares, token only in private files, recipient view, streamed bytes and immediate revocation"
+    },
+    {
+      "name": "C5 notifications",
+      "detail": "interactive inbox and complete subscription set are managed only by the session credential"
+    },
+    {
+      "name": "account security",
+      "detail": "session/passkey/identity inventory, authentication discovery, automation and compatibility credential issue/revoke with one-time secrets only in private files"
+    },
+    {
+      "name": "C5 session refresh",
+      "detail": "single-use rotation persisted and the rotated interactive session verified"
+    },
+    {
+      "name": "C5 session logout",
+      "detail": "remote session logout removed the local encrypted credential and status is unauthenticated"
+    },
+    {
+      "name": "credential failure",
+      "detail": "missing token is a config error; unknown token is an authenticated 401"
+    },
+    {
+      "name": "revocation",
+      "detail": "a fixture-revoked credential is rejected as unauthenticated; C4 device self-revocation is exercised separately"
+    },
+    {
+      "name": "unavailable server",
+      "detail": "closed loopback endpoint is a transport error"
+    },
+    {
+      "name": "contract failure",
+      "detail": "incompatible major and malformed OpenAPI are rejected as contract errors"
+    }
+  ],
+  "s1_06": {
+    "original_release": {
+      "memberships": 10,
+      "distinct_track_ids": 10,
+      "first_track_id": "01a23782-af87-7049-b29b-15d2adaea52f",
+      "last_track_id": "01a23782-c076-731d-91c3-c13de24a66d8",
+      "first_preferred_digest_prefix": "6ce971b5d553"
+    },
+    "later_release": {
+      "same_canonical_release": true,
+      "original_track_ids_unchanged": true,
+      "delta_tracks": 3,
+      "delta_track_ids": [
+        "01a23782-d1a7-7681-80cd-ab4698280768",
+        "01a23782-d3f7-7683-942e-b2b104c2a00b",
+        "01a23782-d5fc-75d6-9fd0-d228e243e913"
+      ],
+      "favorites_unchanged": true,
+      "events": {
+        "artists_created": 0,
+        "assets_created": 3,
+        "assets_reused": 10,
+        "elapsed_ms": 3417,
+        "memberships_added": 3,
+        "releases_created": 0,
+        "terminal": "NewPublication",
+        "tracks_created": 3,
+        "tracks_reused": 10
+      }
+    },
+    "duplicate_ingestion": {
+      "artists_created": 0,
+      "assets_created": 0,
+      "assets_reused": 10,
+      "elapsed_ms": 1775,
+      "memberships_added": 0,
+      "releases_created": 0,
+      "terminal": "EquivalentReused",
+      "tracks_created": 0,
+      "tracks_reused": 10
+    },
+    "virtual_release": {
+      "memberships": 12,
+      "shared_original_tracks": 10,
+      "exclusive_tracks": 2,
+      "favorite_shared": true
+    },
+    "preferred_media": {
+      "track_id_unchanged": true,
+      "favorite_unchanged": true,
+      "before_digest_prefix": "6ce971b5d553",
+      "after_digest_prefix": "c3ababababab",
+      "automatic_upgrade_enabled": false
+    },
+    "account_isolation": {
+      "account_b_favorites": 1,
+      "account_a_favorites": 2
+    },
+    "upstream_server_tests": "skipped by --skip-upstream",
+    "unsupported_operation_disclosure": [
+      "production browser OAuth/passkey ceremonies (browser-owned)",
+      "authenticated audio download or permanent media cache",
+      "real historical import/apply (synthetic state only)",
+      "direct database or Storage Volume access from the CLI",
+      "ARM64 runtime execution"
+    ]
+  },
+  "measurements": {
+    "job_cancel_seconds": 0.012,
+    "job_event_seconds": 0.013,
+    "artwork_variant": {
+      "bytes": 3247,
+      "peak_rss_kib": 15644,
+      "size": 500
+    },
+    "database_bytes": 17692351,
+    "media_bytes": 26267724,
+    "api_rss_kib": 39128,
+    "cli_commands": 279,
+    "cli_seconds": {
+      "min": 0.007,
+      "max": 0.82,
+      "mean": 0.234
+    },
+    "timings": [
+      {
+        "command": "server health",
+        "seconds": 0.009
+      },
+      {
+        "command": "server status",
+        "seconds": 0.018
+      },
+      {
+        "command": "server capabilities",
+        "seconds": 0.022
+      },
+      {
+        "command": "search \u00c9toile",
+        "seconds": 0.029
+      },
+      {
+        "command": "search \u591c\u306e\u9053",
+        "seconds": 0.028
+      },
+      {
+        "command": "search Emoji \ud83c\udfb5",
+        "seconds": 0.022
+      },
+      {
+        "command": "search Opening",
+        "seconds": 0.023
+      },
+      {
+        "command": "search Ampersand",
+        "seconds": 0.025
+      },
+      {
+        "command": "search Brackets",
+        "seconds": 0.02
+      },
+      {
+        "command": "search Reserved",
+        "seconds": 0.02
+      },
+      {
+        "command": "search Backslash",
+        "seconds": 0.018
+      },
+      {
+        "command": "search Apostrophe",
+        "seconds": 0.017
+      },
+      {
+        "command": "search Example Ensemble",
+        "seconds": 0.019
+      },
+      {
+        "command": "search Synthetic",
+        "seconds": 0.02
+      },
+      {
+        "command": "track list --limit 3",
+        "seconds": 0.018
+      },
+      {
+        "command": "track list --limit 3 --cursor eyJ2IjoxLCJzb3J0IjoidGl0bGUiLCJkaXJlY3Rpb24iOiJhc2MiLCJmaW5nZXJwcmludCI6IjlmNjMyYzBlMmEzZWY3MmI4ZDEyMmNhZWNkNDIyOGQxYjczMmY0MDNjOGM4YWFiMWEwNGE5N2M5NzBjM2EyYTkiLCJrZXkiOiJiYWNrc2xhc2ggXFwgcGF0aCIsImlkIjoiMDFhMjM3ODItYjM4OC03NThkLTlkZDAtMjkyZTg4OGU2ODYzIn0",
+        "seconds": 0.018
+      },
+      {
+        "command": "track list --limit 0",
+        "seconds": 0.012
+      },
+      {
+        "command": "track list --limit 101",
+        "seconds": 0.012
+      },
+      {
+        "command": "release show 01a23782-af75-750c-b698-1c0f9f9b4bbc",
+        "seconds": 0.016
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.022
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.016
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.016
+      },
+      {
+        "command": "favorite add 01a23782-b73b-7142-9c5f-a03c4fc2363c",
+        "seconds": 0.015
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.016
+      },
+      {
+        "command": "favorite remove 01a23782-b73b-7142-9c5f-a03c4fc2363c",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite add 01a23782-b73b-7142-9c5f-a03c4fc2363c",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite remove 01a23782-b1ad-7005-888a-c7da176a3c22",
+        "seconds": 0.016
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.02
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.022
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.016
+      },
+      {
+        "command": "release show 01a23782-af75-750c-b698-1c0f9f9b4bbc",
+        "seconds": 0.017
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.015
+      },
+      {
+        "command": "release show 01a23782-e145-744d-a838-3aedead7be4e",
+        "seconds": 0.018
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.02
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.018
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.019
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.021
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.02
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.017
+      },
+      {
+        "command": "server capabilities",
+        "seconds": 0.025
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.022
+      },
+      {
+        "command": "favorite add 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.017
+      },
+      {
+        "command": "admin reports catalog",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin reports catalog",
+        "seconds": 0.019
+      },
+      {
+        "command": "admin reports catalog",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin reports catalog",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin reports ingestion",
+        "seconds": 0.1
+      },
+      {
+        "command": "admin reports storage",
+        "seconds": 0.019
+      },
+      {
+        "command": "admin reports jobs",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin reports providers",
+        "seconds": 0.016
+      },
+      {
+        "command": "admin reports quality",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin reports ingestion --from-millis 1699913600000 --to-millis 1700086400000 --timezone UTC",
+        "seconds": 0.1
+      },
+      {
+        "command": "admin reports ingestion --from-millis 1699913600000 --to-millis 1700086400000 --timezone America/New_York",
+        "seconds": 0.098
+      },
+      {
+        "command": "admin reports ingestion --from-millis 1699056000000 --to-millis 1699315200000 --timezone America/New_York",
+        "seconds": 0.101
+      },
+      {
+        "command": "admin reports ingestion --from-millis 1700000000000 --to-millis 1700000000000 --timezone UTC",
+        "seconds": 0.053
+      },
+      {
+        "command": "admin reports ingestion --from-millis 1700086400001 --to-millis 1700086400000 --timezone UTC",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin reports ingestion --from-millis 0 --to-millis 1700086400000 --timezone UTC",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin reports ingestion --timezone Not/AZone",
+        "seconds": 0.051
+      },
+      {
+        "command": "admin reports ingestion --from-millis 1699913600000 --to-millis 1700086400000 --timezone America/New_York --out /tmp/melodee-c3-live-33xrm5h5/ingestion-report.csv",
+        "seconds": 0.053
+      },
+      {
+        "command": "admin reports catalog --out /tmp/melodee-c3-live-33xrm5h5/catalog-report.csv",
+        "seconds": 0.016
+      },
+      {
+        "command": "admin reports snapshots",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin reports capture --kind catalog",
+        "seconds": 0.016
+      },
+      {
+        "command": "admin reports snapshot 01a23783-7b0c-76e6-a9ff-7cc12385f90f",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin jobs controls",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin jobs control cleanup --enable --resume --max-running 1 --timeout-ms 600000 --max-attempts 3 --expected-revision 1",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs controls",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin jobs control cleanup --enable --pause --max-running 1 --timeout-ms 600000 --max-attempts 3 --expected-revision 2",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs schedule-create cleanup --interval-ms 3600000 --next-run-at-millis 1796227691180 --overlap-policy coalesce",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin jobs run-due",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin jobs show 01a23783-7b66-7311-91dd-3880bb3fbb13",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin jobs events 01a23783-7b66-7311-91dd-3880bb3fbb13",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin jobs progress 01a23783-7b66-7311-91dd-3880bb3fbb13 --stage c6-live --percent 10",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs progress 01a23783-7b66-7311-91dd-3880bb3fbb13 --stage c6-read-denied --percent 20",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin jobs progress 01a23783-7b66-7311-91dd-3880bb3fbb13 --stage c6-write-only --percent 20",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs cancel 01a23783-7b66-7311-91dd-3880bb3fbb13 --reason c6 disposable qualification --yes",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin jobs schedule-update 01a23783-7b56-70ac-bc8d-25b5e2130db6 --enabled false --expected-revision 1",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs schedule-delete 01a23783-7b56-70ac-bc8d-25b5e2130db6 --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs schedule-delete 01a23783-7b56-70ac-bc8d-25b5e2130db6",
+        "seconds": 0.009
+      },
+      {
+        "command": "admin jobs schedule-delete 01a23783-7b56-70ac-bc8d-25b5e2130db6 --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs schedules",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin jobs schedule-delete 01a23783-7b56-70ac-bc8d-25b5e2130db6 --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs schedule-delete f3236516-dfb0-4f0e-baea-4debd3ce067a --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs retry 2d833ab1-fa62-4021-91db-6e7c6a025a3d --reason c6 disposable failed-job fixture",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin storage volumes",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin storage volume-update 01a23782-9f88-73d6-ab5c-482978d89d64 --status active --priority 100 --expected-owner-epoch 1 --yes",
+        "seconds": 0.014
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin storage quarantine 01a23782-eb66-747b-8e69-3b83abce1378 --yes",
+        "seconds": 0.014
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin storage release 01a23782-eb66-747b-8e69-3b83abce1378",
+        "seconds": 0.013
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin catalog track preferred 01a23782-af87-7049-b29b-15d2adaea52f --asset-id de85d15f-2c03-4bc5-a456-5203532d2f2b --yes",
+        "seconds": 0.014
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin storage volumes",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin storage move de85d15f-2c03-4bc5-a456-5203532d2f2b --target-volume-id 2f3175a5-e078-496b-964d-5c83f5ae5683 --target-owner-epoch 1 --yes",
+        "seconds": 0.05
+      },
+      {
+        "command": "track show 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.017
+      },
+      {
+        "command": "admin storage enqueue-move de85d15f-2c03-4bc5-a456-5203532d2f2b --target-volume-id 01a23782-9f88-73d6-ab5c-482978d89d64 --yes",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin jobs show 01a23783-7e01-7547-ab9b-5358e6718d32",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin jobs show 01a23783-7e01-7547-ab9b-5358e6718d32",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog track locks 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin catalog track lock 01a23782-af87-7049-b29b-15d2adaea52f title --value C6 Locked Title --reason c6 live lock",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog track locks 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog track unlock 01a23782-af87-7049-b29b-15d2adaea52f title",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin catalog track asset-lock 01a23782-af87-7049-b29b-15d2adaea52f --reason c6 live asset lock",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin catalog track locks 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin catalog track asset-unlock 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.013
+      },
+      {
+        "command": "release show 01a23782-af75-750c-b698-1c0f9f9b4bbc",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog release classify 01a23782-af75-750c-b698-1c0f9f9b4bbc --classification studio --expected-revision 1 --reason c6 live classification check --yes",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog artist alias 01a23782-af72-7647-9ba0-2212a8538c8c --name C6 Synthetic Alias --scope c6-live",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog reviews",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog review-show de16f8e1-ecd5-41da-a70e-4ebe8fe29193",
+        "seconds": 0.016
+      },
+      {
+        "command": "admin catalog review-resolve de16f8e1-ecd5-41da-a70e-4ebe8fe29193 --state resolved --note c6 disposable review fixture --yes",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin catalog reviews",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin catalog corrections export --out /tmp/melodee-c3-live-33xrm5h5/corrections.json",
+        "seconds": 0.018
+      },
+      {
+        "command": "admin catalog corrections import /tmp/melodee-c3-live-33xrm5h5/corrections.json",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog legacy track-fields",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog legacy preview /tmp/melodee-c3-live-33xrm5h5/legacy.json",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin catalog legacy reconcile /tmp/melodee-c3-live-33xrm5h5/legacy.json",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin catalog quality calibration",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin catalog quality reassess --limit 0",
+        "seconds": 0.02
+      },
+      {
+        "command": "admin catalog track quality 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog match-decision --scope-namespace c6-live --scope-value qualification --subject-kind track --subject-id 01a23782-af87-7049-b29b-15d2adaea52f --decision reject --reason c6 live decision",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin catalog track merge 01a23782-d3f7-7683-942e-b2b104c2a00b --target-track-id 01a23782-d5fc-75d6-9fd0-d228e243e913 --reason c6 live merge --yes",
+        "seconds": 0.036
+      },
+      {
+        "command": "admin catalog split 01a23783-806c-70dc-8800-f4900f60b589 --reason c6 live split --yes",
+        "seconds": 0.025
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/c6.png --yes",
+        "seconds": 0.684
+      },
+      {
+        "command": "admin artwork prune --keep-revisions 2 --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin artwork prune-cache --max-bytes 67108864 --yes",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/c6.png --yes",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/c6.png --content-type image/gif --yes",
+        "seconds": 0.008
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/oversize.png --yes",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/malformed.png --content-type image/png --yes",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/wide.png --content-type image/png --yes",
+        "seconds": 0.174
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/huge.png --content-type image/png --yes",
+        "seconds": 0.597
+      },
+      {
+        "command": "admin artwork upload release 01a23782-af75-750c-b698-1c0f9f9b4bbc --file /tmp/melodee-c3-live-33xrm5h5/c6.jpg --content-type image/jpeg --yes",
+        "seconds": 0.654
+      },
+      {
+        "command": "admin artwork upload artist 01a23782-af72-7647-9ba0-2212a8538c8c --file /tmp/melodee-c3-live-33xrm5h5/c6-blue.png --content-type image/png --yes",
+        "seconds": 0.674
+      },
+      {
+        "command": "artwork show 01a23783-83de-70b0-842a-bec4c5d4c1e0 --revision 1 --size 100 --out /tmp/melodee-c3-live-33xrm5h5/variant-original-1-100.jpg",
+        "seconds": 0.012
+      },
+      {
+        "command": "artwork show 01a23783-83de-70b0-842a-bec4c5d4c1e0 --revision 1 --size 250 --out /tmp/melodee-c3-live-33xrm5h5/variant-original-1-250.jpg",
+        "seconds": 0.012
+      },
+      {
+        "command": "artwork show 01a23783-83de-70b0-842a-bec4c5d4c1e0 --revision 1 --size 500 --out /tmp/melodee-c3-live-33xrm5h5/variant-original-1-500.jpg",
+        "seconds": 0.01
+      },
+      {
+        "command": "artwork show 01a23783-93d3-7538-b354-b4ff72f8518c --revision 2 --size 100 --out /tmp/melodee-c3-live-33xrm5h5/variant-replacement-2-100.jpg",
+        "seconds": 0.012
+      },
+      {
+        "command": "artwork show 01a23783-93d3-7538-b354-b4ff72f8518c --revision 2 --size 500 --out /tmp/melodee-c3-live-33xrm5h5/variant-replacement-2-500.jpg",
+        "seconds": 0.011
+      },
+      {
+        "command": "artwork show 01a23783-908c-709a-9cf6-b9eece0c0b1c --revision 1 --size 250 --out /tmp/melodee-c3-live-33xrm5h5/variant-jpeg-1-250.jpg",
+        "seconds": 0.012
+      },
+      {
+        "command": "artwork show 01a23783-83de-70b0-842a-bec4c5d4c1e0 --revision 1 --size 100 --out /tmp/melodee-c3-live-33xrm5h5/variant-conditional.jpg --if-none-match \"sha256:56b06cb131884b18c0e51f3fee5ec910cb7dfc1b0d357ec7cd49af4b956123e9\"",
+        "seconds": 0.01
+      },
+      {
+        "command": "admin providers circuits",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin artwork fetch artist 01a23782-af72-7647-9ba0-2212a8538c8c --url http://127.0.0.1:37555/image.png --yes",
+        "seconds": 0.666
+      },
+      {
+        "command": "artwork show 01a23783-96d7-7168-a578-65079060c116 --revision 3 --size 100 --out /tmp/melodee-c3-live-33xrm5h5/variant-provider-100.jpg",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin artwork fetch artist 01a23782-af72-7647-9ba0-2212a8538c8c --url http://127.0.0.1:37555/missing.png --yes",
+        "seconds": 0.319
+      },
+      {
+        "command": "admin artwork fetch artist 01a23782-af72-7647-9ba0-2212a8538c8c --url http://127.0.0.1:37555/missing.png --yes",
+        "seconds": 0.319
+      },
+      {
+        "command": "admin artwork fetch artist 01a23782-af72-7647-9ba0-2212a8538c8c --url http://127.0.0.1:37555/missing.png --yes",
+        "seconds": 0.318
+      },
+      {
+        "command": "admin artwork fetch artist 01a23782-af72-7647-9ba0-2212a8538c8c --url http://127.0.0.1:37555/missing.png --yes",
+        "seconds": 0.319
+      },
+      {
+        "command": "admin artwork fetch artist 01a23782-af72-7647-9ba0-2212a8538c8c --url http://127.0.0.1:37555/missing.png --yes",
+        "seconds": 0.319
+      },
+      {
+        "command": "admin providers circuits",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin providers reset 127.0.0.1 --yes",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin providers circuits",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin jobs enqueue-ingest 01a23782-9f88-73d6-ab5c-482978d89d64 --source-path c6-release --generation 5 --current-year 2026 --main-artist-kind group --credit-kind group",
+        "seconds": 0.016
+      },
+      {
+        "command": "admin jobs show 01a23783-9d4d-7612-99ab-168b6610f448",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-9d4d-7612-99ab-168b6610f448",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-9d4d-7612-99ab-168b6610f448",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-9d4d-7612-99ab-168b6610f448",
+        "seconds": 0.013
+      },
+      {
+        "command": "search C6 Ingest Track",
+        "seconds": 0.017
+      },
+      {
+        "command": "admin jobs enqueue-normalize 01a23782-9f88-73d6-ab5c-482978d89d64 --source-path c6-normalize/staged.wav --output-path c6-normalize/normalized.mp3",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin jobs show 01a23783-a08f-741d-9557-56b1beff1ad4",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-a08f-741d-9557-56b1beff1ad4",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-a08f-741d-9557-56b1beff1ad4",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-a08f-741d-9557-56b1beff1ad4",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 01a23783-a08f-741d-9557-56b1beff1ad4",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin api adminReportCatalog",
+        "seconds": 0.016
+      },
+      {
+        "command": "admin reports catalog",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin reports catalog",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin jobs show 1",
+        "seconds": 0.008
+      },
+      {
+        "command": "admin jobs list --limit 20",
+        "seconds": 0.722
+      },
+      {
+        "command": "admin storage assets --limit 20",
+        "seconds": 0.017
+      },
+      {
+        "command": "admin storage inbound --volume 01a23782-9f88-73d6-ab5c-482978d89d64",
+        "seconds": 0.011
+      },
+      {
+        "command": "admin accounts list",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin accounts show 2128f54f-50c1-4c50-9839-69aef394bd7a",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin accounts grant 2128f54f-50c1-4c50-9839-69aef394bd7a --capability admin_reports --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin accounts show 2128f54f-50c1-4c50-9839-69aef394bd7a",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin accounts revoke 2128f54f-50c1-4c50-9839-69aef394bd7a --capability admin_reports --yes",
+        "seconds": 0.013
+      },
+      {
+        "command": "admin accounts status 2128f54f-50c1-4c50-9839-69aef394bd7a --status disabled --yes",
+        "seconds": 0.018
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.012
+      },
+      {
+        "command": "admin accounts status 2128f54f-50c1-4c50-9839-69aef394bd7a --status active --yes",
+        "seconds": 0.015
+      },
+      {
+        "command": "admin accounts revoke-sessions 2128f54f-50c1-4c50-9839-69aef394bd7a --yes",
+        "seconds": 0.014
+      },
+      {
+        "command": "admin catalog track genres 01a23782-c076-731d-91c3-c13de24a66d8 --genre Rock --yes",
+        "seconds": 0.015
+      },
+      {
+        "command": "mql execute genre.name = 'Rock' --limit 10",
+        "seconds": 0.694
+      },
+      {
+        "command": "admin metrics",
+        "seconds": 0.691
+      },
+      {
+        "command": "notification subscribe --channel in_app --minimum-severity info",
+        "seconds": 0.698
+      },
+      {
+        "command": "admin notifications test --yes",
+        "seconds": 0.711
+      },
+      {
+        "command": "admin notifications list --limit 10",
+        "seconds": 0.691
+      },
+      {
+        "command": "auth status --verify",
+        "seconds": 0.687
+      },
+      {
+        "command": "auth refresh",
+        "seconds": 0.802
+      },
+      {
+        "command": "mql fields",
+        "seconds": 0.688
+      },
+      {
+        "command": "mql validate track.title = 5",
+        "seconds": 0.711
+      },
+      {
+        "command": "mql validate track.title contains 'Opening'",
+        "seconds": 0.697
+      },
+      {
+        "command": "mql execute artist.name = 'Example Ensemble & Friends' --limit 2",
+        "seconds": 0.702
+      },
+      {
+        "command": "mql execute artist.name = 'Example Ensemble & Friends' --limit 2 --cursor YXBvc3Ryb3BoZSdzIHNvbmcfOA",
+        "seconds": 0.691
+      },
+      {
+        "command": "mql preview track.title contains 'Opening' --limit 1",
+        "seconds": 0.69
+      },
+      {
+        "command": "playlist create --title C5 Static --kind static",
+        "seconds": 0.691
+      },
+      {
+        "command": "playlist add-entry 01a23783-cf02-7069-b148-151d9e6491e8 --track 01a23782-af87-7049-b29b-15d2adaea52f --revision 1",
+        "seconds": 0.715
+      },
+      {
+        "command": "playlist add-entry 01a23783-cf02-7069-b148-151d9e6491e8 --track 01a23782-af87-7049-b29b-15d2adaea52f --revision 2 --position 2 --section encore",
+        "seconds": 0.696
+      },
+      {
+        "command": "playlist show 01a23783-cf02-7069-b148-151d9e6491e8",
+        "seconds": 0.693
+      },
+      {
+        "command": "playlist add-entry 01a23783-cf02-7069-b148-151d9e6491e8 --track 01a23782-b1ad-7005-888a-c7da176a3c22 --revision 1",
+        "seconds": 0.691
+      },
+      {
+        "command": "playlist move-entry 01a23783-cf02-7069-b148-151d9e6491e8 01a23783-d486-730d-9672-4836fd4cfa40 --revision 3 --position 1",
+        "seconds": 0.697
+      },
+      {
+        "command": "playlist order 01a23783-cf02-7069-b148-151d9e6491e8 --revision 4 --entry-id 01a23783-d1cf-77b8-b210-0ab7e1be2aa3 --entry-id 01a23783-d486-730d-9672-4836fd4cfa40",
+        "seconds": 0.692
+      },
+      {
+        "command": "playlist show 01a23783-cf02-7069-b148-151d9e6491e8",
+        "seconds": 0.717
+      },
+      {
+        "command": "playlist export 01a23783-cf02-7069-b148-151d9e6491e8",
+        "seconds": 0.693
+      },
+      {
+        "command": "playlist create --title C5 Dynamic --kind dynamic --mql artist.name = 'Example Ensemble & Friends'",
+        "seconds": 0.698
+      },
+      {
+        "command": "playlist show 01a23783-e79a-70d2-b0af-b55999668ff1",
+        "seconds": 0.696
+      },
+      {
+        "command": "playlist snapshot 01a23783-e79a-70d2-b0af-b55999668ff1",
+        "seconds": 0.696
+      },
+      {
+        "command": "playlist create --title C5 Concert --kind concert --concert-date 2026-12-31 --concert-venue Disposable Hall --concert-city Test City",
+        "seconds": 0.696
+      },
+      {
+        "command": "playlist add-entry 01a23783-efc3-7109-bf4b-05ee8dacce2b --track 01a23782-b1ad-7005-888a-c7da176a3c22 --revision 1 --section encore --note guest",
+        "seconds": 0.714
+      },
+      {
+        "command": "playlist export 01a23783-efc3-7109-bf4b-05ee8dacce2b",
+        "seconds": 0.693
+      },
+      {
+        "command": "playlist import /tmp/melodee-c3-live-33xrm5h5/c5-import.json --mode create --idempotency-key c5-import-create",
+        "seconds": 0.697
+      },
+      {
+        "command": "playlist import /tmp/melodee-c3-live-33xrm5h5/c5-import.json --mode create --idempotency-key c5-import-create",
+        "seconds": 0.692
+      },
+      {
+        "command": "playlist import /tmp/melodee-c3-live-33xrm5h5/c5-import.json --mode append --playlist 01a23783-f7fa-7765-8c64-7707392b12f4 --revision 1 --idempotency-key c5-import-append",
+        "seconds": 0.697
+      },
+      {
+        "command": "playlist import /tmp/melodee-c3-live-33xrm5h5/c5-import.json --mode replace --playlist 01a23783-f7fa-7765-8c64-7707392b12f4 --revision 2 --idempotency-key c5-import-replace --yes",
+        "seconds": 0.7
+      },
+      {
+        "command": "playlist show 01a23783-f7fa-7765-8c64-7707392b12f4",
+        "seconds": 0.719
+      },
+      {
+        "command": "playlist delete 01a23783-cf02-7069-b148-151d9e6491e8 --revision 5 --yes",
+        "seconds": 0.695
+      },
+      {
+        "command": "playlist list",
+        "seconds": 0.693
+      },
+      {
+        "command": "favorite add 01a23782-b388-758d-9dd0-292e888e6863",
+        "seconds": 0.692
+      },
+      {
+        "command": "listener rating set 01a23782-af87-7049-b29b-15d2adaea52f 4",
+        "seconds": 0.7
+      },
+      {
+        "command": "listener dislike set 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.695
+      },
+      {
+        "command": "listener state 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.714
+      },
+      {
+        "command": "listener rating clear 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.692
+      },
+      {
+        "command": "listener state 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.694
+      },
+      {
+        "command": "listener dislike clear 01a23782-af87-7049-b29b-15d2adaea52f",
+        "seconds": 0.696
+      },
+      {
+        "command": "listener genres",
+        "seconds": 0.693
+      },
+      {
+        "command": "listener preferences set --autoplay-enabled true --prefer-lossless false --scrobble-enabled true --exclude-genre 7875d0ac-5a6a-4955-81d7-4feea62d804d",
+        "seconds": 0.695
+      },
+      {
+        "command": "playback autoplay --limit 5 --seed c5",
+        "seconds": 0.718
+      },
+      {
+        "command": "playback report --track 01a23782-b1ad-7005-888a-c7da176a3c22 --event-id c5-live-play-1 --played-ms 30000 --completion completed",
+        "seconds": 0.693
+      },
+      {
+        "command": "playback report --track 01a23782-b1ad-7005-888a-c7da176a3c22 --event-id c5-live-play-1 --played-ms 30000 --completion completed",
+        "seconds": 0.697
+      },
+      {
+        "command": "history list --limit 10",
+        "seconds": 0.686
+      },
+      {
+        "command": "history recent --limit 10",
+        "seconds": 0.691
+      },
+      {
+        "command": "history stats --timezone UTC --limit 5",
+        "seconds": 0.735
+      },
+      {
+        "command": "state export --out /tmp/melodee-c3-live-33xrm5h5/c5-user-state.json",
+        "seconds": 0.72
+      },
+      {
+        "command": "state inspect /tmp/melodee-c3-live-33xrm5h5/c5-user-state.json",
+        "seconds": 0.008
+      },
+      {
+        "command": "state inspect /tmp/melodee-c3-live-33xrm5h5/c5-synthetic-state.json",
+        "seconds": 0.007
+      },
+      {
+        "command": "state preview /tmp/melodee-c3-live-33xrm5h5/c5-synthetic-state.json --idempotency-key c5-preview-1",
+        "seconds": 0.705
+      },
+      {
+        "command": "state apply 01a23784-36fa-70a4-a716-1d5ef9fe7217 --revision 1 --limit 1000 --yes",
+        "seconds": 0.697
+      },
+      {
+        "command": "listener state 01a23782-b73b-7142-9c5f-a03c4fc2363c",
+        "seconds": 0.694
+      },
+      {
+        "command": "state preview /tmp/melodee-c3-live-33xrm5h5/c5-unresolved.json --idempotency-key c5-unresolved-1",
+        "seconds": 0.701
+      },
+      {
+        "command": "state unresolved",
+        "seconds": 0.711
+      },
+      {
+        "command": "state resolve 01a23784-3f29-7250-8cb6-37511e671a3d --track 01a23782-baf6-74e0-9453-8eab4610e719",
+        "seconds": 0.703
+      },
+      {
+        "command": "state unresolved --include-resolved",
+        "seconds": 0.694
+      },
+      {
+        "command": "share create --target-kind playlist --target-id 01a23783-f7fa-7765-8c64-7707392b12f4 --expires-in-days 1 --out /tmp/melodee-c3-live-33xrm5h5/c5-share.json --yes",
+        "seconds": 0.694
+      },
+      {
+        "command": "share view --token-file /tmp/melodee-c3-live-33xrm5h5/c5-share-token",
+        "seconds": 0.016
+      },
+      {
+        "command": "share revoke 01a23784-4a1f-779f-8b75-626c2e9bc253 --yes",
+        "seconds": 0.698
+      },
+      {
+        "command": "share view --token-file /tmp/melodee-c3-live-33xrm5h5/c5-share-token",
+        "seconds": 0.011
+      },
+      {
+        "command": "share create --target-kind track --target-id 01a23782-af87-7049-b29b-15d2adaea52f --expires-in-days 1 --out /tmp/melodee-c3-live-33xrm5h5/c5-track-share.json --yes",
+        "seconds": 0.694
+      },
+      {
+        "command": "share view --token-file /tmp/melodee-c3-live-33xrm5h5/c5-track-share-token",
+        "seconds": 0.015
+      },
+      {
+        "command": "share stream --token-file /tmp/melodee-c3-live-33xrm5h5/c5-track-share-token --track 01a23782-af87-7049-b29b-15d2adaea52f --out /tmp/melodee-c3-live-33xrm5h5/c5-shared-track.mp3",
+        "seconds": 0.022
+      },
+      {
+        "command": "share revoke 01a23784-4faa-72e2-bc4b-01860202b164 --yes",
+        "seconds": 0.71
+      },
+      {
+        "command": "notification subscriptions",
+        "seconds": 0.69
+      },
+      {
+        "command": "notification subscribe --channel in_app --minimum-severity warning",
+        "seconds": 0.699
+      },
+      {
+        "command": "notification subscriptions",
+        "seconds": 0.705
+      },
+      {
+        "command": "notification list --limit 5",
+        "seconds": 0.704
+      },
+      {
+        "command": "notification unsubscribe --channel in_app",
+        "seconds": 0.699
+      },
+      {
+        "command": "auth refresh",
+        "seconds": 0.82
+      },
+      {
+        "command": "auth sessions list",
+        "seconds": 0.689
+      },
+      {
+        "command": "auth passkeys list",
+        "seconds": 0.689
+      },
+      {
+        "command": "auth identities list",
+        "seconds": 0.7
+      },
+      {
+        "command": "auth methods",
+        "seconds": 0.011
+      },
+      {
+        "command": "auth automation issue --name c5-disposable --purpose C5 disposable live qualification --scope catalog.read --expires-in-days 1 --out /tmp/melodee-c3-live-33xrm5h5/c5-automation.json --yes",
+        "seconds": 0.691
+      },
+      {
+        "command": "auth automation list",
+        "seconds": 0.694
+      },
+      {
+        "command": "auth automation revoke 01a23784-6e4f-739a-9ced-53ea9dd3a022 --yes",
+        "seconds": 0.712
+      },
+      {
+        "command": "auth compatibility create --protocol subsonic --label c5-disposable --out /tmp/melodee-c3-live-33xrm5h5/c5-compatibility.json --yes",
+        "seconds": 0.698
+      },
+      {
+        "command": "auth compatibility list",
+        "seconds": 0.692
+      },
+      {
+        "command": "auth compatibility revoke 01a23784-7687-703b-a7b1-7199cd1baac3 --yes",
+        "seconds": 0.693
+      },
+      {
+        "command": "auth refresh",
+        "seconds": 0.798
+      },
+      {
+        "command": "auth status --verify",
+        "seconds": 0.71
+      },
+      {
+        "command": "auth logout",
+        "seconds": 0.691
+      },
+      {
+        "command": "auth status",
+        "seconds": 0.007
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.008
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.011
+      },
+      {
+        "command": "favorite list",
+        "seconds": 0.011
+      },
+      {
+        "command": "server status",
+        "seconds": 0.007
+      },
+      {
+        "command": "server status",
+        "seconds": 0.01
+      },
+      {
+        "command": "server status",
+        "seconds": 0.01
+      }
+    ]
+  },
+  "c4": {
+    "requested_scopes": [
+      "catalog.read",
+      "catalog.favorite.write",
+      "reporting.read",
+      "operations.read",
+      "catalog.admin.read"
+    ],
+    "device_login": true,
+    "absolute_verification_uri": true,
+    "approval_details": true,
+    "stored_credential_encrypted": true,
+    "stored_credential_mode": "0600",
+    "profile_isolation": true,
+    "scope_denial": "forbidden",
+    "remote_logout": true,
+    "denial": true,
+    "expiration": true,
+    "interrupted_login_left_no_credential": true,
+    "pending": true,
+    "slow_down": true,
+    "one_time_issuance": true,
+    "replay_rejected": true,
+    "self_revocation": true
+  },
+  "c6": {
+    "reports": [
+      "catalog",
+      "ingestion",
+      "storage",
+      "jobs",
+      "providers",
+      "quality"
+    ],
+    "csv": true,
+    "filters": {
+      "timezone_utc": "UTC",
+      "timezone_local": "America/New_York",
+      "from_day": "2023-11-13",
+      "to_day": "2023-11-15",
+      "dst_days": [
+        "2023-11-03",
+        "2023-11-04",
+        "2023-11-05",
+        "2023-11-06"
+      ],
+      "inclusive_days": 1,
+      "reversed_status": 400,
+      "overlong_status": 400,
+      "invalid_timezone_status": 422,
+      "csv_effects": 1
+    },
+    "snapshots": true,
+    "job": {
+      "control": "cleanup",
+      "schedule": "01a23783-7b56-70ac-bc8d-25b5e2130db6",
+      "job": "01a23783-7b66-7311-91dd-3880bb3fbb13",
+      "event_state": "queued",
+      "cancelled": true,
+      "cancel_seconds": 0.012,
+      "sse_seconds": 0.013
+    },
+    "schedule_retirement": {
+      "schedule": "01a23783-7b56-70ac-bc8d-25b5e2130db6",
+      "deleted": true,
+      "repeat_deleted": true,
+      "hidden_from_active_listing": true,
+      "occurrences_before": 1,
+      "occurrences_after": 1,
+      "job_retained": true,
+      "unknown_http_status": 404,
+      "no_confirm_code": "CONFIRMATION_REQUIRED",
+      "authorization_code": "SCOPE_REQUIRED"
+    },
+    "storage": {
+      "volume": "01a23782-9f88-73d6-ab5c-482978d89d64",
+      "second_volume": "2f3175a5-e078-496b-964d-5c83f5ae5683",
+      "asset": "01a23782-eb66-747b-8e69-3b83abce1378",
+      "alternate_asset": "de85d15f-2c03-4bc5-a456-5203532d2f2b",
+      "move_generation": 2,
+      "enqueued_move_job": "01a23783-7e01-7547-ab9b-5358e6718d32"
+    },
+    "catalog": {
+      "locks_before": 0,
+      "classification": {
+        "revision": 2
+      },
+      "reviews": 1,
+      "resolved_review": "de16f8e1-ecd5-41da-a70e-4ebe8fe29193",
+      "legacy_rows": 1,
+      "reconcile_writes": false,
+      "calibration": true,
+      "reassessed": 1,
+      "merge": "01a23783-806c-70dc-8800-f4900f60b589",
+      "split": "01a23783-806c-70dc-8800-f4900f60b589",
+      "artwork": "01a23783-83de-70b0-842a-bec4c5d4c1e0",
+      "provider_artwork": "01a23783-96d7-7168-a578-65079060c116",
+      "prune": {
+        "filesRemoved": 0,
+        "keepRevisions": 2,
+        "removed": 0
+      },
+      "cache": {
+        "afterBytes": 4618,
+        "beforeBytes": 4618,
+        "filesRemoved": 0,
+        "maxBytes": 67108864,
+        "removedVariants": 0
+      },
+      "circuits_before": 0,
+      "circuit_opened": {
+        "consecutiveFailures": 5,
+        "host": "127.0.0.1",
+        "openedUntilMs": 1796228001739
+      },
+      "circuit_reset": true,
+      "ingest_job": "01a23783-9d4d-7612-99ab-168b6610f448",
+      "normalize_job": "01a23783-a08f-741d-9557-56b1beff1ad4"
+    },
+    "artwork": {
+      "uploaded": "01a23783-83de-70b0-842a-bec4c5d4c1e0",
+      "replacement_revision": 2,
+      "jpeg": "01a23783-908c-709a-9cf6-b9eece0c0b1c",
+      "rows_before_rejections": 1,
+      "rows_after_rejections": 1,
+      "read_only_upload_code": "SCOPE_REQUIRED",
+      "unsupported_type_code": "INVALID_INPUT",
+      "oversize_code": "INVALID_INPUT",
+      "malformed_status": 400,
+      "wide_status": 400,
+      "huge_status": 400,
+      "variants": {
+        "original-100": {
+          "bytes": 380,
+          "etag": "\"sha256:56b06cb131884b18c0e51f3fee5ec910cb7dfc1b0d357ec7cd49af4b956123e9\"",
+          "cache_control": "public, max-age=31536000, immutable"
+        },
+        "original-250": {
+          "bytes": 991,
+          "etag": "\"sha256:29c9f963f7adf0bca9a1c4144c0e03494176ab09a1b030f986065bf662450e76\"",
+          "cache_control": "public, max-age=31536000, immutable"
+        },
+        "original-500": {
+          "bytes": 3247,
+          "etag": "\"sha256:442867d9d394d4f7513c8b6e49dae23f4ee7c7d8852685e9faa1496be7f25d7c\"",
+          "cache_control": "public, max-age=31536000, immutable"
+        },
+        "replacement-100": {
+          "bytes": 368,
+          "etag": "\"sha256:a21fdc4a8508ee3db0cbdef6cf7768a0d5b279e0b68fabaf609252352cc0f7a5\"",
+          "cache_control": "public, max-age=31536000, immutable"
+        },
+        "replacement-500": {
+          "bytes": 3469,
+          "etag": "\"sha256:6fd6205f3521bdc04937a1326e17c6e722e2a024aecfb30aff6b8438971b43c4\"",
+          "cache_control": "public, max-age=31536000, immutable"
+        },
+        "jpeg-250": {
+          "bytes": 606,
+          "etag": "\"sha256:8305ad9ff144f0d872a93d7c4c8e1eb8e763bf24edebfcd48e22008dce9057c3\"",
+          "cache_control": "public, max-age=31536000, immutable"
+        }
+      },
+      "conditional_not_modified": true,
+      "provider": "01a23783-96d7-7168-a578-65079060c116",
+      "provider_variant": {
+        "bytes": 387,
+        "etag": "\"sha256:84ad10e3c5947ebdf427d24e4574a0974bdebfcf749219e306c7df12731f4dc6\"",
+        "cache_control": "public, max-age=31536000, immutable"
+      }
+    },
+    "scopes": {
+      "published": [
+        "catalog.read",
+        "catalog.favorite.write",
+        "playback.report",
+        "reporting.read",
+        "operations.read",
+        "operations.write",
+        "catalog.admin.read",
+        "catalog.admin.write",
+        "providers.read",
+        "providers.write",
+        "listener.read",
+        "listener.write"
+      ],
+      "unknown_scope_status": 422,
+      "least_privilege_code": "SCOPE_REQUIRED",
+      "read_scope_code": "SCOPE_REQUIRED",
+      "write_scope_code": "SCOPE_REQUIRED",
+      "read_report": true,
+      "write_progress": true,
+      "revoked_least_read_write": true
+    },
+    "coverage": {
+      "operations": 201,
+      "admin_operations": 90
+    },
+    "capability_error": "CAPABILITY_REQUIRED",
+    "scope_error": "SCOPE_REQUIRED",
+    "upstream_defects": {
+      "schedule_delete_after_occurrence": {
+        "remediated": true,
+        "evidence": {
+          "schedule": "01a23783-7b56-70ac-bc8d-25b5e2130db6",
+          "deleted": true,
+          "repeat_deleted": true,
+          "hidden_from_active_listing": true,
+          "occurrences_before": 1,
+          "occurrences_after": 1,
+          "job_retained": true,
+          "unknown_http_status": 404,
+          "no_confirm_code": "CONFIRMATION_REQUIRED",
+          "authorization_code": "SCOPE_REQUIRED"
+        }
+      },
+      "automation_token_scope_enum": {
+        "remediated": true,
+        "published_enum": [
+          "catalog.read",
+          "catalog.favorite.write",
+          "playback.report",
+          "reporting.read",
+          "operations.read",
+          "operations.write",
+          "catalog.admin.read",
+          "catalog.admin.write",
+          "providers.read",
+          "providers.write",
+          "listener.read",
+          "listener.write"
+        ],
+        "unknown_scope_status": 422
+      },
+      "report_range_parameters": {
+        "remediated": true,
+        "published_parameters": [
+          "format",
+          "fromMillis",
+          "toMillis",
+          "timezone"
+        ],
+        "tested": {
+          "timezone_utc": "UTC",
+          "timezone_local": "America/New_York",
+          "from_day": "2023-11-13",
+          "to_day": "2023-11-15",
+          "dst_days": [
+            "2023-11-03",
+            "2023-11-04",
+            "2023-11-05",
+            "2023-11-06"
+          ],
+          "inclusive_days": 1,
+          "reversed_status": 400,
+          "overlong_status": 400,
+          "invalid_timezone_status": 422,
+          "csv_effects": 1
+        }
+      },
+      "artwork_upload_content_type": {
+        "remediated": true,
+        "published_request": [
+          "image/jpeg",
+          "image/png"
+        ],
+        "observed_request": "raw image/png and image/jpeg bytes"
+      },
+      "refresh_endpoint": {
+        "present": false
+      }
+    }
+  },
+  "c5": {
+    "mql": {
+      "fields": 18,
+      "items": 2
+    },
+    "static_playlist": {
+      "occurrences": 2,
+      "revision": 5
+    },
+    "dynamic_playlist": {
+      "evaluated": 13
+    },
+    "playlist_import": {
+      "create": true,
+      "append": true,
+      "replace": true,
+      "replayed": true
+    },
+    "history": {
+      "qualification": "qualified",
+      "plays": 1
+    },
+    "auth": {
+      "refreshed": true
+    }
+  },
+  "limitations": [
+    "The disposable C3 test credential is a scoped automation token. The API requires an interactive session to self-revoke that fixture token, so its revocation is exercised by a fixture-level database update; C4 device credentials use the published self-revoke endpoint.",
+    "C4 live approval uses an upstream-issued recent durable test session because the browser Auth UI is not part of the disposable service. The server returns an absolute verification URI and consent details; C4 storage qualification is Linux systemd-creds 256+ only; non-Linux and independent security qualification are not claimed.",
+    "Authenticated audio download/streaming through the CLI is outside this suite; play-event reporting, history and statistics are covered through the C5 interactive-session scenario.",
+    "The harness uses synthetic media and an isolated database/volume; no production service, real library, real account or real media is used."
+  ],
+  "unsupported_operations": [
+    "production browser OAuth/passkey ceremonies (browser-owned)",
+    "authenticated audio download or permanent media cache",
+    "real historical import/apply (synthetic state only)",
+    "direct database or Storage Volume access from the CLI",
+    "ARM64 runtime execution"
+  ]
+}

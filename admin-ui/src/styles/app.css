@@ -10,6 +10,13 @@ body {
   min-height: 100vh;
 }
 
+/* One visible focus indicator for every keyboard-reachable control. Component
+   styles may add a box-shadow, but no control may end up with no indicator. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 #root {
   min-height: 100vh;
 }
@@ -660,10 +667,14 @@ table caption {
   margin-bottom: 4px;
   font-size: 16px;
 }
-.state-block p {
+.state-block p,
+.state-block .state-body {
   max-width: 620px;
   margin: 0 auto;
   font-size: 13px;
+}
+.state-block .state-body > *:first-child {
+  margin-top: 0;
 }
 .state-block .state-actions {
   display: flex;
@@ -1057,6 +1068,12 @@ p a,
 
 /* Mobile */
 @media (max-width: 600px) {
+  /* The fixed brand width plus the header actions overflowed a 320 px
+     viewport by ~9 px. Let the brand shrink on narrow screens. */
+  .brand {
+    width: auto;
+    min-width: 0;
+  }
   .header-search {
     display: none;
   }
@@ -1226,4 +1243,10 @@ p a,
   margin: 3px 0 0;
   color: var(--muted);
   font-size: 12.5px;
+}
+
+/* Non-`label` field captions for button-group pickers. */
+.field-label {
+  font-weight: 650;
+  font-size: 13px;
 }

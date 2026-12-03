@@ -2,6 +2,7 @@
 """Unfiltered starter quality gate. Required failures never become skips."""
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -156,10 +157,13 @@ def version():
 
 
 def packaging():
-    result = run_command(["./scripts/package-release.sh"])
+    script = ROOT / "scripts/package-release.sh"
+    if not (script.is_file() and os.access(script, os.X_OK)):
+        raise ValueError(f"required executable {script} is unavailable")
+    result = run_command([str(script)])
     if result.returncode != 0:
         raise ValueError("release packaging failed")
-    result = run_command(["./scripts/package-release.sh", "--check"])
+    result = run_command([str(script), "--check"])
     if result.returncode != 0:
         raise ValueError("packaged artifact verification failed")
     return "deterministic Linux x86_64 binary/source archives built and checksum-verified"
@@ -226,19 +230,46 @@ def deny():
     return f"exit 0, {policy} recorded policy warning(s)"
 
 
+TRANSIENT_ADVISORY_HINTS = re.compile(
+    r"(failed to (?:fetch|download|update|clone)|could not resolve host|"
+    r"network is unreachable|unable to connect|connection (?:refused|reset)|"
+    r"temporary failure in name resolution|dns error|timed out|tls)",
+    re.IGNORECASE,
+)
+CONFIRMED_ADVISORY_HINTS = re.compile(
+    r"(error\[vulnerability\]|error\[yanked\]|detected (?:a )?yanked|RUSTSEC-\d{4}-\d{4})",
+    re.IGNORECASE,
+)
+
+
 def advisories():
-    result = run_command(
-        ["cargo", "deny", "--all-features", "check", "advisories"], timeout=900
-    )
-    if result.returncode != 0:
+    for attempt in range(1, 4):
+        result = run_command(
+            ["cargo", "deny", "--all-features", "check", "advisories"], timeout=900
+        )
         output = result.stdout + "\n" + result.stderr
+        if result.returncode == 0:
+            suffix = f" after {attempt} attempt(s)" if attempt > 1 else ""
+            return f"no known advisories for resolved crates{suffix}"
         if "advisory database lock" in output or "read-only path" in output:
             raise ValueError(
                 "advisory database is not writable here; run the complete gate with a "
                 "writable CARGO_HOME (this is not a pass)"
             )
-        raise ValueError("RustSec advisory check failed or its database is unreachable")
-    return "no known advisories for resolved crates"
+        # A confirmed vulnerability/yanked crate is an immediate failure.
+        if CONFIRMED_ADVISORY_HINTS.search(output):
+            raise ValueError("a known advisory or yanked crate affects a resolved crate")
+        if not TRANSIENT_ADVISORY_HINTS.search(output):
+            raise ValueError(
+                "the advisory tool failed for a non-network reason; the mandatory security "
+                "verdict cannot be given"
+            )
+        if attempt < 3:
+            time.sleep(2 ** (attempt - 1))
+    raise ValueError(
+        "cannot reach the RustSec database after 3 attempts; the mandatory security "
+        "verdict has no current advisory coverage"
+    )
 
 
 def main():

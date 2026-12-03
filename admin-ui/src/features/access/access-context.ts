@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { AccountCapability } from "../../api/types";
+import type { AccountCapability, Principal } from "../../api/types";
 import type { ApiError } from "../../api/errors";
 
 export type AdminAccessState =
@@ -10,6 +10,8 @@ export type CapabilityMap = Record<AccountCapability, CapabilityState>;
 
 export type AdminAccessContextValue = {
   state: AdminAccessState;
+  /** The one authenticated principal response authority was derived from. */
+  principal: Principal | null;
   capabilities: CapabilityMap;
   checkedAt: number | null;
   error: ApiError | null;

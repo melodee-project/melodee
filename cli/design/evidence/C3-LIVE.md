@@ -1,16 +1,18 @@
 # Disposable real-service qualification harness
 
 `scripts/c3/live.py` is the reproducible real-service qualification, separate
-from the fast test cycle and the ordinary quality gate. The latest complete run
-against the official **v1.0.0** baseline passed **45/45 checks**; its sanitized
-report is [C3-LIVE-REPORT.json](C3-LIVE-REPORT.json).
+from the fast test cycle and the ordinary quality gate. The latest corrective run
+against a clean export of the **1.1.0** working tree passed **45/45 checks**; its
+sanitized report is
+[C3-LIVE-REPORT-1.1.0.json](C3-LIVE-REPORT-1.1.0.json). The earlier
+[C3-LIVE-REPORT.json](C3-LIVE-REPORT.json) is retained as history.
 
 ## What it does
 
 1. Resolves the exact release ref (`git rev-parse v1.0.0^{}` by default; never a
    dirty working tree) and archives that commit into a temporary directory.
 2. Verifies the archived `openapi/v1/openapi.json` SHA-256 against the CLI pin
-   (`98abbf13…2f34`, contract `1.0.0`).
+   (`f31cca80…a28d`, contract `1.1.0`).
 3. Builds the real `melodee-api` binary and a temporary fixture helper from that
    archive. The helper uses the upstream ingestion pipeline only to prepare
    synthetic 35-second MP3s; the CLI has no database access. An optional build

@@ -33,8 +33,21 @@ export function lookupDevice(
   );
 }
 
-export async function approveDevice(userCode: string): Promise<string[]> {
-  const result = await postJson(ENDPOINTS.deviceApprove, { userCode }, approvedSchema);
+/**
+ * Approve exactly the reviewed grant. The API binds the approval to the client
+ * and scope set the consent screen displayed; changing either after review is
+ * rejected instead of silently granting the new values.
+ */
+export async function approveDevice(
+  userCode: string,
+  clientId: string,
+  scopes: readonly string[],
+): Promise<string[]> {
+  const result = await postJson(
+    ENDPOINTS.deviceApprove,
+    { userCode, clientId, scopes: [...scopes] },
+    approvedSchema,
+  );
   return result.scopes;
 }
 

@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.11.0-rc.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API 1.0.0 stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.11.0-rc.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This guide covers local development, the supported account lifecycle and the
@@ -20,10 +20,10 @@ before serving it to anyone else.
 |---|---|
 | Node.js | `22.23.1` (declared engine range `>=22.23.1 <23`) |
 | npm | `10.9.8` (lockfile v3) |
-| API | `melodee-api` revision `0267c458…` (no `v1.0.1` tag; remediation candidate), contract `1.0.1`, PostgreSQL, SMTP, WebAuthn and writable protected storage |
+| API | `melodee-api` revision `0267c458…` (no `v1.1.0` tag; remediation candidate), contract `1.1.0`, PostgreSQL, SMTP, WebAuthn and writable protected storage |
 | Browser qualification | Chromium 159 through Playwright 1.65.1, HTTPS with a trusted test CA |
 | Integration host | Linux with Docker, `psql`, OpenSSL, NSS `certutil`, Rust 1.100.1 |
-| CLI | Observed pin `aaaeb46` still declares contract `1.6.2`; joint CLI qualification against 1.0.1 is pending, so the harness uses a deterministic native device client |
+| CLI | Observed pin `aaaeb46` still declares contract `1.6.2`; joint CLI qualification against 1.1.0 is pending, so the harness uses a deterministic native device client |
 
 The ordinary unit/build gate does not need an API, database, SMTP account,
 browser or network. Only the integration harness does.
@@ -170,8 +170,8 @@ bash tests/integration/run.sh
 
 What the harness does:
 
-1. Verifies the API revision `0267c458` (the `1.0.1` remediation candidate; no
-   `v1.0.1` tag exists) and exports that exact commit with `git archive`; it never
+1. Verifies the API revision `0267c458` (the `1.1.0` remediation candidate; no
+   `v1.1.0` tag exists) and exports that exact commit with `git archive`; it never
    consumes a sibling working tree.
 2. Builds the API with `cargo build --release --locked`, starts disposable
    PostgreSQL 18 and Mailpit, and provisions the installation with the API's own
@@ -222,7 +222,7 @@ Environment overrides: `MELODEE_API_SRC`, `MELODEE_IT_PG_PORT`,
 * Google is qualified against a controlled OpenID Connect fixture, not live
   Google. Real Google consent, client configuration and provider outage behavior
   remain external.
-* The observed CLI pin still rejects API 1.0.1 because it declares contract
+* The observed CLI pin still rejects API 1.1.0 because it declares contract
   `1.6.2`. The unchanged device wire flow is proven with
   `tests/integration/device-client.mjs`; joint CLI qualification is pending the
   CLI's own 1.0.x adoption.

@@ -8,7 +8,7 @@
 //!
 //! Race handling:
 //!
-//! * a Track-identity advisory lock covers `(title_key, performance Artists)`;
+//! * a Track-identity advisory lock covers `(title_key, primary Artists)`;
 //!   competing workers that both believed a Track was new re-check inside the lock
 //!   and converge on one identity;
 //! * the asset digest unique constraint decides exact-byte reuse;
@@ -50,6 +50,18 @@ pub enum TrackTarget<'a> {
     Existing(TrackId),
     /// A candidate new Track with its resolved credits.
     New {
+        /// Validated display title.
+        title: &'a DisplayText,
+        /// Credits resolved before the commit.
+        credits: Vec<NewTrackCredit<'a>>,
+    },
+    /// A distinct canonical Track explicitly approved through identity review.
+    ///
+    /// Used when exact bytes are shared by recordings whose semantic identity
+    /// conflicts. Unlike [`TrackTarget::New`], the commit does not collapse the
+    /// Track back onto an existing title + primary-Artist match; the caller has
+    /// already made the distinct-identity decision.
+    ReviewedDistinct {
         /// Validated display title.
         title: &'a DisplayText,
         /// Credits resolved before the commit.
@@ -112,6 +124,16 @@ pub struct MembershipInput<'a> {
     pub source_edition: Option<&'a str>,
 }
 
+/// Durable job attempt that must still own its lease inside the commit
+/// transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AttemptFence {
+    /// Job row identifier.
+    pub job: i64,
+    /// Claim epoch observed by the executing worker.
+    pub owner_epoch: i64,
+}
+
 /// The complete commit request for one accepted Track.
 #[derive(Debug, Clone)]
 pub struct CommitTrackInput<'a> {
@@ -126,6 +148,9 @@ pub struct CommitTrackInput<'a> {
     /// Whether a Track without a preferred asset may adopt this one. An incumbent
     /// preferred asset is never replaced here (automatic upgrades are disabled).
     pub adopt_if_unset: bool,
+    /// When present, the commit is refused unless the job still holds this exact
+    /// claim epoch. The row lock serializes with claim, retry and heartbeat.
+    pub attempt: Option<AttemptFence>,
 }
 
 /// Result of one committed Track asset.
@@ -160,6 +185,20 @@ pub async fn commit_track(
     input: &CommitTrackInput<'_>,
 ) -> Result<CommittedTrack, StoreError> {
     let mut transaction = pool.begin().await?;
+    // Fast, non-blocking rejection for an already-replaced attempt. The
+    // authoritative check is still the row lock taken at the commit boundary
+    // below; this only preserves the invariant that a stale attempt is refused
+    // before it performs meaningful work.
+    if let Some(fence) = input.attempt
+        && !super::jobs::owns_attempt(pool, fence.job, fence.owner_epoch).await?
+    {
+        return Err(StoreError::StaleAttempt);
+    }
+    // The fence is verified again at the actual commit boundary, after any
+    // potentially blocking domain writes. The job row is not locked across those
+    // waits (which could deadlock with a heartbeat or a replacement attempt);
+    // locking it here and committing immediately makes the epoch check atomic
+    // with the commit.
 
     let (track_id, track_public_id, track_title, created_track) = match &input.target {
         TrackTarget::Existing(id) => {
@@ -172,17 +211,26 @@ pub async fn commit_track(
             .ok_or(StoreError::NotFound)?;
             (*id, PublicId::from_uuid(public_id), title, false)
         }
-        TrackTarget::New { title, credits } => {
+        TrackTarget::New { title, credits } | TrackTarget::ReviewedDistinct { title, credits } => {
+            let force_new = matches!(&input.target, TrackTarget::ReviewedDistinct { .. });
             let key = search_key(title.as_str()).ok_or_else(|| {
                 StoreError::InvalidInput("track title has no usable search key".to_owned())
             })?;
-            let artist_ids: Vec<i64> = credits
+            // Canonical identity is a title + exact primary-Artist set. Featured
+            // credits are performance evidence, not identity evidence, so they
+            // must not make two different primary Artists share a Track.
+            let mut sorted: Vec<i64> = credits
                 .iter()
+                .filter(|credit| credit.role == CreditRole::PrimaryArtist)
                 .map(|credit| credit.artist_id.raw())
                 .collect();
-            let mut sorted = artist_ids.clone();
             sorted.sort_unstable();
             sorted.dedup();
+            if sorted.is_empty() {
+                return Err(StoreError::InvalidInput(
+                    "a new canonical Track requires a primary Artist credit".to_owned(),
+                ));
+            }
             let scope = format!(
                 "{key}|{}",
                 sorted
@@ -199,20 +247,25 @@ pub async fn commit_track(
 
             // Re-check inside the lock: another worker may have created the Track
             // after the pre-publication lookup returned no candidate.
-            let existing: Vec<(i64, Uuid)> = sqlx::query_as(
-                "SELECT t.id, t.public_id FROM track t \
-                 WHERE t.title_key = $1 AND t.retired_at IS NULL \
-                   AND EXISTS ( \
-                     SELECT 1 FROM track_artist_credit c \
-                     WHERE c.track_id = t.id AND c.artist_id = ANY($2) \
-                       AND c.role IN ('primary_artist', 'featured_artist') \
-                   ) \
-                 ORDER BY t.id LIMIT 2",
-            )
-            .bind(key.as_str())
-            .bind(&artist_ids)
-            .fetch_all(&mut *transaction)
-            .await?;
+            let existing: Vec<(i64, Uuid)> = if force_new {
+                Vec::new()
+            } else {
+                sqlx::query_as(
+                    "SELECT t.id, t.public_id FROM track t \
+                     WHERE t.title_key = $1 AND t.retired_at IS NULL \
+                       AND ( \
+                         SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
+                                         ARRAY[]::bigint[]) \
+                         FROM track_artist_credit c \
+                         WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+                       ) = $2::bigint[] \
+                     ORDER BY t.id LIMIT 2",
+                )
+                .bind(key.as_str())
+                .bind(&sorted)
+                .fetch_all(&mut *transaction)
+                .await?
+            };
             match existing.as_slice() {
                 [] => {
                     let public_id = PublicId::<kind::Track>::generate();
@@ -273,7 +326,7 @@ pub async fn commit_track(
           sample_rate_hz, channel_count, duration_ms, bitrate_kbps, source_lineage, \
           published_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) \
-         ON CONFLICT (digest_algorithm, content_digest) DO NOTHING RETURNING id, public_id",
+         ON CONFLICT (track_id, digest_algorithm, content_digest) DO NOTHING RETURNING id, public_id",
     )
     .bind(PublicId::<kind::MediaAsset>::generate().as_uuid())
     .bind(track_id.raw())
@@ -296,8 +349,9 @@ pub async fn commit_track(
     } else {
         let existing: Option<(i64, i64, String)> = sqlx::query_as(
             "SELECT id, track_id, lifecycle_state FROM media_asset \
-             WHERE digest_algorithm = $1 AND content_digest = $2",
+             WHERE track_id = $1 AND digest_algorithm = $2 AND content_digest = $3",
         )
+        .bind(track_id.raw())
         .bind(input.asset.digest_algorithm)
         .bind(input.asset.content_digest)
         .fetch_optional(&mut *transaction)
@@ -308,6 +362,10 @@ pub async fn commit_track(
         if lifecycle != "available" {
             return Err(StoreError::AssetNotAvailable { state: lifecycle });
         }
+        // The conflict target is (track, algorithm, digest): a reviewed distinct
+        // Track already owning the same bytes inserts a new association above and
+        // never reaches this branch. A different owning Track here would mean the
+        // insert did not conflict, so this guard only protects invariants.
         if owning_track != track_id.raw() {
             return Err(StoreError::DuplicateAsset {
                 digest_algorithm: input.asset.digest_algorithm.to_owned(),
@@ -447,6 +505,9 @@ pub async fn commit_track(
         )
     };
 
+    if let Some(fence) = input.attempt {
+        super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch).await?;
+    }
     transaction.commit().await?;
 
     let track = Track::new(track_id, track_public_id, track_title.as_str())
@@ -478,11 +539,13 @@ pub async fn ensure_membership(
     pool: &PgPool,
     membership: &MembershipInput<'_>,
     track_id: TrackId,
+    attempt: Option<AttemptFence>,
 ) -> Result<(MembershipId, bool), StoreError> {
     let disc = i16::try_from(membership.disc.get())
         .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?;
     let position = i16::try_from(membership.position.get())
         .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?;
+    let mut transaction = pool.begin().await?;
     let inserted: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO release_membership \
          (public_id, release_id, track_id, disc_number, position, is_addition, \
@@ -498,37 +561,43 @@ pub async fn ensure_membership(
     .bind(membership.is_addition)
     .bind(membership.display_title.map(DisplayText::as_str))
     .bind(membership.source_edition)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *transaction)
     .await?;
-    if let Some((id,)) = inserted {
-        return Ok((
+    let result = if let Some((id,)) = inserted {
+        (
             MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
             true,
-        ));
+        )
+    } else {
+        let existing: Option<(i64, i64)> = sqlx::query_as(
+            "SELECT id, track_id FROM release_membership \
+             WHERE release_id = $1 AND disc_number = $2 AND position = $3",
+        )
+        .bind(membership.release_id.raw())
+        .bind(disc)
+        .bind(position)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let (id, existing_track) = existing.ok_or_else(|| {
+            StoreError::InvalidInput("membership conflict without an existing row".to_owned())
+        })?;
+        if existing_track != track_id.raw() {
+            return Err(StoreError::MembershipPositionTaken {
+                release_id: membership.release_id.raw(),
+                disc_number: disc,
+                position,
+            });
+        }
+        (
+            MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            false,
+        )
+    };
+    if let Some(fence) = attempt {
+        super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch).await?;
     }
-    let existing: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id, track_id FROM release_membership \
-         WHERE release_id = $1 AND disc_number = $2 AND position = $3",
-    )
-    .bind(membership.release_id.raw())
-    .bind(disc)
-    .bind(position)
-    .fetch_optional(pool)
-    .await?;
-    let (id, existing_track) = existing.ok_or_else(|| {
-        StoreError::InvalidInput("membership conflict without an existing row".to_owned())
-    })?;
-    if existing_track != track_id.raw() {
-        return Err(StoreError::MembershipPositionTaken {
-            release_id: membership.release_id.raw(),
-            disc_number: disc,
-            position,
-        });
-    }
-    Ok((
-        MembershipId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-        false,
-    ))
+    transaction.commit().await?;
+    Ok(result)
 }
 
 /// Read a canonical Track reference by key.

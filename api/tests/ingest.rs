@@ -11,17 +11,24 @@ use melodee_api::ingest::source;
 use melodee_api::media::WorkDir;
 use melodee_api::storage::Volume;
 use melodee_api::store::Database;
+use melodee_api::store::catalog;
 use melodee_api::store::fingerprint as fingerprint_store;
+use melodee_api::store::ingest::{
+    AssetFacts, AttemptFence, CommitTrackInput, LocationInput, MembershipInput, TrackTarget,
+};
 use melodee_api::store::reporting::RecordOutcome;
 use melodee_api::store::review as review_store;
 use melodee_api::store::storage as storage_store;
 use melodee_api::store::storage::NewVolume;
 use melodee_domain::artist::ArtistKind;
 use melodee_domain::credit::CreditRole;
+use melodee_domain::ids::ReleaseId;
+use melodee_domain::jobs::JobKind;
 use melodee_domain::membership::{DiscNumber, TrackNumber};
 use melodee_domain::public_id::PublicId;
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration, Timestamp};
+use melodee_domain::text::DisplayText;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
 use std::path::{Path, PathBuf};
@@ -229,6 +236,7 @@ fn track(
 ) -> TrackInput {
     TrackInput {
         source: source.to_path_buf(),
+        source_identity: None,
         title: title.to_owned(),
         disc: DiscNumber::single(),
         position: position(number),
@@ -257,8 +265,136 @@ fn release(
         classification,
         main_artist,
         year: year(release_year),
+        source_root: tracks
+            .first()
+            .expect("track")
+            .source
+            .parent()
+            .expect("source parent")
+            .to_path_buf(),
         tracks,
     }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end conflict/review scenario
+async fn exact_bytes_with_conflicting_semantics_review_then_share_bytes_as_distinct_tracks() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "exact-conflict").await;
+    let workspace = WorkDir::create("exact-conflict").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "shared.mp3", 440, &[]);
+
+    let first_operation = OperationId::generate();
+    let first = release(
+        first_operation,
+        "First Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&tone, "Shared Recording", 1, &["Artist One"], false)],
+    );
+    let first_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    assert_eq!(first_report.effects.tracks_created, 1);
+
+    // Same verified bytes, different primary Artist: the digest must not silently
+    // attach this observation to the first Track.
+    let second_operation = OperationId::generate();
+    let second = release(
+        second_operation,
+        "Second Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist Two".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&tone, "Shared Recording", 1, &["Artist Two"], false)],
+    );
+    let conflict = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("conflicting ingest");
+    assert_eq!(conflict.reviews.len(), 1, "conflict enters review");
+    assert_eq!(
+        conflict.reviews[0].reason, "ingest.identity_conflict",
+        "conflict is explicit, not an unrelated review"
+    );
+    assert_eq!(conflict.effects.memberships_added, 0);
+    assert_eq!(conflict.effects.tracks_created, 0);
+
+    // An operator resolves the review, explicitly accepting a distinct Track that
+    // references the same verified bytes.
+    let open = review_store::open_reviews(&db.pool, second_operation)
+        .await
+        .expect("open reviews");
+    assert_eq!(open.len(), 1);
+    review_store::resolve_review(
+        &db.pool,
+        open[0].id,
+        "resolved",
+        "distinct recording; share the verified object",
+    )
+    .await
+    .expect("resolve review");
+
+    let approved = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("reviewed distinct ingest");
+    assert_eq!(approved.effects.tracks_created, 1);
+    assert_eq!(approved.effects.assets_created, 1);
+    assert_eq!(approved.effects.memberships_added, 1);
+    assert_eq!(approved.reviews.len(), 0);
+
+    // Both canonical Tracks now reference the same physical digest with their own
+    // asset association and membership.
+    let digest = first_report
+        .tracks
+        .first()
+        .and_then(|track| track.digest.as_deref())
+        .expect("published digest")
+        .to_owned();
+    let owners = catalog::digest_owners(&db.pool, "sha256", &digest)
+        .await
+        .expect("digest owners");
+    assert_eq!(owners.len(), 2, "distinct Tracks share verified bytes");
+    let first_track = first_report.tracks[0].track.as_ref().expect("track one");
+    let second_track = approved.tracks[0].track.as_ref().expect("track two");
+    assert_ne!(first_track.id, second_track.id);
+    assert!(owners.iter().any(|owner| owner.track == first_track.id));
+    assert!(owners.iter().any(|owner| owner.track == second_track.id));
+
+    db.cleanup().await;
 }
 
 #[tokio::test]
@@ -1553,4 +1689,2196 @@ async fn deterministic_track_permutations_converge_on_the_same_canonical_members
             ("Three".to_owned(), 3)
         ]
     );
+}
+
+// ------------------------------------------------------------------------- //
+// Worker-runtime regressions (DATA-03/04/05/06/07/08)
+// ------------------------------------------------------------------------- //
+
+#[tokio::test]
+async fn due_schedules_run_without_the_run_due_api_and_install_once() {
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let seeded = melodee_api::store::operations::ensure_reference_schedules(&db.pool, now)
+        .await
+        .expect("seed reference schedules");
+    assert_eq!(seeded, 1, "a fresh installation installs cleanup once");
+    let seeded_again = melodee_api::store::operations::ensure_reference_schedules(&db.pool, now)
+        .await
+        .expect("seed again");
+    assert_eq!(seeded_again, 0, "restart must not duplicate maintenance");
+    let schedules: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job_schedule WHERE kind = 'cleanup' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedules");
+    assert_eq!(schedules, 1);
+
+    let enqueued = melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16)
+        .await
+        .expect("scheduler tick");
+    assert_eq!(enqueued, 1, "a due schedule fires without the run-due API");
+    let state: String = sqlx::query_scalar("SELECT state FROM job WHERE kind = 'cleanup'")
+        .fetch_one(&db.pool)
+        .await
+        .expect("cleanup job");
+    assert_eq!(state, "queued");
+    let again = melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16)
+        .await
+        .expect("second scheduler tick");
+    assert_eq!(again, 0, "the same occurrence is not enqueued twice");
+    let occurrences: i64 = sqlx::query_scalar("SELECT count(*) FROM job_schedule_occurrence")
+        .fetch_one(&db.pool)
+        .await
+        .expect("occurrences");
+    assert_eq!(occurrences, 1);
+
+    // Concurrent scheduler ticks coalesce one occurrence instead of duplicating it.
+    melodee_api::store::operations::create_schedule(
+        &db.pool,
+        &melodee_api::store::operations::NewJobSchedule {
+            kind: "report",
+            interval_ms: 3_600_000,
+            next_run_at: now,
+            overlap_policy: "coalesce",
+            payload: None,
+            actor: "test",
+        },
+    )
+    .await
+    .expect("second schedule");
+    let (left, right) = tokio::join!(
+        melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16),
+        melodee_api::jobs_runtime::scheduler_tick(&db.pool, now, 16)
+    );
+    let concurrent = left.expect("tick one") + right.expect("tick two");
+    assert_eq!(
+        concurrent, 1,
+        "concurrent ticks must not duplicate an occurrence"
+    );
+    let report_jobs: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'report'")
+        .fetch_one(&db.pool)
+        .await
+        .expect("report jobs");
+    assert_eq!(report_jobs, 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn supervisor_runs_a_seeded_maintenance_schedule_without_any_manual_tick() {
+    struct NoopHandler;
+
+    impl melodee_api::jobs_runtime::JobHandler for NoopHandler {
+        async fn handle(
+            &self,
+            _context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            tokio::task::yield_now().await;
+            melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let shutdown = melodee_api::cancel::CancellationToken::new();
+    let worker = tokio::spawn(melodee_api::jobs_runtime::run_worker(
+        db.pool.clone(),
+        "scheduler-worker",
+        std::sync::Arc::new(NoopHandler),
+        shutdown.clone(),
+        melodee_api::jobs_runtime::WorkerSettings {
+            lease_ms: 5_000,
+            idle_backoff: std::time::Duration::from_millis(20),
+            scheduler_interval: std::time::Duration::from_secs(3_600),
+            max_slots: 2,
+            shutdown_grace: std::time::Duration::from_secs(5),
+        },
+    ));
+    let ran = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let state: Option<String> =
+                sqlx::query_scalar("SELECT state FROM job WHERE kind = 'cleanup'")
+                    .fetch_optional(&db.pool)
+                    .await
+                    .expect("cleanup state");
+            if state.as_deref() == Some("succeeded") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    ran.expect("the seeded cleanup schedule must execute without the run-due API");
+    shutdown.cancel();
+    worker.await.expect("worker joins").expect("worker result");
+    let schedule: (String, bool) = sqlx::query_as(
+        "SELECT kind, last_run_at IS NOT NULL FROM job_schedule WHERE kind = 'cleanup'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule row");
+    assert_eq!(schedule.0, "cleanup");
+    assert!(schedule.1, "last success is observable on the schedule");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one live concurrency scenario
+async fn worker_dispatches_two_jobs_concurrently_without_exceeding_the_global_limit() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    struct GateHandler {
+        started: Arc<AtomicUsize>,
+        in_flight: Arc<AtomicUsize>,
+        maximum: Arc<AtomicUsize>,
+        gate: Arc<AtomicBool>,
+        wake: Arc<tokio::sync::Notify>,
+    }
+
+    impl melodee_api::jobs_runtime::JobHandler for GateHandler {
+        async fn handle(
+            &self,
+            _context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            let current = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+            self.maximum.fetch_max(current, Ordering::SeqCst);
+            self.started.fetch_add(1, Ordering::SeqCst);
+            while !self.gate.load(Ordering::SeqCst) {
+                let _ = tokio::time::timeout(
+                    std::time::Duration::from_millis(100),
+                    self.wake.notified(),
+                )
+                .await;
+            }
+            self.in_flight.fetch_sub(1, Ordering::SeqCst);
+            melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    melodee_api::store::operations::ensure_reference_schedules(&db.pool, now)
+        .await
+        .expect("seed schedules");
+    sqlx::query("UPDATE job_schedule SET next_run_at = now() + interval '1 day'")
+        .execute(&db.pool)
+        .await
+        .expect("push maintenance out of the window");
+    sqlx::query("UPDATE job_limit_revision SET global_limit = 2")
+        .execute(&db.pool)
+        .await
+        .expect("global limit two");
+    sqlx::query("UPDATE job_type_control SET max_running = 4 WHERE kind = 'probe'")
+        .execute(&db.pool)
+        .await
+        .expect("per-kind headroom");
+    for _ in 0..4 {
+        melodee_api::store::jobs::enqueue(
+            &db.pool,
+            melodee_domain::jobs::JobId::generate(),
+            melodee_domain::jobs::JobKind::Probe,
+            0,
+            &[],
+            Timestamp::from_millis(0),
+        )
+        .await
+        .expect("enqueue");
+    }
+
+    let started = Arc::new(AtomicUsize::new(0));
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let maximum = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new(AtomicBool::new(false));
+    let wake = Arc::new(tokio::sync::Notify::new());
+    let handler = Arc::new(GateHandler {
+        started: Arc::clone(&started),
+        in_flight: Arc::clone(&in_flight),
+        maximum: Arc::clone(&maximum),
+        gate: Arc::clone(&gate),
+        wake: Arc::clone(&wake),
+    });
+    let shutdown = melodee_api::cancel::CancellationToken::new();
+    let worker = tokio::spawn(melodee_api::jobs_runtime::run_worker(
+        db.pool.clone(),
+        "test-worker",
+        handler,
+        shutdown.clone(),
+        melodee_api::jobs_runtime::WorkerSettings {
+            lease_ms: 5_000,
+            idle_backoff: std::time::Duration::from_millis(20),
+            scheduler_interval: std::time::Duration::from_secs(3_600),
+            max_slots: 4,
+            shutdown_grace: std::time::Duration::from_secs(5),
+        },
+    ));
+    let overlap = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if started.load(Ordering::SeqCst) >= 2 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    overlap.expect("two eligible probe jobs must overlap when the limit permits");
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    assert_eq!(
+        maximum.load(Ordering::SeqCst),
+        2,
+        "the global limit of two bounds concurrent attempts"
+    );
+    gate.store(true, Ordering::SeqCst);
+    wake.notify_waiters();
+    let drained = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            let running: i64 =
+                sqlx::query_scalar("SELECT count(*) FROM job WHERE state = 'running'")
+                    .fetch_one(&db.pool)
+                    .await
+                    .expect("running count");
+            let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE state = 'queued'")
+                .fetch_one(&db.pool)
+                .await
+                .expect("queued count");
+            if running == 0 && queued == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await;
+    drained.expect("all four jobs complete after the gate opens");
+    shutdown.cancel();
+    worker.await.expect("worker joins").expect("worker result");
+    assert_eq!(started.load(Ordering::SeqCst), 4);
+    assert_eq!(maximum.load(Ordering::SeqCst), 2);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn timed_out_handler_observes_cancellation_and_records_an_actionable_reason() {
+    struct WaitingHandler;
+
+    impl melodee_api::jobs_runtime::JobHandler for WaitingHandler {
+        async fn handle(
+            &self,
+            context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            // Genuinely blocking work on the blocking pool, exactly like media
+            // inspection: it can only stop by observing the shared token.
+            let token = context.cancel_token();
+            let stopped = context
+                .run_blocking(move || {
+                    for _ in 0..1_000 {
+                        if token.is_cancelled() {
+                            return true;
+                        }
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+            if stopped || context.is_cancelled() {
+                melodee_api::jobs_runtime::HandlerOutcome::Cancelled
+            } else {
+                melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+            }
+        }
+    }
+
+    let db = TestDb::create().await;
+    sqlx::query("UPDATE job_type_control SET timeout_ms = 100 WHERE kind = 'cleanup'")
+        .execute(&db.pool)
+        .await
+        .expect("short timeout");
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let started = std::time::Instant::now();
+    let report = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "timeout-worker",
+        &WaitingHandler,
+        Timestamp::from_millis(1_700_000_000_000),
+        1_000,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(5),
+        "the timeout must reach the cancellation token, not wait for the handler"
+    );
+    assert_eq!(report.state, "retry_scheduled");
+    let (state, reason): (String, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code FROM job WHERE public_id = $1")
+            .bind(job.public_id().as_uuid())
+            .fetch_one(&db.pool)
+            .await
+            .expect("job row");
+    assert_eq!(state, "queued");
+    assert_eq!(reason.as_deref(), Some("job.timeout"));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn expired_lease_records_a_stable_reason_and_can_retry() {
+    let db = TestDb::create().await;
+    let job = melodee_domain::jobs::JobId::generate();
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| {
+                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+            }),
+    );
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        now,
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "expiry-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let expired = melodee_api::store::jobs::expire_leases(
+        &db.pool,
+        Timestamp::from_millis(now.as_millis() + 5_000),
+    )
+    .await
+    .expect("expire");
+    assert_eq!(expired, 1);
+    let (state, reason, failure_class): (String, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code, failure_class FROM job WHERE id = $1")
+            .bind(claimed.id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("job row");
+    assert_eq!(state, "queued");
+    assert_eq!(reason.as_deref(), Some("job.lease_expired"));
+    assert_eq!(failure_class.as_deref(), Some("transient"));
+    let reclaimed = melodee_api::store::jobs::claim_next(
+        &db.pool,
+        "expiry-worker-2",
+        Timestamp::from_millis(now.as_millis() + 60_000),
+        1_000,
+    )
+    .await
+    .expect("reclaim")
+    .expect("a failed attempt remains retryable");
+    assert_eq!(reclaimed.id, claimed.id);
+    assert!(reclaimed.owner_epoch > claimed.owner_epoch);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn stale_attempt_is_fenced_before_any_catalog_effect() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "fence").await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "stale-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let workspace = WorkDir::create("fence").expect("workspace");
+    let input = release(
+        OperationId::generate(),
+        "Fenced Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Fenced Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(
+            &space.root.join("missing.mp3"),
+            "Fenced Song",
+            1,
+            &["Fenced Artist"],
+            false,
+        )],
+    );
+    // The presented epoch is one behind the claim: a stale execution.
+    let stale =
+        melodee_api::jobs_runtime::EffectFence::new(&db.pool, claimed.id, claimed.owner_epoch + 1);
+    let error = pipeline::ingest_release_fenced(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+        melodee_api::cancel::CancellationToken::new(),
+        Some(&stale),
+    )
+    .await
+    .expect_err("stale attempt must be fenced");
+    assert!(matches!(error, pipeline::IngestError::Fenced), "{error:?}");
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    let operations: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_operation")
+        .fetch_one(&db.pool)
+        .await
+        .expect("operations");
+    assert_eq!(tracks, 0, "no catalog effect from a stale attempt");
+    assert_eq!(operations, 0, "no reporting effect from a stale attempt");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn membership_commit_is_fenced_inside_its_own_transaction() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "membership-fence").await;
+    let workspace = WorkDir::create("membership-fence").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "membership.mp3", 440, &[]);
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &release(
+            OperationId::generate(),
+            "Fence Album",
+            ReleaseKind::Real,
+            ReleaseClassification::Studio,
+            MainArtistInput::Billing {
+                name: "Fence Artist".to_owned(),
+                kind: ArtistKind::Group,
+            },
+            2001,
+            vec![track(&tone, "Fence Song", 1, &["Fence Artist"], false)],
+        ),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest");
+    let release_id = report.release.as_ref().expect("release").id;
+    let track_id = report.tracks[0].track.as_ref().expect("track").id;
+
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "membership-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let before: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(&db.pool)
+        .await
+        .expect("membership count");
+
+    // The exact-byte reuse path previously wrote this membership outside any
+    // fence. A stale attempt must now be refused by the transaction itself.
+    let membership = MembershipInput {
+        release_id,
+        disc: DiscNumber::single(),
+        position: position(2),
+        is_addition: false,
+        display_title: None,
+        source_edition: None,
+    };
+    let error = melodee_api::store::ingest::ensure_membership(
+        &db.pool,
+        &membership,
+        track_id,
+        Some(AttemptFence {
+            job: claimed.id,
+            owner_epoch: claimed.owner_epoch + 1,
+        }),
+    )
+    .await
+    .expect_err("stale membership must be fenced");
+    assert!(
+        matches!(error, melodee_api::store::StoreError::StaleAttempt),
+        "{error:?}"
+    );
+    let after: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(&db.pool)
+        .await
+        .expect("membership count");
+    assert_eq!(before, after, "no stale membership effect");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // production handler and failure reason in one scenario
+async fn production_ingest_handler_records_attempt_effect_and_reason() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "production").await;
+    // The handler resolves the registered volume's mount path, so point the test
+    // volume at its real disposable root.
+    let mount = space.root.to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    let album = space.root.join("inbound/Album/Disc 1");
+    std::fs::create_dir_all(&album).expect("inbound album");
+    Space::tagged_mp3(
+        &album,
+        "01 - Handler Song.mp3",
+        440,
+        &[
+            ("title", "Handler Song"),
+            ("artist", "Handler Artist"),
+            ("album", "Handler Album"),
+            ("album_artist", "Handler Artist"),
+            ("track", "1/1"),
+            ("date", "2015"),
+        ],
+    );
+    let job = melodee_domain::jobs::JobId::generate();
+    let payload = serde_json::json!({
+        "action": "ingest",
+        "volume": space.volume.public_id().to_hyphenated(),
+        "sourcePath": "Album/Disc 1",
+        "generation": 1,
+        "currentYear": 2026,
+        "mainArtistKind": "group",
+        "creditKind": "group",
+    })
+    .to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+    let report = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "production-worker",
+        &melodee_api::job_handlers::IngestHandler::new(),
+        Timestamp::from_millis(1_700_000_000_000),
+        60_000,
+    )
+    .await
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded");
+    let (operation_public, attempt_outcome, effects): (sqlx::types::Uuid, Option<String>, i64) =
+        sqlx::query_as(
+            "SELECT o.public_id, a.terminal_outcome, \
+                    (SELECT count(*) FROM ingestion_effect e WHERE e.operation_id = o.id) \
+             FROM ingestion_operation o JOIN ingestion_attempt a ON a.operation_id = o.id \
+             WHERE o.public_id = $1",
+        )
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("production operation uses the job identity");
+    assert_eq!(operation_public, job.public_id().as_uuid());
+    assert_eq!(
+        attempt_outcome.as_deref(),
+        Some("new_publication"),
+        "the production worker records a completed attempt outcome"
+    );
+    assert_eq!(effects, 1, "one committed effect for the job operation");
+    let counters: (i32, i32) = sqlx::query_as(
+        "SELECT tracks_created, memberships_added FROM ingestion_effect WHERE operation_id = \
+         (SELECT id FROM ingestion_operation WHERE public_id = $1)",
+    )
+    .bind(job.public_id().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("effect counters");
+    assert_eq!(counters, (1, 1));
+    let job_attempts: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job_attempt a JOIN job j ON j.id = a.job_id \
+         WHERE j.public_id = $1 AND a.finished_at IS NOT NULL AND a.outcome = 'succeeded'",
+    )
+    .bind(job.public_id().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("job attempt");
+    assert_eq!(job_attempts, 1);
+
+    // Re-importing identical bytes is a distinct attempt whose effect records
+    // reuse instead of another creation: no double count of successful effects.
+    let duplicate = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &db.pool,
+        duplicate,
+        melodee_domain::jobs::JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &payload,
+    )
+    .await
+    .expect("enqueue duplicate");
+    let reused = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "production-worker",
+        &melodee_api::job_handlers::IngestHandler::new(),
+        Timestamp::from_millis(1_700_000_001_000),
+        60_000,
+    )
+    .await
+    .expect("run duplicate")
+    .expect("claimed duplicate");
+    assert_eq!(reused.state, "succeeded");
+    let (created, reused_tracks, reused_assets): (i32, i32, i32) = sqlx::query_as(
+        "SELECT tracks_created, tracks_reused, assets_reused FROM ingestion_effect WHERE operation_id = \
+         (SELECT id FROM ingestion_operation WHERE public_id = $1)",
+    )
+    .bind(duplicate.public_id().as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("duplicate effect counters");
+    assert_eq!((created, reused_tracks, reused_assets), (0, 1, 1));
+    let track_count: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(track_count, 1, "duplicate bytes reuse one canonical Track");
+
+    // A missing source produces a terminal, actionable reason rather than NULL.
+    let missing = melodee_domain::jobs::JobId::generate();
+    let missing_payload = serde_json::json!({
+        "action": "ingest",
+        "volume": space.volume.public_id().to_hyphenated(),
+        "sourcePath": "Does Not Exist",
+        "generation": 1,
+        "currentYear": 2026,
+        "mainArtistKind": "group",
+        "creditKind": "group",
+    })
+    .to_string();
+    melodee_api::store::jobs::enqueue_with_argument(
+        &db.pool,
+        missing,
+        melodee_domain::jobs::JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &missing_payload,
+    )
+    .await
+    .expect("enqueue missing");
+    let failed = melodee_api::jobs_runtime::run_once(
+        &db.pool,
+        "production-worker",
+        &melodee_api::job_handlers::IngestHandler::new(),
+        Timestamp::from_millis(1_700_000_000_000),
+        60_000,
+    )
+    .await
+    .expect("run missing")
+    .expect("claimed missing");
+    assert_eq!(failed.state, "failed");
+    let (state, reason): (String, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code FROM job WHERE public_id = $1")
+            .bind(missing.public_id().as_uuid())
+            .fetch_one(&db.pool)
+            .await
+            .expect("missing job row");
+    assert_eq!(state, "failed");
+    assert_eq!(reason.as_deref(), Some("job.source.missing"));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn cancellation_after_a_safe_completion_is_recorded_as_deferred_not_false_cancel() {
+    struct DelayedSuccess;
+
+    impl melodee_api::jobs_runtime::JobHandler for DelayedSuccess {
+        async fn handle(
+            &self,
+            _context: &melodee_api::jobs_runtime::JobContext,
+        ) -> melodee_api::jobs_runtime::HandlerOutcome {
+            tokio::time::sleep(std::time::Duration::from_millis(1_200)).await;
+            melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("job id");
+    let pool = db.pool.clone();
+    let run = tokio::spawn(async move {
+        melodee_api::jobs_runtime::run_once(
+            &pool,
+            "cancel-worker",
+            &DelayedSuccess,
+            Timestamp::from_millis(1_700_000_000_000),
+            400,
+        )
+        .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    sqlx::query("UPDATE job SET cancel_requested_at = now() WHERE id = $1")
+        .bind(internal)
+        .execute(&db.pool)
+        .await
+        .expect("request cancellation");
+    let report = run.await.expect("join").expect("run").expect("claimed");
+    assert_eq!(report.state, "succeeded_deferred_cancellation");
+    let (state, reason): (String, Option<String>) =
+        sqlx::query_as("SELECT state, reason_code FROM job WHERE id = $1")
+            .bind(internal)
+            .fetch_one(&db.pool)
+            .await
+            .expect("job row");
+    assert_eq!(state, "succeeded");
+    assert_eq!(reason.as_deref(), Some("cancel_requested_deferred"));
+
+    db.cleanup().await;
+}
+#[tokio::test]
+async fn catalog_commit_rejects_a_retried_attempt_inside_its_transaction() {
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    melodee_api::store::jobs::enqueue(
+        &db.pool,
+        job,
+        melodee_domain::jobs::JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let claimed = melodee_api::store::jobs::claim_next(&db.pool, "fence-worker", now, 1_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    // Simulate a retry that reclaimed the same job while this execution was
+    // between its last pre-commit fence check and the catalog transaction.
+    sqlx::query("UPDATE job SET owner_epoch = owner_epoch + 1 WHERE id = $1")
+        .bind(claimed.id)
+        .execute(&db.pool)
+        .await
+        .expect("retry claim");
+
+    let title = DisplayText::parse("Fenced Track").expect("title");
+    let input = CommitTrackInput {
+        target: TrackTarget::New {
+            title: &title,
+            credits: Vec::new(),
+        },
+        asset: AssetFacts {
+            digest_algorithm: "sha256",
+            content_digest: &"0".repeat(64),
+            byte_size: 1,
+            media_format: "mp3",
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            duration_ms: Some(1_000),
+            bitrate_kbps: Some(320),
+            source_lineage: None,
+        },
+        location: LocationInput {
+            volume_id: 1,
+            relative_path: "objects/fenced.mp3",
+            byte_size: 1,
+            generation: 1,
+            owner_epoch: 1,
+        },
+        membership: MembershipInput {
+            release_id: ReleaseId::new(1).expect("release id"),
+            disc: DiscNumber::single(),
+            position: TrackNumber::new(1).expect("position"),
+            is_addition: false,
+            display_title: None,
+            source_edition: None,
+        },
+        adopt_if_unset: true,
+        attempt: Some(AttemptFence {
+            job: claimed.id,
+            owner_epoch: claimed.owner_epoch,
+        }),
+    };
+    let error = melodee_api::store::ingest::commit_track(&db.pool, &input)
+        .await
+        .expect_err("a retried attempt must not commit catalog state");
+    assert!(
+        matches!(error, melodee_api::store::StoreError::StaleAttempt),
+        "{error:?}"
+    );
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(tracks, 0);
+    db.cleanup().await;
+}
+
+// ------------------------------------------------------------------------- //
+// DATA-02 / DATA-11: equivalent reimports after approved shared-byte identity
+// ------------------------------------------------------------------------- //
+
+fn artist_release(operation: OperationId, album: &str, artist: &str, tone: &Path) -> ReleaseInput {
+    release(
+        operation,
+        album,
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: artist.to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![track(tone, "Shared Recording", 1, &[artist], false)],
+    )
+}
+
+async fn approve_distinct_review(db: &TestDb, operation: OperationId) {
+    let open = review_store::open_reviews(&db.pool, operation)
+        .await
+        .expect("open reviews");
+    assert_eq!(open.len(), 1, "one conflict review expected");
+    review_store::resolve_review(
+        &db.pool,
+        open[0].id,
+        "resolved",
+        "equivalent-reimport regression: approved distinct recording",
+    )
+    .await
+    .expect("resolve review");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one full convergence/reimport scenario
+async fn equivalent_reimports_reuse_each_unique_semantic_owner_after_shared_bytes() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "shared-reimport").await;
+    let workspace = WorkDir::create("shared-reimport").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "shared-reimport.mp3", 440, &[]);
+
+    let first = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "First Album", "Artist One", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    assert_eq!(first.effects.tracks_created, 1);
+    let first_track = first.tracks[0].track.clone().expect("first track");
+    let digest = first.tracks[0].digest.clone().expect("digest");
+
+    // Identical bytes with a different primary Artist enter conflict review.
+    let second_operation = OperationId::generate();
+    let conflict = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(second_operation, "Second Album", "Artist Two", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("conflict ingest");
+    assert_eq!(conflict.reviews.len(), 1);
+    assert_eq!(conflict.reviews[0].reason, "ingest.identity_conflict");
+    approve_distinct_review(&db, second_operation).await;
+    let approved = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(second_operation, "Second Album", "Artist Two", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("approved distinct ingest");
+    assert_eq!(approved.effects.tracks_created, 1);
+    let second_track = approved.tracks[0].track.clone().expect("second track");
+    assert_ne!(first_track.id, second_track.id);
+    assert_eq!(
+        catalog::digest_owners(&db.pool, "sha256", &digest)
+            .await
+            .expect("owners")
+            .len(),
+        2
+    );
+
+    // Third import equivalent to Artist One must select its unique semantic match
+    // instead of treating the unrelated Artist Two owner as ambiguity.
+    let third = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "Third Album", "Artist One", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("third ingest");
+    assert_eq!(third.reviews.len(), 0, "no review: {:?}", third.reviews);
+    assert_eq!(third.effects.tracks_reused, 1, "unique owner reused");
+    assert_eq!(third.effects.tracks_created, 0);
+    assert_eq!(third.effects.memberships_added, 1, "new release membership");
+    assert_eq!(
+        third.tracks[0].track.as_ref().expect("track").id,
+        first_track.id
+    );
+
+    // Repeated equivalent imports converge without duplicating the membership.
+    for _ in 0..3 {
+        let repeat = pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &artist_release(OperationId::generate(), "First Album", "Artist One", &tone),
+            &workspace,
+            now,
+        )
+        .await
+        .expect("repeated equivalent ingest");
+        assert_eq!(repeat.reviews.len(), 0);
+        assert_eq!(repeat.effects.tracks_reused, 1);
+        assert_eq!(repeat.effects.memberships_added, 0, "membership idempotent");
+        assert_eq!(
+            repeat.tracks[0].track.as_ref().expect("track").id,
+            first_track.id
+        );
+    }
+
+    // The approved distinct Track also converges on later equivalent imports.
+    let fourth = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "Second Album", "Artist Two", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("equivalent Artist Two ingest");
+    assert_eq!(fourth.reviews.len(), 0);
+    assert_eq!(fourth.effects.tracks_reused, 1);
+    assert_eq!(fourth.effects.memberships_added, 0);
+    assert_eq!(
+        fourth.tracks[0].track.as_ref().expect("track").id,
+        second_track.id
+    );
+
+    // Listener state remains per canonical Track and survives reimports.
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_key = match melodee_api::store::favorites::ensure_account(
+        &db.pool,
+        account,
+        "shared-bytes-listener",
+    )
+    .await
+    .expect("account")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    melodee_api::store::favorites::set_favorite(&db.pool, account_key, first_track.id, "test")
+        .await
+        .expect("favorite first");
+    assert!(
+        melodee_api::store::favorites::is_favorite(&db.pool, account_key, first_track.id)
+            .await
+            .expect("favorite lookup")
+    );
+    assert!(
+        !melodee_api::store::favorites::is_favorite(&db.pool, account_key, second_track.id)
+            .await
+            .expect("favorite lookup")
+    );
+    let repeat = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "First Album", "Artist One", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("post-favorite reimport");
+    assert_eq!(repeat.reviews.len(), 0);
+    assert!(
+        melodee_api::store::favorites::is_favorite(&db.pool, account_key, first_track.id)
+            .await
+            .expect("favorite preserved")
+    );
+
+    // Both assets keep their own preferred reference and shared physical location.
+    let preferred: Vec<(i64, i64)> =
+        sqlx::query_as("SELECT id, preferred_asset_id FROM track WHERE id = ANY($1) ORDER BY id")
+            .bind(&[first_track.id.raw(), second_track.id.raw()][..])
+            .fetch_all(&db.pool)
+            .await
+            .expect("preferred assets");
+    assert_eq!(preferred.len(), 2);
+    assert!(preferred.iter().all(|(_, preferred)| *preferred > 0));
+    assert_ne!(preferred[0].1, preferred[1].1);
+
+    // Reference-aware reclamation refuses to delete an object another Track owns.
+    let first_asset = catalog::digest_owners(&db.pool, "sha256", &digest)
+        .await
+        .expect("owners")
+        .into_iter()
+        .find(|owner| owner.track == first_track.id)
+        .expect("first owner")
+        .asset;
+    let reclaim = melodee_api::storage_lifecycle::reclaim_asset(
+        &db.pool,
+        &[(space.volume_id, space.volume.clone())],
+        first_asset,
+        "reclaim-test",
+        now,
+    )
+    .await
+    .expect("reclaim attempt");
+    assert!(
+        reclaim.is_none(),
+        "shared bytes must not be reclaimed while another Track references them"
+    );
+    let lifecycle: String =
+        sqlx::query_scalar("SELECT lifecycle_state FROM media_asset WHERE id = $1")
+            .bind(first_asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("lifecycle");
+    assert_eq!(lifecycle, "available");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn reversed_shared_byte_ingestion_order_reuses_each_unique_owner() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "shared-reversed").await;
+    let workspace = WorkDir::create("shared-reversed").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "shared-reversed.mp3", 440, &[]);
+
+    // Artist Two owns the bytes first; Artist One enters review and is approved as
+    // a distinct Track. Reversed equivalent imports must each find their owner.
+    let first = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "Second Album", "Artist Two", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    let artist_two_track = first.tracks[0].track.clone().expect("artist two");
+
+    let one_operation = OperationId::generate();
+    let conflict = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(one_operation, "First Album", "Artist One", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("conflict ingest");
+    assert_eq!(conflict.reviews[0].reason, "ingest.identity_conflict");
+    approve_distinct_review(&db, one_operation).await;
+    let approved = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(one_operation, "First Album", "Artist One", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("approved distinct");
+    let artist_one_track = approved.tracks[0].track.clone().expect("artist one");
+
+    let again_two = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "Second Album", "Artist Two", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("reversed Artist Two");
+    assert_eq!(again_two.reviews.len(), 0);
+    assert_eq!(again_two.effects.tracks_reused, 1);
+    assert_eq!(
+        again_two.tracks[0].track.as_ref().expect("track").id,
+        artist_two_track.id
+    );
+
+    let again_one = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &artist_release(OperationId::generate(), "First Album", "Artist One", &tone),
+        &workspace,
+        now,
+    )
+    .await
+    .expect("reversed Artist One");
+    assert_eq!(again_one.reviews.len(), 0);
+    assert_eq!(again_one.effects.tracks_reused, 1);
+    assert_eq!(
+        again_one.tracks[0].track.as_ref().expect("track").id,
+        artist_one_track.id
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_equivalent_imports_converge_on_one_canonical_track() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "shared-concurrent").await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(&space.root, "shared-concurrent.mp3", 440, &[]);
+    let first_workspace = WorkDir::create("shared-concurrent-a").expect("workspace a");
+    let second_workspace = WorkDir::create("shared-concurrent-b").expect("workspace b");
+
+    let first = artist_release(
+        OperationId::generate(),
+        "Concurrent A",
+        "Concurrent Artist",
+        &tone,
+    );
+    let second = artist_release(
+        OperationId::generate(),
+        "Concurrent B",
+        "Concurrent Artist",
+        &tone,
+    );
+    let volume = space.volume.clone();
+    let (left, right) = tokio::join!(
+        pipeline::ingest_release(
+            &db.pool,
+            &volume,
+            space.volume_id,
+            volume.owner_epoch(),
+            &first,
+            &first_workspace,
+            now,
+        ),
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &second,
+            &second_workspace,
+            now,
+        ),
+    );
+    let left = left.expect("left ingest");
+    let right = right.expect("right ingest");
+    assert_eq!(left.reviews.len(), 0);
+    assert_eq!(right.reviews.len(), 0);
+    let created = left.effects.tracks_created + right.effects.tracks_created;
+    let reused = left.effects.tracks_reused + right.effects.tracks_reused;
+    assert_eq!(created, 1, "concurrent equivalent imports create one Track");
+    assert_eq!(reused, 1, "the other observation reuses the same Track");
+    let left_track = left.tracks[0].track.as_ref().expect("left track");
+    let right_track = right.tracks[0].track.as_ref().expect("right track");
+    assert_eq!(left_track.id, right_track.id);
+    let digest = left.tracks[0].digest.clone().expect("digest");
+    let owners = catalog::digest_owners(&db.pool, "sha256", &digest)
+        .await
+        .expect("owners");
+    assert_eq!(owners.len(), 1);
+    assert_eq!(owners[0].track, left_track.id);
+    let memberships: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(&db.pool)
+        .await
+        .expect("memberships");
+    assert_eq!(memberships, 2, "each Release keeps its own membership");
+
+    db.cleanup().await;
+}
+
+// ------------------------------------------------------------------------- //
+// DATA-08 / KF-02: stale-attempt fencing and runner lock avoidance
+// ------------------------------------------------------------------------- //
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one full adverse lock/replacement scenario
+async fn stale_move_handler_cannot_quarantine_or_audit() {
+    use melodee_api::store::jobs as jobs_store;
+    use melodee_domain::jobs::JobId;
+
+    let db = TestDb::create().await;
+    let track = catalog::create_track(&db.pool, "Stale worker fixture")
+        .await
+        .expect("track");
+    let digest = "ab".repeat(32);
+    let asset = catalog::create_media_asset(
+        &db.pool,
+        &catalog::NewMediaAsset {
+            track_id: track.id(),
+            digest_algorithm: "sha256",
+            content_digest: &digest,
+            byte_size: 1000,
+            media_format: "mp3",
+            sample_rate_hz: Some(44100),
+            channel_count: Some(2),
+            duration_ms: Some(1000),
+        },
+    )
+    .await
+    .expect("asset");
+    let asset_public: sqlx::types::Uuid =
+        sqlx::query_scalar("SELECT public_id FROM media_asset WHERE id = $1")
+            .bind(asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("asset public id");
+    let job = JobId::generate();
+    let payload = serde_json::json!({
+        "asset": asset_public.to_string(),
+        "action": "quarantine",
+    })
+    .to_string();
+    jobs_store::enqueue_with_argument(
+        &db.pool,
+        job,
+        JobKind::Publish,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+        &payload,
+    )
+    .await
+    .expect("enqueue");
+
+    // Hold the asset row so the real handler cannot commit its transition until
+    // after a replacement attempt has won the owner epoch.
+    let mut blocker = db.pool.begin().await.expect("blocker transaction");
+    let _: (i64,) = sqlx::query_as("SELECT id FROM media_asset WHERE id = $1 FOR UPDATE")
+        .bind(asset.raw())
+        .fetch_one(&mut *blocker)
+        .await
+        .expect("lock asset");
+    let run_pool = db.pool.clone();
+    let run = tokio::spawn(async move {
+        melodee_api::jobs_runtime::run_once(
+            &run_pool,
+            "independent-stale-worker",
+            &melodee_api::job_handlers::MoveHandler::new(),
+            Timestamp::from_millis(1_700_000_000_000),
+            60_000,
+        )
+        .await
+    });
+    let job_internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("job id");
+    for _ in 0..200 {
+        let state: String = sqlx::query_scalar("SELECT state FROM job WHERE id = $1")
+            .bind(job_internal)
+            .fetch_one(&db.pool)
+            .await
+            .expect("job state");
+        if state == "running" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    sqlx::query("UPDATE job SET owner_epoch = owner_epoch + 1 WHERE id = $1")
+        .bind(job_internal)
+        .execute(&db.pool)
+        .await
+        .expect("replace attempt");
+    blocker.commit().await.expect("release asset lock");
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(10), run)
+        .await
+        .expect("stale handler must terminate")
+        .expect("join");
+
+    let lifecycle: String =
+        sqlx::query_scalar("SELECT lifecycle_state FROM media_asset WHERE id = $1")
+            .bind(asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("lifecycle");
+    assert_eq!(lifecycle, "available", "stale attempt must not quarantine");
+    let audit: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action IN \
+         ('storage.asset.quarantine_job', 'storage.asset.quarantine.release_job')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audit");
+    assert_eq!(audit, 0, "stale attempt must not write an audit record");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn stale_attempt_cannot_record_progress_audit_or_effect() {
+    use melodee_api::store::jobs as jobs_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    jobs_store::enqueue(
+        &db.pool,
+        job,
+        JobKind::Probe,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let capture = melodee_api::ingest::CaptureContext {
+        operation: OperationId::generate(),
+        generation: SourceGeneration::first(),
+        policy_revision: 1,
+        registry_version: 1,
+    };
+    let started = melodee_api::ingest::begin(&db.pool, "stale-evidence", capture, now, 60_000)
+        .await
+        .expect("begin")
+        .expect("claimed");
+    let fence = melodee_api::store::jobs::AttemptFence::new(started.job_id, started.owner_epoch);
+    // Simulate lease expiry/retry: the epoch advances before the stale writes.
+    sqlx::query("UPDATE job SET owner_epoch = owner_epoch + 1 WHERE id = $1")
+        .bind(started.job_id)
+        .execute(&db.pool)
+        .await
+        .expect("replace attempt");
+
+    assert!(matches!(
+        melodee_api::store::operations::update_progress_fenced(
+            &db.pool,
+            job,
+            "stale",
+            Some(50),
+            None,
+            "stale-worker",
+            fence,
+        )
+        .await,
+        Err(melodee_api::StoreError::StaleAttempt)
+    ));
+    assert!(matches!(
+        melodee_api::store::operations::record_audit_fenced(
+            &db.pool,
+            "worker",
+            "stale.audit",
+            "fixture",
+            "stale",
+            fence,
+        )
+        .await,
+        Err(melodee_api::StoreError::StaleAttempt)
+    ));
+
+    let outcome = melodee_domain::reporting::IngestionOutcome {
+        terminal: melodee_domain::reporting::TerminalOutcome::NewPublication,
+        audio: melodee_domain::reporting::AudioDisposition::NewAsset,
+        membership: melodee_domain::reporting::MembershipAction::Added,
+        metadata: melodee_domain::reporting::MetadataEffect::Unchanged,
+        reason: None,
+        effects: melodee_domain::reporting::CommittedEffects {
+            tracks_created: 1,
+            assets_created: 1,
+            memberships_added: 1,
+            ..melodee_domain::reporting::CommittedEffects::default()
+        },
+    };
+    assert!(matches!(
+        melodee_api::ingest::complete_success(&db.pool, &started, &outcome, now).await,
+        Err(melodee_api::StoreError::StaleAttempt)
+    ));
+    let effects: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_effect")
+        .fetch_one(&db.pool)
+        .await
+        .expect("effects");
+    assert_eq!(effects, 0, "stale attempt must not commit an effect");
+    let progress: i64 = sqlx::query_scalar("SELECT count(*) FROM job_progress")
+        .fetch_one(&db.pool)
+        .await
+        .expect("progress");
+    assert_eq!(progress, 0, "stale attempt must not write progress");
+    let audits: i64 = sqlx::query_scalar("SELECT count(*) FROM operations_audit")
+        .fetch_one(&db.pool)
+        .await
+        .expect("audits");
+    assert_eq!(audits, 0, "stale attempt must not write audit evidence");
+
+    db.cleanup().await;
+}
+
+struct JobRowLockHandler;
+
+impl melodee_api::jobs_runtime::JobHandler for JobRowLockHandler {
+    async fn handle(
+        &self,
+        context: &melodee_api::jobs_runtime::JobContext,
+    ) -> melodee_api::jobs_runtime::HandlerOutcome {
+        use melodee_api::jobs_runtime::HandlerOutcome;
+        // Reproduce the observed interleaving: the handler transaction locks its
+        // own job row and then yields. The heartbeat must not be able to stop the
+        // handler from being polled while it waits for that same row.
+        let mut transaction = context.pool().begin().await.expect("handler transaction");
+        sqlx::query("UPDATE job SET updated_at = now() WHERE id = $1")
+            .bind(context.internal_id)
+            .execute(&mut *transaction)
+            .await
+            .expect("hold job row");
+        tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+        transaction.commit().await.expect("release job row");
+        HandlerOutcome::Succeeded
+    }
+}
+
+#[tokio::test]
+async fn heartbeat_job_row_lock_interleaving_completes_without_deadlock() {
+    use melodee_api::store::jobs as jobs_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    jobs_store::enqueue(
+        &db.pool,
+        job,
+        JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    // A one-second lease makes the heartbeat tick while the handler holds the row.
+    let report = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        melodee_api::jobs_runtime::run_once(
+            &db.pool,
+            "lock-interleaving",
+            &JobRowLockHandler,
+            now,
+            1_000,
+        ),
+    )
+    .await
+    .expect("handler and heartbeat must not self-deadlock")
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded");
+    let state: String = sqlx::query_scalar("SELECT state FROM job WHERE public_id = $1")
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("state");
+    assert_eq!(state, "succeeded");
+
+    db.cleanup().await;
+}
+
+struct SleepingHandler;
+
+impl melodee_api::jobs_runtime::JobHandler for SleepingHandler {
+    async fn handle(
+        &self,
+        _context: &melodee_api::jobs_runtime::JobContext,
+    ) -> melodee_api::jobs_runtime::HandlerOutcome {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        melodee_api::jobs_runtime::HandlerOutcome::Succeeded
+    }
+}
+
+#[tokio::test]
+async fn lease_loss_cancels_the_handler_without_recording_success() {
+    use melodee_api::store::jobs as jobs_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    jobs_store::enqueue(
+        &db.pool,
+        job,
+        JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let run_pool = db.pool.clone();
+    let run = tokio::spawn(async move {
+        melodee_api::jobs_runtime::run_once(&run_pool, "lease-loss", &SleepingHandler, now, 1_000)
+            .await
+    });
+    let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+        .bind(job.public_id().as_uuid())
+        .fetch_one(&db.pool)
+        .await
+        .expect("job id");
+    for _ in 0..200 {
+        let state: String = sqlx::query_scalar("SELECT state FROM job WHERE id = $1")
+            .bind(internal)
+            .fetch_one(&db.pool)
+            .await
+            .expect("state");
+        if state == "running" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    sqlx::query("UPDATE job SET owner_epoch = owner_epoch + 1, state = 'queued' WHERE id = $1")
+        .bind(internal)
+        .execute(&db.pool)
+        .await
+        .expect("replace attempt");
+    let result = tokio::time::timeout(std::time::Duration::from_secs(10), run)
+        .await
+        .expect("lease loss must terminate the attempt")
+        .expect("join");
+    assert!(
+        result.is_err(),
+        "lost ownership must be reported, not success"
+    );
+    let (state, attempts_finished): (String, i64) = sqlx::query_as(
+        "SELECT j.state, (SELECT count(*) FROM job_attempt a WHERE a.job_id = j.id \
+          AND a.finished_at IS NOT NULL AND a.outcome = 'succeeded') \
+         FROM job j WHERE j.id = $1",
+    )
+    .bind(internal)
+    .fetch_one(&db.pool)
+    .await
+    .expect("state");
+    assert_eq!(state, "queued");
+    assert_eq!(
+        attempts_finished, 0,
+        "stale attempt must not report success"
+    );
+
+    db.cleanup().await;
+}
+
+struct SelfCompletingHandler;
+
+impl melodee_api::jobs_runtime::JobHandler for SelfCompletingHandler {
+    async fn handle(
+        &self,
+        context: &melodee_api::jobs_runtime::JobContext,
+    ) -> melodee_api::jobs_runtime::HandlerOutcome {
+        use melodee_api::jobs_runtime::HandlerOutcome;
+        // Some production handlers (notably ingestion) record their terminal job
+        // state before returning. A heartbeat tick after that point must treat the
+        // same-claim terminal row as success, not as lost ownership.
+        melodee_api::store::jobs::complete(
+            context.pool(),
+            context.internal_id,
+            context.owner_epoch,
+            "succeeded",
+            None,
+            None,
+        )
+        .await
+        .expect("handler completion");
+        tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+        HandlerOutcome::Succeeded
+    }
+}
+
+#[tokio::test]
+async fn handler_self_completion_is_not_reported_as_lease_loss() {
+    use melodee_api::store::jobs as jobs_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    jobs_store::enqueue(
+        &db.pool,
+        job,
+        JobKind::Cleanup,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    // The one-second lease means a heartbeat tick lands after self-completion.
+    let report = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        melodee_api::jobs_runtime::run_once(
+            &db.pool,
+            "self-completing",
+            &SelfCompletingHandler,
+            now,
+            1_000,
+        ),
+    )
+    .await
+    .expect("self-completing handler must not be misread as lease loss")
+    .expect("run")
+    .expect("claimed");
+    assert_eq!(report.state, "succeeded");
+    let (state, attempts): (String, i64) = sqlx::query_as(
+        "SELECT state, (SELECT count(*) FROM job_attempt a WHERE a.job_id = j.id \
+         AND a.outcome = 'succeeded') FROM job j WHERE j.id = $1",
+    )
+    .bind(
+        sqlx::query_scalar::<_, i64>("SELECT id FROM job WHERE public_id = $1")
+            .bind(job.public_id().as_uuid())
+            .fetch_one(&db.pool)
+            .await
+            .expect("job id"),
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("state");
+    assert_eq!(state, "succeeded");
+    assert_eq!(attempts, 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn approved_conflict_review_allows_the_originating_ingest_job_to_be_re_run() {
+    use melodee_api::store::jobs as jobs_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let job = melodee_domain::jobs::JobId::generate();
+    jobs_store::enqueue(
+        &db.pool,
+        job,
+        JobKind::Ingest,
+        0,
+        &[],
+        Timestamp::from_millis(0),
+    )
+    .await
+    .expect("enqueue");
+    let operation = OperationId::parse(&job.public_id().to_hyphenated()).expect("operation");
+    melodee_api::store::reporting::create_operation(
+        &db.pool,
+        &melodee_api::store::reporting::NewOperation {
+            operation,
+            kind: "ingest",
+            source_namespace: "test",
+            generation: SourceGeneration::first(),
+            discovered_at: now,
+        },
+    )
+    .await
+    .expect("operation");
+    let claimed = jobs_store::claim_next(&db.pool, "review-retry", now, 60_000)
+        .await
+        .expect("claim")
+        .expect("claimed");
+    let outcome = melodee_api::store::review::record_review(
+        &db.pool,
+        &melodee_api::store::review::NewReview {
+            operation,
+            generation: SourceGeneration::first(),
+            subject: "track 1: Shared Recording",
+            source_path: Some("Album/01.mp3"),
+            reason_code: "ingest.identity_conflict",
+            missing_fields: &[],
+        },
+    )
+    .await
+    .expect("review");
+    let review_key = match outcome {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    jobs_store::complete(
+        &db.pool,
+        claimed.id,
+        claimed.owner_epoch,
+        "succeeded",
+        None,
+        Some("review_required"),
+    )
+    .await
+    .expect("complete");
+    // A succeeded job with no resolved conflict decision is not re-runnable.
+    assert!(matches!(
+        melodee_api::store::operations::retry_job(&db.pool, job, "operator", "before approval")
+            .await,
+        Err(melodee_api::StoreError::InvalidState { .. })
+    ));
+    melodee_api::store::review::resolve_review(
+        &db.pool,
+        review_key,
+        "resolved",
+        "approved distinct recording",
+    )
+    .await
+    .expect("resolve");
+    melodee_api::store::operations::retry_job(
+        &db.pool,
+        job,
+        "operator",
+        "apply approved distinct identity",
+    )
+    .await
+    .expect("retry after approval");
+    let snapshot = melodee_api::store::operations::job_snapshot(&db.pool, job)
+        .await
+        .expect("snapshot")
+        .expect("job");
+    assert_eq!(snapshot.state, "queued");
+    // Re-running the operation must create a new attempt row rather than collide
+    // with the original attempt number.
+    // retry_job schedules with the real wall clock.
+    let reclaimed = jobs_store::claim_next(
+        &db.pool,
+        "review-retry",
+        Timestamp::from_millis(1_800_000_000_000),
+        60_000,
+    )
+    .await
+    .expect("reclaim")
+    .expect("reclaimed");
+    assert_eq!(reclaimed.attempt_number, 2);
+
+    db.cleanup().await;
+}
+
+fn activity_scenario_marker(name: &str) {
+    if let Ok(path) = std::env::var("MELODEE_SCENARIO_FILE") {
+        std::fs::write(path, name).expect("scenario marker");
+    }
+}
+
+fn activity_work() -> serde_json::Value {
+    let work = melodee_api::metrics::WORK.snapshot();
+    serde_json::json!({
+        "discoveryOperations": work.discovery_operations,
+        "tagProbes": work.tag_probes,
+        "mediaProbes": work.media_probes,
+        "fullDecodes": work.full_decodes,
+        "decodeSkips": work.decode_skips,
+        "fingerprintOperations": work.fingerprint_operations,
+        "hashOperations": work.hash_operations,
+        "bytesHashed": work.bytes_hashed,
+        "existingObjectChecks": work.existing_object_checks,
+        "publications": work.publications,
+        "exactReuseDecisions": work.exact_reuse_decisions,
+        "conflictReviews": work.conflict_reviews,
+    })
+}
+
+fn activity_action(action: pipeline::TrackAction) -> &'static str {
+    match action {
+        pipeline::TrackAction::Published => "published",
+        pipeline::TrackAction::Reused => "reused",
+        pipeline::TrackAction::Review => "review",
+        pipeline::TrackAction::Rejected => "rejected",
+    }
+}
+
+async fn run_activity_scenario(
+    db: &TestDb,
+    space: &Space,
+    workspace: &WorkDir,
+    name: &str,
+    input: &pipeline::ReleaseInput,
+    now: Timestamp,
+    scenarios: &mut Vec<serde_json::Value>,
+) -> pipeline::ReleaseReport {
+    activity_scenario_marker(name);
+    melodee_api::metrics::WORK.reset();
+    let started = std::time::Instant::now();
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        input,
+        workspace,
+        now,
+    )
+    .await
+    .expect("activity scenario ingest");
+    let elapsed_ms = started.elapsed().as_millis();
+    let work = activity_work();
+    scenarios.push(serde_json::json!({
+        "scenario": name,
+        "elapsedMs": elapsed_ms,
+        "sourceByteSize": input.tracks.first().and_then(|track| std::fs::metadata(&track.source).ok()).map(|metadata| metadata.len()),
+        "reviews": report.reviews.len(),
+        "reviewReasons": report.reviews.iter().map(|review| review.reason.clone()).collect::<Vec<_>>(),
+        "effects": {
+            "tracksCreated": report.effects.tracks_created,
+            "tracksReused": report.effects.tracks_reused,
+            "assetsCreated": report.effects.assets_created,
+            "assetsReused": report.effects.assets_reused,
+            "membershipsAdded": report.effects.memberships_added,
+        },
+        "tracks": report.tracks.iter().map(|track| serde_json::json!({
+            "action": activity_action(track.action),
+            "track": track.track.as_ref().map(|track| track.public_id.to_hyphenated()),
+            "asset": track.asset_id.map(melodee_domain::MediaAssetId::raw),
+            "digest": track.digest,
+        })).collect::<Vec<_>>(),
+        "work": work,
+    }));
+    report
+}
+
+/// Emit one JSON record per DATA-11 scenario with the application's own work
+/// counters. Run through `scripts/reimport_probe.py`, which also prepends a
+/// logging `ffmpeg`/`ffprobe`/`fpcalc` PATH shim so the emitted counters can be
+/// cross-checked against real child-process activity.
+#[tokio::test]
+#[ignore = "single-process counter sampling; run via scripts/reimport_probe.py"]
+#[allow(clippy::too_many_lines)]
+async fn exact_byte_reimport_activity_report() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "reimport-activity").await;
+    let workspace = WorkDir::create("reimport-activity").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(
+        &space.root,
+        "activity.mp3",
+        440,
+        &[
+            ("title", "Shared Recording"),
+            ("artist", "Probe Artist One"),
+            ("album", "Probe Activity Album"),
+        ],
+    );
+    let mut scenarios: Vec<serde_json::Value> = Vec::new();
+
+    // 1. Initial ingestion of preserved MP3 bytes.
+    let initial = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "initial_ingestion",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(initial.effects.tracks_created, 1);
+    assert_eq!(initial.effects.assets_created, 1);
+    let first_track = initial.tracks[0].track.clone().expect("first track");
+
+    // 2. Equivalent exact-byte reimport: the stored verified facts must let the
+    // pipeline probe without a decode and reuse the published object.
+    let reimport = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "equivalent_exact_byte_reimport",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(reimport.effects.tracks_reused, 1);
+    assert_eq!(reimport.effects.assets_reused, 1);
+    assert_eq!(reimport.effects.memberships_added, 0);
+    assert_eq!(
+        reimport.tracks[0].track.as_ref().expect("track").id,
+        first_track.id
+    );
+
+    // 3. Shared bytes under a different canonical identity: conflict review,
+    // never a silent second owner.
+    let conflict_operation = OperationId::generate();
+    let conflict = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "shared_byte_conflict",
+        &artist_release(
+            conflict_operation,
+            "Probe Conflict Album",
+            "Probe Artist Two",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(conflict.reviews.len(), 1);
+    assert_eq!(conflict.reviews[0].reason, "ingest.identity_conflict");
+
+    // 4. Approved conflict resolution creates a distinct Track that shares the
+    // verified physical object.
+    approve_distinct_review(&db, conflict_operation).await;
+    let approved = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "approved_conflict_resolution",
+        &artist_release(
+            conflict_operation,
+            "Probe Conflict Album",
+            "Probe Artist Two",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(approved.effects.tracks_created, 1);
+    // A distinct canonical Track gets its own asset row, but the physical object
+    // is shared: the publish boundary reuses the verified bytes.
+    assert_eq!(approved.effects.assets_created, 1);
+    assert_eq!(approved.effects.assets_reused, 0);
+    let second_track = approved.tracks[0].track.clone().expect("second track");
+    assert_ne!(first_track.id, second_track.id);
+
+    // 5. Subsequent equivalent reimport converges on the resolved Track.
+    let subsequent = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "subsequent_equivalent_reimport",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Conflict Album",
+            "Probe Artist Two",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(subsequent.effects.tracks_reused, 1);
+    assert_eq!(subsequent.effects.memberships_added, 0);
+    assert_eq!(
+        subsequent.tracks[0].track.as_ref().expect("track").id,
+        second_track.id
+    );
+
+    // 6. Retagged media is different bytes: it must be fully re-inspected and
+    // published instead of being skipped on identity alone.
+    activity_scenario_marker("retag_generation");
+    let retagged = Space::tagged_mp3(
+        &space.root,
+        "activity.mp3",
+        440,
+        &[
+            ("title", "Shared Recording"),
+            ("artist", "Probe Artist One"),
+            ("album", "Probe Activity Album"),
+            ("comment", "retagged"),
+        ],
+    );
+    let retag = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "retagged_media",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &retagged,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(retag.effects.tracks_reused, 1);
+    assert_eq!(retag.effects.assets_created, 1);
+
+    // 7. Modified audio is different bytes and content: full verification again.
+    activity_scenario_marker("modified_generation");
+    let modified = Space::tagged_mp3(
+        &space.root,
+        "activity.mp3",
+        660,
+        &[
+            ("title", "Shared Recording"),
+            ("artist", "Probe Artist One"),
+            ("album", "Probe Activity Album"),
+        ],
+    );
+    let modify = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "modified_media",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &modified,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(modify.effects.tracks_reused, 1);
+    assert_eq!(modify.effects.assets_created, 1);
+
+    // Physical verification: every referenced object exists, its bytes match the
+    // recorded digest and size, and the shared-byte conflict has exactly one
+    // physical object referenced by both canonical Tracks.
+    let assets: Vec<(sqlx::types::Uuid, String, i64, String)> = sqlx::query_as(
+        "SELECT a.public_id, a.content_digest, a.byte_size, l.relative_path \
+         FROM media_asset a JOIN asset_location l ON l.asset_id = a.id \
+         WHERE a.lifecycle_state <> 'reclaimed' ORDER BY a.id",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("assets");
+    let mut verified = Vec::new();
+    for (public_id, digest, byte_size, relative) in &assets {
+        let path = space.root.join(relative);
+        let actual_digest = melodee_api::media::digest_of(&path).expect("object digest");
+        let actual_size = i64::try_from(std::fs::metadata(&path).expect("object metadata").len())
+            .unwrap_or(i64::MAX);
+        assert_eq!(
+            &actual_digest, digest,
+            "physical bytes must match the asset"
+        );
+        assert_eq!(
+            actual_size, *byte_size,
+            "physical size must match the asset"
+        );
+        verified.push(serde_json::json!({
+            "publicId": public_id.hyphenated().to_string(),
+            "digest": digest,
+            "byteSize": byte_size,
+            "relativePath": relative,
+        }));
+    }
+    let first_asset = initial.tracks[0].asset_id.expect("first asset");
+    let second_asset = approved.tracks[0].asset_id.expect("second asset");
+    let first_relative: String =
+        sqlx::query_scalar("SELECT relative_path FROM asset_location WHERE asset_id = $1")
+            .bind(first_asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("first location");
+    let second_relative: String =
+        sqlx::query_scalar("SELECT relative_path FROM asset_location WHERE asset_id = $1")
+            .bind(second_asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("second location");
+    assert_eq!(
+        first_relative, second_relative,
+        "shared bytes must be one physical object"
+    );
+    let track_count: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+
+    let report = serde_json::json!({
+        "schema": "melodee-data11-reimport-activity/1",
+        "trackCount": track_count,
+        "assetRows": assets.len(),
+        "distinctPhysicalObjects": {
+            "paths": assets.iter().map(|(_, _, _, relative)| relative.clone()).collect::<Vec<_>>(),
+        },
+        "sharedObject": {
+            "relativePath": first_relative,
+            "trackOwners": 2,
+        },
+        "verifiedObjects": verified,
+        "scenarios": scenarios,
+    });
+    println!("MELODEE_WORK_REPORT_BEGIN");
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&report).expect("report json")
+    );
+    println!("MELODEE_WORK_REPORT_END");
+    db.cleanup().await;
 }

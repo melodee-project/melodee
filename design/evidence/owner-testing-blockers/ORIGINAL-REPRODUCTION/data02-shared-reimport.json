@@ -1,0 +1,15 @@
+{
+  "actualRequirementMet": false,
+  "approvedCreated": 1,
+  "conflictReasons": [
+    "ingest.identity_conflict"
+  ],
+  "digestOwners": 2,
+  "expected": "third equivalent import reuses Artist One Track with no review",
+  "firstCreated": 1,
+  "thirdMembershipsAdded": 0,
+  "thirdReviewReasons": [
+    "ingest.identity_ambiguous"
+  ],
+  "thirdTracksReused": 0
+}

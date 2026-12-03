@@ -5,6 +5,7 @@ server {
     server_name _;
     server_tokens off;
     root /usr/share/nginx/html;
+    include /etc/nginx/snippets/melodee-security-headers.conf;
     access_log off;
     error_log /var/log/nginx/error.log crit;
 
@@ -26,5 +27,8 @@ server {
         include /etc/nginx/snippets/melodee-security-headers.conf;
         add_header Cache-Control "no-store" always;
     }
-    location / { return 404; }
+    location / {
+        include /etc/nginx/snippets/melodee-security-headers.conf;
+        return 404;
+    }
 }

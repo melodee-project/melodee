@@ -7,7 +7,9 @@ use axum::response::{IntoResponse, Response};
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, require_recent, system_now_ms};
+use super::{
+    ApiError, Authenticated, ClientSource, require_admission, require_recent, system_now_ms,
+};
 use crate::auth::{google, linking};
 use crate::http::AppState;
 
@@ -153,10 +155,12 @@ pub struct SignInTokenBody {
 /// `POST /api/v1/auth/google/sign-in/nonce`
 pub async fn sign_in_nonce(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
 ) -> Result<Json<SignInNonceDto>, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::GOOGLE_START, &source).await?;
     if api.google().is_none() {
         return Err(ApiError::unavailable("Google identity is not configured"));
     }
@@ -180,12 +184,14 @@ pub async fn sign_in_nonce(
 /// account. A Google token is not itself a Melodee credential.
 pub async fn sign_in_token(
     State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
     headers: HeaderMap,
     Json(body): Json<SignInTokenBody>,
 ) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::GOOGLE_TOKEN, &source).await?;
     let settings = api
         .google()
         .ok_or_else(|| ApiError::unavailable("Google identity is not configured"))?;
@@ -369,10 +375,14 @@ fn cookie_value(header_value: &str) -> Option<String> {
 }
 
 /// `GET /api/v1/auth/google/sign-in/start`
-pub async fn start_sign_in(State(state): State<AppState>) -> Result<Response, ApiError> {
+pub async fn start_sign_in(
+    State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
+) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::GOOGLE_START, &source).await?;
     let settings = api
         .google()
         .ok_or_else(|| ApiError::unavailable("Google identity is not configured"))?;
@@ -445,8 +455,8 @@ pub async fn callback_sign_in(
         account,
         "google",
         now,
-        15 * 60 * 1_000,
-        30 * 24 * 60 * 60 * 1_000,
+        crate::auth::DEFAULT_SESSION_ROTATION_MS,
+        crate::auth::DEFAULT_SESSION_ABSOLUTE_MS,
     )
     .await
     .map_err(|error| match error {
@@ -467,23 +477,14 @@ pub async fn callback_sign_in(
     .await;
     let browser = super::session_issue::is_browser_request(&headers);
     let secure = super::session_issue::secure_cookies(api.public_base_url());
-    let mut response = match (browser, api.browser_return_url()) {
-        (true, Some(target)) => {
-            let mut response = StatusCode::SEE_OTHER.into_response();
-            response.headers_mut().insert(
-                header::LOCATION,
-                header::HeaderValue::from_str(target)
-                    .map_err(|_| ApiError::internal("invalid browser return URL"))?,
-            );
-            response
-        }
-        _ => super::session_issue::session_response(&issued, browser, secure)?,
-    };
-    if browser {
-        let cookies = super::session_issue::browser_cookies(&issued, secure)?;
-        super::session_issue::append_cookie(&mut response, &cookies.session)?;
-        super::session_issue::append_cookie(&mut response, &cookies.csrf)?;
-    }
+    // Exactly one owner emits the session/CSRF cookie pair: either the browser
+    // return redirect or the ordinary browser session response, never both.
+    let mut response = super::session_issue::browser_callback_response(
+        &issued,
+        browser,
+        api.browser_return_url(),
+        secure,
+    )?;
     super::session_issue::append_cookie(
         &mut response,
         &super::cookies::expired_cookie("melodee_google_verifier", "/api/v1/auth/google", secure),

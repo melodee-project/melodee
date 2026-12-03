@@ -20,6 +20,7 @@ use melodee_api::store::catalog::{
 use melodee_api::store::favorites as favorites_store;
 use melodee_api::store::fingerprint as fingerprint_store;
 use melodee_api::store::jobs as jobs_store;
+use melodee_api::store::portability;
 use melodee_api::store::reporting::{
     self, NewEffect, NewListeningEvent, NewOperation, RecordOutcome,
 };
@@ -44,6 +45,7 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::types::Uuid;
 use sqlx::{AssertSqlSafe, PgPool, Row};
 use std::sync::atomic::{AtomicU64, Ordering};
+use tokio::sync::mpsc;
 
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -178,8 +180,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        58,
-        "fifty-eight forward migrations expected (through 0058 public share playback)"
+        68,
+        "sixty-eight embedded forward migrations expected (through 0075 shared media identity)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -224,6 +226,14 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[40].1, "automation_admin_scopes");
     assert_eq!(applied[41].1, "schedule_retirement");
     assert_eq!(applied[41].2.len(), 64, "checksum is hexadecimal text");
+    assert_eq!(applied[58].1, "automation_provider_scopes");
+    assert_eq!(applied[59].1, "listener_automation_scopes");
+    assert_eq!(applied[60].1, "family_reauthentication");
+    assert_eq!(applied[61].1, "merge_listener_state");
+    assert_eq!(applied[62].1, "account_invitation");
+    assert_eq!(applied[63].1, "canonical_edit_revision");
+    assert_eq!(applied[64].1, "auth_contact_retirement");
+    assert_eq!(applied[65].1, "auth_mail_delivery_state");
 
     let reserved: (String, String, String) = sqlx::query_as(
         "SELECT public_id::text, display_name, kind FROM artist WHERE system_key = 'various_artists'",
@@ -928,6 +938,7 @@ async fn commit_publication(
             registry_version: 1,
             committed_at: Timestamp::from_millis(committed_at_ms),
         },
+        None,
     )
     .await
 }
@@ -1294,7 +1305,7 @@ async fn record_first_location(
 }
 
 #[tokio::test]
-async fn storage_locations_are_relative_unique_and_advance_forward_only() {
+async fn storage_locations_are_relative_shareable_and_advance_forward_only() {
     let db = TestDb::create().await;
     let (asset, volume_id) = setup_asset_and_volume(&db).await;
     let path = "objects/sha256/aa/aa/aaaa.flac";
@@ -1360,19 +1371,20 @@ async fn storage_locations_are_relative_unique_and_advance_forward_only() {
         "store.location.conflict"
     );
 
-    // A second asset cannot claim an occupied volume path.
+    // A second reviewed distinct Track may reference the same physical object,
+    // so one volume path is not globally unique; each asset still has one row
+    // per generation.
     let other_asset = a_media_asset(&db, 'b').await;
-    expect_rejected(
-        &db.pool,
-        format!(
-            "INSERT INTO asset_location (asset_id, volume_id, relative_path, byte_size, \
-             state, generation, owner_epoch) VALUES ({}, {}, '{path}', 10, 'staged', 1, 1)",
-            other_asset.raw(),
-            volume_id
-        ),
-        "23505",
+    sqlx::query(
+        "INSERT INTO asset_location (asset_id, volume_id, relative_path, byte_size, \
+         state, generation, owner_epoch) VALUES ($1, $2, $3, 10, 'staged', 1, 1)",
     )
-    .await;
+    .bind(other_asset.raw())
+    .bind(volume_id)
+    .bind(path)
+    .execute(&db.pool)
+    .await
+    .expect("shared object reference");
 
     // A location path must stay relative to the object root.
     expect_rejected(
@@ -3283,6 +3295,7 @@ async fn cross_volume_move_copies_verifies_switches_and_reclaims_the_old_generat
         target_volume.owner_epoch(),
         0,
         now,
+        None,
     )
     .await
     .expect("move");
@@ -3311,6 +3324,44 @@ async fn cross_volume_move_copies_verifies_switches_and_reclaims_the_old_generat
     assert_eq!(locations.len(), 2);
     assert_eq!(locations[0], (1, "reclaimed".to_owned(), source_id));
     assert_eq!(locations[1], (2, "verified".to_owned(), target_id));
+
+    // Moving the asset again to the same volume reuses the content-addressed
+    // object. The old generation must be marked reclaimed without unlinking the
+    // path the new generation still references (an interrupted reclamation retry
+    // takes exactly this path).
+    let again = melodee_api::storage_lifecycle::move_asset(
+        &db.pool,
+        &target_volume,
+        target_id,
+        &target_volume,
+        asset,
+        target_volume.owner_epoch(),
+        0,
+        now,
+        None,
+    )
+    .await
+    .expect("same-volume move");
+    assert_eq!(again.generation, 3);
+    assert!(
+        !again.old_reclaimed,
+        "the object is retained because the new generation references it"
+    );
+    assert_eq!(
+        std::fs::read(&target_path).expect("retained target bytes"),
+        bytes
+    );
+    let locations: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT generation, state FROM asset_location \
+         WHERE asset_id = $1 ORDER BY generation",
+    )
+    .bind(asset.raw())
+    .fetch_all(&db.pool)
+    .await
+    .expect("locations after same-volume move");
+    assert_eq!(locations.len(), 3);
+    assert_eq!(locations[1], (2, "reclaimed".to_owned()));
+    assert_eq!(locations[2], (3, "verified".to_owned()));
 
     let _ = std::fs::remove_dir_all(source_root);
     let _ = std::fs::remove_dir_all(target_root);
@@ -4477,6 +4528,68 @@ async fn process_shutdown_cancels_the_in_flight_handler() {
     db.cleanup().await;
 }
 
+/// Regression for an idle-supervisor busy loop: when one attempt stays busy and
+/// the remaining slots repeatedly find no work, the worker must back off instead
+/// of spinning on claim/limit queries. Before the fix an idle API committed
+/// thousands of transactions per second and pinned a CPU core.
+#[tokio::test]
+async fn idle_supervisor_backs_off_while_one_slot_stays_busy() {
+    use std::sync::Arc;
+
+    use melodee_api::jobs_runtime::{HandlerOutcome, JobContext, JobHandler, WorkerSettings};
+
+    struct OneSlowHandler;
+    impl JobHandler for OneSlowHandler {
+        async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+            if context.kind == JobKind::Cleanup {
+                tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+            }
+            HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    jobs_store::enqueue(&db.pool, JobId::generate(), JobKind::Cleanup, 0, &[], now)
+        .await
+        .expect("enqueue busy job");
+    let before: i64 = sqlx::query_scalar(
+        "SELECT xact_commit FROM pg_stat_database WHERE datname = current_database()",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("transactions before");
+    let shutdown = melodee_api::cancel::CancellationToken::new();
+    let worker = tokio::spawn(melodee_api::jobs_runtime::run_worker(
+        db.pool.clone(),
+        "idle-backoff-worker",
+        Arc::new(OneSlowHandler),
+        shutdown.clone(),
+        WorkerSettings {
+            lease_ms: 5_000,
+            idle_backoff: std::time::Duration::from_millis(25),
+            scheduler_interval: std::time::Duration::from_secs(3_600),
+            max_slots: 4,
+            shutdown_grace: std::time::Duration::from_secs(5),
+        },
+    ));
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    shutdown.cancel();
+    worker.await.expect("worker joins").expect("worker result");
+    let after: i64 = sqlx::query_scalar(
+        "SELECT xact_commit FROM pg_stat_database WHERE datname = current_database()",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("transactions after");
+    let delta = after.saturating_sub(before);
+    assert!(
+        delta < 1_500,
+        "an idle supervisor committed {delta} transactions in 500 ms; it is spinning"
+    );
+    db.cleanup().await;
+}
+
 #[tokio::test]
 async fn job_runtime_observes_cancellation_and_times_out_safely() {
     use melodee_api::store::operations;
@@ -4510,7 +4623,9 @@ async fn job_runtime_observes_cancellation_and_times_out_safely() {
         .expect("state");
     assert_eq!(state, "cancelled");
 
-    // Timeout: a slow handler is recorded as a transient failure, not a success.
+    // Timeout with a grace-window success: the handler completed successfully
+    // inside the bounded unwind window, so the real result is recorded rather
+    // than being overwritten with a synthetic timeout.
     let controls = operations::job_controls(&db.pool).await.expect("controls");
     let cleanup = controls
         .iter()
@@ -4542,7 +4657,7 @@ async fn job_runtime_observes_cancellation_and_times_out_safely() {
         .await
         .expect("timeout run")
         .expect("claimed");
-    assert_eq!(report.state, "retry_scheduled");
+    assert_eq!(report.state, "succeeded_deferred_cancellation");
     assert!(!report.terminal_failure);
     let (state, reason): (String, Option<String>) =
         sqlx::query_as("SELECT state, reason_code FROM job WHERE public_id = $1")
@@ -4550,8 +4665,8 @@ async fn job_runtime_observes_cancellation_and_times_out_safely() {
             .fetch_one(&db.pool)
             .await
             .expect("state");
-    assert_eq!(state, "queued");
-    assert_eq!(reason.as_deref(), Some("job.timeout"));
+    assert_eq!(state, "succeeded");
+    assert_eq!(reason.as_deref(), Some("cancel_requested_deferred"));
 
     db.cleanup().await;
 }
@@ -4743,6 +4858,244 @@ async fn magic_links_are_one_time_bound_expiring_and_budgeted() {
         }
     }
     assert_eq!(delivered, 3, "two requests already consumed this window");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn one_time_links_are_bound_to_their_intended_purpose() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link::{self, MagicLinkPolicy};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Purpose User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_100_000_000);
+    let policy = MagicLinkPolicy {
+        link_ttl_ms: 60_000,
+        window_ms: 3_600_000,
+        max_requests: 5,
+    };
+
+    // A contact-verification link must not be usable as sign-in or recovery, and a
+    // rejected wrong-purpose attempt must leave it valid for its real purpose.
+    magic_link::add_contact(
+        &db.pool,
+        account_id,
+        "purpose-verify@example.test",
+        false,
+        now,
+    )
+    .await
+    .expect("contact");
+    let (_, verify_token, _) = magic_link::request_contact_verification(
+        &db.pool,
+        account_id,
+        "purpose-verify@example.test",
+        &policy,
+        now,
+    )
+    .await
+    .expect("verification request")
+    .expect("verification link");
+    assert!(matches!(
+        magic_link::confirm_sign_in(&db.pool, &verify_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_recovery(&db.pool, &verify_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert_eq!(
+        magic_link::confirm_contact_verification(&db.pool, &verify_token, now)
+            .await
+            .expect("verification still valid"),
+        (account_id, "purpose-verify@example.test".to_owned())
+    );
+
+    // A recovery link must not be usable as sign-in or contact verification.
+    let (_, recovery_token, _) =
+        magic_link::request_recovery(&db.pool, "purpose-verify@example.test", None, &policy, now)
+            .await
+            .expect("recovery request")
+            .expect("recovery link");
+    assert!(matches!(
+        magic_link::confirm_sign_in(&db.pool, &recovery_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_contact_verification(&db.pool, &recovery_token, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert_eq!(
+        magic_link::confirm_recovery(&db.pool, &recovery_token, None, now)
+            .await
+            .expect("recovery still valid"),
+        account_id
+    );
+
+    // A sign-in link must not be usable as recovery or contact verification.
+    let (_, sign_in_token, _) =
+        magic_link::request_sign_in(&db.pool, "purpose-verify@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .expect("sign-in link");
+    assert!(matches!(
+        magic_link::confirm_recovery(&db.pool, &sign_in_token, None, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_contact_verification(&db.pool, &sign_in_token, now).await,
+        Err(magic_link::MagicLinkError::Unauthorized)
+    ));
+    assert_eq!(
+        magic_link::confirm_sign_in(&db.pool, &sign_in_token, None, now)
+            .await
+            .expect("sign-in still valid"),
+        account_id
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn device_approval_binds_reviewed_client_scopes_and_delegation() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::device;
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Device User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_200_000_000);
+    let catalog = vec!["catalog.read".to_owned()];
+
+    let started = device::start(&db.pool, "melodee-cli", &catalog, now, 600_000)
+        .await
+        .expect("start");
+    // User codes use the published unambiguous alphabet and fixed shape.
+    assert_eq!(started.user_code.len(), 9);
+    assert!(
+        started
+            .user_code
+            .chars()
+            .enumerate()
+            .all(|(index, symbol)| {
+                if index == 4 {
+                    symbol == '-'
+                } else {
+                    "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains(symbol)
+                }
+            })
+    );
+
+    // Changing the reviewed client or scope set invalidates the approval.
+    assert!(matches!(
+        device::approve(
+            &db.pool,
+            &started.user_code,
+            Some("another-client"),
+            Some(&catalog),
+            account_id,
+            now
+        )
+        .await,
+        Err(device::DeviceError::Invalid(_))
+    ));
+    assert!(matches!(
+        device::approve(
+            &db.pool,
+            &started.user_code,
+            Some("melodee-cli"),
+            Some(&["catalog.read".to_owned(), "operations.read".to_owned()]),
+            account_id,
+            now
+        )
+        .await,
+        Err(device::DeviceError::Invalid(_))
+    ));
+
+    // An administrative scope cannot be approved without the capability.
+    let admin_scopes = vec!["operations.read".to_owned()];
+    let admin = device::start(&db.pool, "melodee-cli", &admin_scopes, now, 600_000)
+        .await
+        .expect("admin start");
+    assert!(matches!(
+        device::approve(
+            &db.pool,
+            &admin.user_code,
+            Some("melodee-cli"),
+            Some(&admin_scopes),
+            account_id,
+            now
+        )
+        .await,
+        Err(device::DeviceError::Forbidden(_))
+    ));
+    assert!(
+        device::describe(&db.pool, &admin.user_code, now)
+            .await
+            .expect("still pending")
+            .is_some(),
+        "a refused approval leaves the grant pending"
+    );
+    operations::grant_capability(&db.pool, account, "admin_jobs", "test")
+        .await
+        .expect("grant");
+    assert_eq!(
+        device::approve(
+            &db.pool,
+            &admin.user_code,
+            Some("melodee-cli"),
+            Some(&admin_scopes),
+            account_id,
+            now
+        )
+        .await
+        .expect("approved after grant"),
+        admin_scopes
+    );
+
+    // The reviewed ordinary grant is still approvable exactly as displayed.
+    assert_eq!(
+        device::approve(
+            &db.pool,
+            &started.user_code,
+            Some("melodee-cli"),
+            Some(&catalog),
+            account_id,
+            now
+        )
+        .await
+        .expect("approved"),
+        catalog
+    );
+    match device::poll(&db.pool, &started.device_code, now)
+        .await
+        .expect("poll")
+    {
+        device::Poll::Approved {
+            account: polled,
+            scopes,
+        } => {
+            assert_eq!(polled, account_id);
+            assert_eq!(scopes, catalog);
+        }
+        other => panic!("expected approval, got {other:?}"),
+    }
+    assert!(matches!(
+        device::poll(&db.pool, &started.device_code, now)
+            .await
+            .expect("second poll"),
+        device::Poll::Expired
+    ));
 
     db.cleanup().await;
 }
@@ -5399,6 +5752,21 @@ async fn passkey_public_keys_are_protected_files_with_revocable_credentials() {
     assert_eq!(stored.0.len(), 64);
     assert!(stored.1.starts_with("objects/aux/auth/"));
 
+    // A sole passkey is the last usable path and cannot be revoked. A second
+    // verified method makes revocation legal while preserving one path.
+    assert!(matches!(
+        passkey::revoke(&db.pool, account, credential.public_id, now).await,
+        Err(passkey::PasskeyError::LastUsablePath)
+    ));
+    melodee_api::auth::magic_link::add_contact(
+        &db.pool,
+        account,
+        "passkey-path@example.test",
+        true,
+        now,
+    )
+    .await
+    .expect("contact");
     passkey::revoke(&db.pool, account, credential.public_id, now)
         .await
         .expect("revoke");
@@ -5410,7 +5778,7 @@ async fn passkey_public_keys_are_protected_files_with_revocable_credentials() {
         melodee_api::auth::linking::usable_paths(&db.pool, account)
             .await
             .expect("paths"),
-        0
+        1
     );
 
     let _ = std::fs::remove_dir_all(&root);
@@ -5885,5 +6253,1905 @@ async fn every_job_kind_has_persistent_controls_and_schedulable_bounds() {
         .await
         .expect("cleanup schedules");
 
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn session_inventory_lists_every_refreshable_family_once() {
+    use melodee_api::auth::{AccountId, durable, management};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Inventory User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_300_000_000);
+    let rotation_ms = 15 * 60 * 1_000;
+    let absolute_ms = 30 * 24 * 60 * 60 * 1_000;
+    let first = durable::issue(
+        &db.pool,
+        account_id,
+        "passkey",
+        now,
+        rotation_ms,
+        absolute_ms,
+    )
+    .await
+    .expect("first family");
+    let second = durable::issue(
+        &db.pool,
+        account_id,
+        "magic_link",
+        now,
+        rotation_ms,
+        absolute_ms,
+    )
+    .await
+    .expect("second family");
+
+    // Rotation is one family, not a new device.
+    let rotated = durable::rotate(
+        &db.pool,
+        second.token.expose(),
+        Timestamp::from_millis(now.as_millis() + 60_000),
+        rotation_ms,
+    )
+    .await
+    .expect("rotate second");
+    let sessions = management::list_sessions(
+        &db.pool,
+        account_id,
+        Some(rotated.session.id),
+        Timestamp::from_millis(now.as_millis() + 60_000),
+    )
+    .await
+    .expect("list");
+    assert_eq!(sessions.len(), 2, "one row per family: {sessions:?}");
+    assert!(sessions.iter().any(|session| session.current));
+
+    // A family whose access token has passed rotate_at is still a live,
+    // refreshable sign-in and must remain listed and revocable.
+    sqlx::query(
+        "UPDATE auth_session SET rotate_at = to_timestamp($2::bigint / 1000.0) - interval '1 second' \
+         WHERE family_id = (SELECT id FROM auth_session_family WHERE public_id = $1)",
+    )
+    .bind(first.session.family.public_id().as_uuid())
+    .bind(i64::try_from(now.as_millis() + 120_000).unwrap_or(i64::MAX))
+    .execute(&db.pool)
+    .await
+    .expect("expire access");
+    let sessions = management::list_sessions(
+        &db.pool,
+        account_id,
+        None,
+        Timestamp::from_millis(now.as_millis() + 120_000),
+    )
+    .await
+    .expect("list aged");
+    assert_eq!(sessions.len(), 2);
+    let aged = sessions
+        .iter()
+        .find(|session| session.family_public == first.session.family.public_id())
+        .expect("aged family listed");
+    assert!(!aged.access_valid);
+    // The refresh credential still works before revocation.
+    durable::rotate(
+        &db.pool,
+        first.token.expose(),
+        Timestamp::from_millis(now.as_millis() + 120_000),
+        rotation_ms,
+    )
+    .await
+    .expect("aged family refreshes");
+
+    // Selective revocation stops that family's refresh and ordinary requests
+    // while leaving the other family usable.
+    assert!(
+        management::revoke_session(
+            &db.pool,
+            account_id,
+            aged.public_id,
+            Timestamp::from_millis(now.as_millis() + 180_000)
+        )
+        .await
+        .expect("revoke aged")
+    );
+    assert!(matches!(
+        durable::rotate(
+            &db.pool,
+            first.token.expose(),
+            Timestamp::from_millis(now.as_millis() + 240_000),
+            rotation_ms,
+        )
+        .await,
+        Err(durable::DurableAuthError::Auth(_))
+    ));
+    assert!(
+        durable::authenticate(
+            &db.pool,
+            rotated.token.expose(),
+            Timestamp::from_millis(now.as_millis() + 90_000),
+        )
+        .await
+        .is_ok()
+    );
+    let remaining = management::list_sessions(
+        &db.pool,
+        account_id,
+        None,
+        Timestamp::from_millis(now.as_millis() + 240_000),
+    )
+    .await
+    .expect("list after revoke");
+    assert_eq!(remaining.len(), 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn automation_provider_scope_requires_the_provider_capability() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::automation;
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Provider Delegate")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_400_000_000);
+    let expires = Timestamp::from_millis(now.as_millis() + 3_600_000);
+    let scopes = vec!["providers.read".to_owned()];
+    assert!(matches!(
+        automation::issue(
+            &db.pool, account_id, "provider", "circuits", &scopes, expires, "test", now
+        )
+        .await,
+        Err(automation::AutomationError::Forbidden(_))
+    ));
+    operations::grant_capability(&db.pool, account, "admin_providers", "test")
+        .await
+        .expect("grant");
+    let issued = automation::issue(
+        &db.pool, account_id, "provider", "circuits", &scopes, expires, "test", now,
+    )
+    .await
+    .expect("delegable after grant");
+    assert_eq!(issued.scopes, scopes);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn concurrent_administrator_removal_never_leaves_zero_usable() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::store::{accounts, operations};
+
+    let db = TestDb::create().await;
+    let first = PublicId::<melodee_domain::kind::Account>::generate();
+    let second = PublicId::<melodee_domain::kind::Account>::generate();
+    for (account, name) in [(first, "Admin One"), (second, "Admin Two")] {
+        favorites_store::ensure_account(&db.pool, account, name)
+            .await
+            .expect("account");
+        operations::grant_capability(&db.pool, account, "admin_accounts", "test")
+            .await
+            .expect("grant");
+    }
+    assert_eq!(
+        accounts::count_with_capability(&db.pool, "admin_accounts")
+            .await
+            .expect("count"),
+        2
+    );
+
+    // Two administrators concurrently revoke each other. The advisory lock plus
+    // in-transaction count makes exactly one commit and the other fail with the
+    // last-administrator invariant.
+    let (left, right) = tokio::join!(
+        operations::revoke_capability(&db.pool, first, "admin_accounts", "test"),
+        operations::revoke_capability(&db.pool, second, "admin_accounts", "test"),
+    );
+    let first_revoked = matches!(left, Ok(true));
+    let outcomes = [left, right];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome, Ok(true)))
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome, Err(StoreError::LastAdministrator)))
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert_eq!(
+        accounts::count_with_capability(&db.pool, "admin_accounts")
+            .await
+            .expect("count"),
+        1
+    );
+
+    // Restore the second grant, then race a disablement against a revocation.
+    let survivor = if first_revoked { second } else { first };
+    let removed = if first_revoked { first } else { second };
+    operations::grant_capability(&db.pool, removed, "admin_accounts", "test")
+        .await
+        .expect("regrant");
+    let (disabled, revoked) = tokio::join!(
+        accounts::set_status(&db.pool, survivor, "disabled", "test"),
+        operations::revoke_capability(&db.pool, removed, "admin_accounts", "test"),
+    );
+    let outcomes = [disabled.map(|()| true), revoked];
+    assert_eq!(
+        outcomes
+            .iter()
+            .filter(|outcome| matches!(outcome, Ok(true)))
+            .count(),
+        1,
+        "{outcomes:?}"
+    );
+    assert!(
+        outcomes
+            .iter()
+            .any(|outcome| matches!(outcome, Err(StoreError::LastAdministrator))),
+        "{outcomes:?}"
+    );
+    assert!(
+        accounts::count_with_capability(&db.pool, "admin_accounts")
+            .await
+            .expect("count")
+            >= 1
+    );
+
+    // A legitimate remaining administrator can still manage accounts.
+    let _ = AccountId::from_public(survivor);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn every_session_method_round_trips_through_persisted_state() {
+    use melodee_api::auth::{AccountId, durable};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Method User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_500_000_000);
+    for method in [
+        "bootstrap",
+        "magic_link",
+        "passkey",
+        "google",
+        "device_code",
+        "recovery",
+        "test",
+    ] {
+        let issued = durable::issue(
+            &db.pool,
+            account_id,
+            method,
+            now,
+            15 * 60 * 1_000,
+            30 * 24 * 60 * 60 * 1_000,
+        )
+        .await
+        .unwrap_or_else(|error| panic!("issue {method}: {error}"));
+        let authenticated = durable::authenticate(&db.pool, issued.token.expose(), now)
+            .await
+            .unwrap_or_else(|error| panic!("authenticate {method}: {error}"));
+        assert_eq!(authenticated.method, method);
+        assert_eq!(authenticated.authenticated_at, now);
+    }
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn disabled_accounts_receive_no_sign_in_or_recovery_link() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link::{self, MagicLinkPolicy};
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account, "Disabled User")
+        .await
+        .expect("account");
+    let account_id = AccountId::from_public(account);
+    let now = Timestamp::from_millis(1_700_600_000_000);
+    let policy = MagicLinkPolicy {
+        link_ttl_ms: 60_000,
+        window_ms: 3_600_000,
+        max_requests: 5,
+    };
+    magic_link::add_contact(&db.pool, account_id, "disabled@example.test", true, now)
+        .await
+        .expect("contact");
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("disable");
+    assert!(
+        magic_link::request_sign_in(&db.pool, "disabled@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .is_none(),
+        "a disabled account receives no sign-in mail"
+    );
+    assert!(
+        magic_link::request_recovery(&db.pool, "disabled@example.test", None, &policy, now)
+            .await
+            .expect("recovery request")
+            .is_none(),
+        "a disabled account receives no recovery mail"
+    );
+
+    // Re-enabling restores the normal path, so the suppression is status-driven,
+    // not a permanent lockout.
+    sqlx::query("UPDATE account SET status = 'active' WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("enable");
+    let (_, token, _) =
+        magic_link::request_sign_in(&db.pool, "disabled@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .expect("active account receives a link");
+    // Disabling after delivery still prevents session issuance in the handler;
+    // the one-time token itself is consumed and yields no usable session.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("disable again");
+    assert!(
+        melodee_api::auth::durable::issue(
+            &db.pool,
+            account_id,
+            "magic_link",
+            now,
+            melodee_api::auth::DEFAULT_SESSION_ROTATION_MS,
+            melodee_api::auth::DEFAULT_SESSION_ABSOLUTE_MS,
+        )
+        .await
+        .is_err(),
+        "a disabled account cannot receive an interactive session"
+    );
+    let _ = token;
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn track_merge_preserves_listener_state_and_split_restores_it() {
+    use melodee_api::store::correction;
+    use melodee_api::store::listener as listener_store;
+
+    let db = TestDb::create().await;
+    let track_a = catalog::create_track(&db.pool, "Source Listener Song")
+        .await
+        .expect("track a");
+    let track_b = catalog::create_track(&db.pool, "Survivor Listener Song")
+        .await
+        .expect("track b");
+
+    let account_one = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_two = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_one_key = match favorites_store::ensure_account(&db.pool, account_one, "One")
+        .await
+        .expect("account one")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let account_two_key = match favorites_store::ensure_account(&db.pool, account_two, "Two")
+        .await
+        .expect("account two")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+
+    // Ratings: one account only rates the source; another rates both with a
+    // survivor conflict that must follow target precedence.
+    listener_store::set_rating(&db.pool, account_one.as_uuid(), track_a.id(), 5, "native")
+        .await
+        .expect("rating one a");
+    listener_store::set_rating(&db.pool, account_two.as_uuid(), track_a.id(), 4, "native")
+        .await
+        .expect("rating two a");
+    listener_store::set_rating(&db.pool, account_two.as_uuid(), track_b.id(), 2, "native")
+        .await
+        .expect("rating two b");
+    // Dislikes: independent facts, preserved per account.
+    listener_store::set_dislike(&db.pool, account_one.as_uuid(), track_a.id(), "native")
+        .await
+        .expect("dislike one a");
+    listener_store::set_dislike(&db.pool, account_two.as_uuid(), track_a.id(), "native")
+        .await
+        .expect("dislike two a");
+    listener_store::set_dislike(&db.pool, account_two.as_uuid(), track_b.id(), "native")
+        .await
+        .expect("dislike two b");
+    // Genres: source has a unique genre and one that overlaps the survivor.
+    listener_store::set_track_genres(
+        &db.pool,
+        track_a.public_id().as_uuid(),
+        &["Rock".to_owned(), "Jazz".to_owned()],
+        "tag",
+    )
+    .await
+    .expect("genres a");
+    listener_store::set_track_genres(
+        &db.pool,
+        track_b.public_id().as_uuid(),
+        &["Jazz".to_owned()],
+        "tag",
+    )
+    .await
+    .expect("genres b");
+
+    // Historical cumulative summaries: a source-only row and a same-source
+    // conflict that must be added, not double counted as events.
+    for (account, track, namespace, instance, plays, played_ms) in [
+        (
+            account_one_key,
+            track_a.id(),
+            "legacy",
+            "instance-a",
+            10_i64,
+            100_i64,
+        ),
+        (account_two_key, track_a.id(), "legacy", "instance-b", 3, 30),
+        (account_two_key, track_b.id(), "legacy", "instance-b", 2, 20),
+    ] {
+        sqlx::query(
+            "INSERT INTO historical_play_summary \
+             (account_id, track_id, source_namespace, source_instance, play_count, played_ms) \
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(account)
+        .bind(track.raw())
+        .bind(namespace)
+        .bind(instance)
+        .bind(plays)
+        .bind(played_ms)
+        .execute(&db.pool)
+        .await
+        .expect("summary");
+    }
+
+    // Raw dated history is a separate fact from cumulative summaries; a merge
+    // must reattribute it without creating synthetic events.
+    reporting::record_listening_event(
+        &db.pool,
+        &NewListeningEvent {
+            listener_namespace: "account",
+            listener_id: "one",
+            event_namespace: "native",
+            event_value: "merge-history",
+            track: track_a.id(),
+            played_ms: 60_000,
+            source: "native_api",
+            completion: "completed",
+            qualification: "qualified",
+            policy_revision: 1,
+            occurred_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("source listening event");
+
+    // Editorial locks: a conflicting survivor field lock wins; the source asset
+    // lock moves because the survivor holds none.
+    correction::lock_track_field(
+        &db.pool,
+        track_a.public_id(),
+        "title",
+        "Source Locked Title",
+        "editor",
+        "source decision",
+    )
+    .await
+    .expect("source field lock");
+    correction::lock_track_field(
+        &db.pool,
+        track_b.public_id(),
+        "title",
+        "Survivor Locked Title",
+        "editor",
+        "survivor decision",
+    )
+    .await
+    .expect("survivor field lock");
+    correction::lock_track_asset(&db.pool, track_a.public_id(), "editor", "keep source audio")
+        .await
+        .expect("source asset lock");
+
+    let merge = correction::merge_tracks(
+        &db.pool,
+        track_a.public_id(),
+        track_b.public_id(),
+        "editor",
+        "same recording",
+    )
+    .await
+    .expect("merge");
+    assert_eq!(merge.ratings, 2);
+    assert_eq!(merge.dislikes, 2);
+    assert_eq!(merge.genres, 2);
+    assert_eq!(merge.historical_summaries, 2);
+    assert_eq!(merge.field_locks, 1);
+    assert!(merge.asset_lock);
+
+    // A rated source remains rated on the survivor; the conflicting listener
+    // keeps the survivor's value.
+    let ratings: Vec<(i64, i16)> = sqlx::query_as(
+        "SELECT account_id, rating FROM track_rating WHERE track_id = $1 ORDER BY account_id",
+    )
+    .bind(track_b.id().raw())
+    .fetch_all(&db.pool)
+    .await
+    .expect("ratings");
+    assert_eq!(
+        ratings,
+        vec![(account_one_key, 5), (account_two_key, 2)],
+        "source rating moved, survivor conflict wins"
+    );
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_b.id())
+            .await
+            .expect("genres b"),
+        vec!["Jazz", "Rock"]
+    );
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_a.id())
+            .await
+            .expect("genres a"),
+        Vec::<String>::new(),
+        "the retired identity must not keep the moved genres"
+    );
+    let summaries: Vec<(i64, String, i64, i64)> = sqlx::query_as(
+        "SELECT account_id, source_instance, play_count, played_ms \
+         FROM historical_play_summary WHERE track_id = $1 ORDER BY account_id, source_instance",
+    )
+    .bind(track_b.id().raw())
+    .fetch_all(&db.pool)
+    .await
+    .expect("summaries");
+    assert_eq!(
+        summaries,
+        vec![
+            (account_one_key, "instance-a".to_owned(), 10, 100),
+            (account_two_key, "instance-b".to_owned(), 5, 50),
+        ],
+        "conflicting summary counts are added without creating events"
+    );
+    let events: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM listening_event WHERE track_id = $1")
+            .bind(track_b.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("events");
+    assert_eq!(
+        events, 1,
+        "raw listening history moves without being synthesized"
+    );
+    let summaries_total: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(sum(play_count), 0)::bigint FROM historical_play_summary WHERE track_id = $1",
+    )
+    .bind(track_b.id().raw())
+    .fetch_one(&db.pool)
+    .await
+    .expect("summary total");
+    assert_eq!(
+        summaries_total, 15,
+        "summaries stay separate from raw event counts"
+    );
+    let survivor_locks = correction::track_field_locks(&db.pool, track_b.public_id())
+        .await
+        .expect("survivor locks");
+    assert_eq!(survivor_locks.len(), 1);
+    assert_eq!(survivor_locks[0].value, "Survivor Locked Title");
+    assert!(
+        correction::track_asset_locked(&db.pool, track_b.public_id())
+            .await
+            .expect("asset locked")
+    );
+
+    let split = correction::split_track_merge(&db.pool, merge.merge, "editor", "merge was wrong")
+        .await
+        .expect("split");
+    assert_eq!(split.ratings, 2);
+    assert_eq!(split.dislikes, 2);
+    assert_eq!(split.genres, 2);
+    assert_eq!(split.historical_summaries, 2);
+    assert_eq!(
+        split.field_locks, 1,
+        "the dropped source field lock is restored"
+    );
+    assert!(split.asset_lock);
+
+    let source_rating: (i16,) =
+        sqlx::query_as("SELECT rating FROM track_rating WHERE account_id = $1 AND track_id = $2")
+            .bind(account_two_key)
+            .bind(track_a.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("restored source rating");
+    assert_eq!(source_rating.0, 4);
+    let survivor_rating: (i16,) =
+        sqlx::query_as("SELECT rating FROM track_rating WHERE account_id = $1 AND track_id = $2")
+            .bind(account_two_key)
+            .bind(track_b.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("survivor rating");
+    assert_eq!(survivor_rating.0, 2, "survivor keeps its pre-merge rating");
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_a.id())
+            .await
+            .expect("genres restored"),
+        vec!["Jazz", "Rock"]
+    );
+    assert_eq!(
+        listener_store::track_genres(&db.pool, track_b.id())
+            .await
+            .expect("survivor genres"),
+        vec!["Jazz"]
+    );
+    let source_summary: (i64, i64) = sqlx::query_as(
+        "SELECT play_count, played_ms FROM historical_play_summary \
+         WHERE account_id = $1 AND track_id = $2 AND source_instance = $3",
+    )
+    .bind(account_two_key)
+    .bind(track_a.id().raw())
+    .bind("instance-b")
+    .fetch_one(&db.pool)
+    .await
+    .expect("source summary restored");
+    assert_eq!(source_summary, (3, 30));
+    let survivor_summary: (i64, i64) = sqlx::query_as(
+        "SELECT play_count, played_ms FROM historical_play_summary \
+         WHERE account_id = $1 AND track_id = $2 AND source_instance = $3",
+    )
+    .bind(account_two_key)
+    .bind(track_b.id().raw())
+    .bind("instance-b")
+    .fetch_one(&db.pool)
+    .await
+    .expect("survivor summary rolled back");
+    assert_eq!(survivor_summary, (2, 20));
+    let source_locks = correction::track_field_locks(&db.pool, track_a.public_id())
+        .await
+        .expect("source locks");
+    assert_eq!(source_locks.len(), 1);
+    assert_eq!(source_locks[0].value, "Source Locked Title");
+    assert!(
+        correction::track_asset_locked(&db.pool, track_a.public_id())
+            .await
+            .expect("source asset")
+    );
+    assert!(
+        !correction::track_asset_locked(&db.pool, track_b.public_id())
+            .await
+            .expect("survivor asset")
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_merge_retry_does_not_duplicate_or_discard_rating_state() {
+    use melodee_api::store::correction;
+    use melodee_api::store::listener as listener_store;
+
+    let db = TestDb::create().await;
+    let track_a = catalog::create_track(&db.pool, "Concurrent Source")
+        .await
+        .expect("a");
+    let track_b = catalog::create_track(&db.pool, "Concurrent Survivor")
+        .await
+        .expect("b");
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_key = match favorites_store::ensure_account(&db.pool, account, "Concurrent")
+        .await
+        .expect("account")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    listener_store::set_rating(&db.pool, account.as_uuid(), track_a.id(), 5, "native")
+        .await
+        .expect("rating");
+
+    let first = correction::merge_tracks(
+        &db.pool,
+        track_a.public_id(),
+        track_b.public_id(),
+        "editor",
+        "concurrent merge",
+    );
+    let second = correction::merge_tracks(
+        &db.pool,
+        track_a.public_id(),
+        track_b.public_id(),
+        "editor",
+        "concurrent merge",
+    );
+    let (first, second) = tokio::join!(first, second);
+    let winner = match (first, second) {
+        (Ok(summary), Err(StoreError::MergeNotEligible { .. }))
+        | (Err(StoreError::MergeNotEligible { .. }), Ok(summary)) => summary,
+        other => panic!("expected exactly one merge winner, got {other:?}"),
+    };
+    assert_eq!(winner.ratings, 1);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM track_rating WHERE track_id = $1")
+        .bind(track_b.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("rating count");
+    assert_eq!(count, 1, "a retry must not duplicate the listener rating");
+    let rating: (i16,) = sqlx::query_as("SELECT rating FROM track_rating WHERE track_id = $1")
+        .bind(track_b.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("rating");
+    assert_eq!(rating.0, 5);
+
+    correction::split_track_merge(&db.pool, winner.merge, "editor", "retry reversed")
+        .await
+        .expect("split");
+    let restored: (i16,) =
+        sqlx::query_as("SELECT rating FROM track_rating WHERE account_id = $1 AND track_id = $2")
+            .bind(account_key)
+            .bind(track_a.id().raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("restored rating");
+    assert_eq!(restored.0, 5);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn track_reference_policy_covers_every_live_track_foreign_key() {
+    use melodee_api::store::correction;
+
+    let db = TestDb::create().await;
+    let unclassified = correction::unclassified_track_references(&db.pool)
+        .await
+        .expect("policy coverage");
+    assert!(
+        unclassified.is_empty(),
+        "every Track reference needs a merge disposition, unclassified: {unclassified:?}"
+    );
+
+    // A new relation must fail coverage until it is classified, not silently
+    // inherit an old disposition.
+    sqlx::query(
+        "CREATE TABLE unclassified_track_probe ( \
+             id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, \
+             track_id BIGINT NOT NULL REFERENCES track (id) \
+         )",
+    )
+    .execute(&db.pool)
+    .await
+    .expect("probe table");
+    let detected = correction::unclassified_track_references(&db.pool)
+        .await
+        .expect("policy coverage with probe");
+    assert!(
+        detected
+            .iter()
+            .any(|(table, column)| table == "unclassified_track_probe" && column == "track_id"),
+        "an unclassified relation must be reported: {detected:?}"
+    );
+    sqlx::query("DROP TABLE unclassified_track_probe")
+        .execute(&db.pool)
+        .await
+        .expect("drop probe");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn track_identity_requires_the_exact_primary_artist_set() {
+    let db = TestDb::create().await;
+    let primary_a = create_artist(&db.pool, "Primary A").await;
+    let primary_b = create_artist(&db.pool, "Primary B").await;
+    let featured = create_artist(&db.pool, "Featured Guest").await;
+
+    let track = catalog::create_track(&db.pool, "Shared Title")
+        .await
+        .expect("track");
+    catalog::add_track_credit(
+        &db.pool,
+        track.id(),
+        &TrackCredit::new(
+            primary_a.id(),
+            CreditRole::PrimaryArtist,
+            CreditPosition::new(1).expect("position"),
+            None,
+        ),
+    )
+    .await
+    .expect("primary credit");
+    catalog::add_track_credit(
+        &db.pool,
+        track.id(),
+        &TrackCredit::new(
+            featured.id(),
+            CreditRole::FeaturedArtist,
+            CreditPosition::new(1).expect("position"),
+            None,
+        ),
+    )
+    .await
+    .expect("featured credit");
+
+    // The same primary Artist set converges (a different featured guest does not
+    // create a second canonical Track).
+    let same_primary = catalog::track_candidates(&db.pool, "Shared Title", &[primary_a.id()])
+        .await
+        .expect("same primary");
+    assert_eq!(same_primary.len(), 1);
+    assert_eq!(same_primary[0].id, track.id());
+
+    // A different primary Artist that only shares the featured credit must not
+    // reuse the Track.
+    let different_primary = catalog::track_candidates(&db.pool, "Shared Title", &[primary_b.id()])
+        .await
+        .expect("different primary");
+    assert!(
+        different_primary.is_empty(),
+        "a shared featured credit is not identity evidence"
+    );
+    let combined_primary =
+        catalog::track_candidates(&db.pool, "Shared Title", &[primary_a.id(), primary_b.id()])
+            .await
+            .expect("combined primary");
+    assert!(
+        combined_primary.is_empty(),
+        "a different primary set is a different Track"
+    );
+    let featured_only = catalog::track_candidates(&db.pool, "Shared Title", &[featured.id()])
+        .await
+        .expect("featured only");
+    assert!(
+        featured_only.is_empty(),
+        "featured-only input has no identity candidate"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn exact_bytes_can_back_distinct_reviewed_tracks_with_independent_state() {
+    let db = TestDb::create().await;
+    let digest = "c3".repeat(32);
+    let track_a = catalog::create_track(&db.pool, "Byte Source")
+        .await
+        .expect("a");
+    let track_b = catalog::create_track(&db.pool, "Byte Source (Live)")
+        .await
+        .expect("b");
+    let asset_for = |track_id| NewMediaAsset {
+        track_id,
+        digest_algorithm: "sha256",
+        content_digest: digest.as_str(),
+        byte_size: 1_000,
+        media_format: "mp3",
+        sample_rate_hz: Some(48_000),
+        channel_count: Some(2),
+        duration_ms: Some(100_000),
+    };
+
+    let asset_a = catalog::create_media_asset(&db.pool, &asset_for(track_a.id()))
+        .await
+        .expect("asset a");
+    // Same verified bytes, distinct semantic Track: the physical object may be
+    // shared, but the asset association and listener state stay per Track.
+    let asset_b = catalog::create_media_asset(&db.pool, &asset_for(track_b.id()))
+        .await
+        .expect("asset b");
+    assert_ne!(asset_a, asset_b);
+
+    let owners = catalog::digest_owners(&db.pool, "sha256", &digest)
+        .await
+        .expect("digest lookup");
+    assert_eq!(
+        owners.len(),
+        2,
+        "both Track associations reference the bytes"
+    );
+    assert!(owners.iter().any(|owner| owner.track == track_a.id()));
+    assert!(owners.iter().any(|owner| owner.track == track_b.id()));
+
+    catalog::set_preferred_asset(&db.pool, track_a.id(), asset_a)
+        .await
+        .expect("preferred a");
+    catalog::set_preferred_asset(&db.pool, track_b.id(), asset_b)
+        .await
+        .expect("preferred b");
+    let preferred_a: (i64,) = sqlx::query_as("SELECT preferred_asset_id FROM track WHERE id = $1")
+        .bind(track_a.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("preferred a read");
+    let preferred_b: (i64,) = sqlx::query_as("SELECT preferred_asset_id FROM track WHERE id = $1")
+        .bind(track_b.id().raw())
+        .fetch_one(&db.pool)
+        .await
+        .expect("preferred b read");
+    assert_eq!(preferred_a.0, asset_a.raw());
+    assert_eq!(preferred_b.0, asset_b.raw());
+
+    // A Track still cannot own the same digest twice; only distinct Tracks may
+    // share the physical bytes.
+    let duplicate = catalog::create_media_asset(&db.pool, &asset_for(track_a.id())).await;
+    assert!(duplicate.is_err(), "a Track owns a digest at most once");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn expired_auth_ceremonies_are_pruned_without_touching_active_state() {
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let account = PublicId::<melodee_domain::kind::Account>::generate();
+    let account_key = match favorites_store::ensure_account(&db.pool, account, "Ceremony")
+        .await
+        .expect("account")
+    {
+        RecordOutcome::Recorded(id) | RecordOutcome::AlreadyRecorded(id) => id,
+    };
+    let now = Timestamp::from_millis(1_800_000_000_000);
+    let now_ms = i64::try_from(now.as_millis()).expect("epoch");
+    // Expired beyond the review grace, still inside it, and active.
+    for (purpose, expires_offset_hours) in
+        [("register", -48_i64), ("authenticate", -1), ("register", 2)]
+    {
+        sqlx::query(
+            "INSERT INTO auth_passkey_ceremony \
+             (public_id, account_id, purpose, state_json, created_at, expires_at, consumed_at) \
+             VALUES ($1, $2, $3, '{}', \
+                     to_timestamp($4::bigint / 1000.0) + make_interval(hours => $5::int) \
+                         - interval '7 days', \
+                     to_timestamp($4::bigint / 1000.0) + make_interval(hours => $5::int), \
+                     CASE WHEN $5::int < 0 \
+                          THEN to_timestamp($4::bigint / 1000.0) + make_interval(hours => $5::int) \
+                          ELSE NULL END)",
+        )
+        .bind(fresh_uuid())
+        .bind(account_key)
+        .bind(purpose)
+        .bind(now_ms)
+        .bind(i32::try_from(expires_offset_hours).expect("hours"))
+        .execute(&db.pool)
+        .await
+        .expect("ceremony");
+    }
+    sqlx::query(
+        "INSERT INTO auth_passkey_sign_in \
+         (public_id, state_digest, state_json, created_at, expires_at) \
+         VALUES ($1, $2, '{}', to_timestamp($3::bigint / 1000.0) - interval '40 hours', \
+                 to_timestamp($3::bigint / 1000.0) - interval '30 hours')",
+    )
+    .bind(fresh_uuid())
+    .bind("a".repeat(64))
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("sign-in ceremony");
+
+    let first = operations::prune_expired_auth_ceremonies(&db.pool, now)
+        .await
+        .expect("prune");
+    assert_eq!(first.passkey_ceremonies, 1);
+    assert_eq!(first.passkey_sign_ins, 1);
+    let remaining: Vec<String> =
+        sqlx::query_scalar("SELECT purpose FROM auth_passkey_ceremony ORDER BY purpose")
+            .fetch_all(&db.pool)
+            .await
+            .expect("remaining ceremonies");
+    assert_eq!(
+        remaining,
+        vec!["authenticate".to_owned(), "register".to_owned()],
+        "the in-grace and active ceremonies must remain usable"
+    );
+    let active: (bool,) = sqlx::query_as(
+        "SELECT consumed_at IS NULL FROM auth_passkey_ceremony WHERE purpose = 'register'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("active ceremony");
+    assert!(active.0, "an active registration ceremony is untouched");
+    let again = operations::prune_expired_auth_ceremonies(&db.pool, now)
+        .await
+        .expect("idempotent prune");
+    assert_eq!(again.total(), 0);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn operational_retention_prunes_transient_rows_and_preserves_listener_history() {
+    use melodee_api::store::operations;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_800_000_000_000);
+    let now_ms = i64::try_from(now.as_millis()).expect("epoch");
+    let track = catalog::create_track(&db.pool, "Retained Listening Track")
+        .await
+        .expect("track");
+
+    // Jobs: old terminal (pruned), recent terminal (kept), running (kept).
+    let terminal_old = fresh_uuid();
+    let terminal_recent = fresh_uuid();
+    let running = fresh_uuid();
+    for (public_id, state, age_days, owner) in [
+        (terminal_old, "succeeded", 60_i32, None),
+        (terminal_recent, "failed", 2, None),
+        (running, "running", 0, Some("worker-1")),
+    ] {
+        sqlx::query(
+            "INSERT INTO job (public_id, kind, state, lease_owner, lease_expires_at, updated_at) \
+             VALUES ($1, 'cleanup', $2, $3, \
+                     CASE WHEN $3::text IS NULL THEN NULL ELSE to_timestamp($4::bigint / 1000.0) END, \
+                     to_timestamp($4::bigint / 1000.0) - make_interval(days => $5::int))",
+        )
+        .bind(public_id)
+        .bind(state)
+        .bind(owner)
+        .bind(now_ms)
+        .bind(age_days)
+        .execute(&db.pool)
+        .await
+        .expect("job");
+    }
+    let (terminal_old_key,): (i64,) = sqlx::query_as("SELECT id FROM job WHERE public_id = $1")
+        .bind(terminal_old)
+        .fetch_one(&db.pool)
+        .await
+        .expect("old job key");
+    sqlx::query(
+        "INSERT INTO job_attempt (public_id, job_id, attempt_number, started_at, finished_at, outcome) \
+         VALUES ($1, $2, 1, to_timestamp($3::bigint / 1000.0) - interval '60 days', \
+                 to_timestamp($3::bigint / 1000.0) - interval '60 days', 'succeeded')",
+    )
+    .bind(fresh_uuid())
+    .bind(terminal_old_key)
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("attempt");
+    sqlx::query("INSERT INTO job_argument (job_id, payload_json) VALUES ($1, '{}')")
+        .bind(terminal_old_key)
+        .execute(&db.pool)
+        .await
+        .expect("argument");
+    let schedule = fresh_uuid();
+    let (schedule_key,): (i64,) = sqlx::query_as(
+        "INSERT INTO job_schedule (public_id, kind, interval_ms, next_run_at, updated_by) \
+         VALUES ($1, 'cleanup', 86400000, to_timestamp($2::bigint / 1000.0), 'system') RETURNING id",
+    )
+    .bind(schedule)
+    .bind(now_ms)
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule");
+    sqlx::query(
+        "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+         VALUES ($1, to_timestamp($2::bigint / 1000.0) - interval '60 days', $3)",
+    )
+    .bind(schedule_key)
+    .bind(now_ms)
+    .bind(terminal_old_key)
+    .execute(&db.pool)
+    .await
+    .expect("occurrence");
+
+    // Notifications: old unlinked event, recent event with delivery.
+    sqlx::query(
+        "INSERT INTO notification_event (public_id, event_kind, severity, summary, created_at) \
+         VALUES ($1, 'storage.warning', 'warning', 'old event', \
+                 to_timestamp($2::bigint / 1000.0) - interval '200 days')",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("old event");
+    let (recent_event,): (i64,) = sqlx::query_as(
+        "INSERT INTO notification_event (public_id, event_kind, severity, summary, created_at) \
+         VALUES ($1, 'storage.warning', 'warning', 'recent event', \
+                 to_timestamp($2::bigint / 1000.0)) RETURNING id",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .fetch_one(&db.pool)
+    .await
+    .expect("recent event");
+    sqlx::query(
+        "INSERT INTO notification_delivery \
+         (public_id, event_kind, severity, summary, state, created_at, event_id) \
+         VALUES ($1, 'storage.warning', 'warning', 'old delivery', 'sent', \
+                 to_timestamp($2::bigint / 1000.0) - interval '60 days', $3)",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .bind(recent_event)
+    .execute(&db.pool)
+    .await
+    .expect("old delivery");
+
+    // Ingestion: an old stage milestone is pruned; the attempt/effect reporting
+    // facts and an old listening event are durable.
+    let (operation_key,): (i64,) = sqlx::query_as(
+        "INSERT INTO ingestion_operation \
+         (public_id, operation_kind, source_namespace, source_generation, discovered_at) \
+         VALUES ($1, 'ingest', 'retention', 1, to_timestamp($2::bigint / 1000.0) \
+                 - interval '400 days') RETURNING id",
+    )
+    .bind(fresh_uuid())
+    .bind(now_ms)
+    .fetch_one(&db.pool)
+    .await
+    .expect("operation");
+    sqlx::query(
+        "INSERT INTO ingestion_milestone \
+         (operation_id, source_generation, milestone, occurred_at) \
+         VALUES ($1, 1, 'discovered', to_timestamp($2::bigint / 1000.0) - interval '400 days')",
+    )
+    .bind(operation_key)
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("milestone");
+    sqlx::query(
+        "INSERT INTO ingestion_attempt \
+         (public_id, operation_id, started_at, finished_at, terminal_outcome) \
+         VALUES ($1, $2, to_timestamp($3::bigint / 1000.0) - interval '400 days', \
+                 to_timestamp($3::bigint / 1000.0) - interval '400 days', 'new_publication')",
+    )
+    .bind(fresh_uuid())
+    .bind(operation_key)
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("attempt fact");
+    reporting::record_listening_event(
+        &db.pool,
+        &NewListeningEvent {
+            listener_namespace: "account",
+            listener_id: "retention",
+            event_namespace: "native",
+            event_value: "old-play",
+            track: track.id(),
+            played_ms: 30_000,
+            source: "native_api",
+            completion: "completed",
+            qualification: "qualified",
+            policy_revision: 1,
+            occurred_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("durable listening event");
+    sqlx::query(
+        "INSERT INTO report_rollup \
+         (metric_id, bucket_start, scope, value, sample_count, dictionary_version, coverage) \
+         VALUES ('plays', (to_timestamp($1::bigint / 1000.0) - interval '400 days')::date, \
+                 'all', 1, 1, 1, 'complete')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("rollup");
+
+    // Audit history: security events and administrative audit follow distinct
+    // windows.
+    sqlx::query(
+        "INSERT INTO auth_event (actor, kind, outcome, created_at) \
+         VALUES ('system', 'retention.old', 'success', \
+                 to_timestamp($1::bigint / 1000.0) - interval '800 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("old auth event");
+    sqlx::query(
+        "INSERT INTO auth_event (actor, kind, outcome, created_at) \
+         VALUES ('system', 'retention.recent', 'success', \
+                 to_timestamp($1::bigint / 1000.0) - interval '10 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("recent auth event");
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail, created_at) \
+         VALUES ('system', 'retention.old', 't', 'old', \
+                 to_timestamp($1::bigint / 1000.0) - interval '400 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("old audit");
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail, created_at) \
+         VALUES ('system', 'retention.recent', 't', 'recent', \
+                 to_timestamp($1::bigint / 1000.0) - interval '10 days')",
+    )
+    .bind(now_ms)
+    .execute(&db.pool)
+    .await
+    .expect("recent audit");
+
+    let report = operations::prune_operational_history(&db.pool, now)
+        .await
+        .expect("retention");
+    assert_eq!(report.jobs, 1);
+    assert_eq!(report.job_attempts, 1);
+    assert_eq!(report.schedule_occurrences, 1);
+    assert_eq!(report.notification_deliveries, 1);
+    assert_eq!(report.notification_events, 1);
+    assert_eq!(report.ingestion_milestones, 1);
+    assert_eq!(report.auth_events, 1);
+    assert_eq!(report.operations_audit, 1);
+
+    // Recent terminal and running jobs survive.
+    let states: Vec<(String,)> = sqlx::query_as("SELECT state FROM job ORDER BY state")
+        .fetch_all(&db.pool)
+        .await
+        .expect("jobs");
+    assert_eq!(
+        states,
+        vec![("failed".to_owned(),), ("running".to_owned(),)],
+        "running and recent terminal jobs remain"
+    );
+    let attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM job_attempt")
+        .fetch_one(&db.pool)
+        .await
+        .expect("attempts");
+    assert_eq!(attempts, 0, "the pruned job's attempts went with it");
+    // Durable listener/report facts survive.
+    let listening: i64 = sqlx::query_scalar("SELECT count(*) FROM listening_event")
+        .fetch_one(&db.pool)
+        .await
+        .expect("listening");
+    assert_eq!(listening, 1);
+    let ingestion_attempts: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_attempt")
+        .fetch_one(&db.pool)
+        .await
+        .expect("ingestion attempts");
+    assert_eq!(ingestion_attempts, 1);
+    let rollups: i64 = sqlx::query_scalar("SELECT count(*) FROM report_rollup")
+        .fetch_one(&db.pool)
+        .await
+        .expect("rollups");
+    assert_eq!(rollups, 1);
+    let milestones: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_milestone")
+        .fetch_one(&db.pool)
+        .await
+        .expect("milestones");
+    assert_eq!(milestones, 0);
+    let audit_actions: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM operations_audit ORDER BY action")
+            .fetch_all(&db.pool)
+            .await
+            .expect("audit");
+    assert_eq!(audit_actions, vec!["retention.recent".to_owned()]);
+    let auth_kinds: Vec<String> = sqlx::query_scalar("SELECT kind FROM auth_event ORDER BY kind")
+        .fetch_all(&db.pool)
+        .await
+        .expect("auth events");
+    assert_eq!(auth_kinds, vec!["retention.recent".to_owned()]);
+    let deliveries: i64 = sqlx::query_scalar("SELECT count(*) FROM notification_delivery")
+        .fetch_one(&db.pool)
+        .await
+        .expect("deliveries");
+    assert_eq!(deliveries, 0);
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM notification_event")
+        .fetch_one(&db.pool)
+        .await
+        .expect("events");
+    assert_eq!(
+        events, 1,
+        "the event linked to a surviving delivery must remain"
+    );
+
+    // A cleanup retry is a no-op and an invalid policy is rejected before any
+    // mutation.
+    let again = operations::prune_operational_history(&db.pool, now)
+        .await
+        .expect("idempotent retention");
+    assert_eq!(again.total(), 0);
+    let invalid = operations::RetentionPolicy {
+        terminal_job_days: 0,
+        ..operations::RetentionPolicy::default()
+    };
+    assert!(matches!(
+        operations::prune_operational_history_with(&db.pool, now, invalid).await,
+        Err(StoreError::InvalidInput(_))
+    ));
+
+    db.cleanup().await;
+}
+
+/// Generate a fresh non-typed public identifier for test-only rows whose kind is
+/// not part of the domain surface.
+fn fresh_uuid() -> Uuid {
+    PublicId::<melodee_domain::kind::Job>::generate().as_uuid()
+}
+
+#[tokio::test]
+async fn contact_retirement_is_last_path_safe_and_invalidates_pending_links() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link::{self, MagicLinkError, MagicLinkPolicy, RetireError};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Retirement Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let policy = MagicLinkPolicy::reference();
+
+    let first = magic_link::add_contact(&db.pool, account, "retire-one@example.test", true, now)
+        .await
+        .expect("first contact");
+    // The only verified path cannot be retired.
+    assert!(matches!(
+        magic_link::retire_contact(&db.pool, account, first, now).await,
+        Err(RetireError::LastUsablePath)
+    ));
+    let second = magic_link::add_contact(&db.pool, account, "retire-two@example.test", true, now)
+        .await
+        .expect("second contact");
+
+    // Pending one-time links exist before retirement.
+    let (_, sign_in_token, _) =
+        magic_link::request_sign_in(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("sign-in request")
+            .expect("sign-in link");
+    let (_, recovery_token, _) =
+        magic_link::request_recovery(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("recovery request")
+            .expect("recovery link");
+
+    magic_link::retire_contact(&db.pool, account, first, now)
+        .await
+        .expect("retire first contact");
+
+    // Every pending link for the retired contact stops working.
+    assert!(matches!(
+        magic_link::confirm_sign_in(&db.pool, &sign_in_token, None, now).await,
+        Err(MagicLinkError::Unauthorized)
+    ));
+    assert!(matches!(
+        magic_link::confirm_recovery(&db.pool, &recovery_token, None, now).await,
+        Err(MagicLinkError::Unauthorized)
+    ));
+    // No new links are issued for a retired contact.
+    assert!(
+        magic_link::request_sign_in(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("retired sign-in request")
+            .is_none()
+    );
+    assert!(
+        magic_link::request_recovery(&db.pool, "retire-one@example.test", None, &policy, now)
+            .await
+            .expect("retired recovery request")
+            .is_none()
+    );
+    // The active contact list hides the retired row but keeps the row for audit.
+    let listed = magic_link::contacts(&db.pool, account)
+        .await
+        .expect("contacts");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].public_id, second);
+    let retired: Option<(bool,)> =
+        sqlx::query_as("SELECT retired_at IS NOT NULL FROM auth_contact WHERE public_id = $1")
+            .bind(first.as_uuid())
+            .fetch_optional(&db.pool)
+            .await
+            .expect("retired row");
+    assert_eq!(retired, Some((true,)));
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_magic_link l JOIN auth_contact c ON c.id = l.contact_id \
+         WHERE c.public_id = $1 AND l.consumed_at IS NULL",
+    )
+    .bind(first.as_uuid())
+    .fetch_one(&db.pool)
+    .await
+    .expect("pending links");
+    assert_eq!(pending, 0, "retirement consumes every pending link");
+
+    // Re-enrolling the same address revives the owning row and requires a fresh
+    // verification; another account can never claim it.
+    let revived = magic_link::ensure_contact(&db.pool, account, "retire-one@example.test", now)
+        .await
+        .expect("revive contact");
+    assert_eq!(revived.public_id, first);
+    assert!(!revived.verified);
+
+    // Another account and an unknown id are both NotFound for retirement.
+    let other_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, other_public, "Other Tester")
+        .await
+        .expect("other account");
+    assert!(matches!(
+        magic_link::retire_contact(&db.pool, AccountId::from_public(other_public), second, now)
+            .await,
+        Err(RetireError::NotFound)
+    ));
+    assert!(matches!(
+        magic_link::retire_contact(
+            &db.pool,
+            account,
+            PublicId::<kind::Account>::generate(),
+            now
+        )
+        .await,
+        Err(RetireError::NotFound)
+    ));
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn retired_contacts_are_excluded_from_paths_admin_counts_and_bootstrap() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::linking::{self, LinkError};
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::{accounts as accounts_store, bootstrap as bootstrap_store};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Retired Path Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    let contact =
+        magic_link::add_contact(&db.pool, account, "retired-path@example.test", true, now)
+            .await
+            .expect("contact");
+    let identity = linking::link_verified(
+        &db.pool,
+        account,
+        "google",
+        "https://accounts.google.com",
+        "retired-path-subject",
+        now,
+    )
+    .await
+    .expect("identity");
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        2
+    );
+
+    magic_link::retire_contact(&db.pool, account, contact, now)
+        .await
+        .expect("retire contact");
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        1,
+        "a retired verified contact is not a usable path"
+    );
+    let summary = accounts_store::detail(&db.pool, account_public)
+        .await
+        .expect("summary")
+        .expect("account");
+    assert_eq!(
+        summary.verified_contacts, 0,
+        "admin account views must not count retired contacts"
+    );
+
+    // The sole remaining identity cannot be unlinked: counting the retired
+    // contact would have allowed this and stranded the account.
+    assert!(matches!(
+        linking::unlink(&db.pool, account, identity.public_id, now).await,
+        Err(LinkError::LastUsablePath)
+    ));
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        1
+    );
+    assert!(
+        bootstrap_store::has_verified_sign_in_path(&db.pool)
+            .await
+            .expect("bootstrap path"),
+        "the surviving identity is a durable sign-in path"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn device_attempt_budget_is_atomic_under_concurrency() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::device::{self, DeviceError};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Device Budget Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(25));
+    let mut handles = Vec::new();
+    for _ in 0..25 {
+        let pool = db.pool.clone();
+        let barrier = std::sync::Arc::clone(&barrier);
+        handles.push(tokio::spawn(async move {
+            barrier.wait().await;
+            device::reserve_attempt(&pool, account, now).await
+        }));
+    }
+    let mut admitted = 0_u32;
+    let mut limited = 0_u32;
+    for handle in handles {
+        match handle.await.expect("task") {
+            Ok(()) => admitted += 1,
+            Err(DeviceError::RateLimited) => limited += 1,
+            Err(other) => panic!("unexpected device budget error: {other:?}"),
+        }
+    }
+    assert_eq!(admitted, 10, "the configured budget is exactly ten");
+    assert_eq!(limited, 15, "concurrent callers cannot exceed the budget");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_method_removal_cannot_remove_every_usable_path() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::linking::{self, LinkError};
+    use melodee_api::auth::magic_link::{self, RetireError};
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Concurrent Removal Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let contact = magic_link::add_contact(&db.pool, account, "race-remove@example.test", true, now)
+        .await
+        .expect("contact");
+    let identity = linking::link_verified(
+        &db.pool,
+        account,
+        "google",
+        "https://accounts.google.com",
+        "race-remove-subject",
+        now,
+    )
+    .await
+    .expect("identity");
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        2
+    );
+
+    let (retired, unlinked) = tokio::join!(
+        magic_link::retire_contact(&db.pool, account, contact, now),
+        linking::unlink(&db.pool, account, identity.public_id, now),
+    );
+    let successes = usize::from(retired.is_ok()) + usize::from(unlinked.is_ok());
+    assert_eq!(
+        successes, 1,
+        "exactly one of two concurrent removals may consume the last usable path"
+    );
+    assert!(matches!(retired, Ok(()) | Err(RetireError::LastUsablePath)));
+    assert!(matches!(unlinked, Ok(()) | Err(LinkError::LastUsablePath)));
+    assert_eq!(
+        linking::usable_paths(&db.pool, account)
+            .await
+            .expect("paths"),
+        1,
+        "one usable authentication path remains"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn bootstrap_ignores_retired_contacts_as_durable_authentication() {
+    use melodee_api::auth::AccountId;
+    use melodee_api::auth::magic_link;
+    use melodee_api::store::bootstrap as bootstrap_store;
+    use melodee_domain::public_id::kind;
+
+    let db = TestDb::create().await;
+    let account_public = PublicId::<kind::Account>::generate();
+    favorites_store::ensure_account(&db.pool, account_public, "Bootstrap Tester")
+        .await
+        .expect("account");
+    let account = AccountId::from_public(account_public);
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let contact = magic_link::add_contact(&db.pool, account, "bootstrap@example.test", true, now)
+        .await
+        .expect("contact");
+    // Simulate a contact retired by an earlier failed flow: it must not be read
+    // as proof of durable authentication readiness.
+    sqlx::query("UPDATE auth_contact SET retired_at = now() WHERE public_id = $1")
+        .bind(contact.as_uuid())
+        .execute(&db.pool)
+        .await
+        .expect("retire");
+    assert!(
+        !bootstrap_store::has_verified_sign_in_path(&db.pool)
+            .await
+            .expect("bootstrap path"),
+        "a retired contact is not a durable sign-in path"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn mail_delivery_state_is_bounded_redacted_and_stale_aware() {
+    use melodee_api::auth::mail_delivery::{self, STALE_AFTER_MS};
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    // Fresh database: configured but no delivery observed yet.
+    let initial = mail_delivery::health(&db.pool, true, now)
+        .await
+        .expect("initial health");
+    assert_eq!(initial.state, "unknown");
+    assert!(!initial.degraded);
+    assert!(!initial.stale);
+
+    mail_delivery::record_failure(&db.pool, "mail.timeout", "sign_in", now)
+        .await
+        .expect("failure");
+    let degraded = mail_delivery::health(&db.pool, true, now)
+        .await
+        .expect("degraded health");
+    assert_eq!(degraded.state, "degraded");
+    assert!(degraded.degraded);
+    assert!(!degraded.stale);
+    assert_eq!(
+        degraded.last_failure_reason.as_deref(),
+        Some("mail.timeout")
+    );
+    assert_eq!(degraded.last_failure_operation.as_deref(), Some("sign_in"));
+    assert_eq!(degraded.last_success_at_ms, None);
+
+    // A failure older than the threshold is identifiable as stale.
+    let later = Timestamp::from_millis(1_700_000_000_000 + STALE_AFTER_MS + 1);
+    let stale = mail_delivery::health(&db.pool, true, later)
+        .await
+        .expect("stale health");
+    assert!(stale.degraded && stale.stale);
+
+    // A successful delivery clears the degraded comparison and records a success.
+    mail_delivery::record_success(&db.pool, later)
+        .await
+        .expect("success");
+    let recovered = mail_delivery::health(&db.pool, true, later)
+        .await
+        .expect("recovered health");
+    assert_eq!(recovered.state, "healthy");
+    assert!(!recovered.degraded);
+    assert!(!recovered.stale);
+    assert_eq!(
+        recovered.last_success_at_ms,
+        Some(i64::try_from(later.as_millis()).expect("epoch millis fit in i64"))
+    );
+
+    // Arbitrary caller detail is reduced to a bounded known-shape code, and a
+    // single state row bounds storage.
+    mail_delivery::record_failure(
+        &db.pool,
+        "recipient listener@example.test",
+        "bogus usage",
+        later,
+    )
+    .await
+    .expect("sanitized failure");
+    let sanitized = mail_delivery::health(&db.pool, true, later)
+        .await
+        .expect("sanitized health");
+    assert_eq!(
+        sanitized.last_failure_reason.as_deref(),
+        Some("mail.failed"),
+        "reason must be a bounded code, never caller detail or an address"
+    );
+    assert_eq!(
+        sanitized.last_failure_operation.as_deref(),
+        Some("delivery")
+    );
+    let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM auth_mail_delivery_state")
+        .fetch_one(&db.pool)
+        .await
+        .expect("state rows");
+    assert_eq!(rows, 1, "delivery state is a single bounded row");
+    let stored: (Option<String>,) =
+        sqlx::query_as("SELECT last_failure_reason FROM auth_mail_delivery_state")
+            .fetch_one(&db.pool)
+            .await
+            .expect("stored reason");
+    assert!(!stored.0.as_deref().unwrap_or_default().contains('@'));
+
+    // Without configured delivery the state reports unconfigured, not degraded.
+    let unconfigured = mail_delivery::health(&db.pool, false, later)
+        .await
+        .expect("unconfigured health");
+    assert_eq!(unconfigured.state, "unconfigured");
+    assert!(!unconfigured.configured);
+
+    db.cleanup().await;
+}
+
+async fn seed_export_rows(
+    db: &TestDb,
+    count: i64,
+) -> (PublicId<melodee_domain::kind::Account>, i64) {
+    use melodee_domain::kind::Account;
+    let account = PublicId::<Account>::generate();
+    let account_key = match favorites_store::ensure_account(&db.pool, account, "Stream Export")
+        .await
+        .expect("account")
+    {
+        RecordOutcome::Recorded(id) => id,
+        RecordOutcome::AlreadyRecorded(_) => panic!("new account"),
+    };
+    sqlx::query(
+        "INSERT INTO track (public_id, title, title_key) \
+         SELECT gen_random_uuid(), 'Bulk Track ' || g, 'bulk track ' || g \
+         FROM generate_series(1, $1) g",
+    )
+    .bind(count)
+    .execute(&db.pool)
+    .await
+    .expect("tracks");
+    sqlx::query(
+        "INSERT INTO track_favorite (account_id, track_id, source) \
+         SELECT $1, id, 'stream-test' FROM track ORDER BY id",
+    )
+    .bind(account_key)
+    .execute(&db.pool)
+    .await
+    .expect("favorites");
+    (account, account_key)
+}
+
+async fn collect_export(db: &TestDb, account: PublicId<melodee_domain::kind::Account>) -> Vec<u8> {
+    let (tx, mut rx) = mpsc::channel(4);
+    let pool = db.pool.clone();
+    let handle = tokio::spawn(async move {
+        portability::stream_export(
+            &pool,
+            account.as_uuid(),
+            "stream-test",
+            Timestamp::from_millis(1_700_000_000_000),
+            tx,
+        )
+        .await
+    });
+    let mut body = Vec::new();
+    while let Some(item) = rx.recv().await {
+        body.extend(item.expect("chunk"));
+    }
+    handle.await.expect("task").expect("export");
+    body
+}
+
+fn assert_stream_document(body: &[u8], expected_rows: usize) {
+    use sha2::{Digest, Sha256};
+    let text = std::str::from_utf8(body).expect("utf8");
+    let value: serde_json::Value = serde_json::from_str(text).expect("json");
+    assert_eq!(
+        value["document"]["favorites"]
+            .as_array()
+            .expect("favorites")
+            .len(),
+        expected_rows
+    );
+    let digest = value["digest"].as_str().expect("digest");
+    assert_eq!(digest.len(), 64);
+    let prefix = "{\"document\":";
+    let suffix = ",\"digest\":\"";
+    assert!(text.starts_with(prefix));
+    let end = text.rfind(suffix).expect("digest suffix");
+    let document = &body[prefix.len()..end];
+    let mut hasher = Sha256::new();
+    hasher.update(document);
+    let mut hex = String::new();
+    for byte in hasher.finalize() {
+        use core::fmt::Write;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    assert_eq!(
+        hex, digest,
+        "digest covers exactly the streamed document bytes"
+    );
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn streamed_export_supports_more_than_two_hundred_thousand_rows() {
+    let db = TestDb::create().await;
+    let (account, _) = seed_export_rows(&db, 200_001).await;
+    let body = collect_export(&db, account).await;
+    assert_stream_document(&body, 200_001);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[ignore = "550K-row scale qualification; run explicitly"]
+async fn streamed_export_supports_five_hundred_fifty_thousand_rows() {
+    let db = TestDb::create().await;
+    let (account, _) = seed_export_rows(&db, 550_000).await;
+    let body = collect_export(&db, account).await;
+    assert_stream_document(&body, 550_000);
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn streamed_export_disconnect_releases_the_transaction_and_connection() {
+    let db = TestDb::create().await;
+    let (account, _) = seed_export_rows(&db, 20_000).await;
+    let (tx, mut rx) = mpsc::channel(1);
+    let pool = db.pool.clone();
+    let handle = tokio::spawn(async move {
+        portability::stream_export(
+            &pool,
+            account.as_uuid(),
+            "stream-test",
+            Timestamp::from_millis(1_700_000_000_000),
+            tx,
+        )
+        .await
+    });
+    let first = rx.recv().await.expect("first chunk");
+    assert!(first.is_ok());
+    drop(rx);
+    let result = handle.await.expect("task");
+    assert!(
+        result.is_err(),
+        "producer must fail when the client goes away"
+    );
+    let one: (i32,) = sqlx::query_as("SELECT 1")
+        .fetch_one(&db.pool)
+        .await
+        .expect("pool usable");
+    assert_eq!(one.0, 1);
     db.cleanup().await;
 }

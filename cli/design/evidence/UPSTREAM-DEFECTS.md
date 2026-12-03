@@ -1,7 +1,7 @@
 # Upstream contract defect re-verification
 
 > **Historical record.** The verification below was performed at the
-> never-published `1.0.0` baseline. The current CLI pin is the `1.0.1`
+> never-published `1.0.0` baseline. The current CLI pin is the `1.1.0`
 > remediation candidate; it changes only public-share pagination/playback-window
 > behavior, so these defect findings and authorization boundaries still apply.
 > See [contract provenance](../../contracts/openapi/README.md).

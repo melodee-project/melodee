@@ -169,6 +169,7 @@ fn map_error(error: automation::AutomationError) -> ApiError {
         automation::AutomationError::Unauthorized => {
             ApiError::unauthenticated("the credential is not valid")
         }
+        automation::AutomationError::Forbidden(detail) => ApiError::forbidden(detail),
         automation::AutomationError::Store(store) => ApiError::from_store(store),
     }
 }

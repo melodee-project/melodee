@@ -1,8 +1,10 @@
 # Installation
 
-The CLI is a native Rust binary named `melodee`. Linux `x86_64` and `aarch64`
-(GNU libc) are the primary release targets. macOS, Windows and musl builds are
-**not** advertised or qualified.
+The CLI is a native Rust binary named `melodee`. Linux `x86_64` (GNU libc) is
+the runtime-qualified release target. Linux `aarch64` (GNU libc) is a prepared
+target: build and archive it only where the toolchain exists, and execute it on
+the target architecture before claiming runtime qualification. macOS, Windows
+and musl builds are **not** advertised or qualified.
 
 ## Binary archive (recommended)
 

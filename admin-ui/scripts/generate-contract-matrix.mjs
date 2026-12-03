@@ -273,7 +273,10 @@ const lines = [
   "# Route → operation → capability matrix",
   "",
   `Generated from the pinned OpenAPI ${provenance.contractVersion} artifact` +
-    ` (\`${provenance.artifactSha256}\`, upstream \`${provenance.upstreamCommit.slice(0, 7)}\`).`,
+    ` (\`${provenance.artifactSha256}\`, ` +
+    (provenance.upstreamCommit
+      ? `upstream \`${provenance.upstreamCommit.slice(0, 7)}\`).`
+      : "consolidated content origin)."),
   "",
   "Capability and automation-scope columns are derived from the committed",
   "`melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.",

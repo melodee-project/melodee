@@ -49,14 +49,47 @@ export const authCapabilitiesSchema = z.object({
 });
 export type AuthCapabilities = z.infer<typeof authCapabilitiesSchema>;
 
-export const contractDocumentSchema = z.object({
-  openapi: z.string().min(1).max(16),
-  info: z.object({
-    version: z.string().min(1).max(32),
-  }),
-  "x-melodee-api-major": z.union([z.string(), z.number()]).optional(),
+/**
+ * Public liveness document (`GET /healthz`). It is the smallest authoritative
+ * version signal: the API derives its reported `version` from the same package
+ * release as the published OpenAPI `info.version`, and the API gate fails if the
+ * two drift. The full OpenAPI document is deliberately not fetched by the
+ * sign-in page.
+ */
+export const serverLivenessSchema = z.object({
+  status: z.literal("ok"),
+  service: z.string().min(1).max(64),
+  version: z.string().min(1).max(32),
 });
-export type ContractDocument = z.infer<typeof contractDocumentSchema>;
+export type ServerLiveness = z.infer<typeof serverLivenessSchema>;
+
+/**
+ * Public share recipient view. The token itself is never part of the response;
+ * `streamPath` is the only URL-bearing field and is used directly as the media
+ * source for the shared scope.
+ */
+export const shareRecipientItemSchema = z.object({
+  trackId: uuid,
+  title: z.string().min(1).max(2000),
+  durationMillis: optionalMillis,
+  position: z.number().int().nullable().optional(),
+  discNumber: z.number().int().nullable().optional(),
+  section: z.string().max(200).nullable().optional(),
+  note: z.string().max(2000).nullable().optional(),
+  playable: z.boolean(),
+  streamPath: z.string().min(1).max(2048).nullable().optional(),
+});
+export type ShareRecipientItem = z.infer<typeof shareRecipientItemSchema>;
+
+export const shareRecipientViewSchema = z.object({
+  kind: z.enum(["playlist", "release", "track"]),
+  title: z.string().max(2000).nullable().optional(),
+  expiresAtMillis: millis,
+  playbackExpiresAtMillis: millis,
+  items: z.array(shareRecipientItemSchema).max(100),
+  nextCursor: z.string().max(2048).nullable().optional(),
+});
+export type ShareRecipientView = z.infer<typeof shareRecipientViewSchema>;
 
 export const automationScopeSchema = z.enum([
   "catalog.read",
@@ -67,8 +100,14 @@ export const automationScopeSchema = z.enum([
   "operations.write",
   "catalog.admin.read",
   "catalog.admin.write",
+  "providers.read",
+  "providers.write",
+  "listener.read",
+  "listener.write",
 ]);
 export type AutomationScope = z.infer<typeof automationScopeSchema>;
+export const AUTOMATION_SCOPES: readonly AutomationScope[] =
+  automationScopeSchema.options;
 
 export const contactSchema = z.object({
   id: uuid,

@@ -585,7 +585,7 @@ pub async fn create_media_asset(
     .fetch_one(pool)
     .await
     .map_err(|error| {
-        if is_constraint(&error, &["media_asset_digest_unique"]) {
+        if is_constraint(&error, &["media_asset_track_digest_unique"]) {
             StoreError::DuplicateAsset {
                 digest_algorithm: input.digest_algorithm.to_owned(),
                 content_digest: input.content_digest.to_owned(),
@@ -884,10 +884,17 @@ pub async fn resolve_or_create_release(
                 StoreError::InvalidInput("release year out of storage range".to_owned())
             })?;
             if incoming_year < original_year {
-                sqlx::query(
+                // An editorial `original_year` lock outranks later ingestion
+                // evidence: the canonical year stays what the editor protected
+                // until the lock is released. This is the re-ingest half of the
+                // PROD-02 lock contract.
+                let updated = sqlx::query(
                     "UPDATE release SET original_year = $2, year_precision = $3, \
                             original_month = $4, original_day = $5, updated_at = now() \
-                     WHERE id = $1",
+                     WHERE id = $1 AND NOT EXISTS ( \
+                       SELECT 1 FROM release_field_lock l \
+                        WHERE l.release_id = release.id AND l.field = 'original_year' \
+                          AND l.released_at IS NULL)",
                 )
                 .bind(id)
                 .bind(incoming_year)
@@ -896,7 +903,9 @@ pub async fn resolve_or_create_release(
                 .bind(input.year.day().map(i16::from))
                 .execute(&mut *transaction)
                 .await?;
-                original_year = incoming_year;
+                if updated.rows_affected() > 0 {
+                    original_year = incoming_year;
+                }
             }
             transaction.commit().await?;
             Ok(ReleaseResolution::Resolved(ReleaseRef {
@@ -930,16 +939,23 @@ pub struct TrackRef {
     pub title: String,
 }
 
-/// Candidates for a title + performance Artist scope, bounded for review.
+/// Candidates for a title + **primary** Artist scope, bounded for review.
+///
+/// Canonical identity requires the primary Artist set to agree exactly. A shared
+/// *featured* credit is not semantic identity evidence: two different primary
+/// Artists with the same title and a common guest must remain distinct Tracks
+/// (architecture 01 §3.1). An input with no primary credit never reuses an
+/// existing identity; it resolves as a new candidate and admission decides
+/// whether the credit can be published.
 ///
 /// # Errors
 /// Returns [`StoreError`] for an unusable title or database failure.
 pub async fn track_candidates(
     pool: &PgPool,
     title: &str,
-    performance_artist_ids: &[ArtistId],
+    primary_artist_ids: &[ArtistId],
 ) -> Result<Vec<TrackRef>, StoreError> {
-    if performance_artist_ids.is_empty() {
+    if primary_artist_ids.is_empty() {
         return Ok(Vec::new());
     }
     let display = DisplayText::parse(title)
@@ -947,18 +963,21 @@ pub async fn track_candidates(
     let key = search_key(display.as_str()).ok_or_else(|| {
         StoreError::InvalidInput("track title has no usable search key".to_owned())
     })?;
-    let artist_ids: Vec<i64> = performance_artist_ids
+    let mut artist_ids: Vec<i64> = primary_artist_ids
         .iter()
         .map(|artist| artist.raw())
         .collect();
+    artist_ids.sort_unstable();
+    artist_ids.dedup();
     let rows: Vec<(i64, Uuid, String)> = sqlx::query_as(
         "SELECT t.id, t.public_id, t.title FROM track t \
          WHERE t.title_key = $1 AND t.retired_at IS NULL \
-           AND EXISTS ( \
-             SELECT 1 FROM track_artist_credit c \
-             WHERE c.track_id = t.id AND c.artist_id = ANY($2) \
-               AND c.role IN ('primary_artist', 'featured_artist') \
-           ) \
+           AND ( \
+             SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
+                             ARRAY[]::bigint[]) \
+             FROM track_artist_credit c \
+             WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+           ) = $2::bigint[] \
          ORDER BY t.id LIMIT $3",
     )
     .bind(key.as_str())
@@ -978,31 +997,61 @@ pub async fn track_candidates(
         .collect()
 }
 
-/// The immutable asset already registered for these exact bytes.
+/// One Track-scoped asset registered for these exact bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DigestOwner {
+    /// Asset association owned by the Track.
+    pub asset: MediaAssetId,
+    /// Canonical Track that owns the association.
+    pub track: TrackId,
+    /// Normalized title key of the owning Track.
+    pub title_key: String,
+    /// Exact primary-Artist set of the owning Track.
+    pub primary_artist_ids: Vec<i64>,
+}
+
+/// Every Track-scoped asset registered for these exact bytes.
+///
+/// A digest proves physical byte identity, not semantic identity. More than one
+/// reviewed distinct Track may therefore legitimately reference the same
+/// verified bytes. Callers must compare canonical identity before reusing an
+/// association; they must not treat the first row as the owner.
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
-pub async fn asset_by_digest(
+pub async fn digest_owners(
     pool: &PgPool,
     digest_algorithm: &str,
     content_digest: &str,
-) -> Result<Option<(MediaAssetId, TrackId)>, StoreError> {
-    let row: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id, track_id FROM media_asset \
-         WHERE digest_algorithm = $1 AND content_digest = $2",
+) -> Result<Vec<DigestOwner>, StoreError> {
+    let rows: Vec<(i64, i64, String, Vec<i64>)> = sqlx::query_as(
+        "SELECT a.id, a.track_id, t.title_key, \
+                COALESCE(( \
+                  SELECT array_agg(DISTINCT c.artist_id ORDER BY c.artist_id) \
+                  FROM track_artist_credit c \
+                  WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+                ), ARRAY[]::bigint[]) \
+           FROM media_asset a JOIN track t ON t.id = a.track_id \
+          WHERE a.digest_algorithm = $1 AND a.content_digest = $2 \
+            AND t.retired_at IS NULL \
+          ORDER BY a.id",
     )
     .bind(digest_algorithm)
     .bind(content_digest)
-    .fetch_optional(pool)
+    .fetch_all(pool)
     .await?;
-    row.map(|(asset, track)| {
-        Ok((
-            MediaAssetId::new(asset)
-                .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-            TrackId::new(track).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-        ))
-    })
-    .transpose()
+    rows.into_iter()
+        .map(|(asset, track, title_key, primary_artist_ids)| {
+            Ok(DigestOwner {
+                asset: MediaAssetId::new(asset)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                track: TrackId::new(track)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                title_key,
+                primary_artist_ids,
+            })
+        })
+        .collect()
 }
 
 /// Resolve a seeded system Artist by its stable system key.
@@ -1036,4 +1085,144 @@ pub async fn artist_key(
             .await?;
     row.map(|(id,)| ArtistId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string())))
         .transpose()
+}
+
+/// Verification-relevant facts of an already-registered asset.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredAssetFacts {
+    /// Stored object byte size.
+    pub byte_size: i64,
+    /// Stored media format.
+    pub media_format: String,
+    /// Verified sample rate.
+    pub sample_rate_hz: Option<i32>,
+    /// Verified channel count.
+    pub channel_count: Option<i16>,
+    /// Verified duration.
+    pub duration_ms: Option<i64>,
+    /// Verified bitrate.
+    pub bitrate_kbps: Option<i16>,
+    /// Source lineage evidence.
+    pub source_lineage: Option<String>,
+}
+
+impl StoredAssetFacts {
+    /// Whether prior ingestion proved the bytes decode and produced complete
+    /// scalar facts, so a repeat probe may skip decode verification.
+    #[must_use]
+    pub fn is_trustworthy(&self) -> bool {
+        self.source_lineage
+            .as_deref()
+            .is_some_and(|lineage| lineage.starts_with("verified_"))
+            && self.duration_ms.is_some_and(|value| value > 0)
+            && self.sample_rate_hz.is_some()
+            && self.channel_count.is_some()
+            && self.byte_size > 0
+    }
+
+    /// Compare probe-only facts with the stored asset before trusting them.
+    #[must_use]
+    pub fn matches(&self, facts: &crate::media::MediaFacts) -> bool {
+        self.byte_size == i64::try_from(facts.byte_size).unwrap_or(i64::MAX)
+            && self.duration_ms == Some(i64::try_from(facts.duration_ms).unwrap_or(i64::MAX))
+            && self.sample_rate_hz == facts.sample_rate_hz.and_then(|v| i32::try_from(v).ok())
+            && self.channel_count == facts.channel_count.map(i16::from)
+    }
+}
+
+/// Verification facts for the asset registered for these exact bytes.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::type_complexity)] // one row of nullable asset columns
+pub async fn asset_facts_by_digest(
+    pool: &PgPool,
+    digest_algorithm: &str,
+    content_digest: &str,
+) -> Result<Option<StoredAssetFacts>, StoreError> {
+    let row: Option<(
+        i64,
+        String,
+        Option<i32>,
+        Option<i16>,
+        Option<i64>,
+        Option<i16>,
+        Option<String>,
+    )> = sqlx::query_as(
+        "SELECT byte_size, media_format, sample_rate_hz, channel_count, duration_ms, \
+                    bitrate_kbps::smallint, source_lineage \
+             FROM media_asset WHERE digest_algorithm = $1 AND content_digest = $2",
+    )
+    .bind(digest_algorithm)
+    .bind(content_digest)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(
+        |(
+            byte_size,
+            media_format,
+            sample_rate_hz,
+            channel_count,
+            duration_ms,
+            bitrate_kbps,
+            source_lineage,
+        )| {
+            StoredAssetFacts {
+                byte_size,
+                media_format,
+                sample_rate_hz,
+                channel_count,
+                duration_ms,
+                bitrate_kbps,
+                source_lineage,
+            }
+        },
+    ))
+}
+
+#[cfg(test)]
+mod stored_facts_tests {
+    use super::StoredAssetFacts;
+
+    fn facts() -> StoredAssetFacts {
+        StoredAssetFacts {
+            byte_size: 1024,
+            media_format: "mp3".to_owned(),
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            duration_ms: Some(1_000),
+            bitrate_kbps: Some(320),
+            source_lineage: Some("verified_encoded".to_owned()),
+        }
+    }
+
+    #[test]
+    fn only_complete_verified_facts_are_trusted() {
+        assert!(facts().is_trustworthy());
+        let mut unverified = facts();
+        unverified.source_lineage = Some("unverified".to_owned());
+        assert!(!unverified.is_trustworthy());
+        let mut incomplete = facts();
+        incomplete.duration_ms = None;
+        assert!(!incomplete.is_trustworthy());
+    }
+
+    #[test]
+    fn probe_facts_must_match_the_stored_asset() {
+        let probe = crate::media::MediaFacts {
+            container: "mp3".to_owned(),
+            codec: "mp3".to_owned(),
+            duration_ms: 1_000,
+            bitrate_kbps: Some(320),
+            sample_rate_hz: Some(44_100),
+            channel_count: Some(2),
+            byte_size: 1024,
+            decode_verified: true,
+            genre: None,
+        };
+        assert!(facts().matches(&probe));
+        let mut longer = probe.clone();
+        longer.duration_ms = 2_000;
+        assert!(!facts().matches(&longer));
+    }
 }

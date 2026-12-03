@@ -349,7 +349,7 @@ export function JobsPage() {
             onRetry={jobs.reload}
             isEmpty={(jobs.data?.items.length ?? 0) === 0 && jobs.status === "ready"}
             emptyTitle="No matching jobs"
-            emptyBody="The API returned no job for the active server filters."
+            emptyBody="No jobs match the active filters."
             loadingLabel="Loading jobs"
             forbiddenCapability="admin_jobs"
             stale={jobs.stale}
@@ -359,7 +359,7 @@ export function JobsPage() {
               rows={jobs.data?.items ?? []}
               columns={COLUMNS}
               rowKey={(job) => job.id}
-              caption="Durable jobs returned by the cursor page"
+              caption="Jobs on this page"
               selectedKey={selectedId}
               onSelect={(job) => setSelectedId(job.id)}
               onOpen={(job) =>

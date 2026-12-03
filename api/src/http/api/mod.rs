@@ -8,7 +8,11 @@
 //!
 //! Contract rules enforced here:
 //!
-//! * every route except liveness requires `Authorization: Bearer <opaque token>`;
+//! * protected routes accept either an API-owned `HttpOnly` browser session cookie
+//!   (mutations also require the matching CSRF token and same origin) or
+//!   `Authorization: Bearer <opaque token>`; only the explicitly public routes
+//!   under `/api/v1/auth/*`, `/api/v1/public/*`, `/api/v1/artworks/*` and
+//!   `GET /api/v1/openapi.json` are unauthenticated;
 //! * the authenticated account comes from the session, never from a parameter;
 //! * list responses are bounded and keyset-paginated with an opaque public-id
 //!   cursor;
@@ -31,6 +35,7 @@ mod contacts;
 mod cookies;
 mod corrections;
 mod device;
+mod editing;
 mod favorites;
 mod google;
 mod history;
@@ -38,15 +43,19 @@ mod identities;
 mod listener;
 mod logout;
 mod magic_links;
+mod mail_diagnostics;
+mod merges;
 mod mql;
 mod notifications;
 pub mod openapi;
 mod operations;
+mod owner_artworks;
 mod passkeys;
 mod playlists;
 mod plays;
 mod portability;
 mod providers;
+mod provisioning;
 mod quality;
 mod recovery;
 mod refresh;
@@ -83,6 +92,12 @@ use super::AppState;
 
 /// Native API major version implemented by this module.
 pub const API_VERSION: &str = "v1";
+
+/// Credential presentations accepted for protected native routes. Keep this in
+/// agreement with the `bearerAuth`/`cookieAuth` security schemes in the
+/// published `OpenAPI` artifact and with [`super::require_auth`].
+pub const AUTHENTICATION_METHODS: [&str; 2] = ["bearer", "cookie"];
+
 /// Default page size.
 pub const DEFAULT_PAGE_SIZE: u32 = 25;
 /// Maximum page size.
@@ -156,6 +171,7 @@ pub struct NativeApi {
     device_client_id: String,
     public_base_url: String,
     browser_return_url: Option<String>,
+    trusted_proxies: Vec<crate::config::TrustedProxy>,
 }
 
 impl core::fmt::Debug for NativeApi {
@@ -174,6 +190,7 @@ impl core::fmt::Debug for NativeApi {
             .field("device_client_id", &self.device_client_id)
             .field("public_base_url", &self.public_base_url)
             .field("browser_return_url", &self.browser_return_url)
+            .field("trusted_proxies", &self.trusted_proxies)
             .finish_non_exhaustive()
     }
 }
@@ -196,6 +213,7 @@ impl NativeApi {
             device_client_id: "melodee-cli".to_owned(),
             public_base_url: "http://127.0.0.1:3080".to_owned(),
             browser_return_url: None,
+            trusted_proxies: Vec::new(),
         }
     }
 
@@ -225,9 +243,16 @@ impl NativeApi {
     }
 
     /// Attach the email delivery used by magic-link sign-in.
+    ///
+    /// This is the composition point for authentication mail: the delivery is
+    /// wrapped so every attempt records bounded, redacted health in the same
+    /// database (SEC-28), keeping the delivery trait unchanged.
     #[must_use]
     pub fn with_magic_link_delivery(mut self, delivery: MagicLinkDelivery) -> Self {
-        self.magic_link_delivery = Some(delivery);
+        self.magic_link_delivery = Some(crate::mail::instrument_delivery(
+            self.pool.clone(),
+            delivery,
+        ));
         self
     }
 
@@ -235,6 +260,19 @@ impl NativeApi {
     #[must_use]
     pub fn magic_link_delivery(&self) -> Option<&MagicLinkDelivery> {
         self.magic_link_delivery.as_ref()
+    }
+
+    /// Trust the listed reverse-proxy networks to supply a forwarding header.
+    #[must_use]
+    pub fn with_trusted_proxies(mut self, proxies: Vec<crate::config::TrustedProxy>) -> Self {
+        self.trusted_proxies = proxies;
+        self
+    }
+
+    /// Reverse proxies trusted to establish a client source.
+    #[must_use]
+    pub fn trusted_proxies(&self) -> &[crate::config::TrustedProxy] {
+        &self.trusted_proxies
     }
 
     /// Attach Google ID-token configuration.
@@ -440,9 +478,10 @@ pub struct Authenticated {
     pub automation_scopes: Option<Vec<String>>,
     /// Public id of the automation credential used, when applicable.
     pub automation_token: Option<PublicId<kind::Session>>,
-    /// When the interactive session was issued (step-up freshness); `None` for an
-    /// automation credential.
-    pub session_issued_at: Option<Timestamp>,
+    /// When the account last proved authentication for the session family
+    /// (step-up freshness); `None` for an automation credential. Rotation and
+    /// refresh never advance it.
+    pub session_authenticated_at: Option<Timestamp>,
     /// Current interactive session id; `None` for an automation credential.
     pub session_id: Option<crate::auth::SessionId>,
     /// Current interactive session family; `None` for an automation credential.
@@ -487,10 +526,11 @@ pub async fn require_capability(
     }
 }
 
-/// Require a recently-issued interactive session for a sensitive action.
+/// Require a genuinely recent interactive authentication for a sensitive action.
 ///
-/// Automation credentials never satisfy step-up. The window is a reference policy
-/// (five minutes) until the S3 security review fixes it.
+/// Freshness is measured from the authentication that created the session family,
+/// not from the latest rotation or refresh, so refreshing a credential never
+/// creates a new step-up window. Automation credentials never satisfy step-up.
 ///
 /// # Errors
 /// Returns [`ApiError::reauthentication_required`] for stale sessions or
@@ -498,9 +538,68 @@ pub async fn require_capability(
 pub fn require_recent(authenticated: &Authenticated) -> Result<(), ApiError> {
     const RECENT_MS: u64 = 5 * 60 * 1_000;
     let now = system_now_ms();
-    match authenticated.session_issued_at {
-        Some(issued_at) if now.saturating_sub(issued_at.as_millis()) <= RECENT_MS => Ok(()),
+    match authenticated.session_authenticated_at {
+        Some(authenticated_at) if now.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS => {
+            Ok(())
+        }
         _ => Err(ApiError::reauthentication_required()),
+    }
+}
+
+/// Normalized client source used by anonymous-admission budgets.
+///
+/// The value comes from the TCP peer address, never from a client-supplied
+/// forwarding header. IPv4-mapped IPv6 addresses are reduced to IPv4, and IPv6
+/// sources are grouped by their /64 prefix so a single host cannot rotate
+/// addresses within its allocation to bypass a budget. When no peer address is
+/// available (in-process tests), every request shares the `direct` source.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClientSource(pub String);
+
+fn normalize_source(peer: std::net::SocketAddr) -> String {
+    match peer.ip() {
+        std::net::IpAddr::V4(address) => address.to_string(),
+        std::net::IpAddr::V6(address) => {
+            if let Some(mapped) = address.to_ipv4_mapped() {
+                mapped.to_string()
+            } else {
+                let segments = address.segments();
+                format!(
+                    "{}/64",
+                    std::net::Ipv6Addr::new(
+                        segments[0],
+                        segments[1],
+                        segments[2],
+                        segments[3],
+                        0,
+                        0,
+                        0,
+                        0
+                    )
+                )
+            }
+        }
+    }
+}
+
+/// Apply an anonymous-authentication admission budget.
+///
+/// # Errors
+/// Returns [`ApiError::rate_limited`] when either the per-source or global budget
+/// is exhausted, and [`ApiError`] for database failure.
+pub async fn require_admission(
+    pool: &sqlx::PgPool,
+    admission: crate::auth::budget::Admission,
+    source: &ClientSource,
+) -> Result<(), ApiError> {
+    let now = Timestamp::from_millis(system_now_ms());
+    match admission.admit(pool, &source.0, now).await {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(ApiError::rate_limited(
+            "auth_requests_limited",
+            "too many authentication requests; try again later",
+        )),
+        Err(error) => Err(ApiError::from_store(error)),
     }
 }
 
@@ -514,6 +613,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/artists", get(catalog::list_artists))
+        .route("/api/v1/artists/{artist_id}", get(catalog::artist_detail))
         .route("/api/v1/releases", get(catalog::list_releases))
         .route(
             "/api/v1/releases/{release_id}",
@@ -720,6 +820,15 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/accounts/{account_id}/sessions",
             axum::routing::delete(admin_accounts::revoke_sessions),
         )
+        .route(
+            "/api/v1/admin/accounts/invitations",
+            get(provisioning::list_invitations).post(provisioning::create_invitation),
+        )
+        .route(
+            "/api/v1/admin/accounts/invitations/{invitation_id}",
+            axum::routing::delete(provisioning::cancel_invitation),
+        )
+        .route("/api/v1/admin/editing/vocabulary", get(editing::vocabulary))
         .route("/api/v1/admin/job-controls", get(operations::list_controls))
         .route(
             "/api/v1/admin/job-controls/{kind}",
@@ -781,6 +890,14 @@ pub fn router() -> Router<AppState> {
             post(admin_catalog::resolve_review),
         )
         .route(
+            "/api/v1/admin/tracks/{track_id}",
+            put(editing::update_track),
+        )
+        .route(
+            "/api/v1/admin/tracks/{track_id}/credits",
+            put(editing::replace_track_credits),
+        )
+        .route(
             "/api/v1/admin/tracks/{track_id}/locks",
             get(admin_catalog::track_locks),
         )
@@ -797,12 +914,20 @@ pub fn router() -> Router<AppState> {
             post(admin_catalog::set_preferred_asset),
         )
         .route(
+            "/api/v1/admin/releases/{release_id}",
+            put(editing::update_release),
+        )
+        .route(
             "/api/v1/admin/releases/{release_id}/locks",
             get(admin_catalog::release_locks),
         )
         .route(
             "/api/v1/admin/releases/{release_id}/locks/{field}",
             put(admin_catalog::set_release_lock).delete(admin_catalog::release_release_lock),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}",
+            put(editing::update_artist),
         )
         .route(
             "/api/v1/admin/artists/{artist_id}/locks",
@@ -824,6 +949,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/tracks/{track_id}/merge",
             post(admin_catalog::merge_track),
         )
+        .route("/api/v1/admin/merges", get(merges::list))
+        .route("/api/v1/admin/merges/{merge_id}", get(merges::detail))
         .route(
             "/api/v1/admin/merges/{merge_id}/split",
             post(admin_catalog::split_merge),
@@ -834,6 +961,10 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/admin/storage/volumes", get(storage::list_volumes))
         .route("/api/v1/admin/storage/assets", get(storage::list_assets))
+        .route(
+            "/api/v1/admin/storage/assets/{asset_id}",
+            get(storage::asset_detail),
+        )
         .route(
             "/api/v1/admin/storage/inbound",
             get(storage::browse_inbound),
@@ -931,8 +1062,21 @@ pub fn router() -> Router<AppState> {
             get(contacts::list).post(contacts::enroll),
         )
         .route("/api/v1/auth/contacts/verify", post(contacts::verify))
+        .route(
+            "/api/v1/auth/contacts/{contact_id}",
+            axum::routing::delete(contacts::retire),
+        )
+        .route(
+            "/api/v1/admin/auth/mail-diagnostics",
+            get(mail_diagnostics::get),
+        )
         .route("/api/v1/auth/capabilities", get(bootstrap::capabilities))
+        .route("/api/v1/auth/principal", get(principal))
         .route("/api/v1/auth/bootstrap", post(bootstrap::complete))
+        .route(
+            "/api/v1/auth/invitations/accept",
+            post(provisioning::accept_invitation),
+        )
         .route("/api/v1/auth/refresh", post(refresh::refresh))
         .route("/api/v1/auth/logout", post(logout::logout))
         .route(
@@ -942,6 +1086,11 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/auth/sessions/{session_id}",
             axum::routing::delete(sessions::revoke),
+        )
+        .route("/api/v1/admin/artworks", get(owner_artworks::list))
+        .route(
+            "/api/v1/admin/artworks/{artwork_id}",
+            get(owner_artworks::detail),
         )
         .route("/api/v1/admin/artworks/prune", post(artworks::prune))
         .route(
@@ -1052,6 +1201,47 @@ pub async fn request_id(mut request: Request, next: Next) -> Response {
     response
 }
 
+/// Resolve the client source, trusting forwarding headers only from a configured
+/// proxy peer.
+///
+/// A caller-supplied `X-Forwarded-For` is ignored unless the immediate TCP peer
+/// is inside the configured trusted-proxy networks. When trusted, the rightmost
+/// hop that is not itself a trusted proxy is the closest observable client;
+/// malformed values fall back to the peer address (fail closed) rather than
+/// granting an attacker-chosen bucket.
+fn client_source(request: &Request, trusted: Option<&[crate::config::TrustedProxy]>) -> String {
+    let Some(peer) = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
+        .map(|peer| peer.0)
+    else {
+        return "direct".to_owned();
+    };
+    let trusted = trusted.unwrap_or(&[]);
+    if !trusted.iter().any(|network| network.contains(peer.ip())) {
+        return normalize_source(peer);
+    }
+    let hops = request
+        .headers()
+        .get("x-forwarded-for")
+        .and_then(|value| value.to_str().ok())
+        .map_or_else(Vec::new, |value| {
+            value
+                .split(',')
+                .filter_map(|hop| hop.trim().parse::<std::net::IpAddr>().ok())
+                .collect::<Vec<_>>()
+        });
+    let candidate = hops
+        .iter()
+        .rev()
+        .copied()
+        .find(|address| !trusted.iter().any(|network| network.contains(*address)));
+    candidate.map_or_else(
+        || normalize_source(peer),
+        |address| normalize_source(std::net::SocketAddr::new(address, 0)),
+    )
+}
+
 /// Require a valid, active bearer session for every native API route.
 #[allow(clippy::too_many_lines)] // transport auth has explicit public/middleware branches
 pub async fn require_auth(
@@ -1059,6 +1249,8 @@ pub async fn require_auth(
     mut request: Request,
     next: Next,
 ) -> Response {
+    let source = client_source(&request, state.api().map(|api| api.trusted_proxies()));
+    request.extensions_mut().insert(ClientSource(source));
     // The compatibility adapters perform their own protocol authentication.
     let path = request.uri().path();
     if path.starts_with("/rest/")
@@ -1075,7 +1267,6 @@ pub async fn require_auth(
     }
     if request.method() == axum::http::Method::GET
         && (request.uri().path() == "/api/v1/openapi.json"
-            || request.uri().path().starts_with("/api/v1/artworks/")
             || request.uri().path().starts_with("/api/v1/public/")
             || matches!(
                 request.uri().path(),
@@ -1103,6 +1294,7 @@ pub async fn require_auth(
                 | "/api/v1/auth/google/sign-in/nonce"
                 | "/api/v1/auth/google/sign-in/token"
                 | "/api/v1/auth/refresh"
+                | "/api/v1/auth/invitations/accept"
         )
     {
         return next.run(request).await;
@@ -1124,6 +1316,16 @@ pub async fn require_auth(
             .into_response();
         }
     }
+    // Artwork delivery is public for catalog artwork but may carry credentials
+    // to authorize owner-private playlist artwork. Without credentials the
+    // handler decides; with credentials authentication is strict.
+    if bearer.is_none()
+        && cookie_session.is_none()
+        && request.method() == axum::http::Method::GET
+        && request.uri().path().starts_with("/api/v1/artworks/")
+    {
+        return next.run(request).await;
+    }
     let Some(token) = bearer.or(cookie_session.as_deref()) else {
         return ApiError::unauthenticated("a bearer token or session cookie is required")
             .into_response();
@@ -1134,7 +1336,7 @@ pub async fn require_auth(
         account_key,
         automation_scopes,
         automation_token,
-        session_issued_at,
+        session_authenticated_at,
         session_id,
         family_id,
     ) = match durable::authenticate(api.pool(), token, now).await {
@@ -1157,7 +1359,7 @@ pub async fn require_auth(
                 account_key,
                 None,
                 None,
-                Some(session.issued_at),
+                Some(session.authenticated_at),
                 Some(session.id),
                 Some(session.family),
             )
@@ -1188,21 +1390,33 @@ pub async fn require_auth(
         }
         Err(error) => return auth_failure(&error),
     };
+    if requires_recent_auth(request.method().as_str(), path) {
+        const RECENT_MS: u64 = 5 * 60 * 1_000;
+        let now_ms = system_now_ms();
+        let recent = session_authenticated_at.is_some_and(|authenticated_at| {
+            now_ms.saturating_sub(authenticated_at.as_millis()) <= RECENT_MS
+        });
+        if !recent {
+            return ApiError::reauthentication_required().into_response();
+        }
+    }
     if let Some(scopes) = &automation_scopes {
-        if request.uri().path() == "/api/v1/auth/automation-tokens/self" {
+        if matches!(
+            request.uri().path(),
+            "/api/v1/auth/automation-tokens/self" | "/api/v1/auth/principal"
+        ) {
             request.extensions_mut().insert(Authenticated {
                 account,
                 account_key,
                 automation_scopes,
                 automation_token,
-                session_issued_at,
+                session_authenticated_at,
                 session_id,
                 family_id,
             });
             return next.run(request).await;
         }
-        let Some(required) =
-            required_automation_scope(request.method().as_str(), request.uri().path())
+        let Some(required) = automation_scope_for(request.method().as_str(), request.uri().path())
         else {
             return ApiError::forbidden(
                 "this credential type is not permitted for the requested route",
@@ -1213,12 +1427,26 @@ pub async fn require_auth(
             return ApiError::forbidden(format!("scope {required} is required")).into_response();
         }
     }
+    // Scope classification is checked before the account capability so an
+    // automation credential missing both is reported as a scope denial; an
+    // interactive session or a token with the scope but no grant is reported as a
+    // capability denial.
+    if let Some(capability) = admin_capability_for(path) {
+        match crate::store::operations::has_capability(api.pool(), account_key, capability).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return ApiError::forbidden(format!("{capability} capability is required"))
+                    .into_response();
+            }
+            Err(error) => return ApiError::from_store(error).into_response(),
+        }
+    }
     request.extensions_mut().insert(Authenticated {
         account,
         account_key,
         automation_scopes,
         automation_token,
-        session_issued_at,
+        session_authenticated_at,
         session_id,
         family_id,
     });
@@ -1248,27 +1476,34 @@ fn auth_failure(error: &durable::DurableAuthError) -> Response {
     }
 }
 
-fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
+/// The automation scope an operation requires, or `None` (deny by default).
+///
+/// This is the single runtime route policy: every administrative operation in
+/// the published contract must have an entry, and the contract test proves the
+/// inventory and this table cannot drift apart.
+#[allow(clippy::too_many_lines)] // one explicit deny-by-default route classification
+#[must_use]
+pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/auth/") {
         return None;
     }
     if path.starts_with("/api/v1/admin/reports/") {
-        return match method {
-            "GET" => Some("reporting.read"),
-            "POST" => Some("operations.write"),
-            _ => None,
-        };
+        // Snapshot creation and other report mutations are interactive-only:
+        // operations administration must not imply report-store authority.
+        return (method == "GET").then_some("reporting.read");
     }
     if path == "/api/v1/admin/providers/circuits"
         || path.starts_with("/api/v1/admin/providers/circuits/")
     {
         return match method {
-            "GET" => Some("operations.read"),
-            "DELETE" => Some("operations.write"),
+            "GET" => Some("providers.read"),
+            "DELETE" => Some("providers.write"),
             _ => None,
         };
     }
-    if path.starts_with("/api/v1/admin/job-controls")
+    if path == "/api/v1/admin/jobs"
+        || path.starts_with("/api/v1/admin/notifications")
+        || path.starts_with("/api/v1/admin/job-controls")
         || path.starts_with("/api/v1/admin/job-schedules")
         || path.starts_with("/api/v1/admin/jobs/")
     {
@@ -1278,37 +1513,82 @@ fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
             _ => None,
         };
     }
+    if path == "/api/v1/admin/auth/mail-diagnostics" {
+        // Account/authentication diagnostics are interactive-only. No automation
+        // scope delegates the admin_accounts capability.
+        return None;
+    }
     if path == "/api/v1/admin/metrics" {
         return (method == "GET").then_some("operations.read");
     }
-    if path.starts_with("/api/v1/admin/accounts") {
-        return match method {
-            "GET" => Some("operations.read"),
-            "POST" | "PUT" | "DELETE" => Some("operations.write"),
-            _ => None,
-        };
+    if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+        // Account and storage administration are interactive-only. Job
+        // administration (operations scopes) must not imply either capability.
+        return None;
     }
-    if path.starts_with("/api/v1/admin/storage/") {
-        return match method {
-            "GET" => Some("operations.read"),
-            "POST" | "PUT" | "DELETE" => Some("operations.write"),
-            _ => None,
-        };
-    }
-    if path.starts_with("/api/v1/admin/artworks/")
+    if path == "/api/v1/admin/artworks"
+        || path.starts_with("/api/v1/admin/artworks/")
         || path.starts_with("/api/v1/admin/corrections/")
         || path.starts_with("/api/v1/admin/reviews")
         || path.starts_with("/api/v1/admin/tracks/")
         || path.starts_with("/api/v1/admin/releases/")
         || path.starts_with("/api/v1/admin/artists/")
         || path.starts_with("/api/v1/admin/match-decisions")
+        || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
+        || path.starts_with("/api/v1/admin/editing")
         || path.starts_with("/api/v1/admin/legacy/")
         || path.starts_with("/api/v1/admin/quality/")
     {
         return match method {
             "GET" => Some("catalog.admin.read"),
             "POST" | "PUT" | "DELETE" => Some("catalog.admin.write"),
+            _ => None,
+        };
+    }
+    if path.starts_with("/api/v1/tracks/")
+        && (path.ends_with("/listener-state")
+            || path.ends_with("/rating")
+            || path.ends_with("/dislike"))
+    {
+        return match method {
+            "GET" => Some("listener.read"),
+            "PUT" | "DELETE" => Some("listener.write"),
+            _ => None,
+        };
+    }
+    if path == "/api/v1/stats/listening"
+        || path == "/api/v1/playback/autoplay"
+        || path == "/api/v1/genres"
+    {
+        return (method == "GET").then_some("listener.read");
+    }
+    if path == "/api/v1/mql/fields"
+        || path == "/api/v1/mql/validate"
+        || path == "/api/v1/mql/execute"
+    {
+        // MQL is a read-only query surface; validation and execution never
+        // mutate listener state.
+        return matches!(method, "GET" | "POST").then_some("listener.read");
+    }
+    // Listener-owned state (playlists, history, notifications, shares, import
+    // and export) is reachable by device-grant credentials with the listener
+    // scopes; the account boundary is still applied by each handler.
+    if path == "/api/v1/playlists"
+        || path.starts_with("/api/v1/playlists/")
+        || path.starts_with("/api/v1/mql/")
+        || path == "/api/v1/history"
+        || path.starts_with("/api/v1/history/")
+        || path == "/api/v1/notifications"
+        || path.starts_with("/api/v1/notifications/")
+        || path == "/api/v1/shares"
+        || path.starts_with("/api/v1/shares/")
+        || path == "/api/v1/user-state/export"
+        || path.starts_with("/api/v1/user-state/")
+    {
+        return match method {
+            "GET" => Some("listener.read"),
+            "POST" | "PUT" | "DELETE" => Some("listener.write"),
             _ => None,
         };
     }
@@ -1332,6 +1612,118 @@ fn required_automation_scope(method: &str, path: &str) -> Option<&'static str> {
         "POST" if path == "/api/v1/plays" => Some("playback.report"),
         _ => None,
     }
+}
+
+/// Account capability required to enter an administrative route family.
+///
+/// Enforcement happens in the authentication middleware, before request-body
+/// extraction, so an unauthorized caller cannot distinguish a valid body from an
+/// invalid one. Handlers keep their own checks as defense in depth.
+#[must_use]
+pub fn admin_capability_for(path: &str) -> Option<&'static str> {
+    if path.starts_with("/api/v1/admin/accounts") {
+        return Some("admin_accounts");
+    }
+    if path.starts_with("/api/v1/admin/storage/") {
+        return Some("admin_storage");
+    }
+    if path.starts_with("/api/v1/admin/jobs")
+        || path.starts_with("/api/v1/admin/job-controls")
+        || path.starts_with("/api/v1/admin/job-schedules")
+        || path.starts_with("/api/v1/admin/notifications")
+        || path == "/api/v1/admin/metrics"
+    {
+        return Some("admin_jobs");
+    }
+    if path.starts_with("/api/v1/admin/reports/") {
+        return Some("admin_reports");
+    }
+    if path.starts_with("/api/v1/admin/providers/") {
+        return Some("admin_providers");
+    }
+    if path.starts_with("/api/v1/admin/auth/") {
+        return Some("admin_accounts");
+    }
+    if path.starts_with("/api/v1/admin/artworks")
+        || path.starts_with("/api/v1/admin/corrections/")
+        || path.starts_with("/api/v1/admin/reviews")
+        || path.starts_with("/api/v1/admin/tracks/")
+        || path.starts_with("/api/v1/admin/releases/")
+        || path.starts_with("/api/v1/admin/artists/")
+        || path.starts_with("/api/v1/admin/match-decisions")
+        || path == "/api/v1/admin/merges"
+        || path.starts_with("/api/v1/admin/merges/")
+        || path.starts_with("/api/v1/admin/editing")
+        || path.starts_with("/api/v1/admin/legacy/")
+        || path.starts_with("/api/v1/admin/quality/")
+    {
+        return Some("admin_catalog");
+    }
+    None
+}
+
+/// Destructive/sensitive operations that require a recent interactive proof.
+///
+/// Automation credentials never satisfy this requirement. The middleware check
+/// runs before body extraction, so it is independent of whether a supplied body
+/// would validate.
+#[must_use]
+pub fn requires_recent_auth(method: &str, path: &str) -> bool {
+    if method == "GET" || method == "HEAD" {
+        return false;
+    }
+    if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+        return true;
+    }
+    if path == "/api/v1/admin/merges"
+        || path.starts_with("/api/v1/admin/merges/")
+        || path.starts_with("/api/v1/admin/match-decisions")
+        || path.starts_with("/api/v1/admin/editing")
+        || path.starts_with("/api/v1/admin/corrections/")
+        || path.starts_with("/api/v1/admin/quality/reassess")
+        || path.starts_with("/api/v1/admin/legacy/reconcile")
+        || path.starts_with("/api/v1/admin/providers/circuits")
+        || path == "/api/v1/admin/artworks/prune"
+        || path == "/api/v1/admin/artworks/prune-cache"
+    {
+        return true;
+    }
+    let mutation_suffixes = [
+        "/merge",
+        "/split",
+        "/classification",
+        "/aliases",
+        "/locks",
+        "/asset-lock",
+        "/preferred",
+        "/credits",
+        "/genres",
+        "/resolve",
+    ];
+    (path.starts_with("/api/v1/admin/tracks/")
+        || path.starts_with("/api/v1/admin/releases/")
+        || path.starts_with("/api/v1/admin/artists/")
+        || path.starts_with("/api/v1/admin/reviews/"))
+        && mutation_suffixes
+            .iter()
+            .any(|suffix| path.ends_with(suffix) || path.contains(&format!("{suffix}/")))
+}
+
+/// Administrative operations explicitly classified as interactive-only.
+///
+/// These routes still require the account capability, but no automation scope
+/// delegates that authority. The behavioral inventory test requires every
+/// published administrative operation to be either scope-classified by
+/// [`automation_scope_for`] or named here; a new unclassified route fails.
+#[must_use]
+pub fn interactive_only_admin(method: &str, path: &str) -> bool {
+    if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+        return true;
+    }
+    if path == "/api/v1/admin/auth/mail-diagnostics" {
+        return true;
+    }
+    path.starts_with("/api/v1/admin/reports/") && method != "GET"
 }
 
 pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
@@ -1539,7 +1931,15 @@ impl ApiError {
     pub fn from_store(error: StoreError) -> Self {
         match error {
             StoreError::NotFound => Self::not_found("resource"),
+            StoreError::LastAdministrator => Self::conflict(
+                "last_account_administrator",
+                "the change would leave no usable account administrator",
+            ),
             StoreError::InvalidInput(detail) => Self::unprocessable("invalid_input", detail),
+            StoreError::AccountExists { display_name } => Self::conflict(
+                "account_exists",
+                format!("an active account already uses the name {display_name:?}"),
+            ),
             StoreError::RevisionConflict { scope } => Self::conflict(
                 "revision_conflict",
                 format!("{scope} was changed by another request; refresh and retry"),
@@ -1662,7 +2062,11 @@ pub struct Capabilities {
     pub api_version: &'static str,
     /// Server software version (not the design baseline).
     pub server_version: &'static str,
-    /// Authentication mechanisms currently accepted.
+    /// Authentication mechanisms accepted for protected routes. `bearer` is an
+    /// opaque interactive or scoped automation token in the `Authorization`
+    /// header for native clients; `cookie` is the API-owned `HttpOnly` browser
+    /// session cookie, whose mutations also require the CSRF header. Public
+    /// routes are unauthenticated and are not listed here.
     pub authentication: Vec<&'static str>,
     /// Maximum page size.
     pub max_page_size: u32,
@@ -1678,11 +2082,84 @@ pub struct Capabilities {
     pub play_minimum_fraction_basis_points: u32,
 }
 
+/// The signed-in principal and its effective authority.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PrincipalDto {
+    /// Account public id.
+    pub account_id: String,
+    /// Display name.
+    pub display_name: String,
+    /// Account status.
+    pub status: String,
+    /// Administrative capabilities the account currently holds. Server
+    /// enforcement uses the same grants; clients use them only to choose what to
+    /// present.
+    pub capabilities: Vec<String>,
+    /// Scopes of the automation credential in use, if any. `null` for an
+    /// interactive session.
+    pub automation_scopes: Option<Vec<String>>,
+    /// When the account last proved authentication for this session family.
+    pub authenticated_at_millis: Option<u64>,
+}
+
+/// `GET /api/v1/auth/principal` — effective authority for the current principal.
+///
+/// One authenticated call replaces the previous practice of probing several
+/// administrative resource endpoints to infer access. It returns no secrets and
+/// no other account's data.
+async fn principal(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+) -> Result<Json<PrincipalDto>, ApiError> {
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    let row: Option<(String, String)> =
+        sqlx::query_as("SELECT display_name, status FROM account WHERE id = $1")
+            .bind(authenticated.account_key)
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    let Some((display_name, status)) = row else {
+        return Err(ApiError::unauthenticated("the account is not available"));
+    };
+    let mut capabilities: Vec<String> = sqlx::query_scalar(
+        "SELECT capability FROM account_capability \
+         WHERE account_id = $1 AND revoked_at IS NULL ORDER BY capability",
+    )
+    .bind(authenticated.account_key)
+    .fetch_all(api.pool())
+    .await
+    .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    if let Some(scopes) = &authenticated.automation_scopes {
+        // Effective authority is the intersection of the account's grants and
+        // the credential's delegated scopes. A limited token issued by a highly
+        // privileged account must not advertise the account's full authority.
+        capabilities.retain(|capability| {
+            scopes.iter().any(|scope| {
+                crate::auth::automation::required_capability(scope) == Some(capability.as_str())
+            })
+        });
+    }
+    Ok(Json(PrincipalDto {
+        account_id: authenticated.account_public(),
+        display_name,
+        status,
+        capabilities,
+        automation_scopes: authenticated.automation_scopes.clone(),
+        authenticated_at_millis: authenticated
+            .session_authenticated_at
+            .map(melodee_domain::reporting::Timestamp::as_millis),
+    }))
+}
+
 /// `GET /api/v1/admin/metrics` — bounded Prometheus text exposition.
 ///
-/// Automation credentials need `operations.read`; interactive sessions need the
-/// `admin_jobs` capability. Values are process/build/readiness facts only; no
-/// catalog, account or listener data is exposed.
+/// Automation credentials need both the `operations.read` scope and the
+/// `admin_jobs` account capability; interactive sessions need the capability.
+/// Values are process/build/readiness facts only; no catalog, account or
+/// listener data is exposed.
 async fn metrics(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
@@ -1690,16 +2167,15 @@ async fn metrics(
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
-    match &authenticated.automation_scopes {
-        Some(scopes) => {
-            if !scopes.iter().any(|scope| scope == "operations.read") {
-                return Err(ApiError::forbidden("scope operations.read is required"));
-            }
-        }
-        None => {
-            require_capability(&state, &authenticated, "admin_jobs").await?;
-        }
+    // Both authorities are required: the credential must carry the operations
+    // scope and the account must still hold the administrative capability. An
+    // automation credential never exceeds the account that issued it.
+    if let Some(scopes) = &authenticated.automation_scopes
+        && !scopes.iter().any(|scope| scope == "operations.read")
+    {
+        return Err(ApiError::forbidden("scope operations.read is required"));
     }
+    require_capability(&state, &authenticated, "admin_jobs").await?;
     let database_ready = sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(api.pool())
         .await
@@ -1736,7 +2212,7 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
     Ok(Json(Capabilities {
         api_version: API_VERSION,
         server_version: state.build().version(),
-        authentication: vec!["bearer"],
+        authentication: AUTHENTICATION_METHODS.to_vec(),
         max_page_size: MAX_PAGE_SIZE,
         range_streaming: true,
         stream_validator: "sha256",
@@ -1749,6 +2225,45 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forwarding_headers_are_trusted_only_from_configured_proxies() {
+        use axum::body::Body;
+        use axum::extract::ConnectInfo;
+        use std::net::SocketAddr;
+
+        let mut request = Request::builder()
+            .uri("/api/v1/auth/google/sign-in/nonce")
+            .header("x-forwarded-for", "198.51.100.7, 10.0.0.2")
+            .body(Body::empty())
+            .expect("request");
+        request
+            .extensions_mut()
+            .insert(ConnectInfo(SocketAddr::from(([10, 0, 0, 1], 1234))));
+
+        // No configured proxy: the peer is authoritative and the spoofed header
+        // is ignored.
+        assert_eq!(client_source(&request, Some(&[])), "10.0.0.1");
+        assert_eq!(client_source(&request, None), "10.0.0.1");
+
+        // The peer is a trusted proxy: the rightmost non-proxy hop is the client.
+        let trusted = [crate::config::TrustedProxy::parse("10.0.0.0/8").expect("cidr")];
+        assert_eq!(
+            client_source(&request, Some(&trusted)),
+            "198.51.100.7",
+            "trusted proxy chain resolves the originating client"
+        );
+    }
+
+    #[test]
+    fn advertised_authentication_matches_the_transport() {
+        // The public capability document must advertise the cookie-backed browser
+        // session as well as bearer credentials; otherwise consumers conclude that
+        // only native bearer calls are supported.
+        assert!(AUTHENTICATION_METHODS.contains(&"bearer"));
+        assert!(AUTHENTICATION_METHODS.contains(&"cookie"));
+        assert_eq!(AUTHENTICATION_METHODS.len(), 2);
+    }
 
     #[test]
     fn page_size_is_bounded() {

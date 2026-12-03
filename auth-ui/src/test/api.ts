@@ -16,11 +16,24 @@ export const DEFAULT_AUTH_CAPABILITIES: AuthCapabilities = {
   bootstrap: "complete",
 };
 
-export const DEFAULT_CONTRACT_DOCUMENT = {
-  openapi: "3.1.0",
-  info: { version: "1.0.1" },
-  "x-melodee-api-major": "1",
+export const DEFAULT_LIVENESS = {
+  status: "ok",
+  service: "melodee-api",
+  version: "1.0.1",
 };
+
+export const DEFAULT_ACCOUNT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+export const DEFAULT_PRINCIPAL = {
+  accountId: DEFAULT_ACCOUNT_ID,
+  displayName: "Melodee listener",
+  status: "active",
+  capabilities: [],
+  automationScopes: null,
+  authenticatedAtMillis: Date.UTC(2026, 10, 30, 12),
+};
+
+export type SessionOverride = "authenticated" | "anonymous" | "disabled";
 
 type AuthOverrides = {
   magicLink?: { enabled?: boolean };
@@ -66,21 +79,54 @@ export function mockApi(
   handler: ApiHandler,
   options: {
     auth?: AuthOverrides;
-    api?: { version?: string; major?: string | number };
+    api?: { version?: string };
+    /** Simulate an unreachable public version probe. */
+    failLiveness?: boolean;
+    /**
+     * Session check result for `GET /api/v1/auth/principal`, which the account
+     * and device layouts use as their single session check. Defaults to a
+     * signed-in ordinary account.
+     */
+    session?: SessionOverride;
+    /** Override the authenticated principal fields returned by the session check. */
+    principal?: {
+      displayName?: string;
+      capabilities?: string[];
+      status?: "active" | "disabled";
+    };
+    /** Fail the first N principal checks with a transport error. */
+    failPrincipalTimes?: number;
   } = {},
 ): MockApi {
   const calls: ApiCall[] = [];
   const auth = capabilities(options.auth);
-  const contract = {
-    ...DEFAULT_CONTRACT_DOCUMENT,
-    info: { version: options.api?.version ?? "1.0.1" },
-    "x-melodee-api-major":
-      options.api?.major ?? DEFAULT_CONTRACT_DOCUMENT["x-melodee-api-major"],
+  const liveness = {
+    ...DEFAULT_LIVENESS,
+    version: options.api?.version ?? DEFAULT_LIVENESS.version,
   };
+  let principalChecks = 0;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
     if (url === "/api/v1/auth/capabilities") return jsonResponse(auth);
-    if (url === "/api/v1/openapi.json") return jsonResponse(contract);
+    if (url === "/api/v1/auth/principal") {
+      if (options.session === "anonymous") return errorResponse(401, "unauthenticated");
+      principalChecks += 1;
+      if (
+        options.failPrincipalTimes !== undefined &&
+        principalChecks <= options.failPrincipalTimes
+      ) {
+        throw new TypeError("principal check unavailable");
+      }
+      return jsonResponse({
+        ...DEFAULT_PRINCIPAL,
+        ...options.principal,
+        status: options.session === "disabled" ? "disabled" : "active",
+      });
+    }
+    if (url === "/healthz") {
+      if (options.failLiveness) throw new TypeError("network down");
+      return jsonResponse(liveness);
+    }
     calls.push({ url, init });
     const response = await handler(url, init);
     if (!response) throw new Error(`unexpected fetch: ${url}`);

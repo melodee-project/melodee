@@ -1,13 +1,13 @@
 # Melodee
 
-[![API release baseline](https://img.shields.io/badge/API-1.0.1-blue)](openapi/v1/openapi.json)
+[![API release baseline](https://img.shields.io/badge/API-1.1.0-blue)](openapi/v1/openapi.json)
 [![Design baseline](https://img.shields.io/badge/design-0.2.0-lightgrey)](design/DOCUMENT-VALIDATION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**API release baseline:** 1.0.1
+**API release baseline:** 1.1.0
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
-**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API 1.0.0 baseline was prepared and reviewed; the 1.0.1 independent-review remediation candidate is implemented and automatically verified but **neither version is published or production-qualified**; the design package identity remains 0.2.0.
+**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API 1.0.0 baseline was prepared and reviewed; the 1.1.0 independent-review remediation candidate is implemented and automatically verified but **neither version is published or production-qualified**; the design package identity remains 0.2.0.
 
 Melodee is being redesigned around **Canonical Music Architecture (CMA)**: one Artist identity, one identity for each distinct Track, and Releases that reference those Tracks. A later remaster can improve a Track's preferred media without changing the Track, its favorites, or its playlist references. A greatest-hits Release can reference existing Tracks and add exclusive Tracks without requiring duplicate audio files.
 
@@ -55,7 +55,7 @@ The [architecture decision records](design/adr/README.md) preserve rationale. Th
 ## Implementation status
 
 The repository contains the implemented Canonical Music Architecture backend at
-the API **1.0.1** remediation candidate for the 1.0.0 release baseline. It is not a production service. It contains:
+the API **1.1.0** remediation candidate for the 1.0.0 release baseline. It is not a production service. It contains:
 
 * a headless Rust/PostgreSQL service with typed configuration, stderr text/JSON
   logs and `GET /healthz`;
@@ -107,7 +107,7 @@ the API **1.0.1** remediation candidate for the 1.0.0 release baseline. It is no
   derivative rehearsal, read-only legacy reconciliation, allowlisted provider
   artwork acquisition with bounded retry, circuit administration and derivative
   cache-budget eviction, an
-  authoritative served OpenAPI 3.1 contract `1.0.1`, explicit reporting
+  authoritative served OpenAPI 3.1 contract `1.1.0`, explicit reporting
   range/timezone parameters, CSV parity and bounded rollup/snapshot retention);
 * administrative job and Storage Asset inventories, review-evidence detail and
   notification status; bounded Telegram delivery; session refresh with 15-minute

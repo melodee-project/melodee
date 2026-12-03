@@ -50,6 +50,7 @@ const REQUIRED_OPERATIONS = [
   "listContacts",
   "enrollContact",
   "verifyContact",
+  "retireContact",
   "listSessions",
   "revokeSession",
   "revokeOtherSessions",
@@ -76,9 +77,10 @@ const REQUIRED_SCHEMAS = [
 ];
 
 const EXPECTED_SURFACE = {
-  paths: 159,
-  operations: 183,
-  schemas: 214,
+  paths: 176,
+  operations: 201,
+  schemas: 247,
+  administrativeOperations: 90,
 };
 
 const GENERATED_HEADER = `/**
@@ -164,6 +166,7 @@ const actualSurface = {
   paths: Object.keys(document.paths ?? {}).length,
   operations: operationIds.size,
   schemas: schemaNames.size,
+  administrativeOperations,
 };
 for (const [key, expected] of Object.entries(EXPECTED_SURFACE)) {
   if (actualSurface[key] !== expected) {
@@ -181,7 +184,7 @@ if (
       `${provenance.surface.administrativeOperations}`,
   );
 }
-if (provenance.upstreamTag !== undefined && !provenance.upstreamCommit) {
+if (provenance.upstreamTag && !provenance.upstreamCommit) {
   fail("provenance names an upstream tag without the reviewed commit");
 }
 

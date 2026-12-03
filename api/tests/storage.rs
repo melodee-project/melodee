@@ -585,6 +585,30 @@ fn identity_verification_and_readiness_recover_after_marker_loss() {
 
 #[cfg(unix)]
 #[test]
+#[ignore = "requires a 1 MiB tmpfs; set MELODEE_DISK_FULL_TEST=1 and TMPDIR"]
+fn disk_full_publication_fails_without_visible_object() {
+    if std::env::var_os("MELODEE_DISK_FULL_TEST").is_none() {
+        return;
+    }
+    let scratch = Scratch::new("disk-full");
+    let content = vec![0x5a_u8; 2 * 1024 * 1024];
+    let digest = sha256_hex(&content);
+    let error = scratch
+        .volume
+        .publish(
+            scratch.volume.owner_epoch(),
+            &digest,
+            MediaFormat::Flac,
+            content.as_slice(),
+        )
+        .expect_err("full filesystem publication");
+    assert_eq!(error.reason_code(), "storage.io");
+    let relative =
+        Volume::deterministic_relative_path("sha256", &digest, MediaFormat::Flac).expect("path");
+    assert!(!scratch.object_path(&relative).exists());
+}
+
+#[test]
 fn size_limited_write_does_not_publish_a_partial_object() {
     let root = std::env::temp_dir().join(format!(
         "melodee-storage-write-fault-{}-{}",
@@ -612,4 +636,356 @@ fn size_limited_write_does_not_publish_a_partial_object() {
     });
     assert_eq!(published, 0, "no partial object may be visible");
     let _ = fs::remove_dir_all(&root);
+}
+
+/// Run the disposable storage fault fixture against an already-registered
+/// volume and return its exit status.
+#[cfg(unix)]
+fn run_storage_fault(volume: &Volume, root: &Path, mode: &str) -> std::process::ExitStatus {
+    std::process::Command::new(env!("CARGO_BIN_EXE_storage_fault"))
+        .arg(root)
+        .arg(mode)
+        .arg(volume.public_id().to_hyphenated())
+        .status()
+        .expect("run storage fault fixture")
+}
+
+#[cfg(unix)]
+#[test]
+fn abrupt_termination_during_staging_leaves_no_visible_object_and_recovers() {
+    let scratch = Scratch::new("crash-staging");
+    let content = b"staged then killed";
+    let status = run_storage_fault(&scratch.volume, &scratch.root, "abort-staged");
+    assert!(!status.success(), "the fixture terminates while staging");
+
+    let digest = sha256_hex(content);
+    let relative =
+        Volume::deterministic_relative_path("sha256", &digest, MediaFormat::Flac).expect("path");
+    assert!(
+        !scratch.object_path(&relative).exists(),
+        "a crash before rename must not expose a partial object"
+    );
+    let staged: Vec<PathBuf> = fs::read_dir(scratch.root.join(".staging"))
+        .expect("staging directory")
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    assert_eq!(
+        staged.len(),
+        1,
+        "the interrupted staging file remains for recovery"
+    );
+
+    // A restarted process reopens the same volume and reclaims only the staging
+    // leftover, then publishes normally.
+    let reopened = Volume::open(
+        &scratch.root,
+        scratch.volume.public_id(),
+        scratch.volume.owner_epoch(),
+        VolumeStatus::Active,
+    )
+    .expect("reopen volume after crash");
+    let removed = reopened
+        .recover_staging(Duration::ZERO)
+        .expect("recover staging after restart");
+    assert_eq!(removed.len(), 1);
+    let published = reopened
+        .publish(
+            reopened.owner_epoch(),
+            &digest,
+            MediaFormat::Flac,
+            content.as_slice(),
+        )
+        .expect("publish after restart");
+    assert_eq!(
+        reopened
+            .read_object(&published.relative_path)
+            .expect("read"),
+        content
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn abrupt_exit_immediately_after_publish_leaves_a_complete_reusable_object() {
+    let scratch = Scratch::new("crash-after-publish");
+    let status = run_storage_fault(&scratch.volume, &scratch.root, "abort-after-publish");
+    assert!(!status.success(), "the fixture aborts after the rename");
+
+    let content = vec![0_u8; 4096];
+    let digest = sha256_hex(&content);
+    let relative =
+        Volume::deterministic_relative_path("sha256", &digest, MediaFormat::Mp3).expect("path");
+    let object = scratch.object_path(&relative);
+    assert_eq!(
+        fs::read(&object).expect("complete object"),
+        content,
+        "a crash after rename leaves a complete object, never a partial one"
+    );
+    assert_eq!(
+        fs::read_dir(scratch.root.join(".staging"))
+            .expect("staging")
+            .count(),
+        0,
+        "the successful publication left no staging file"
+    );
+
+    // A restarted process reuses the accepted object instead of rewriting it.
+    let reopened = Volume::open(
+        &scratch.root,
+        scratch.volume.public_id(),
+        scratch.volume.owner_epoch(),
+        VolumeStatus::Active,
+    )
+    .expect("reopen volume");
+    let published = reopened
+        .publish(
+            reopened.owner_epoch(),
+            &digest,
+            MediaFormat::Mp3,
+            content.as_slice(),
+        )
+        .expect("reuse after restart");
+    assert!(
+        published.reused,
+        "a complete object is reused after restart"
+    );
+}
+
+/// Files below a directory, recursively (test helper).
+fn files_below(directory: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    let Ok(entries) = fs::read_dir(directory) else {
+        return files;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(files_below(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_object_parents_cannot_escape_read_write_or_delete() {
+    use std::os::unix::fs::symlink;
+
+    let scratch = Scratch::new("symlink-parent");
+    let content = b"published object bytes";
+    let relative = publish(&scratch.volume, content);
+    let shard = scratch.root.join("objects").join("sha256");
+
+    // An attacker-controlled directory outside the volume.
+    let outside = std::env::temp_dir().join(format!(
+        "melodee-storage-outside-{}-{}",
+        std::process::id(),
+        PublicId::<kind::StorageVolume>::generate()
+    ));
+    let _ = fs::remove_dir_all(&outside);
+    fs::create_dir_all(&outside).expect("outside directory");
+    fs::write(outside.join("sentinel.bin"), b"outside data").expect("sentinel");
+    // Mirror the published relative path outside the volume so a followed symlink
+    // would make the read succeed with the wrong bytes.
+    let outside_object = outside.join(
+        relative
+            .strip_prefix("objects/sha256")
+            .expect("shard prefix")
+            .trim_start_matches('/'),
+    );
+    fs::create_dir_all(outside_object.parent().expect("parent")).expect("mirror parent");
+    fs::write(&outside_object, b"OUTSIDE").expect("mirror object");
+
+    fs::remove_dir_all(&shard).expect("remove real shard");
+    symlink(&outside, &shard).expect("symlink the shard outside the volume");
+
+    // Read must be refused, not redirected.
+    let error = scratch
+        .volume
+        .read_object(&relative)
+        .expect_err("read through a symlinked parent");
+    assert_eq!(error.reason_code(), "storage.containment_violation");
+    // Write must be refused and must not land outside.
+    let new_content = b"must not escape";
+    let digest = sha256_hex(new_content);
+    let write = scratch
+        .volume
+        .publish(
+            scratch.volume.owner_epoch(),
+            &digest,
+            MediaFormat::Flac,
+            new_content.as_slice(),
+        )
+        .expect_err("write through a symlinked parent");
+    assert_eq!(write.reason_code(), "storage.containment_violation");
+    assert_eq!(
+        fs::read(&outside_object).expect("outside object intact"),
+        b"OUTSIDE",
+        "no write may replace an out-of-volume file"
+    );
+    // Reclaim must not delete the out-of-volume file.
+    let reclaim = scratch
+        .volume
+        .reclaim(
+            &relative,
+            &ReclaimAuthorization {
+                owner_epoch: scratch.volume.owner_epoch(),
+                pinned: false,
+                active_playback: false,
+            },
+        )
+        .expect_err("reclaim through a symlinked parent");
+    assert_eq!(reclaim.reason_code(), "storage.containment_violation");
+    assert!(
+        outside_object.exists(),
+        "the out-of-volume file must remain"
+    );
+
+    fs::remove_file(&shard).expect("remove symlink");
+    fs::create_dir_all(&shard).expect("restore shard");
+    let _ = fs::remove_dir_all(&outside);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_object_file_cannot_be_read_or_deleted_outside_the_volume() {
+    use std::os::unix::fs::symlink;
+
+    let scratch = Scratch::new("symlink-file");
+    let relative = publish(&scratch.volume, b"real object");
+    let object = scratch.object_path(&relative);
+    let outside = std::env::temp_dir().join(format!(
+        "melodee-storage-file-{}-{}",
+        std::process::id(),
+        PublicId::<kind::StorageVolume>::generate()
+    ));
+    fs::create_dir_all(&outside).expect("outside");
+    let target = outside.join("target.bin");
+    fs::write(&target, b"sensitive").expect("target");
+    fs::remove_file(&object).expect("remove object");
+    symlink(&target, &object).expect("symlink object to outside file");
+
+    let read = scratch
+        .volume
+        .read_object(&relative)
+        .expect_err("read a symlinked object");
+    assert_eq!(read.reason_code(), "storage.containment_violation");
+    let reclaim = scratch
+        .volume
+        .reclaim(
+            &relative,
+            &ReclaimAuthorization {
+                owner_epoch: scratch.volume.owner_epoch(),
+                pinned: false,
+                active_playback: false,
+            },
+        )
+        .expect_err("reclaim a symlinked object");
+    assert_eq!(reclaim.reason_code(), "storage.containment_violation");
+    assert_eq!(fs::read(&target).expect("target intact"), b"sensitive");
+
+    let _ = fs::remove_dir_all(&outside);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn concurrent_shard_replacement_never_writes_outside_the_volume() {
+    use std::os::unix::fs::symlink;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let scratch = Scratch::new("shard-race");
+    let outside = std::env::temp_dir().join(format!(
+        "melodee-storage-race-{}-{}",
+        std::process::id(),
+        PublicId::<kind::StorageVolume>::generate()
+    ));
+    let _ = fs::remove_dir_all(&outside);
+    fs::create_dir_all(&outside).expect("outside");
+
+    let shard = scratch.root.join("objects").join("sha256");
+    let parked = scratch.root.join(".sha256-real");
+    let stop = Arc::new(AtomicBool::new(false));
+    let racer_stop = Arc::clone(&stop);
+    let racer_outside = outside.clone();
+    let racer_shard = shard.clone();
+    let racer_parked = parked.clone();
+    let racer = std::thread::spawn(move || {
+        let mut linked = false;
+        while !racer_stop.load(Ordering::Relaxed) {
+            if !linked && fs::symlink_metadata(&racer_shard).is_ok_and(|metadata| metadata.is_dir())
+            {
+                if fs::rename(&racer_shard, &racer_parked).is_ok() {
+                    let _ = symlink(&racer_outside, &racer_shard);
+                    linked = true;
+                }
+            } else if linked && fs::remove_file(&racer_shard).is_ok() {
+                let _ = fs::rename(&racer_parked, &racer_shard);
+                linked = false;
+            }
+            std::thread::yield_now();
+        }
+        // Leave a real directory in place for the final functional publish.
+        if linked {
+            let _ = fs::remove_file(&racer_shard);
+            let _ = fs::rename(&racer_parked, &racer_shard);
+        }
+    });
+
+    let mut successes = 0_u32;
+    for index in 0..40_u32 {
+        let content = format!("racing object {index}");
+        let digest = sha256_hex(content.as_bytes());
+        if scratch
+            .volume
+            .publish(
+                scratch.volume.owner_epoch(),
+                &digest,
+                MediaFormat::Flac,
+                content.as_bytes(),
+            )
+            .is_ok()
+        {
+            successes = successes.saturating_add(1);
+        }
+        let _ = scratch.volume.read_object(
+            &Volume::deterministic_relative_path("sha256", &digest, MediaFormat::Flac)
+                .expect("path"),
+        );
+    }
+    stop.store(true, Ordering::Relaxed);
+    racer.join().expect("racer thread");
+
+    assert_eq!(
+        files_below(&outside),
+        Vec::<PathBuf>::new(),
+        "no publication or read may escape through a replaced shard"
+    );
+    // Normal nested publication still works once the race stops.
+    let final_content = b"after the race";
+    let digest = sha256_hex(final_content);
+    let published = scratch
+        .volume
+        .publish(
+            scratch.volume.owner_epoch(),
+            &digest,
+            MediaFormat::Flac,
+            final_content.as_slice(),
+        )
+        .expect("publish after the race");
+    assert_eq!(
+        scratch
+            .volume
+            .read_object(&published.relative_path)
+            .expect("read after race"),
+        final_content
+    );
+    assert!(
+        successes > 0,
+        "the race test must also exercise normal publication"
+    );
+    let _ = fs::remove_dir_all(&outside);
 }

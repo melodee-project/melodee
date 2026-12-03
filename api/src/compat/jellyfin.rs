@@ -56,6 +56,29 @@ fn ticks(milliseconds: i64) -> i64 {
     milliseconds.saturating_mul(10_000)
 }
 
+/// Normalize a client search term into a bounded `LIKE` pattern over the
+/// stored normalized key (`name_key`/`title_key`).
+///
+/// The catalog keeps trigram and prefix indexes on the normalized key columns,
+/// not on the display columns, so matching the display text directly would
+/// bypass them. Normalizing first and escaping the `LIKE` metacharacters keeps
+/// both the index usable and the user's literal text safe.
+fn like_pattern(search: Option<&str>) -> Option<String> {
+    let query = search?;
+    match melodee_domain::text::search_key(query) {
+        Some(key) => {
+            let escaped = key
+                .as_str()
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            Some(format!("%{escaped}%"))
+        }
+        // Over-long input has no derivable key; match nothing rather than all.
+        None => Some("\u{7}".to_owned()),
+    }
+}
+
 fn unauthorized() -> Response {
     (
         StatusCode::UNAUTHORIZED,
@@ -196,7 +219,7 @@ async fn songs_for_release(
          LEFT JOIN track_rating tr ON tr.track_id = t.id \
               AND tr.account_id = (SELECT id FROM account WHERE public_id = $1) \
          WHERE t.retired_at IS NULL AND ($3::uuid IS NULL OR r.public_id = $3) \
-           AND ($6::text IS NULL OR t.title ILIKE $6 ESCAPE '\\') \
+           AND ($6::text IS NULL OR t.title_key LIKE $6 ESCAPE '\\') \
          ORDER BY CASE WHEN $3::uuid IS NULL THEN t.title_key ELSE r.title_key END, \
                   mbr.disc_number, mbr.position, t.title_key, t.id \
          LIMIT $4 OFFSET $5",
@@ -206,57 +229,140 @@ async fn songs_for_release(
     .bind(release)
     .bind(limit)
     .bind(offset)
-    .bind(search.map(|value| format!("%{}%", value.replace('%', "\\%").replace('_', "\\_"))))
+    .bind(like_pattern(search))
+    .fetch_all(pool)
+    .await
+    .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    Ok(rows.into_iter().map(song_value).collect())
+}
+
+/// Serialize one canonical Track row using the Jellyfin item shape.
+#[allow(clippy::type_complexity)] // the row tuple mirrors the explicit SELECT
+fn song_value(row: SongRow) -> Value {
+    let (
+        track,
+        title,
+        duration_ms,
+        media_format,
+        _digest,
+        release_id,
+        release_title,
+        artist_name,
+        position,
+        disc,
+        year,
+        artwork,
+        favorite,
+        plays,
+        rating,
+    ) = row;
+    let duration = duration_ms.unwrap_or(0);
+    let mut tags = serde_json::Map::new();
+    if let Some(art) = artwork {
+        tags.insert("Primary".to_owned(), json!(id32(art)));
+    }
+    json!({
+        "Id": id32(track),
+        "Name": title,
+        "ServerId": MUSIC_LIBRARY_ID,
+        "Type": "Audio",
+        "MediaType": "Audio",
+        "IsFolder": false,
+        "Album": release_title,
+        "AlbumId": release_id.map(id32),
+        "AlbumArtist": artist_name.clone(),
+        "Artists": artist_name.clone().map_or_else(Vec::new, |name| vec![name]),
+        "ArtistItems": [],
+        "RunTimeTicks": ticks(duration),
+        "IndexNumber": position,
+        "ParentIndexNumber": disc,
+        "ProductionYear": year.map(i32::from),
+        "Container": media_format,
+        "ImageTags": tags,
+        "UserData": user_data(favorite, plays, rating),
+    })
+}
+
+/// Exact, indexed Track lookup by canonical public id.
+///
+/// One query regardless of alphabetical rank; retired Tracks are not resolvable
+/// exactly as their listing counterpart.
+async fn song_by_id(pool: &PgPool, account: Uuid, id: Uuid) -> Result<Option<Value>, Response> {
+    let row: Option<SongRow> = sqlx::query_as(
+        "SELECT t.public_id, t.title, m.duration_ms, m.media_format, NULL::uuid, \
+                r.public_id, r.title, ar.display_name, mbr.position, mbr.disc_number, \
+                r.original_year, aw.public_id, (f.track_id IS NOT NULL), \
+                (SELECT count(*)::bigint FROM listening_event le WHERE le.track_id = t.id \
+                  AND le.listener_id = $2::text AND le.qualification = 'qualified'), tr.rating \
+         FROM track t \
+         LEFT JOIN LATERAL (SELECT mbr.* FROM release_membership mbr WHERE mbr.track_id = t.id \
+                             ORDER BY mbr.release_id, mbr.position LIMIT 1) mbr ON TRUE \
+         LEFT JOIN release r ON r.id = mbr.release_id \
+         LEFT JOIN artist ar ON ar.id = r.main_artist_id \
+         LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
+         LEFT JOIN artwork aw ON aw.owner_kind = 'track' \
+              AND aw.owner_public_id = t.public_id AND aw.retired_at IS NULL \
+         LEFT JOIN track_favorite f ON f.track_id = t.id \
+              AND f.account_id = (SELECT id FROM account WHERE public_id = $1) \
+         LEFT JOIN track_rating tr ON tr.track_id = t.id \
+              AND tr.account_id = (SELECT id FROM account WHERE public_id = $1) \
+         WHERE t.public_id = $1 AND t.retired_at IS NULL",
+    )
+    .bind(id)
+    .bind(account.to_string())
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    Ok(row.map(song_value))
+}
+
+/// Load many Tracks in one indexed query, keyed by canonical public id.
+///
+/// The caller reassembles playlist occurrences from the requested order; this
+/// function never de-duplicates or reorders, so repeated entries stay distinct.
+async fn songs_by_track_ids(
+    pool: &PgPool,
+    account: Uuid,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Value>, Response> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<SongRow> = sqlx::query_as(
+        "SELECT t.public_id, t.title, m.duration_ms, m.media_format, NULL::uuid, \
+                r.public_id, r.title, ar.display_name, mbr.position, mbr.disc_number, \
+                r.original_year, aw.public_id, (f.track_id IS NOT NULL), \
+                (SELECT count(*)::bigint FROM listening_event le WHERE le.track_id = t.id \
+                  AND le.listener_id = $2::text AND le.qualification = 'qualified'), tr.rating \
+         FROM track t \
+         LEFT JOIN LATERAL (SELECT mbr.* FROM release_membership mbr WHERE mbr.track_id = t.id \
+                             ORDER BY mbr.release_id, mbr.position LIMIT 1) mbr ON TRUE \
+         LEFT JOIN release r ON r.id = mbr.release_id \
+         LEFT JOIN artist ar ON ar.id = r.main_artist_id \
+         LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
+         LEFT JOIN artwork aw ON aw.owner_kind = 'track' \
+              AND aw.owner_public_id = t.public_id AND aw.retired_at IS NULL \
+         LEFT JOIN track_favorite f ON f.track_id = t.id \
+              AND f.account_id = (SELECT id FROM account WHERE public_id = $1) \
+         LEFT JOIN track_rating tr ON tr.track_id = t.id \
+              AND tr.account_id = (SELECT id FROM account WHERE public_id = $1) \
+         WHERE t.retired_at IS NULL AND t.public_id = ANY($3)",
+    )
+    .bind(account)
+    .bind(account.to_string())
+    .bind(ids)
     .fetch_all(pool)
     .await
     .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
     Ok(rows
         .into_iter()
-        .map(
-            |(
-                track,
-                title,
-                duration_ms,
-                media_format,
-                _digest,
-                release_id,
-                release_title,
-                artist_name,
-                position,
-                disc,
-                year,
-                artwork,
-                favorite,
-                plays,
-                rating,
-            )| {
-                let duration = duration_ms.unwrap_or(0);
-                let mut tags = serde_json::Map::new();
-                if let Some(art) = artwork {
-                    tags.insert("Primary".to_owned(), json!(id32(art)));
-                }
-                json!({
-                    "Id": id32(track),
-                    "Name": title,
-                    "ServerId": MUSIC_LIBRARY_ID,
-                    "Type": "Audio",
-                    "MediaType": "Audio",
-                    "IsFolder": false,
-                    "Album": release_title,
-                    "AlbumId": release_id.map(id32),
-                    "AlbumArtist": artist_name.clone(),
-                    "Artists": artist_name.clone().map_or_else(Vec::new, |name| vec![name]),
-                    "ArtistItems": [],
-                    "RunTimeTicks": ticks(duration),
-                    "IndexNumber": position,
-                    "ParentIndexNumber": disc,
-                    "ProductionYear": year.map(i32::from),
-                    "Container": media_format,
-                    "ImageTags": tags,
-                    "UserData": user_data(favorite, plays, rating),
-                })
-            },
-        )
+        .map(|row| {
+            let value = song_value(row);
+            (
+                value["Id"].as_str().and_then(parse32).unwrap_or_default(),
+                value,
+            )
+        })
         .collect())
 }
 
@@ -295,6 +401,34 @@ fn album_dto(
     })
 }
 
+const ALBUM_SELECT: &str = "SELECT r.public_id, r.title, ar.public_id AS artist_id, \
+        ar.display_name, r.original_year, \
+        (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'release' \
+          AND aw.owner_public_id = r.public_id AND aw.retired_at IS NULL LIMIT 1) AS art, \
+        (SELECT count(*)::bigint FROM release_membership mbr WHERE mbr.release_id = r.id) \
+            AS song_count, \
+        (SELECT COALESCE(sum(m.duration_ms), 0)::bigint FROM release_membership mbr \
+           JOIN media_asset m ON m.id = (SELECT preferred_asset_id FROM track \
+                                          WHERE id = mbr.track_id) \
+           WHERE mbr.release_id = r.id) AS duration_ms, \
+        (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint AS created_ms \
+ FROM release r LEFT JOIN artist ar ON ar.id = r.main_artist_id \
+ WHERE r.retired_at IS NULL";
+
+fn album_value(row: &sqlx::postgres::PgRow) -> Value {
+    album_dto(
+        row.get::<Uuid, _>("public_id"),
+        &row.get::<String, _>("title"),
+        row.get::<Option<Uuid>, _>("artist_id"),
+        row.get::<Option<String>, _>("display_name").as_deref(),
+        row.get::<Option<i16>, _>("original_year").map(i32::from),
+        row.get::<Option<Uuid>, _>("art"),
+        row.get::<i64, _>("song_count"),
+        row.get::<i64, _>("duration_ms"),
+        row.get::<i64, _>("created_ms"),
+    )
+}
+
 async fn albums(
     pool: &PgPool,
     account: Uuid,
@@ -303,49 +437,64 @@ async fn albums(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Value>, Response> {
-    let rows = sqlx::query(
-        "SELECT r.public_id, r.title, ar.public_id AS artist_id, ar.display_name, \
-                r.original_year, \
-                (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'release' \
-                  AND aw.owner_public_id = r.public_id AND aw.retired_at IS NULL LIMIT 1) AS art, \
-                (SELECT count(*)::bigint FROM release_membership mbr WHERE mbr.release_id = r.id) \
-                    AS song_count, \
-                (SELECT COALESCE(sum(m.duration_ms), 0)::bigint FROM release_membership mbr \
-                   JOIN media_asset m ON m.id = (SELECT preferred_asset_id FROM track \
-                                                  WHERE id = mbr.track_id) \
-                   WHERE mbr.release_id = r.id) AS duration_ms, \
-                (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint AS created_ms \
-         FROM release r LEFT JOIN artist ar ON ar.id = r.main_artist_id \
-         WHERE r.retired_at IS NULL \
+    let query = format!(
+        "{ALBUM_SELECT} \
            AND ($1::uuid IS NULL OR r.main_artist_id = \
                 (SELECT id FROM artist WHERE public_id = $1)) \
-           AND ($2::text IS NULL OR r.title ILIKE $2 ESCAPE '\\') \
-         ORDER BY r.title_key LIMIT $3 OFFSET $4",
-    )
-    .bind(parent)
-    .bind(search.map(|value| format!("%{}%", value.replace('%', "\\%").replace('_', "\\_"))))
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await
-    .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+           AND ($2::text IS NULL OR r.title_key LIKE $2 ESCAPE '\\') \
+         ORDER BY r.title_key LIMIT $3 OFFSET $4"
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(parent)
+        .bind(like_pattern(search))
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
     let _ = account;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            album_dto(
-                row.get::<Uuid, _>("public_id"),
-                &row.get::<String, _>("title"),
-                row.get::<Option<Uuid>, _>("artist_id"),
-                row.get::<Option<String>, _>("display_name").as_deref(),
-                row.get::<Option<i16>, _>("original_year").map(i32::from),
-                row.get::<Option<Uuid>, _>("art"),
-                row.get::<i64, _>("song_count"),
-                row.get::<i64, _>("duration_ms"),
-                row.get::<i64, _>("created_ms"),
-            )
-        })
-        .collect())
+    Ok(rows.iter().map(album_value).collect())
+}
+
+/// Exact, indexed Release lookup by canonical public id.
+async fn album_by_id(pool: &PgPool, id: Uuid) -> Result<Option<Value>, Response> {
+    let query = format!(
+        "{ALBUM_SELECT} AND r.public_id = $1 \
+         ORDER BY r.title_key LIMIT 1"
+    );
+    let row = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    Ok(row.as_ref().map(album_value))
+}
+
+const ARTIST_SELECT: &str = "SELECT ar.public_id, ar.display_name, \
+        (SELECT count(*)::bigint FROM release r WHERE r.main_artist_id = ar.id \
+          AND r.retired_at IS NULL) AS album_count, \
+        (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
+          AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL LIMIT 1) AS art \
+ FROM artist ar WHERE ar.retired_at IS NULL AND ar.kind <> 'system'";
+
+fn artist_value(row: &sqlx::postgres::PgRow) -> Value {
+    let id = row.get::<Uuid, _>("public_id");
+    let name = row.get::<String, _>("display_name");
+    let art = row.get::<Option<Uuid>, _>("art");
+    let mut tags = serde_json::Map::new();
+    if let Some(art) = art {
+        tags.insert("Primary".to_owned(), json!(id32(art)));
+    }
+    json!({
+        "Id": id32(id),
+        "Name": name,
+        "ServerId": MUSIC_LIBRARY_ID,
+        "Type": "MusicArtist",
+        "IsFolder": true,
+        "ChildCount": row.get::<i64, _>("album_count"),
+        "ImageTags": tags,
+        "UserData": user_data(false, 0, None),
+    })
 }
 
 async fn artists(
@@ -355,154 +504,44 @@ async fn artists(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Value>, Response> {
-    let rows = sqlx::query(
-        "SELECT ar.public_id, ar.display_name, \
-                (SELECT count(*)::bigint FROM release r WHERE r.main_artist_id = ar.id \
-                  AND r.retired_at IS NULL) AS album_count, \
-                (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
-                  AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL LIMIT 1) AS art \
-         FROM artist ar WHERE ar.kind <> 'system' \
-           AND ($1::text IS NULL OR ar.display_name ILIKE $1 ESCAPE '\\') \
-         ORDER BY ar.name_key LIMIT $2 OFFSET $3",
-    )
-    .bind(search.map(|value| format!("%{}%", value.replace('%', "\\%").replace('_', "\\_"))))
-    .bind(limit)
-    .bind(offset)
-    .fetch_all(pool)
-    .await
-    .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    let query = format!(
+        "{ARTIST_SELECT} \
+           AND ($1::text IS NULL OR ar.name_key LIKE $1 ESCAPE '\\') \
+         ORDER BY ar.name_key, ar.id LIMIT $2 OFFSET $3"
+    );
+    let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(like_pattern(search))
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
     let _ = parent;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            let id = row.get::<Uuid, _>("public_id");
-            let name = row.get::<String, _>("display_name");
-            let art = row.get::<Option<Uuid>, _>("art");
-            let mut tags = serde_json::Map::new();
-            if let Some(art) = art {
-                tags.insert("Primary".to_owned(), json!(id32(art)));
-            }
-            json!({
-                "Id": id32(id),
-                "Name": name,
-                "ServerId": MUSIC_LIBRARY_ID,
-                "Type": "MusicArtist",
-                "IsFolder": true,
-                "ChildCount": row.get::<i64, _>("album_count"),
-                "ImageTags": tags,
-                "UserData": user_data(false, 0, None),
-            })
-        })
-        .collect())
+    Ok(rows.iter().map(artist_value).collect())
+}
+
+/// Exact, indexed Artist lookup by canonical public id.
+async fn artist_by_id(pool: &PgPool, id: Uuid) -> Result<Option<Value>, Response> {
+    let query = format!("{ARTIST_SELECT} AND ar.public_id = $1 LIMIT 1");
+    let row = sqlx::query(sqlx::AssertSqlSafe(query))
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+    Ok(row.as_ref().map(artist_value))
 }
 
 async fn item_by_id(pool: &PgPool, account: Uuid, id: Uuid) -> Result<Option<Value>, Response> {
-    // Track?
-    let track: Option<(Uuid,)> = sqlx::query_as("SELECT public_id FROM track WHERE public_id = $1")
-        .bind(id)
-        .fetch_optional(pool)
-        .await
-        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
-    if track.is_some() {
-        let rows = sqlx::query_as::<_, SongRow>(
-            "SELECT t.public_id, t.title, m.duration_ms, m.media_format, NULL::uuid, \
-                    r.public_id, r.title, ar.display_name, mbr.position, mbr.disc_number, \
-                    r.original_year, aw.public_id, (f.track_id IS NOT NULL), \
-                    (SELECT count(*)::bigint FROM listening_event le WHERE le.track_id = t.id \
-                      AND le.listener_id = $2::text AND le.qualification = 'qualified'), tr.rating \
-             FROM track t \
-             LEFT JOIN LATERAL (SELECT mbr.* FROM release_membership mbr WHERE mbr.track_id = t.id \
-                                 ORDER BY mbr.release_id, mbr.position LIMIT 1) mbr ON TRUE \
-             LEFT JOIN release r ON r.id = mbr.release_id \
-             LEFT JOIN artist ar ON ar.id = r.main_artist_id \
-             LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
-             LEFT JOIN artwork aw ON aw.owner_kind = 'track' \
-                  AND aw.owner_public_id = t.public_id AND aw.retired_at IS NULL \
-             LEFT JOIN track_favorite f ON f.track_id = t.id \
-                  AND f.account_id = (SELECT id FROM account WHERE public_id = $1) \
-             LEFT JOIN track_rating tr ON tr.track_id = t.id \
-                  AND tr.account_id = (SELECT id FROM account WHERE public_id = $1) \
-             WHERE t.public_id = $1",
-        )
-        .bind(id)
-        .bind(account.to_string())
-        .fetch_optional(pool)
-        .await
-        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
-        if let Some((
-            track_id,
-            title,
-            duration,
-            format,
-            _,
-            release_id,
-            release_title,
-            artist,
-            pos,
-            disc,
-            year,
-            art,
-            fav,
-            plays,
-            rating,
-        )) = rows
-        {
-            let mut tags = serde_json::Map::new();
-            if let Some(art) = art {
-                tags.insert("Primary".to_owned(), json!(id32(art)));
-            }
-            return Ok(Some(json!({
-                "Id": id32(track_id),
-                "Name": title,
-                "ServerId": MUSIC_LIBRARY_ID,
-                "Type": "Audio",
-                "MediaType": "Audio",
-                "IsFolder": false,
-                "Album": release_title,
-                "AlbumId": release_id.map(id32),
-                "AlbumArtist": artist,
-                "Artists": artist.clone().map_or_else(Vec::new, |name| vec![name]),
-                "ArtistItems": [],
-                "RunTimeTicks": ticks(duration.unwrap_or(0)),
-                "IndexNumber": pos,
-                "ParentIndexNumber": disc,
-                "ProductionYear": year.map(i32::from),
-                "Container": format,
-                "ImageTags": tags,
-                "UserData": user_data(fav, plays, rating),
-            })));
-        }
-        return Ok(None);
+    // Each branch is a direct canonical-public-id lookup served by the unique
+    // `public_id` index. Cost does not depend on an alphabetical rank and no
+    // bounded listing is scanned in memory. Retired identities are not items.
+    if let Some(value) = song_by_id(pool, account, id).await? {
+        return Ok(Some(value));
     }
-    // Release album?
-    let releases = albums(pool, account, None, None, MAX_LIMIT, 0).await?;
-    let release =
-        sqlx::query_scalar::<_, Uuid>("SELECT public_id FROM release WHERE public_id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
-    if release.is_some() {
-        let target = id32(id);
-        if let Some(value) = releases.into_iter().find(|value| value["Id"] == target) {
-            return Ok(Some(value));
-        }
+    if let Some(value) = album_by_id(pool, id).await? {
+        return Ok(Some(value));
     }
-    // Artist?
-    let artist: Option<(Uuid,)> =
-        sqlx::query_as("SELECT public_id FROM artist WHERE public_id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await
-            .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
-    if artist.is_some() {
-        let all = artists(pool, None, None, MAX_LIMIT, 0).await?;
-        let target = id32(id);
-        if let Some(value) = all.into_iter().find(|value| value["Id"] == target) {
-            return Ok(Some(value));
-        }
-    }
-    Ok(None)
+    artist_by_id(pool, id).await
 }
 
 fn library_query(params: &HashMap<String, String>, key: &str, default: i64) -> i64 {
@@ -1161,12 +1200,18 @@ pub async fn playlist_detail(
         .iter()
         .map(|entry| entry.track.as_uuid())
         .collect();
-    let mut songs = Vec::new();
-    for track_id in ids {
-        if let Ok(Some(value)) = item_by_id(api.pool(), identity.account, track_id).await {
-            songs.push(value);
-        }
-    }
+    // One indexed query for every entry, then reassemble in playlist order.
+    // Repeated Tracks therefore keep their separate occurrence positions and
+    // missing/retired entries are omitted without breaking the remaining order.
+    let songs_by_id = match songs_by_track_ids(api.pool(), identity.account, &ids).await {
+        Ok(songs) => songs,
+        Err(response) => return response,
+    };
+    let songs: Vec<Value> = detail
+        .entries
+        .iter()
+        .filter_map(|entry| songs_by_id.get(&entry.track.as_uuid()).cloned())
+        .collect();
     Json(json!({
         "Id": id32(detail.summary.public_id.as_uuid()),
         "Name": detail.summary.title,

@@ -5,13 +5,18 @@
 //! Export is a portable document. Unresolved legacy references stay reviewable.
 
 use axum::Json;
+use axum::body::{Body, Bytes};
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
+use axum::response::Response;
+use futures_util::stream;
 use melodee_domain::jobs::{JobId, JobKind};
 use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::sync::{Arc, OnceLock};
+use tokio::sync::{Semaphore, mpsc};
 
 use super::{ApiError, Authenticated, MAX_PAGE_SIZE, path_id, system_now_ms};
 use crate::http::AppState;
@@ -197,16 +202,6 @@ impl From<ApplyOutcome> for ApplyResponse {
     }
 }
 
-/// Export response.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct ExportResponse {
-    /// Portable document.
-    pub document: UserStateDocument,
-    /// SHA-256 of the canonical document.
-    pub digest: String,
-}
-
 /// Unresolved DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -340,22 +335,58 @@ fn page_limit(limit: Option<u32>, default: u32) -> Result<u32, ApiError> {
     Ok(limit)
 }
 
+/// Concurrent whole-state export admission bound.
+static EXPORT_SLOTS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+
 /// `GET /api/v1/user-state/export`
+///
+/// Streams the complete document with a bounded producer/consumer channel. The
+/// wire shape is unchanged; a slow or disconnected client applies backpressure
+/// and releases the producer transaction and database connection.
 pub async fn export(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
-) -> Result<Json<ExportResponse>, ApiError> {
+) -> Result<Response, ApiError> {
     let api = api(&state)?;
+    let slots = EXPORT_SLOTS
+        .get_or_init(|| Arc::new(Semaphore::new(2)))
+        .clone();
+    let permit = slots
+        .try_acquire_owned()
+        .map_err(|_| ApiError::unavailable("too many concurrent exports; retry shortly"))?;
     let instance = instance_id(api.public_base_url());
-    let (document, digest) = portability::export(
-        api.pool(),
-        authenticated.account.public_id().as_uuid(),
-        &instance,
-        now(),
-    )
-    .await
-    .map_err(map_store)?;
-    Ok(Json(ExportResponse { document, digest }))
+    let pool = api.pool().clone();
+    let account = authenticated.account.public_id().as_uuid();
+    let now_ms = system_now_ms();
+    let (tx, rx) = mpsc::channel::<Result<Vec<u8>, String>>(4);
+    let error_tx = tx.clone();
+    tokio::spawn(async move {
+        let _permit = permit;
+        if let Err(error) = portability::stream_export(
+            &pool,
+            account,
+            &instance,
+            Timestamp::from_millis(now_ms),
+            tx,
+        )
+        .await
+        {
+            let _ = error_tx.send(Err(error)).await;
+        }
+    });
+    let body = Body::from_stream(stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| {
+            let item = item.map(Bytes::from).map_err(std::io::Error::other);
+            (item, rx)
+        })
+    }));
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CACHE_CONTROL, "no-store")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .body(body)
+        .map_err(|_| ApiError::unavailable("export response could not be constructed"))
 }
 
 /// `POST /api/v1/user-state/import/preview`
@@ -470,6 +501,7 @@ pub async fn apply(
         body.plan_revision,
         body.limit.unwrap_or(portability::DEFAULT_BATCH),
         now(),
+        None,
     )
     .await
     .map_err(map_store)?;

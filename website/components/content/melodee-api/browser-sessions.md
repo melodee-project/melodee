@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.0.1</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.1.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Melodee uses one session engine with two credential presentations. Which one you
@@ -19,6 +19,27 @@ get is decided by the request headers, never by a JavaScript-settable field.
 
 Rationale and alternatives are recorded in
 [ADR 0009](https://github.com/melodee-project/melodee/blob/main/api/design/adr/0009-browser-session-boundary.md).
+
+## What the API advertises
+
+`GET /api/v1/capabilities` (authenticated) returns `authentication` to describe
+which credential presentations a client may use:
+
+| Value | Meaning |
+|---|---|
+| `bearer` | Opaque interactive session or scoped automation token in `Authorization`; native clients such as the CLI, Android and Meloamp |
+| `cookie` | API-owned `HttpOnly` browser session cookie; mutations also need `X-CSRF-Token` and the same `Origin` |
+
+Public routes are not listed because they need no credential: the health and
+liveness probes, `GET /api/v1/openapi.json`, `GET /api/v1/artworks/*`,
+`GET /api/v1/public/*` and the documented public `/api/v1/auth/*` sign-in
+operations. The values match the `bearerAuth` and `cookieAuth` security schemes in
+the published OpenAPI artifact (which also marks per-operation requirements), and
+`api/tests/api_v1.rs` asserts the advertisement instead of inferring it.
+
+Both presentations use one session engine, so an account can sign in through the
+browser and also use a scoped native credential; the API never treats the
+advertised list as an authorization decision.
 
 ## Browser rules
 

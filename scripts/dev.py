@@ -22,26 +22,74 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import provenance  # noqa: E402  (repository-local build provenance helper)
+
 ROOT = Path(__file__).resolve().parent.parent
 DEV = ROOT / "dev"
-ENV_FILE = DEV / "dev.env"
+ENV_FILE = Path(os.environ.get("MELODEE_DEV_ENV_FILE") or DEV / "dev.env")
 COMPOSE_FILE = ROOT / "compose.dev.yaml"
+
+
+def read_env() -> dict[str, str]:
+    values: dict[str, str] = {}
+    if not ENV_FILE.exists():
+        return values
+    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value.strip()
+    return values
+
+
+# The private dev.env is the durable source for the project namespace and
+# loopback ports. A command-line environment value still wins for one-off
+# overrides, but a plain `./scripts/dev status` must probe the ports the stack
+# actually uses (previously it fell back to 8443/8025 and reported a healthy
+# stack as unreachable).
+_SETTINGS = read_env()
 # A dedicated development namespace and non-conflicting ports can be selected
 # without touching an existing installation:
 #   MELODEE_DEV_PROJECT=melodee-baseline MELODEE_DEV_EDGE_PORT=9443 \
 #   MELODEE_DEV_MAILPIT_PORT=9025 ./scripts/dev up
-PROJECT = os.environ.get("MELODEE_DEV_PROJECT") or "melodee-dev"
-IMAGE_PREFIX = os.environ.get("MELODEE_DEV_IMAGE_PREFIX") or PROJECT
+PROJECT = (
+    os.environ.get("MELODEE_DEV_PROJECT")
+    or _SETTINGS.get("COMPOSE_PROJECT_NAME")
+    or "melodee-dev"
+)
+IMAGE_PREFIX = (
+    os.environ.get("MELODEE_DEV_IMAGE_PREFIX")
+    or _SETTINGS.get("MELODEE_DEV_IMAGE_PREFIX")
+    or PROJECT
+)
 DEFAULT_HOST = "melodee.localhost"
-EDGE_PORT = int(os.environ.get("MELODEE_DEV_EDGE_PORT") or 8443)
-MAILPIT_PORT = int(os.environ.get("MELODEE_DEV_MAILPIT_PORT") or 8025)
+EDGE_PORT = int(
+    os.environ.get("MELODEE_DEV_EDGE_PORT")
+    or _SETTINGS.get("MELODEE_DEV_EDGE_PORT")
+    or 8443
+)
+MAILPIT_PORT = int(
+    os.environ.get("MELODEE_DEV_MAILPIT_PORT")
+    or _SETTINGS.get("MELODEE_DEV_MAILPIT_PORT")
+    or 8025
+)
 # Component source locations inside this repository. The environment overrides
 # stay for a renamed checkout directory; no source lives outside this repository.
 COMPONENTS = {
-    "api": Path(os.environ.get("MELODEE_API_SRC") or ROOT / "api"),
-    "admin-ui": Path(os.environ.get("MELODEE_ADMIN_UI_SRC") or ROOT / "admin-ui"),
-    "auth-ui": Path(os.environ.get("MELODEE_AUTH_UI_SRC") or ROOT / "auth-ui"),
-    "cli": Path(os.environ.get("MELODEE_CLI_SRC") or ROOT / "cli"),
+    "api": Path(os.environ.get("MELODEE_API_SRC") or _SETTINGS.get("MELODEE_API_SRC") or ROOT / "api"),
+    "admin-ui": Path(
+        os.environ.get("MELODEE_ADMIN_UI_SRC")
+        or _SETTINGS.get("MELODEE_ADMIN_UI_SRC")
+        or ROOT / "admin-ui"
+    ),
+    "auth-ui": Path(
+        os.environ.get("MELODEE_AUTH_UI_SRC")
+        or _SETTINGS.get("MELODEE_AUTH_UI_SRC")
+        or ROOT / "auth-ui"
+    ),
+    "cli": Path(os.environ.get("MELODEE_CLI_SRC") or _SETTINGS.get("MELODEE_CLI_SRC") or ROOT / "cli"),
 }
 SERVICES = {
     "api": "api",
@@ -97,7 +145,8 @@ def run(
         fail(f"command failed ({error.returncode}): {' '.join(command)}")
 
 
-def compose(*args: str, capture: bool = False, check: bool = True) -> subprocess.CompletedProcess[str]:
+def compose(*args: str, capture: bool = False, check: bool = True,
+            env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     return run(
         [
             "docker",
@@ -112,28 +161,12 @@ def compose(*args: str, capture: bool = False, check: bool = True) -> subprocess
         ],
         capture=capture,
         check=check,
+        env=env,
     )
 
 
-def git_revision(repo: Path | None = None) -> str:
-    """Revision of the single consolidated repository (component paths share it)."""
-    result = run(["git", "-C", str(repo or ROOT), "rev-parse", "HEAD"], capture=True, check=False)
-    if result.returncode != 0:
-        return "unknown"
-    return result.stdout.strip()
-
-
-def read_env() -> dict[str, str]:
-    values: dict[str, str] = {}
-    if not ENV_FILE.exists():
-        return values
-    for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        values[key.strip()] = value.strip()
-    return values
+def image_tag(component: str) -> str:
+    return f"{IMAGE_PREFIX}/{component}:local"
 
 
 def write_private(path: Path, content: str, mode: int = 0o600) -> None:
@@ -229,14 +262,11 @@ def configure(force: bool = False) -> None:
             "MELODEE_DEV_UID": str(uid),
             "MELODEE_DEV_GID": str(gid),
             "MELODEE_DB_PASSWORD": password,
+            "MELODEE_APP_DB_PASSWORD": secrets.token_hex(32),
             "MELODEE_API_SRC": str(COMPONENTS["api"].resolve()),
             "MELODEE_ADMIN_UI_SRC": str(COMPONENTS["admin-ui"].resolve()),
             "MELODEE_AUTH_UI_SRC": str(COMPONENTS["auth-ui"].resolve()),
             "MELODEE_CLI_SRC": str(COMPONENTS["cli"].resolve()),
-            "MELODEE_API_REVISION": git_revision(),
-            "MELODEE_ADMIN_UI_REVISION": git_revision(),
-            "MELODEE_AUTH_UI_REVISION": git_revision(),
-            "MELODEE_CLI_REVISION": git_revision(),
         }
         write_private(ENV_FILE, "".join(f"{key}={value}\n" for key, value in values.items()))
         out(f"wrote {ENV_FILE.relative_to(ROOT)} (mode 0600)")
@@ -304,44 +334,55 @@ def trust_ca() -> None:
     out("installed the development CA in the browser NSS store (~/.pki/nssdb)")
 
 
-def build_manifest() -> dict:
-    contract_hashes = {}
-    for name, path in COMPONENTS.items():
-        # The API owns the artifact at openapi/v1; the consumers vendor it under
-        # contracts/openapi/v1.
-        artifact = path / "contracts/openapi/v1/openapi.json"
-        if not artifact.exists():
-            artifact = path / "openapi/v1/openapi.json"
-        if artifact.exists():
-            digest = run(["sha256sum", str(artifact)], capture=True).stdout.split()[0]
-            contract_hashes[name] = digest
-    images = {}
-    for service in ("api", "admin-ui", "auth-ui", "cli"):
-        tag = f"{IMAGE_PREFIX}/{service}:local"
-        result = run(["docker", "image", "inspect", tag, "--format", "{{.Id}}"], capture=True, check=False)
-        images[service] = result.stdout.strip() if result.returncode == 0 else None
-    return {
-        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "project": PROJECT,
-        "sources": {
-            name: {"path": f"{name}/", "revision": git_revision(), "version": COMPONENT_VERSIONS[name],
-                   "contractSha256": contract_hashes.get(name)}
-            for name, path in COMPONENTS.items()
-        },
-        "thirdParty": {
-            "postgres": "postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3",
-            "nginx": "nginx:1.29.2-alpine@sha256:61e01287e546aac28a3f56839c136b31f590273f3b41187a36f46f6a03bbfe22",
-            "mailpit": "axllent/mailpit:v1.27.8@sha256:6abc8e633df15eaf785cfcf38bae48e66f64beecdc03121e249d0f9ec15f0707",
-        },
-        "images": images,
-    }
+def pinned_services() -> list[str]:
+    """Third-party images pinned by digest in the development topology."""
+    import re
+
+    text = COMPOSE_FILE.read_text(encoding="utf-8")
+    return sorted(set(re.findall(r"image:\s+([^\s]+@sha256:[a-f0-9]{64})", text)))
 
 
-def record_manifest() -> None:
-    manifest = build_manifest()
-    DEV.mkdir(parents=True, exist_ok=True)
-    (DEV / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    out(f"recorded image and source identities in {(DEV / 'build-manifest.json').relative_to(ROOT)}")
+def read_manifest() -> dict | None:
+    path = DEV / "build-manifest.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def warn_if_manifest_is_stale() -> None:
+    """Never let present-but-old images look like the current source contents."""
+    recorded = read_manifest()
+    current = provenance.source_identity()
+    if recorded is None:
+        out("WARNING: no development build manifest; rebuild before trusting the running image identity.")
+        return
+    components = recorded.get("components")
+    if not components:
+        # Older manifests recorded a single revision for every component.
+        source = recorded.get("source") or {}
+        if source.get("sha256") != current["sha256"] or source.get("revision") != current["revision"]:
+            out("")
+            out("WARNING: the development build manifest predates per-component provenance; "
+                "rebuild before trusting the running image identity.")
+            out("")
+        return
+    stale = []
+    for component, entry in sorted(components.items()):
+        source = entry.get("source") or {}
+        current_component = provenance.source_identity(component)
+        if source.get("sha256") != current_component["sha256"] or \
+                source.get("revision") != current_component["revision"]:
+            stale.append((component, source.get("sha256"), current_component["sha256"]))
+    if stale:
+        out("")
+        out("WARNING: these development images were built from different source contents:")
+        for component, recorded_sha, current_sha in stale:
+            out(f"         {component:9} recorded {recorded_sha}  current {current_sha}")
+        out("         Rebuild each affected component with `./scripts/dev rebuild <component>`.")
+        out("")
 
 
 def existing_images() -> set[str]:
@@ -357,11 +398,48 @@ def existing_images() -> set[str]:
 def build(components: list[str] | None = None) -> None:
     step("Building first-party images from repository-local component sources")
     targets = components or list(SERVICES)
-    args = ["build"]
+    entries = {}
     for component in targets:
-        args.append(SERVICES[component])
-    compose(*args)
-    record_manifest()
+        identity = provenance.source_identity(component)
+        if identity["dirty"]:
+            out(f"NOTE: development build of {component} from {identity['state']} sources; "
+                f"recording dirty=true, {identity['dirtyFileCount']} changed path(s), "
+                f"source {identity['sha256']}")
+        env = os.environ.copy()
+        env.update(
+            MELODEE_SOURCE_REVISION=identity["revision"],
+            MELODEE_SOURCE_DIRTY="true" if identity["dirty"] else "false",
+            MELODEE_SOURCE_SHA256=identity["sha256"],
+        )
+        compose("build", SERVICES[component], env=env)
+        after = provenance.source_identity(component)
+        changed = after["sha256"] != identity["sha256"]
+        if changed:
+            out(f"WARNING: {component} sources changed during the build; recording the "
+                f"build-time identity {identity['sha256']} (current {after['sha256']}).")
+        try:
+            entry = provenance.build_manifest(component, image_tag(component), identity=identity)
+        except provenance.ProvenanceError as error:
+            fail(f"{component}: {error}", "the image was built but its provenance could not be verified")
+        entry["source"]["changedDuringBuild"] = changed
+        if changed:
+            entry["source"]["sha256AfterBuild"] = after["sha256"]
+        entries[component] = entry
+    manifest = {
+        "schema": "melodee-dev-build-manifest/3",
+        "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "project": PROJECT,
+        "mode": "development",
+        "sources": {component: entry["source"] for component, entry in entries.items()},
+        "components": entries,
+        "pinnedServices": pinned_services(),
+    }
+    DEV.mkdir(parents=True, exist_ok=True)
+    (DEV / "build-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    out(f"recorded exact source content identity and image labels in "
+        f"{(DEV / 'build-manifest.json').relative_to(ROOT)}")
+    if any(entry["source"]["dirty"] for entry in entries.values()):
+        out("development image is explicitly marked dirty; candidate builds reject these inputs")
 
 
 def migrate() -> None:
@@ -369,10 +447,16 @@ def migrate() -> None:
     compose("run", "--rm", "migrate", capture=False)
 
 
+def admin_database_url() -> str:
+    values = read_env()
+    return f"postgres://melodee:{values['MELODEE_DB_PASSWORD']}@postgres:5432/melodee"
+
+
 def register_volume() -> None:
     step("Registering the development Storage Volume")
     result = compose(
-        "run", "--rm", "api", "storage", "init",
+        "run", "--rm", "-e", f"MELODEE_DATABASE_URL={admin_database_url()}",
+        "api", "storage", "init",
         "--name", "Development library",
         "--kind", "local",
         "--mount", "/media/library",
@@ -396,10 +480,58 @@ def wait_for(url: str, *, timeout: int = 120, expect: int = 200) -> None:
     fail(f"{url} did not return HTTP {expect} within {timeout}s", "inspect `./scripts/dev logs api`")
 
 
+def ensure_app_credential() -> None:
+    """Make the developer stack use the same restricted role as the composed product.
+
+    An existing dev.env (or database) predates credential separation. Add an
+    independent application secret and, when PostgreSQL is already running,
+    create/update the role without deleting data or printing either secret.
+    """
+    values = read_env()
+    if not values:
+        return
+    password = values.get("MELODEE_APP_DB_PASSWORD")
+    if not password:
+        password = secrets.token_hex(32)
+        values["MELODEE_APP_DB_PASSWORD"] = password
+        write_private(ENV_FILE, "".join(f"{key}={value}\n" for key, value in values.items()))
+        out("added an independent application database credential to dev.env")
+    running = compose("ps", "--status", "running", "--services", capture=True,
+                      check=False).stdout
+    if "postgres" not in running.split():
+        return
+    sql = f"""
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'melodee_app') THEN
+    CREATE ROLE melodee_app LOGIN;
+  END IF;
+END
+$$;
+ALTER ROLE melodee_app WITH LOGIN PASSWORD '{password}'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE ALL ON DATABASE melodee FROM melodee_app;
+GRANT CONNECT, TEMPORARY ON DATABASE melodee TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO melodee_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO melodee_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO melodee_app;
+"""
+    compose("exec", "-T", "postgres", "psql", "-U", "melodee", "-d", "melodee",
+            "-v", "ON_ERROR_STOP=1", "-c", sql, capture=True)
+
+
 def up(no_build: bool = False) -> None:
     require_ports()
     if not ENV_FILE.exists():
         configure()
+    ensure_app_credential()
     if not no_build:
         present = existing_images()
         missing = [component for component in SERVICES if component not in present]
@@ -408,6 +540,7 @@ def up(no_build: bool = False) -> None:
             build(missing)
         else:
             out("all first-party images are present; use `./scripts/dev build <component>` to rebuild")
+            warn_if_manifest_is_stale()
     migrate()
     register_volume()
     step("Starting services")
@@ -436,6 +569,7 @@ def out_status() -> None:
 
 def status() -> None:
     compose("ps")
+    warn_if_manifest_is_stale()
     host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
     ca = DEV / "secrets/ca/dev-ca.crt"
     if not ca.exists():
@@ -472,13 +606,15 @@ def stop() -> None:
 
 
 def start() -> None:
+    ensure_app_credential()
     compose("start")
     status()
 
 
 def bootstrap(name: str, reset: bool = False) -> None:
     step("Creating the first administrator and one-time challenge")
-    args = ["run", "--rm", "api", "bootstrap", "--name", name]
+    args = ["run", "--rm", "-e", f"MELODEE_DATABASE_URL={admin_database_url()}",
+            "api", "bootstrap", "--name", name]
     if reset:
         args.append("--reset")
     compose(*args)
@@ -513,7 +649,15 @@ def reset(yes: bool) -> None:
 
 
 def cli_command(args: list[str]) -> None:
-    compose("run", "--rm", "--profile", "tools", "cli", *args)
+    # --profile is a global Compose flag and must precede the `run`
+    # subcommand; `compose run --profile ...` fails with "unknown flag".
+    # Like the production `./melodee` launcher (system.py cli), inject the
+    # TLS-validated dev origin so the documented `./scripts/dev cli <args>`
+    # works against the dev stack without every caller repeating --server.
+    if "--server" not in args:
+        host = read_env().get("MELODEE_DEV_HOSTNAME", DEFAULT_HOST)
+        args = ["--server", f"https://{host}:{EDGE_PORT}", *args]
+    compose("--profile", "tools", "run", "--rm", "cli", *args)
 
 
 def main(argv: list[str]) -> int:

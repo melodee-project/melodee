@@ -3,23 +3,23 @@
   "repository": "https://github.com/melodee-project/melodee",
   "artifact": "contracts/openapi/v1/openapi.json",
   "upstreamArtifact": "openapi/v1/openapi.json",
-  "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a",
-  "upstreamCommitDate": "2026-12-01T05:58:37-06:00",
-  "upstreamBlobSha": "f43ae7e1f7f70e394ac4c048d02384aa39ca89a6",
-  "artifactSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281",
-  "artifactBytes": 440301,
+  "upstreamCommit": null,
+  "upstreamCommitDate": null,
+  "upstreamBlobSha": null,
+  "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
+  "artifactBytes": 512900,
   "openapi": "3.1.0",
-  "contractVersion": "1.0.1",
+  "contractVersion": "1.1.0",
   "contractTitle": "Melodee Native API",
   "apiMajor": "1",
   "releaseStatus": "remediation-candidate",
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "surface": {
-    "paths": 159,
-    "operations": 183,
-    "schemas": 214,
-    "administrativeOperations": 76
+    "paths": 176,
+    "operations": 201,
+    "schemas": 247,
+    "administrativeOperations": 90
   },
   "recordedDiscrepancy": {
     "observed": "The design kit recorded OpenAPI 1.0.0 with git blob SHA 83f7ea2bbf113a10ab1d6c9bba334416aaed7017, while prior project work reported 1.6.2 and 1.8.0.",
@@ -33,7 +33,9 @@
   "notes": [
     "The artifact is vendored byte-for-byte from the authoritative repository artifact api/openapi/v1/openapi.json; do not edit it. `make contracts-check` enforces the copy.",
     "The vendored 1.0.1 artifact is the independent-review remediation candidate for the never-published 1.0.0 baseline: public-share pagination now uses opaque composite string cursors, a metadata open starts a bounded playback-authorization window reported as playbackExpiresAtMillis, and ShareRecipientItem exposes the optional discNumber. Publication and production qualification remain separate.",
-    "The served artifact and X-Melodee-API-Version header are asserted by the API test suite; this repository's drift gate asserts the vendored bytes, version, surface and generated types."
+    "The served artifact and X-Melodee-API-Version header are asserted by the API test suite; this repository's drift gate asserts the vendored bytes, version, surface and generated types.",
+    "v1.0.1 remediation candidate extended with the PROD-01..07 administration operations: account provisioning invitations, canonical edit contracts, self-contained Artist/Track detail, full-catalog Track filters, native search continuation, asset/merge-journal/owner-artwork reads, and explicit prune/cache/reassess/correction-import request and response bodies. Still unpublished and unqualified.",
+    "1.0.1 remediation candidate extended with the SEC-28/SEC-31 security-lifecycle operations: GET /api/v1/admin/auth/mail-diagnostics (capability admin_accounts, bounded redacted delivery health) and DELETE /api/v1/auth/contacts/{contact_id} (recent-auth contact retirement with last-usable-path protection and pending-link invalidation). Surface is now 176 paths, 201 operations, 246 schemas. Still unpublished and unqualified."
   ],
   "upstreamWorktreeNote": "The pre-consolidation upstream worktree note is superseded. The vendored bytes are byte-identical to api/openapi/v1/openapi.json, verified by scripts/contracts.py.",
   "sourcePath": "api/openapi/v1/openapi.json",
@@ -43,5 +45,6 @@
     "componentPath": "admin-ui",
     "baselineTag": "v1.0.0",
     "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
-  }
+  },
+  "sourceRevisionNote": "The consolidated repository is the content origin. The artifact identity is its SHA-256 plus the tested candidate commit recorded in the private execution evidence; no pre-consolidation upstream commit describes these bytes."
 }

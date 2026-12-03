@@ -12,8 +12,8 @@
 
 PYTHON ?= python3
 
-.PHONY: help check check-ci check-fast test static lint contracts contracts-check versions \
-        website website-check legacy-archive
+.PHONY: help check check-ci check-fast test static lint contracts contracts-check \
+        contracts-generate versions website website-check legacy-archive
 
 help:
 	@printf 'Melodee repository make targets\n\n'
@@ -24,6 +24,7 @@ help:
 	@printf '  make static         Markdown link and nginx configuration checks\n'
 	@printf '  make lint           ruff and shellcheck over distribution tooling\n'
 	@printf '  make contracts      re-vendor the authoritative OpenAPI artifact\n'
+	@printf '  make contracts-generate  validate, re-vendor and regenerate every consumer artifact\n'
 	@printf '  make contracts-check  fail on contract drift\n'
 	@printf '  make versions       one product and per-component version consistency\n'
 	@printf '  make website        Docusaurus production build with verification\n\n'
@@ -50,6 +51,9 @@ lint:
 
 contracts:
 	$(PYTHON) scripts/contracts.py sync
+
+contracts-generate:
+	$(PYTHON) scripts/contracts.py generate
 
 contracts-check:
 	$(PYTHON) scripts/contracts.py check

@@ -16,13 +16,41 @@ describe("installation bootstrap", () => {
     renderAt("/auth/bootstrap");
     expect(await screen.findByText(/already set up/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/Bootstrap challenge/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to sign in" })).toHaveAttribute(
+      "href",
+      "/auth/login",
+    );
+    expect(
+      screen.getByRole("link", { name: "Review sign-in readiness" }),
+    ).toHaveAttribute("href", "/auth/account");
+  });
+
+  it("explains mail and storage prerequisites before the owner signs out", async () => {
+    mockApi(async () => undefined, {
+      auth: {
+        bootstrap: "pending",
+        magicLink: { enabled: false },
+        recovery: { enabled: false },
+        passkey: { enabled: true, protectedStorageWritable: false },
+      },
+    });
+    renderAt("/auth/bootstrap");
+    expect(await screen.findByText("Before you sign out")).toBeInTheDocument();
+    expect(screen.getByText(/Email delivery is not configured/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/no writable protected storage volume/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/no universal bypass when every method is lost/i),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Bootstrap challenge/i)).toBeInTheDocument();
   });
 
   it("explains the operator step when no challenge is pending", async () => {
     mockApi(async () => undefined, { auth: { bootstrap: "uninitialized" } });
     renderAt("/auth/bootstrap");
     expect(
-      await screen.findByText(/must run the local Melodee installation setup command/i),
+      await screen.findByText(/python3 scripts\/system\.py bootstrap/i),
     ).toBeInTheDocument();
   });
 
@@ -84,5 +112,12 @@ describe("installation bootstrap", () => {
     await userEvent.click(screen.getByRole("button", { name: "Complete bootstrap" }));
     expect(await screen.findByText(/already set up/i)).toBeInTheDocument();
     expect(window.location.pathname).toBe("/auth/bootstrap");
+    expect(screen.queryByLabelText(/Bootstrap challenge/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Review sign-in readiness" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Complete bootstrap" }),
+    ).not.toBeInTheDocument();
   });
 });

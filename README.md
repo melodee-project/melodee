@@ -12,9 +12,13 @@ documentation and system qualification.
 
 > **Consolidated 1.0.0 engineering baseline — not production-qualified.**
 > `1.0.0` is the source-control baseline for the consolidated repository, not a
-> public release. Published component images, compatible runtime contracts,
-> installation qualification and the open independent-review remediation backlog
-> remain release blockers. See [status](design/STATUS.md) before attempting deployment.
+> public release. No component image is published for this revision. The
+> remediation branch adds immutable **local candidate** builds, first-run storage
+> registration, backup/restore and migration qualification evidence, but a
+> published/qualified release, compatible published runtime contracts and the
+> remaining independent-review backlog are still blockers. See
+> [status](design/STATUS.md) and
+> [qualification evidence](design/evidence/qualification/) before attempting deployment.
 > The established C# implementation remains at [melodee-net](https://github.com/melodee-project/melodee-net).
 > Do not use this repository to upgrade a legacy database or media library in place.
 
@@ -71,19 +75,15 @@ without a qualified lock, image pins or readable TLS material so a broken
 installation can be inspected and shut down. `install --resume` continues a
 partially created project instead of adopting or deleting existing resources.
 
-The first-install helper applies the initial schema explicitly. Subsequent
-starts use `docker compose up -d` with the local configuration and current
-schema. Visit `https://<your-host>/auth/bootstrap` to complete the one-time
-challenge and establish a durable sign-in method. Register the mounted Storage
-Volume with the API's operator command before importing media, and confirm
-readiness:
+`install` applies the initial schema, proves the non-root API can write the
+mounted storage, registers `/media/library` as the first Storage Volume, starts
+the stack and waits for `/readyz`; `install --resume` continues a partial install
+without adopting foreign resources. Visit
+`https://<your-host>/auth/bootstrap` to complete the one-time challenge and
+establish a durable sign-in method. Storage permissions are group-shared (mode
+2770 with `MELODEE_STORAGE_GID`); see [configuration](docs/configuration.md).
 
-```sh
-docker compose -p "$COMPOSE_PROJECT_NAME" run --rm api \
-  storage init --name 'Library' --mount /media/library
-curl -fsS https://<your-host>/readyz   # storage must report "ok"
-``` The CLI launcher runs the
-pinned CLI image using the same public HTTPS origin:
+The CLI launcher runs the pinned CLI image using the same public HTTPS origin:
 
 ```sh
 ./melodee --help
@@ -121,6 +121,7 @@ release installation.
 | --- | --- |
 | [Installation](docs/installation.md) | [Design entry point](design/README.md) |
 | [Local development](docs/development-local.md) | [Local dev qualification](design/evidence/local-dev/qualification-2026-12-01.md) |
+| [Candidate / recovery / migration qualification](design/evidence/qualification/) |
 | [Configuration and storage](docs/configuration.md) | [Architecture](design/ARCHITECTURE.md) |
 | [Command line](docs/cli.md) | [Runtime contracts](design/COMPONENT-CONTRACTS.md) |
 | [Operations and troubleshooting](docs/operations.md) | [Roadmap and acceptance](design/ROADMAP.md) |

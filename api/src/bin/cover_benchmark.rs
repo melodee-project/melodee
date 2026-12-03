@@ -142,8 +142,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let started = Instant::now();
             let variant =
                 artwork::variant(db.pool(), record.public_id, record.revision, size).await?;
-            let path = volume.object_path(&variant.relative_path)?;
-            let bytes = std::fs::read(path)?;
+            let bytes = volume.read_object(&variant.relative_path)?;
             cold.push((started.elapsed().as_secs_f64() * 1000.0, bytes.len()));
         }
     }
@@ -153,8 +152,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let started = Instant::now();
             let variant =
                 artwork::variant(db.pool(), record.public_id, record.revision, size).await?;
-            let path = volume.object_path(&variant.relative_path)?;
-            let bytes = std::fs::read(path)?;
+            let bytes = volume.read_object(&variant.relative_path)?;
             warm.push((started.elapsed().as_secs_f64() * 1000.0, bytes.len()));
         }
     }

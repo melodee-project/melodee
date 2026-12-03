@@ -20,6 +20,7 @@ import {
 } from "@mantine/core";
 import { ApiError, isReauthenticationRequired } from "../api/client";
 import {
+  AUTOMATION_SCOPES,
   issueAutomationToken,
   listAutomationTokens,
   revokeAutomationToken,
@@ -30,6 +31,7 @@ import type {
   AutomationTokenIssued,
 } from "../api/account";
 import { accountErrorMessage } from "../features/auth/messages";
+import { describeScope } from "../features/device/scopes";
 import { useSessionResource } from "../features/session/useSessionResource";
 import { useStepUp } from "../features/step-up/useStepUp";
 import {
@@ -41,56 +43,7 @@ import {
 
 const CONTINUATION = "/auth/account/automation";
 
-const SCOPE_DETAILS: Readonly<
-  Record<AutomationScope, { label: string; description: string; elevated: boolean }>
-> = {
-  "catalog.read": {
-    label: "Read the music catalog",
-    description: "Browse artists, releases, tracks and search results.",
-    elevated: false,
-  },
-  "catalog.favorite.write": {
-    label: "Change favorites",
-    description: "Add or remove this account's favorite tracks.",
-    elevated: false,
-  },
-  "playback.report": {
-    label: "Report playback",
-    description: "Send play events that update listening history and statistics.",
-    elevated: false,
-  },
-  "reporting.read": {
-    label: "Read reports",
-    description: "Read aggregate catalog, ingestion, provider and quality reports.",
-    elevated: true,
-  },
-  "operations.read": {
-    label: "Read operations",
-    description:
-      "Read jobs, schedules, storage and operational status. Requires the matching account capability.",
-    elevated: true,
-  },
-  "operations.write": {
-    label: "Change operations",
-    description:
-      "Start, cancel or retry jobs and change operational controls. Requires the matching account capability.",
-    elevated: true,
-  },
-  "catalog.admin.read": {
-    label: "Read catalog administration",
-    description:
-      "Read administrative catalog review data. Requires the matching account capability.",
-    elevated: true,
-  },
-  "catalog.admin.write": {
-    label: "Change catalog administration",
-    description:
-      "Apply administrative catalog changes. Requires the matching account capability.",
-    elevated: true,
-  },
-};
-
-const SCOPES = Object.keys(SCOPE_DETAILS) as AutomationScope[];
+const SCOPES: readonly AutomationScope[] = AUTOMATION_SCOPES;
 
 const EXPIRY_OPTIONS = [
   { value: "7", label: "7 days" },
@@ -414,7 +367,8 @@ export function AutomationPage() {
               </Text>
               <List listStyleType="none" spacing={8}>
                 {SCOPES.map((scope) => {
-                  const detail = SCOPE_DETAILS[scope];
+                  const detail = describeScope(scope);
+                  if (!detail) return null;
                   return (
                     <List.Item key={scope}>
                       <Checkbox

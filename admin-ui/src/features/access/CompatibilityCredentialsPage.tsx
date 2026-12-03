@@ -103,7 +103,7 @@ export function CompatibilityCredentialsPage() {
     <>
       <PageHeader
         title="Compatibility Credentials"
-        description="Manage per-device OpenSubsonic and Jellyfin credentials for your account. The secret is shown once and stored only as a digest by the API."
+        description="Manage per-device OpenSubsonic and Jellyfin credentials for your account. The secret is shown once; Melodee keeps only a non-reversible verification value."
         actions={
           <Button
             icon={<IconRefresh size={15} />}
@@ -187,7 +187,7 @@ export function CompatibilityCredentialsPage() {
               }
               allowDeselect={false}
             />
-            <small>OpenSubsonic is the UI label for the API enum value subsonic.</small>
+            <small>OpenSubsonic devices connect with the “subsonic” protocol.</small>
           </div>
           <div className="field">
             <label htmlFor="compat-label">

@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Group,
+  Modal,
   Paper,
   Stack,
   Table,
@@ -13,7 +14,8 @@ import {
   Title,
 } from "@mantine/core";
 import { ApiError, isReauthenticationRequired } from "../api/client";
-import { enrollContact, listContacts } from "../api/account";
+import { enrollContact, listContacts, retireContact } from "../api/account";
+import type { Contact } from "../api/account";
 import { accountErrorMessage } from "../features/auth/messages";
 import { useSessionResource } from "../features/session/useSessionResource";
 import { useStepUp } from "../features/step-up/useStepUp";
@@ -46,6 +48,7 @@ export function ContactsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<Contact | null>(null);
 
   const add = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -95,6 +98,55 @@ export function ContactsPage() {
       );
     } catch (failure) {
       setError(contactActionMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const retire = async () => {
+    if (!confirm || busy) return;
+    const target = confirm;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      try {
+        await retireContact(target.id);
+      } catch (failure) {
+        if (!isReauthenticationRequired(failure)) throw failure;
+        // Close the consequence dialog before the step-up prompt so only one
+        // confirmation surface is on screen.
+        setConfirm(null);
+        const outcome = await promptStepUp(CONTINUATION);
+        if (outcome !== "stepped_up") return;
+        await retireContact(target.id);
+      }
+      setNotice(
+        "Contact removed. It can no longer receive sign-in or recovery links, and any pending link for it is no longer valid.",
+      );
+      setConfirm(null);
+      resource.reload();
+    } catch (failure) {
+      if (
+        failure instanceof ApiError &&
+        failure.status === 409 &&
+        failure.code === "last_usable_path"
+      ) {
+        setError(
+          "This is the last usable sign-in path. Add and verify another email address, passkey or linked identity before removing it.",
+        );
+        setConfirm(null);
+      } else if (failure instanceof ApiError && failure.status === 404) {
+        setError("That contact is no longer available. Reload the list and try again.");
+        setConfirm(null);
+        resource.reload();
+      } else {
+        setError(
+          failure instanceof ApiError
+            ? accountErrorMessage(failure)
+            : "The contact could not be removed. Try again.",
+        );
+      }
     } finally {
       setBusy(false);
     }
@@ -160,32 +212,44 @@ export function ContactsPage() {
                     </Table.Td>
                     <Table.Td>
                       <Badge
-                        color={contact.verified ? "teal" : "yellow"}
-                        variant="light"
+                        color={contact.verified ? "teal.9" : "yellow.9"}
+                        variant="filled"
+                        autoContrast
                       >
                         {contact.verified ? "Verified" : "Unverified"}
                       </Badge>
                     </Table.Td>
                     <Table.Td>
-                      {!contact.verified && (
+                      <Group gap="xs">
+                        {!contact.verified && (
+                          <Button
+                            size="compact-xs"
+                            variant="light"
+                            disabled={busy}
+                            onClick={() => void resend(contact.email)}
+                          >
+                            Send verification again
+                          </Button>
+                        )}
                         <Button
                           size="compact-xs"
                           variant="light"
+                          color="red"
                           disabled={busy}
-                          onClick={() => void resend(contact.email)}
+                          onClick={() => setConfirm(contact)}
                         >
-                          Send verification again
+                          Remove
                         </Button>
-                      )}
+                      </Group>
                     </Table.Td>
                   </Table.Tr>
                 ))}
               </Table.Tbody>
             </Table>
             <Text size="xs" c="dimmed">
-              Contacts cannot be removed from this page because the published API does
-              not provide a contact-removal operation. Ask the server operator if an
-              address must be removed.
+              Removing a contact requires a recent sign-in. Pending sign-in and recovery
+              links for that address stop working, and the server refuses to remove your
+              last usable sign-in path.
             </Text>
           </Stack>
         </Paper>
@@ -216,6 +280,35 @@ export function ContactsPage() {
           </Stack>
         </form>
       </Paper>
+
+      <Modal
+        opened={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title="Remove this contact?"
+        centered
+      >
+        <Stack gap="md">
+          <Text size="sm">
+            {confirm?.email} will no longer be able to receive Melodee sign-in, recovery
+            or verification links. Any pending one-time link for this address stops
+            working immediately. Other verified methods remain unless the server refuses
+            because this is your last usable sign-in path.
+          </Text>
+          {confirm && !confirm.verified && (
+            <Text size="sm" c="dimmed">
+              This address was never verified, so it is not currently a sign-in path.
+            </Text>
+          )}
+          <Group justify="flex-end">
+            <Button variant="subtle" onClick={() => setConfirm(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button color="red" onClick={() => void retire()} loading={busy}>
+              Remove contact
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
     </Stack>
   );
 }

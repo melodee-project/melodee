@@ -12,17 +12,21 @@
 //! S1-05 work, once there is an authorized contract to serve.
 
 pub mod accounts;
+pub mod artworks;
 pub mod bootstrap;
 pub mod catalog;
 pub mod compat;
 pub mod correction;
+pub mod editing;
 pub mod favorites;
 pub mod fingerprint;
 pub mod history;
 pub mod ingest;
+pub mod invitations;
 pub mod jobs;
 pub mod legacy;
 pub mod listener;
+pub mod merge_history;
 pub mod migrate;
 pub mod operations;
 pub mod playlists;
@@ -88,6 +92,8 @@ pub enum StoreError {
     ReservedArtistProtected,
     /// A redirect would create a loop.
     RedirectCycle,
+    /// The catalog commit no longer belongs to the current job attempt.
+    StaleAttempt,
     /// A different effect already owns this operation generation.
     EffectConflict {
         /// Public identifier of the already-committed effect.
@@ -139,6 +145,13 @@ pub enum StoreError {
         /// The already-recorded relative path.
         existing_path: String,
     },
+    /// The change would leave no usable account administrator.
+    LastAdministrator,
+    /// An active account already uses the proposed normalized display name.
+    AccountExists {
+        /// The normalized display name that is already in use.
+        display_name: String,
+    },
     /// The referenced canonical row does not exist.
     NotFound,
 }
@@ -160,6 +173,7 @@ impl StoreError {
             Self::DuplicateAsset { .. } => "store.asset.duplicate",
             Self::ReservedArtistProtected => "store.artist.reserved",
             Self::RedirectCycle => "store.redirect.cycle",
+            Self::StaleAttempt => "store.attempt.stale",
             Self::EffectConflict { .. } => "store.effect.conflict",
             Self::TrackAmbiguous { .. } => "store.track.ambiguous",
             Self::LockConflict { .. } => "store.lock.conflict",
@@ -169,12 +183,15 @@ impl StoreError {
             Self::MergeNotEligible { .. } => "store.merge.not_eligible",
             Self::FingerprintConflict { .. } => "store.fingerprint.conflict",
             Self::LocationConflict { .. } => "store.location.conflict",
+            Self::LastAdministrator => "store.account.last_administrator",
+            Self::AccountExists { .. } => "store.account.exists",
             Self::NotFound => "store.not_found",
         }
     }
 }
 
 impl core::fmt::Display for StoreError {
+    #[allow(clippy::too_many_lines)] // one stable reason per variant, kept together
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Database(error) => write!(formatter, "database error: {error}"),
@@ -220,6 +237,9 @@ impl core::fmt::Display for StoreError {
                 formatter.write_str("the reserved system Artist cannot participate in a merge")
             }
             Self::RedirectCycle => formatter.write_str("the identity redirect would create a loop"),
+            Self::StaleAttempt => {
+                formatter.write_str("the job attempt no longer owns the catalog commit")
+            }
             Self::EffectConflict { existing_effect } => write!(
                 formatter,
                 "this operation generation already committed effect {existing_effect}"
@@ -267,6 +287,12 @@ impl core::fmt::Display for StoreError {
                 formatter,
                 "this asset generation is already recorded at {existing_path}"
             ),
+            Self::LastAdministrator => {
+                formatter.write_str("the change would leave no usable account administrator")
+            }
+            Self::AccountExists { display_name } => {
+                write!(formatter, "an active account already uses {display_name:?}")
+            }
             Self::NotFound => formatter.write_str("referenced canonical row does not exist"),
         }
     }
@@ -328,8 +354,25 @@ impl Database {
     /// # Errors
     /// Returns [`StoreError::Database`] when the URL is invalid or unreachable.
     pub async fn connect(database_url: &str) -> Result<Self, StoreError> {
+        Self::connect_with_max(database_url, 16).await
+    }
+
+    /// Connect with an explicit bounded pool size.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::Database`] when the URL is invalid, unreachable or
+    /// the pool size is zero.
+    pub async fn connect_with_max(
+        database_url: &str,
+        max_connections: u32,
+    ) -> Result<Self, StoreError> {
+        if max_connections == 0 || max_connections > 100 {
+            return Err(StoreError::InvalidInput(
+                "database pool size must be between 1 and 100".to_owned(),
+            ));
+        }
         let pool = sqlx::postgres::PgPoolOptions::new()
-            .max_connections(16)
+            .max_connections(max_connections)
             .connect(database_url)
             .await?;
         Ok(Self { pool })

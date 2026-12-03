@@ -1,14 +1,15 @@
 //! Account contact enrollment and verification (S3-01).
 
 use axum::Json;
-use axum::extract::{Extension, State};
+use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
+use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, require_recent, system_now_ms};
+use super::{ApiError, Authenticated, path_id, require_recent, system_now_ms};
 use crate::auth::AccountId;
-use crate::auth::magic_link::{self, MagicLinkPolicy, MagicLinkPurpose};
+use crate::auth::magic_link::{self, MagicLinkPolicy, MagicLinkPurpose, RetireError};
 use crate::http::AppState;
 
 /// Enroll body.
@@ -129,6 +130,50 @@ pub async fn list(
             })
             .collect(),
     ))
+}
+
+/// `DELETE /api/v1/auth/contacts/{contact_id}`
+///
+/// Retires one of the caller's own contacts. Requires a recent interactive
+/// authentication and refuses to remove the last usable sign-in/recovery path.
+/// Pending one-time links for the retired contact are invalidated in the same
+/// transaction. Another account's contact is indistinguishable from an unknown
+/// id (`404`).
+pub async fn retire(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(contact_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    if authenticated.automation_scopes.is_some() || authenticated.session_id.is_none() {
+        return Err(ApiError::forbidden(
+            "an interactive session is required to manage contacts",
+        ));
+    }
+    require_recent(&authenticated)?;
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    let id = path_id::<kind::Account>(&contact_id, "contact")?;
+    magic_link::retire_contact(
+        api.pool(),
+        AccountId::from_public(authenticated.account.public_id()),
+        id,
+        Timestamp::from_millis(system_now_ms()),
+    )
+    .await
+    .map_err(map_retire_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn map_retire_error(error: RetireError) -> ApiError {
+    match error {
+        RetireError::Store(store) => ApiError::from_store(store),
+        RetireError::NotFound => ApiError::not_found("contact"),
+        RetireError::LastUsablePath => ApiError::conflict(
+            "last_usable_path",
+            "retiring this contact would remove the last usable sign-in path",
+        ),
+    }
 }
 
 /// `POST /api/v1/auth/contacts/verify`

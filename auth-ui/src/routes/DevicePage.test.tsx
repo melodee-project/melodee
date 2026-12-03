@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { errorResponse, mockApi } from "../test/api";
 import { emptyResponse, jsonResponse, renderAt } from "../test/render";
+import { SUPPORTED_SCOPE_IDS, describeScope } from "../features/device/scopes";
 
 const ACCOUNT_A = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT_B = "22222222-2222-4222-8222-222222222222";
@@ -50,9 +51,39 @@ describe("device approval", () => {
     const approve = calls.find((call) => call.url === "/api/v1/auth/device/approve");
     expect(JSON.parse(String(approve?.init?.body))).toEqual({
       userCode: "ABCDEFGH",
+      clientId: "melodee-cli",
+      scopes: ["catalog.read"],
     });
     expect((approve?.init?.headers as Headers).get("X-CSRF-Token")).toBe("csrf-token");
     expect(approve?.init?.credentials).toBe("include");
+  });
+
+  it("reports a grant whose client or scopes changed after review", async () => {
+    mockApi(async (url) => {
+      if (url.startsWith("/api/v1/auth/device/approval")) {
+        return jsonResponse(approval());
+      }
+      if (url === "/api/v1/auth/device/approve") {
+        return errorResponse(
+          422,
+          "invalid_device_request",
+          "the reviewed scopes do not match this grant",
+        );
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/device");
+    await userEvent.type(await screen.findByLabelText(/Device code/i), "ABCD-EFGH");
+    await userEvent.click(screen.getByRole("button", { name: "Look up request" }));
+    await userEvent.click(
+      await screen.findByLabelText(/explicitly consent to grant them/i),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Approve device" }));
+    expect(
+      await screen.findByText(/changed after you reviewed it/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Device approved")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Device code/i)).toBeInTheDocument();
   });
 
   it("denies without consent and does not approve", async () => {
@@ -75,6 +106,7 @@ describe("device approval", () => {
       false,
     );
     expect(screen.getByText(/No credential was issued/i)).toBeInTheDocument();
+    expect(screen.getByText(/denying grants no access/i)).toBeInTheDocument();
   });
 
   it("resets consent and the snapshot when the device code changes", async () => {
@@ -176,7 +208,10 @@ describe("device approval", () => {
     await userEvent.click(screen.getByLabelText(/explicitly consent to grant them/i));
     await userEvent.click(screen.getByRole("button", { name: "Approve device" }));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Confirm it's you")).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { level: 2, name: "Confirm it's you" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByRole("heading", { level: 3 })).not.toBeInTheDocument();
     expect(screen.queryByText("Device approved")).not.toBeInTheDocument();
     await userEvent.click(
       within(dialog).getByRole("button", { name: "Email me a sign-in link" }),
@@ -188,11 +223,17 @@ describe("device approval", () => {
   });
 
   it("asks for sign-in on a 401 lookup without rendering another form", async () => {
-    mockApi(async (url) => {
-      if (url === "/api/v1/auth/refresh") return errorResponse(401, "unauthenticated");
-      return errorResponse(401, "unauthenticated");
-    });
+    mockApi(
+      async (url) => {
+        if (url === "/api/v1/auth/refresh")
+          return errorResponse(401, "unauthenticated");
+        return errorResponse(401, "unauthenticated");
+      },
+      { session: "anonymous" },
+    );
     renderAt("/auth/device");
+    expect(await screen.findByText(/You are not signed in/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     await userEvent.type(await screen.findByLabelText(/Device code/i), "SESSION1");
     await userEvent.click(screen.getByRole("button", { name: "Look up request" }));
     expect(
@@ -307,5 +348,87 @@ describe("device approval", () => {
       await screen.findByText(/Too many device approval attempts/i),
     ).toBeInTheDocument();
     expect(screen.queryByText("Review this request")).not.toBeInTheDocument();
+  });
+
+  it("presents every supported scope as a human outcome with its exact identifier", async () => {
+    mockApi(async (url) => {
+      if (url.startsWith("/api/v1/auth/device/approval")) {
+        return jsonResponse(approval({ scopes: [...SUPPORTED_SCOPE_IDS] }));
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/device");
+    await userEvent.type(await screen.findByLabelText(/Device code/i), "ALLSCOPE");
+    await userEvent.click(screen.getByRole("button", { name: "Look up request" }));
+    await screen.findByText("Review this request");
+    for (const scope of SUPPORTED_SCOPE_IDS) {
+      const description = describeScope(scope);
+      if (!description) throw new Error(`missing reviewed scope ${scope}`);
+      expect(screen.getByText(scope)).toBeInTheDocument();
+      expect(screen.getByText(description.label)).toBeInTheDocument();
+      expect(screen.getByText(description.description)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Unknown permission")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve device" })).toBeDisabled();
+  });
+
+  it("clears consent when client, scopes or expiry change on a new lookup", async () => {
+    let lookups = 0;
+    mockApi(async (url) => {
+      if (!url.startsWith("/api/v1/auth/device/approval")) {
+        throw new Error(`unexpected ${url}`);
+      }
+      lookups += 1;
+      return jsonResponse(
+        lookups === 1
+          ? approval()
+          : approval({
+              clientId: "melodee-automation",
+              scopes: ["providers.read"],
+              expiresAtMs: Date.now() + 900_000,
+            }),
+      );
+    });
+    renderAt("/auth/device");
+    const input = await screen.findByLabelText(/Device code/i);
+    await userEvent.type(input, "CHANGING");
+    await userEvent.click(screen.getByRole("button", { name: "Look up request" }));
+    await screen.findByText("Review this request");
+    const consent = screen.getByLabelText(/explicitly consent to grant them/i);
+    await userEvent.click(consent);
+    expect(consent).toBeChecked();
+    expect(screen.getByRole("button", { name: "Approve device" })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Look up request" }));
+    await screen.findByText("View provider health");
+    expect(screen.queryByText("Read the music catalog")).not.toBeInTheDocument();
+    expect(screen.getAllByText("melodee-automation").length).toBeGreaterThan(0);
+    expect(
+      screen.getByLabelText(/explicitly consent to grant them/i),
+    ).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Approve device" })).toBeDisabled();
+  });
+
+  it("allows keyboard consent and announces the approved decision", async () => {
+    mockApi(async (url) => {
+      if (url.startsWith("/api/v1/auth/device/approval")) {
+        return jsonResponse(approval());
+      }
+      if (url === "/api/v1/auth/device/approve") {
+        return jsonResponse({ scopes: ["catalog.read"] });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/device");
+    await userEvent.type(await screen.findByLabelText(/Device code/i), "KEYBOARD");
+    await userEvent.click(screen.getByRole("button", { name: "Look up request" }));
+    const consent = await screen.findByLabelText(/explicitly consent to grant them/i);
+    consent.focus();
+    await userEvent.keyboard(" ");
+    expect(consent).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Approve device" }));
+    const announcement = await screen.findByRole("status");
+    expect(announcement).toHaveTextContent("Device approved");
+    expect(announcement).toHaveTextContent("No credential is shown here");
   });
 });

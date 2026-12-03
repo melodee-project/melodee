@@ -16,6 +16,12 @@ import { useSession } from "../features/session/SessionProvider";
 import { useAdminAccess } from "../features/access/access-context";
 import { describeApiError } from "../api/errors";
 import { adminContinuation, currentReturnTo } from "../shared/return-to";
+import {
+  pathRequirement,
+  satisfiesRequirement,
+  type PathRequirement,
+} from "./navigation";
+import { CAPABILITY_LABELS } from "../shared/status";
 
 function BrandMark({ subtitle }: { subtitle: string }) {
   return (
@@ -27,7 +33,7 @@ function BrandMark({ subtitle }: { subtitle: string }) {
         height={44}
       />
       <div>
-        <strong>melodee-admin-ui</strong>
+        <strong>Melodee</strong>
         <small>{subtitle}</small>
       </div>
     </div>
@@ -180,6 +186,120 @@ export function AccessDeniedScreen({ returnTo }: { returnTo: string }) {
   );
 }
 
+/** State 4b: the account is authorized for administration, but this direct
+ * route needs a capability it does not hold. The standalone view replaces the
+ * document shell so no protected page read starts and no stale content shows. */
+export function RouteAccessDeniedScreen({
+  requirement,
+  returnTo,
+}: {
+  requirement: PathRequirement;
+  returnTo: string;
+}) {
+  const access = useAdminAccess();
+  const missing = requirement.allOf.filter(
+    (capability) => access.capabilities[capability] !== "granted",
+  );
+  const names = missing.length > 0 ? missing : [...requirement.allOf];
+  return (
+    <StandaloneShell title="Access restricted">
+      <p className="standalone-lede">
+        Your Melodee account is signed in, but it does not hold the capability this page
+        requires. No page data was requested or loaded.
+      </p>
+      <div className="notice info" role="status">
+        <IconShieldLock size={18} aria-hidden="true" />
+        <div className="notice-body">
+          <div className="notice-title">Effective authority</div>
+          <p>
+            {names.length === 0 ? (
+              <>The server did not report any administration capability.</>
+            ) : (
+              <>
+                Required{" "}
+                {names.map((capability, index) => (
+                  <span key={capability}>
+                    {index > 0 ? ", " : ""}
+                    <code className="code-inline">{capability}</code> (
+                    {CAPABILITY_LABELS[capability] ?? capability})
+                  </span>
+                ))}
+                . The server enforces this boundary independently.
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+      <div className="button-row standalone-actions">
+        <Button
+          variant="primary"
+          icon={<IconRefresh size={15} />}
+          onClick={access.retry}
+        >
+          Check access again
+        </Button>
+        <a className="btn" href={adminContinuation("/")}>
+          Go to the dashboard
+        </a>
+      </div>
+      <p className="standalone-fineprint">
+        Ask a Melodee administrator to grant the capability, then return to{" "}
+        <span className="mono-value">{adminContinuation(returnTo)}</span>.
+      </p>
+    </StandaloneShell>
+  );
+}
+
+/** State 2b: sign-out ran but the server revocation could not be confirmed. */
+export function SignOutUnconfirmedScreen({ error }: { error: unknown }) {
+  const session = useSession();
+  const [busy, setBusy] = useState(false);
+  const described = describeApiError(error);
+  const retry = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await session.signOut();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <StandaloneShell title="Sign-out could not be confirmed">
+      <p className="standalone-lede">
+        Private administration content has been cleared from this browser and from other
+        Melodee tabs. Melodee could not confirm that the server ended this session, so
+        it does not claim that the session was revoked.
+      </p>
+      <div className="notice danger" role="alert">
+        <IconAlertTriangle size={18} aria-hidden="true" />
+        <div className="notice-body">
+          <div className="notice-title">{described.title}</div>
+          <p>{described.detail}</p>
+        </div>
+      </div>
+      <div className="button-row standalone-actions">
+        <Button
+          variant="primary"
+          icon={<IconRefresh size={15} />}
+          pending={busy}
+          onClick={() => void retry()}
+        >
+          Retry server sign-out
+        </Button>
+        <a className="btn" href={authLoginUrl("/admin/")}>
+          Continue to sign-in
+          <IconExternalLink size={14} aria-hidden="true" />
+        </a>
+      </div>
+      <p className="standalone-fineprint">
+        Retrying completes server-side sign-out when the API is reachable. Until it is
+        confirmed, treat this browser as possibly still signed in.
+      </p>
+    </StandaloneShell>
+  );
+}
+
 /** State 5: the API cannot be reached or cannot confirm the session. */
 export function ServiceUnavailableScreen({
   error,
@@ -241,6 +361,9 @@ export function AuthBoundary() {
   }
 
   if (session.state === "anonymous") {
+    if (session.signOutUnconfirmed) {
+      return <SignOutUnconfirmedScreen error={session.signOutError} />;
+    }
     if (!session.authCapabilitiesChecked) {
       return <AuthLoadingScreen label="Preparing secure sign-in" />;
     }
@@ -262,6 +385,11 @@ export function AuthBoundary() {
 
   if (access.state === "unauthorized") {
     return <AccessDeniedScreen returnTo={returnTo} />;
+  }
+
+  const requirement = pathRequirement(location.pathname);
+  if (!satisfiesRequirement(access.capabilities, requirement)) {
+    return <RouteAccessDeniedScreen requirement={requirement} returnTo={returnTo} />;
   }
 
   return <AppShell />;

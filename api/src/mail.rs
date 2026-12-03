@@ -11,8 +11,10 @@ use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::Tls;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use melodee_domain::reporting::Timestamp;
+use sqlx::PgPool;
 
 use crate::auth::magic_link::{MagicLinkDelivery, MagicLinkPurpose};
+use crate::auth::mail_delivery;
 use crate::config::{SmtpSettings, SmtpTls};
 
 /// Mail configuration/delivery failure.
@@ -48,6 +50,108 @@ impl core::error::Error for MailError {}
 
 fn loopback(host: &str) -> bool {
     matches!(host, "127.0.0.1" | "::1" | "localhost")
+}
+
+fn now_ms() -> Timestamp {
+    Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| {
+                u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+            }),
+    )
+}
+
+/// Classify a relay or transport failure into a stable, non-secret reason code.
+///
+/// Relay responses can contain a recipient address or a server detail; only the
+/// bounded code is logged or persisted, so authentication mail diagnostics and
+/// logs never carry personal or secret data.
+#[must_use]
+pub fn delivery_reason_code(detail: &str) -> &'static str {
+    // The delivery closure reports an already-classified code; keep it exact
+    // instead of re-classifying a code such as `mail.connection`.
+    match detail {
+        "mail.timeout" => return "mail.timeout",
+        "mail.refused" => return "mail.refused",
+        "mail.connection" => return "mail.connection",
+        "mail.tls" => return "mail.tls",
+        "mail.authentication" => return "mail.authentication",
+        "mail.dns" => return "mail.dns",
+        "mail.recipient" => return "mail.recipient",
+        "mail.send" => return "mail.send",
+        _ => {}
+    }
+    let detail = detail.to_ascii_lowercase();
+    if detail.contains("timed out") || detail.contains("timeout") {
+        "mail.timeout"
+    } else if detail.contains("refused") {
+        "mail.refused"
+    } else if detail.contains("reset")
+        || detail.contains("broken pipe")
+        || detail.contains("closed")
+        || detail.contains("unavailable")
+    {
+        "mail.connection"
+    } else if detail.contains("tls")
+        || detail.contains("certificate")
+        || detail.contains("handshake")
+    {
+        "mail.tls"
+    } else if detail.contains("auth")
+        || detail.contains("credential")
+        || detail.contains("535")
+        || detail.contains("530")
+    {
+        "mail.authentication"
+    } else if detail.contains("dns")
+        || detail.contains("resolve")
+        || detail.contains("lookup")
+        || detail.contains("name or service")
+    {
+        "mail.dns"
+    } else if detail.contains("recipient") || detail.contains("mailbox") || detail.contains("rcpt")
+    {
+        "mail.recipient"
+    } else {
+        "mail.send"
+    }
+}
+
+/// Wrap a delivery with bounded, redacted state recording for operator
+/// diagnostics.
+///
+/// The existing delivery trait is unchanged. Only the composed delivery records
+/// outcomes, and only when a database pool is available; a recording failure is
+/// logged as a reason code and never changes the delivery result or the public
+/// response.
+#[must_use]
+pub fn instrument_delivery(pool: PgPool, delivery: MagicLinkDelivery) -> MagicLinkDelivery {
+    std::sync::Arc::new(
+        move |to: String, token: String, purpose: MagicLinkPurpose, expires: Timestamp| {
+            let pool = pool.clone();
+            let inner = std::sync::Arc::clone(&delivery);
+            Box::pin(async move {
+                let result = inner(to, token, purpose, expires).await;
+                let now = now_ms();
+                let recorded = match &result {
+                    Ok(()) => mail_delivery::record_success(&pool, now).await,
+                    Err(detail) => {
+                        let reason = delivery_reason_code(detail);
+                        tracing::warn!(reason, "authentication-mail delivery failed");
+                        mail_delivery::record_failure(&pool, reason, purpose.as_str(), now).await
+                    }
+                };
+                if let Err(error) = recorded {
+                    tracing::warn!(
+                        reason = error.reason_code(),
+                        "authentication-mail delivery state could not be recorded"
+                    );
+                }
+                result
+            })
+        },
+    )
 }
 
 /// Build the confirmation link for a purpose.
@@ -160,9 +264,7 @@ pub fn build_delivery(settings: &SmtpSettings) -> Result<MagicLinkDelivery, Mail
             let from = from.clone();
             let base = base.clone();
             Box::pin(async move {
-                let recipient: Mailbox = to
-                    .parse()
-                    .map_err(|_| "recipient address is invalid".to_owned())?;
+                let recipient: Mailbox = to.parse().map_err(|_| "mail.recipient".to_owned())?;
                 let link = link_for(&base, purpose, &token);
                 let body = format!(
                     "{}\n\nThis one-time link expires at epoch milliseconds {}.\n\n{}\n\nIf you did not request this, you can ignore the message.\n",
@@ -175,11 +277,11 @@ pub fn build_delivery(settings: &SmtpSettings) -> Result<MagicLinkDelivery, Mail
                     .to(recipient)
                     .subject(subject(purpose))
                     .body(body)
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| delivery_reason_code(&error.to_string()).to_owned())?;
                 mailer
                     .send(message)
                     .await
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| delivery_reason_code(&error.to_string()).to_owned())?;
                 Ok(())
             })
         },
@@ -314,6 +416,41 @@ mod tests {
         assert!(matches!(build_delivery(&config), Err(MailError::Config(_))));
         config.allow_plaintext = true;
         assert!(build_delivery(&config).is_ok());
+    }
+
+    #[test]
+    fn relay_details_are_reduced_to_stable_non_secret_reason_codes() {
+        assert_eq!(delivery_reason_code("operation timed out"), "mail.timeout");
+        assert_eq!(
+            delivery_reason_code("connection refused by 127.0.0.1:25"),
+            "mail.refused"
+        );
+        assert_eq!(
+            delivery_reason_code("535 authentication failed"),
+            "mail.authentication"
+        );
+        assert_eq!(
+            delivery_reason_code("tls handshake error: certificate verify failed"),
+            "mail.tls"
+        );
+        assert_eq!(
+            delivery_reason_code("rcpt to <listener@example.test>"),
+            "mail.recipient"
+        );
+        assert_eq!(delivery_reason_code("unknown relay failure"), "mail.send");
+        assert_eq!(
+            delivery_reason_code("mail.connection"),
+            "mail.connection",
+            "an already-classified closure code must survive instrumentation"
+        );
+        // A classification never echoes the detail it was given.
+        for detail in [
+            "recipient listener@example.test timed out after token=secret",
+            "certificate for music.example.test failed",
+        ] {
+            assert!(!delivery_reason_code(detail).contains("example.test"));
+            assert!(!delivery_reason_code(detail).contains("secret"));
+        }
     }
 
     #[test]

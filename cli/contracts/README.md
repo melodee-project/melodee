@@ -9,10 +9,10 @@ the exact artifact is vendored at
 SHA-256 in [openapi/README.md](openapi/README.md), and summarized (not replaced)
 by [api-v1.observed.md](api-v1.observed.md).
 
-- Remediation candidate `1.0.1` (upstream commit `0267c458…`, no tag yet;
-  previous baseline `v1.0.0` at `f77dba9e…`), URL major `1`, OpenAPI 3.1.0,
-  SHA-256 `9241a9ab…5281`, 159 paths / 183 operations / 76 administrative /
-  214 schemas. It is not published or production-qualified.
+- Current remediation candidate `1.0.1` from the consolidated repository
+  (no release tag; provenance in `api/openapi/v1/PROVENANCE.json`), URL major
+  `1`, OpenAPI 3.1.0, SHA-256 `ac886a26…a8b`, 174 paths / 199 operations /
+  89 administrative / 245 schemas. It is not published or production-qualified.
 - Served publicly at `GET /api/v1/openapi.json` with
   `X-Melodee-API-Version: 1.0.1` and `ETag: "openapi-1.0.1"`.
 - Public-share pagination uses opaque composite string cursors; a metadata open

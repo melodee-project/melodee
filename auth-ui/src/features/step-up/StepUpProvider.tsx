@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Alert, Button, List, Modal, Stack, Text, Title } from "@mantine/core";
+import { Alert, Button, List, Modal, Stack, Text } from "@mantine/core";
 import { useNavigate } from "react-router";
 import { ApiError } from "../../api/client";
 import { rememberContinuation } from "../../api/continuation";
@@ -106,7 +106,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
       <Modal
         opened={pending !== null}
         onClose={() => finish("cancelled")}
-        title={<Title order={3}>Confirm it&apos;s you</Title>}
+        title="Confirm it's you"
         centered
         closeOnClickOutside={!busy}
         closeOnEscape={!busy}

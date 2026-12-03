@@ -1,5 +1,196 @@
 # Changelog
 
+## Unreleased — outstanding data verification (2026-12-03)
+
+Committed on `work/audit-remediation-102`; not merged, pushed, published or
+production-qualified. This round closes the locally executable verification gaps
+left by the preceding round.
+
+- **Auth UI:** the passkey suite's last-usable-path precondition is isolated from
+  contacts verified by earlier suites and restored exactly; the refusal assertion
+  is scoped to the API alert. The six-suite real-stack run is a mandatory CI job
+  and passes 6/6 twice consecutively (44.8 s, 44.3 s).
+- **Workers:** an idle supervisor no longer refills a no-work slot while another
+  attempt is busy. The defect committed 24,040 transactions in three seconds and
+  pinned a CPU core; an idle API now uses 0.07%. Regression test added.
+- **Storage:** finish reference-aware cleanup of retired generations left by an
+  interrupted reclamation, and never unlink a content-addressed object that a
+  same-volume move's new generation still references. Regression tests added.
+- **Data qualification:** exact-byte reimport instrumentation with real
+  `ffmpeg`/`ffprobe`/`fpcalc` child-process proof; ten composed filesystem and
+  worker failure windows; composed export cancellation/disconnect accounting;
+  the 40K/150K/550K synthetic scale matrix; and a 30-minute composed mixed-load
+  endurance run. Evidence is under `design/evidence/`.
+- **Verification:** API 35/35, Admin UI real-stack 17/17 plus scale 3/3, Auth UI
+  6/6 twice, contracts/versions PASS, restricted database role verified.
+- **Tooling:** `./scripts/dev` now loads the Compose project and loopback ports
+  from the private `dev/dev.env` when they are not exported. Previously a plain
+  `./scripts/dev status` used 8443/8025 and could probe an unrelated process
+  instead of the configured 9443/9025 stack. Added regression tests for
+  dev.env precedence and one-off environment overrides.
+
+## Unreleased — independent-review closure and integrated acceptance (2026-12-02)
+
+Committed on `work/audit-remediation-102`; not merged, pushed, published or
+production-qualified. This round closes the third independent review's three
+defects and reconciles the preceding corrective pass.
+
+- **Contract:** add the advertised Admin UI `contract:generate:responses` and
+  `contract:generate:matrix` scripts and a single root regeneration entry point
+  (`make contracts-generate`) covering every consumer, including the website and
+  the API administrative operation inventory. Regenerate every tracked artifact.
+  Restore `Search.nextCursors` and the TrackDetail credits/memberships/revision
+  required guarantees because the runtime always serializes them. The candidate
+  contract remains OpenAPI 1.1.0, SHA-256
+  `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`.
+- **Real stack:** the four failing Admin UI browser scenarios are corrected; the
+  contract-version check verifies agreement with the served artifact instead of a
+  frozen literal. Real-stack browser and 500,000-Track scale suites are mandatory
+  CI jobs and pass locally (17/17 and 3/3).
+- **Database:** independent `MELODEE_DB_PASSWORD` and
+  `MELODEE_APP_DB_PASSWORD`; the API runs as a restricted `melodee_app` role with
+  no superuser, role/database creation, replication, bypass-RLS or schema
+  ownership. Migrations, storage registration and bootstrap use the bootstrap
+  credential in one-shot operator containers. An idempotent credential transition
+  covers existing installations.
+- **Gates:** Ruff and ShellCheck are mandatory in the root gate, generated
+  consumer drift fails the root contract gate, and advisory retrieval retries
+  only transient failures (three attempts maximum). The nine edge-routing tests
+  pass in a disposable nginx/OpenSSL container.
+- **Session:** a refresh that completes after logout/revocation/expiry is not
+  recorded as a fresh rotation; Admin and Auth share the same protocol; a
+  two-tab real-browser sign-out test passes.
+- **Data:** canonical identity, worker fencing, storage and export suites pass;
+  the explicit 550,000-row export completes in 38.4 s; the 7,500-request
+  550,000-Track mixed workload completes with zero failed requests and statistics
+  that match persisted state.
+- **Verification:** API gate 35/35, Admin UI gate PASS, Auth UI gate PASS, CLI
+  17/17, root distribution gate PASS, composed first run 40/40, backup/restore and
+  baseline-to-candidate upgrade PASS. Independent re-acceptance and the external
+  qualifications listed in `design/STATUS.md` remain outstanding.
+
+## Unreleased — owner-testing blockers corrective pass (2026-12-02)
+
+Targeted correction of the two material defects in the second independent
+acceptance review (`kimi-followup-20261202T185857Z`, base `04a0956`). Committed on
+the remediation branch and superseded by the round above; unpublished and **not**
+merge- or release-ready.
+
+- **DATA-02 / DATA-11 — canonical identity:** select the unique semantically
+  compatible digest owner independently of unrelated owners; keep conflict review
+  when no compatible owner exists; keep ambiguity only for multiple compatible
+  owners. Preserves migration 0075, shared physical objects, independent listener
+  state and reference-aware reclamation. A resolved conflict review can now be
+  applied by re-running the originating succeeded ingest job, and retried jobs no
+  longer collide with the previous attempt number. Third/subsequent, reversed,
+  concurrent, approved-conflict and membership-idempotence regressions added. The
+  reviewer's independent harness now passes.
+- **DATA-08 / KF-02 — worker safety:** a reusable attempt fence locks and verifies
+  the job row inside every protected commit transaction (catalog/membership,
+  quarantine + audit, move switch, committed effect, quality/genre/fingerprint/
+  milestones, progress, audit, reports, import batches, normalize output). Lease
+  renewal runs in a dedicated bounded task; it can no longer wait on a handler-held
+  job row while the handler cannot resume. Same-claim terminal completion is
+  distinguished from a real retry. Grace-window success, cancellation, timeout,
+  lease loss, recovery and bounded shutdown are preserved. The reviewer's stale
+  `MoveHandler` reproduction now leaves the asset available with zero audit rows;
+  the deterministic lock interleaving and the formerly stuck production ingest
+  test complete normally.
+- **KF-03 — dependencies:** replace yanked `sha2 0.11.2` with `0.11.3` and
+  `pin-project-lite 0.2.18` with `0.2.19`; advisory checking remains enabled.
+- **Verification:** full API gate **PASS 35/35** (0 failed/skipped/warnings);
+  ingest suite 36/36; database suite 86 passed/1 skipped; both independent adverse
+  harnesses pass; composed disposable first run 40/40; composed owner-testing
+  rehearsal 79/79 including conflict review, approved distinct Tracks sharing
+  bytes, subsequent equivalent reimports, favourites, streaming, cancellation/
+  retry and restart persistence.
+- **Still outstanding:** independent re-acceptance, SEC-07 recovery, PROD-07/
+  NEW-02 contract compatibility, DATA-25 large import, DATA-27/28 real-media and
+  endurance evidence, DATA-17 NAS profiles, PROD-13/14/19 publication and
+  off-host recovery, live providers/WebAuthn/AT, ARM64 and SEC-03 owner decision.
+  See `design/evidence/owner-testing-blockers/REMAINING-LIMITATIONS.md`.
+
+## Unreleased — independent-audit corrective pass (branch `work/audit-remediation-102`)
+
+> Superseded for the two owner-testing areas by the corrective pass above. The
+> follow-up independent review found that this pass's "API gate 35/35" claim was
+> not reproducible (two yanked dependencies) and that DATA-02/DATA-08 remained
+> incorrect.
+
+- Correct the 39 actions reopened by the Gemini 4 Neon and Kimi K3.1 Pro
+  acceptance reviews plus seven additional findings. Still uncommitted and
+  unpublished.
+- Security/storage: descriptor-relative no-follow access for every media,
+  artwork, passkey and probe read; platform-correct `O_NOFOLLOW`; hardened
+  inbound parent traversal; private artwork no longer follows a bare active
+  share; cookie refresh requires CSRF.
+- Data: physical bytes separated from canonical Track identity; conflicting
+  exact bytes enter review; reviewed distinct Tracks can share verified bytes with
+  independent listener state; reclamation/moves are reference-aware; exact-byte
+  membership commits are fenced and grace-window success is preserved.
+- Authentication: atomic one-time credential finalization across recovery,
+  device, magic link, passkey and invitation; retired contacts excluded from all
+  path/count/notification/bootstrap decisions; serialized last-usable-path
+  invariant.
+- Authorization: capability gates before body extraction; OpenAPI-derived
+  behavioral admin matrix; interactive-only account/storage/diagnostics
+  administration; scope-intersected principal capabilities; recent-auth matrix
+  for destructive operations; complete native listener/MQL scope classification.
+- Abuse/runtime: anonymous admission on all auth endpoints with trusted-proxy
+  CIDRs; atomic device attempt budgets; single-flight JWKS with cooldown; SSE
+  fresh-EventSource reconnect and terminal handling; refresh-lease renewal.
+- Contract/operations: API contract 1.1.0 with restored legacy requests and
+  documented search/session surface; unified provenance hashing; HSTS preserved
+  on every production route; request-id correlation in API logs; production debug
+  prints removed; single mail telemetry; test credentials compiled out of release
+  artifacts.
+- Streaming export: whole-state export now streams the unchanged JSON envelope
+  from a repeatable-read snapshot with per-row serialization, bounded memory,
+  backpressure, two-request admission and cancellation/disconnect cleanup. 200K
+  and 550K-row store tests pass; 40K/150K/550K probes complete 0/7,500 failures
+  with 30/30 exports and <=25 MB API RSS. Large import plans remain capped at
+  20,000 items (separate import-scaling limitation).
+- Verification: API gate 35/35, Admin UI gate PASS, Auth UI gate PASS, CLI 17/17,
+  root tests 47/47, real-nginx edge 9/9, live `systemd-creds` 2/2, full 45-check
+  live CLI matrix against a clean export and real disposable API, packaged CLI
+  container against a real API, local backup/restore PASS. Real-media/NAS, 24-hour endurance, live providers,
+  published multi-arch clean-host install and off-host restore remain
+  unqualified; see `design/evidence/independent-audit-remediation/`.
+
+## Unreleased — independent-review remediation (branch `work/audit-remediation-102`)
+
+- Address the consolidated 102-action audit (35 SEC, 29 DATA, 38 PROD; 138
+  retained constituent records) on a dedicated branch. Nothing is merged,
+  pushed, tagged, published or deployed.
+- Authentication/authorization: purpose-bound one-time tokens, least-privilege
+  automation delegation, independent authentication freshness, truthful session
+  inventory, atomic last-administrator protection, anonymous admission budgets,
+  device approval binding, JWKS caching, private artwork authorization, contact
+  retirement, operator mail diagnostics, and a real-stack qualification of every
+  supported sign-in method.
+- Canonical domain: merge/split preserves all listener state, exact-byte reuse is
+  separated from semantic Track identity, canonical editing honours editorial
+  locks and revisions, and ingestion/job workers gain real scheduling, bounded
+  concurrency, cancellation/fencing, subprocess containment and truthful
+  attempt/effect reporting.
+- Product: account invitation provisioning, canonical metadata editing, cold
+  Artist/Track/Release detail, full-catalog filtering/sorting, search
+  continuation, asset/merge/artwork inspection, share management and recipient
+  playback, accessibility fixes, and real-browser boundary journeys.
+- Operations: digest-pinned build inputs and provenance, hardened containers and
+  edge headers, dependency advisory gates, first-run/storage setup, verified
+  backup and restore into a fresh project, schema-aware upgrade/recovery,
+  migration-lock measurements and reconciled runbooks.
+- Performance: random selection 550K p95 9,984 ms → 148 ms; search p95 309 ms →
+  1.9 ms; ingestion report repeat reads 2.4 s → 33 ms, with chart, export,
+  authentication-overhead and sustained-mix measurements.
+- Remaining limits are recorded honestly in the private execution register:
+  published immutable images, off-host restore, production-topology/NAS
+  qualification, prior-candidate upgrade, physical authenticators/live identity
+  providers, accessibility AT session, and GitHub private vulnerability
+  reporting (currently disabled at the repository level).
+
+
 ## 1.0.0 — consolidated repository baseline
 
 - Consolidate the API, Admin UI, Auth UI and CLI sources into this repository

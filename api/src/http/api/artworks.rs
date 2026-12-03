@@ -12,6 +12,7 @@ use serde::Serialize;
 use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
 use crate::artwork::{self, ArtworkError, OwnerKind};
 use crate::http::AppState;
+use crate::store::StoreError;
 
 const CAPABILITY: &str = "admin_catalog";
 const MAX_UPLOAD: usize = 10 * 1024 * 1024;
@@ -147,10 +148,13 @@ pub struct PruneDto {
 pub async fn prune(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
-    Json(body): Json<PruneBody>,
+    body: Option<Json<PruneBody>>,
 ) -> Result<Json<PruneDto>, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
-    let rows = artwork::prune(api.pool(), body.keep_revisions)
+    // A legacy request may omit the body entirely; retention defaults to the
+    // documented value rather than rejecting an otherwise valid 1.0.x call.
+    let keep_revisions = body.map_or_else(default_keep, |Json(body)| body.keep_revisions);
+    let rows = artwork::prune(api.pool(), keep_revisions)
         .await
         .map_err(artwork_error)?;
     let mut files_removed = 0_u64;
@@ -174,7 +178,7 @@ pub async fn prune(
         "artwork",
         &format!(
             "keep_revisions={} removed={} files={}",
-            body.keep_revisions,
+            keep_revisions,
             rows.len(),
             files_removed
         ),
@@ -182,7 +186,7 @@ pub async fn prune(
     .await
     .map_err(ApiError::from_store)?;
     Ok(Json(PruneDto {
-        keep_revisions: body.keep_revisions,
+        keep_revisions,
         removed: u64::try_from(rows.len()).unwrap_or(u64::MAX),
         files_removed,
     }))
@@ -191,6 +195,7 @@ pub async fn prune(
 /// `GET /api/v1/artworks/{artwork_id}/{revision}/{size}`
 pub async fn variant(
     State(state): State<AppState>,
+    authenticated: Option<Extension<Authenticated>>,
     Path((artwork_id, revision, size)): Path<(String, i32, u32)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
@@ -198,6 +203,29 @@ pub async fn variant(
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     let artwork_id = path_id::<kind::Artwork>(&artwork_id, "artwork")?;
+    // Playlist artwork is owner-private unless the playlist is published or an
+    // explicit share is active. Catalog artwork stays public and cacheable.
+    let owner: Option<(String, sqlx::types::Uuid)> =
+        sqlx::query_as("SELECT owner_kind, owner_public_id FROM artwork WHERE public_id = $1")
+            .bind(artwork_id.as_uuid())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    let mut private = false;
+    if let Some((owner_kind, owner_public)) = owner
+        && owner_kind == "playlist"
+    {
+        let public = playlist_artwork_access(
+            api.pool(),
+            owner_public,
+            authenticated
+                .as_ref()
+                .map(|Extension(authenticated)| authenticated.account_key),
+        )
+        .await?
+        .ok_or_else(|| ApiError::not_found("artwork"))?;
+        private = !public;
+    }
     let record = artwork::variant(api.pool(), artwork_id, revision, size)
         .await
         .map_err(artwork_error)?;
@@ -207,7 +235,21 @@ pub async fn variant(
         .and_then(|value| value.to_str().ok())
         == Some(etag.as_str())
     {
-        return Ok(StatusCode::NOT_MODIFIED.into_response());
+        // Conditional responses carry the same cache policy as the body. A
+        // private 304 must not be stored by a shared cache either.
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static(if private {
+                "private, no-store"
+            } else {
+                "public, max-age=31536000, immutable"
+            }),
+        );
+        if let Ok(value) = header::HeaderValue::from_str(&etag) {
+            response.headers_mut().insert(header::ETAG, value);
+        }
+        return Ok(response);
     }
     let volume = api
         .volumes()
@@ -227,12 +269,50 @@ pub async fn variant(
     );
     response.headers_mut().insert(
         header::CACHE_CONTROL,
-        header::HeaderValue::from_static("public, max-age=31536000, immutable"),
+        header::HeaderValue::from_static(if private {
+            "private, no-store"
+        } else {
+            "public, max-age=31536000, immutable"
+        }),
     );
     if let Ok(value) = header::HeaderValue::from_str(&etag) {
         response.headers_mut().insert(header::ETAG, value);
     }
     Ok(response)
+}
+
+/// Whether an account may read a playlist's artwork.
+///
+/// The owner always can; a published playlist is readable; otherwise an active,
+/// unexpired, unrevoked share of the playlist is the explicit authorization path.
+async fn playlist_artwork_access(
+    pool: &sqlx::PgPool,
+    playlist: sqlx::types::Uuid,
+    account_key: Option<i64>,
+) -> Result<Option<bool>, ApiError> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT account_id, visibility FROM playlist \
+         WHERE public_id = $1 AND retired_at IS NULL",
+    )
+    .bind(playlist)
+    .fetch_optional(pool)
+    .await
+    .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
+    let Some((owner_key, visibility)) = row else {
+        return Ok(None);
+    };
+    if visibility == "public" {
+        return Ok(Some(true));
+    }
+    if account_key.is_some_and(|key| key == owner_key) {
+        return Ok(Some(false));
+    }
+    // An active share does not make the playlist or its artwork anonymous. The
+    // global artwork route has no share-token input, so an anonymous caller who
+    // does not own the playlist and cannot see it publicly receives 404. A
+    // share-recipient artwork surface would have to present and validate the
+    // share token explicitly; the mere existence of a share is not proof.
+    Ok(None)
 }
 
 fn artwork_error(error: ArtworkError) -> ApiError {
@@ -399,17 +479,20 @@ pub struct CacheBudgetDto {
 pub async fn prune_cache(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
-    Json(body): Json<CacheBudgetBody>,
+    body: Option<Json<CacheBudgetBody>>,
 ) -> Result<Json<CacheBudgetDto>, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
     let before = artwork::cache_bytes(api.pool()).await.map_err(|error| {
-        eprintln!("cache before error: {error:?}");
+        tracing::warn!("artwork cache budget read failed");
         artwork_error(error)
     })?;
-    let rows = artwork::prune_variants_to_budget(api.pool(), body.max_bytes)
+    // An omitted body preserves the current cache (a no-op burn-down) instead of
+    // guessing a destructive default.
+    let max_bytes = body.map_or(before, |Json(body)| body.max_bytes);
+    let rows = artwork::prune_variants_to_budget(api.pool(), max_bytes)
         .await
         .map_err(|error| {
-            eprintln!("cache prune error: {error:?}");
+            tracing::warn!("artwork cache prune failed");
             artwork_error(error)
         })?;
     let mut files_removed = 0_u64;
@@ -436,7 +519,7 @@ pub async fn prune_cache(
         "artwork",
         &format!(
             "max_bytes={} before={} after={} variants={} files={}",
-            body.max_bytes,
+            max_bytes,
             before,
             after,
             rows.len(),
@@ -446,7 +529,7 @@ pub async fn prune_cache(
     .await
     .map_err(ApiError::from_store)?;
     Ok(Json(CacheBudgetDto {
-        max_bytes: body.max_bytes,
+        max_bytes,
         before_bytes: before,
         after_bytes: after,
         removed_variants: u64::try_from(rows.len()).unwrap_or(u64::MAX),

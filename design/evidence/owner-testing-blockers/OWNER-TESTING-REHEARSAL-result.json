@@ -1,0 +1,410 @@
+{
+  "schema": "melodee-owner-testing-rehearsal/1",
+  "runId": "ownerblock5-20261202t1500z",
+  "checks": [
+    {
+      "ok": true,
+      "name": "storage volumes readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "equivalent fixtures share identical physical bytes",
+      "detail": "8802fa5e03a4310cb2c5d5b54063f8d0d89a47f6642f449d496db75951e7eca9"
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/Reference Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "catalog Track listing readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386b detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "exactly one Track matches 'Reference Tone' / 'Artist Two'",
+      "detail": "found 1"
+    },
+    {
+      "ok": true,
+      "name": "Artist Two canonical identity exists",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/First Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "catalog Track listing readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386b detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "exactly one Track matches 'Shared Recording' / 'Artist One'",
+      "detail": "found 1"
+    },
+    {
+      "ok": true,
+      "name": "Track A favorite recorded",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track A canonical identity reassigned",
+      "detail": "HTTP 200 {'revision': 2}"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386b detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track A now carries Artist Two identity",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/Second Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "administrative review queue readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "genuinely different semantic identity stays in conflict review",
+      "detail": "[\"ingest.identity_conflict\"]"
+    },
+    {
+      "ok": true,
+      "name": "conflict-only run records no catalog effect failure",
+      "detail": "succeeded"
+    },
+    {
+      "ok": true,
+      "name": "catalog Track listing readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386b detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "exactly one Track matches 'Shared Recording' / 'Artist Two'",
+      "detail": "found 1"
+    },
+    {
+      "ok": true,
+      "name": "unrelated digest owner is not silently reused",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "operator resolves the conflict review",
+      "detail": "HTTP 204"
+    },
+    {
+      "ok": true,
+      "name": "approved distinct operation can be re-run",
+      "detail": "HTTP 200 {'id': '01a2386b-fbea-7796-a877-e33ca4dc4874', 'kind': 'ingest', 'state': 'queued', 'cancelRequested': False, 'stage': 'ingest', 'percent': 100, 'bytesProcessed': 1}"
+    },
+    {
+      "ok": true,
+      "name": "catalog Track listing readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "exactly one Track matches 'Shared Recording' / 'Artist One'",
+      "detail": "found 1"
+    },
+    {
+      "ok": true,
+      "name": "approved distinct Track created",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "two canonical Tracks reference the same verified bytes",
+      "detail": "2"
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/Third Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "administrative review queue readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "third equivalent import opens no review",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "third import adds exactly one membership",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/Second Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "administrative review queue readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "repeated equivalent import opens no review",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "membership creation is idempotent",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "Track B favorite recorded independently",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "favorites list readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "both independent favourites are preserved",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386b detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "listener state is per canonical Track",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "shared-byte Track B streams a byte range",
+      "detail": "HTTP 206"
+    },
+    {
+      "ok": true,
+      "name": "shared-byte Track B streams the original bytes",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "job controls readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "ingest job control present",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "ingest job control set paused=True",
+      "detail": "HTTP 200 {'revision': 2}"
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/Cancelled Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "queued ingest job cancelled",
+      "detail": "HTTP 200 {'id': '01a2386c-0eba-7094-9759-b2a5694ca815', 'kind': 'ingest', 'state': 'cancelled', 'cancelRequested': True}"
+    },
+    {
+      "ok": true,
+      "name": "cancelled job state recorded",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "cancelled job retried",
+      "detail": "HTTP 200 {'id': '01a2386c-0eba-7094-9759-b2a5694ca815', 'kind': 'ingest', 'state': 'queued', 'cancelRequested': False}"
+    },
+    {
+      "ok": true,
+      "name": "job controls readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "ingest job control present",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "ingest job control set paused=False",
+      "detail": "HTTP 200 {'revision': 3}"
+    },
+    {
+      "ok": true,
+      "name": "retried job completes",
+      "detail": "succeeded"
+    },
+    {
+      "ok": true,
+      "name": "catalog Track listing readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386b detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "exactly one Track matches 'Shared Recording' / 'Artist One'",
+      "detail": "found 1"
+    },
+    {
+      "ok": true,
+      "name": "retried equivalent import reuses the canonical Track, never duplicates it",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "favorites survive restart",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "ingest queued for owner-rehearsal/Third Album",
+      "detail": "HTTP 202"
+    },
+    {
+      "ok": true,
+      "name": "ingest response carries a job id",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "administrative review queue readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "post-restart equivalent import converges without review",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "Track 01a2386c detail readable",
+      "detail": "HTTP 200"
+    },
+    {
+      "ok": true,
+      "name": "membership set persists across restart",
+      "detail": ""
+    },
+    {
+      "ok": true,
+      "name": "shared-byte streaming survives restart",
+      "detail": "HTTP 206"
+    }
+  ],
+  "passed": true,
+  "sharedDigest": "8802fa5e03a4310cb2c5d5b54063f8d0d89a47f6642f449d496db75951e7eca9",
+  "trackA": "01a2386b-ed07-736e-ba7a-eebe7784833d",
+  "trackB": "01a2386c-010a-7629-8e5c-2ee62e8baec7",
+  "sharedBytesSha256": "8802fa5e03a4310cb2c5d5b54063f8d0d89a47f6642f449d496db75951e7eca9",
+  "catalog": {
+    "digestOwners": 2,
+    "trackBMemberships": 3
+  }
+}

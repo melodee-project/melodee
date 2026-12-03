@@ -118,6 +118,7 @@ pub fn capture_with_cancel<F>(path: &Path, cancelled: &F) -> Result<AudioFingerp
 where
     F: Fn() -> bool,
 {
+    crate::metrics::WORK.record_fingerprint();
     let version = tool_version()?;
     let mut command = Command::new("fpcalc");
     command

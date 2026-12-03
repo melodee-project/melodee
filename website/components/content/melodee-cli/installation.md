@@ -9,9 +9,11 @@ custom_edit_url: null
 <strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.11.0-rc.1</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
-The CLI is a native Rust binary named `melodee`. Linux `x86_64` and `aarch64`
-(GNU libc) are the primary release targets. macOS, Windows and musl builds are
-**not** advertised or qualified.
+The CLI is a native Rust binary named `melodee`. Linux `x86_64` (GNU libc) is
+the runtime-qualified release target. Linux `aarch64` (GNU libc) is a prepared
+target: build and archive it only where the toolchain exists, and execute it on
+the target architecture before claiming runtime qualification. macOS, Windows
+and musl builds are **not** advertised or qualified.
 
 ## Binary archive (recommended)
 

@@ -18,6 +18,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "contract:generate": "openapi-typescript contracts/openapi/v1/openapi.json -o src/api/schema.d.ts",
+    "contract:generate:responses": "node scripts/generate-response-validators.mjs",
+    "contract:generate:matrix": "node scripts/generate-contract-matrix.mjs",
     "contract:check": "node scripts/check-contract.mjs",
     "secrets:check": "node scripts/check-secrets.mjs",
     "deps:check": "node scripts/check-deps.mjs",

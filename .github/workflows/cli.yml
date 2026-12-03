@@ -80,10 +80,13 @@ jobs:
           tar -xzf dist/melodee-cli-*-linux-x86_64.tar.gz -C /tmp
           /tmp/melodee-cli-*/bin/melodee --version
           /tmp/melodee-cli-*/bin/melodee version -o json
-      - name: Build and verify the component image
+      - name: Build and verify the component image provenance
         run: |
           set -euo pipefail
-          docker build --build-arg VERSION="$(cat VERSION)" -t melodee-cli:ci .
+          python3 ../scripts/provenance.py build cli --candidate --tag melodee-cli:ci \
+            --manifest "${RUNNER_TEMP}/melodee-cli-manifest.json"
+          python3 ../scripts/provenance.py verify \
+            --manifest "${RUNNER_TEMP}/melodee-cli-manifest.json" --require-clean
           docker image inspect --format '{{json .Config.Labels}}' melodee-cli:ci
       - name: Upload verification artifacts (not a release)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

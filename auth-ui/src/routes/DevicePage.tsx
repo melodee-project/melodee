@@ -77,12 +77,35 @@ export function DevicePage() {
   const autoLookupRef = useRef(false);
   const decidingRef = useRef(false);
   const { busy: signOutBusy, error: signOutError, signOut } = useSignOut();
-  const { authorized } = useSession();
+  const session = useSession();
+  const { authorized } = session;
+  const ensureChecked = session.ensureChecked;
+  const sessionStatus = session.state.status;
+  const wasAuthenticatedRef = useRef(false);
   const { promptStepUp } = useStepUp();
 
   const state = envelope.state;
   const snapshot: DeviceSnapshot | null = "snapshot" in state ? state.snapshot : null;
   const code = "code" in state ? state.code : "";
+
+  useEffect(() => {
+    void ensureChecked();
+  }, [ensureChecked]);
+
+  // A session that ends after this page loaded (sign-out here, in another tab
+  // or by revocation) must not leave a previously reviewed device request on
+  // screen. A lookup that itself asks for sign-in keeps its explanation.
+  useEffect(() => {
+    if (sessionStatus === "authenticated") {
+      wasAuthenticatedRef.current = true;
+      return;
+    }
+    if (sessionStatus !== "anonymous" || !wasAuthenticatedRef.current) return;
+    wasAuthenticatedRef.current = false;
+    controllerRef.current?.abort();
+    activeGenerationRef.current = null;
+    dispatch({ type: "reset" });
+  }, [sessionStatus]);
 
   const lookup = useCallback(
     (rawCode: string) => {
@@ -192,7 +215,9 @@ export function DevicePage() {
     try {
       const run = async () => {
         if (decision === "approve") {
-          const scopes = await authorized(() => approveDevice(reviewed.userCode));
+          const scopes = await authorized(() =>
+            approveDevice(reviewed.userCode, reviewed.clientId, reviewed.scopes),
+          );
           dispatch({ type: "decideSuccess", decision, scopes });
         } else {
           await authorized(() => denyDevice(reviewed.userCode));
@@ -257,19 +282,41 @@ export function DevicePage() {
             is asking for.
           </Text>
         </div>
-        <Button
-          variant="subtle"
-          size="compact-sm"
-          onClick={() => void signOut()}
-          loading={signOutBusy}
-        >
-          Sign out
-        </Button>
+        {sessionStatus !== "anonymous" && (
+          <Button
+            variant="subtle"
+            size="compact-sm"
+            onClick={() => void signOut()}
+            loading={signOutBusy}
+          >
+            Sign out
+          </Button>
+        )}
       </Group>
+
+      {sessionStatus === "anonymous" && (
+        <Alert color="blue" role="status">
+          You are not signed in. You can enter a device code to review it, but approving
+          or denying it requires sign-in, and the server decides whether the approval is
+          permitted.
+        </Alert>
+      )}
 
       {signOutError && (
         <Alert color="red" role="alert">
-          {signOutError}
+          <Stack gap="sm">
+            <Text size="sm">{signOutError}</Text>
+            <Group>
+              <Button
+                size="xs"
+                variant="light"
+                loading={signOutBusy}
+                onClick={() => void signOut()}
+              >
+                Retry server sign-out
+              </Button>
+            </Group>
+          </Stack>
         </Alert>
       )}
 
@@ -293,7 +340,7 @@ export function DevicePage() {
         <ResultPanel
           title="Device denied"
           color="red"
-          message="No credential was issued for this request. The CLI will report that access was denied."
+          message="No credential was issued for this request, and denying grants no access. The CLI will report that access was denied."
           onStartOver={startOver}
         />
       ) : state.phase === "ambiguous" ? (
@@ -413,7 +460,7 @@ function ResultPanel({
   return (
     <Paper withBorder p="md" radius="md">
       <Stack gap="sm">
-        <Alert color={color} role="status">
+        <Alert color={color} role="status" aria-live="polite" aria-atomic="true">
           <Text fw={600}>{title}</Text>
           <Text size="sm">{message}</Text>
         </Alert>
@@ -457,7 +504,8 @@ function ReviewPanel({
         <div>
           <Title order={3}>Review this request</Title>
           <Text size="sm" c="dimmed">
-            Changing the device code clears this review and requires a new lookup.
+            Any change to the device code, client, requested permissions or expiry
+            clears this review and requires a new lookup.
           </Text>
         </div>
 

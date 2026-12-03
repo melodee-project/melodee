@@ -12,7 +12,7 @@ custom_edit_url: null
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.0.1-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.1.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
 [![Version](https://img.shields.io/badge/CLI-2026.11.0--rc.1-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
@@ -23,7 +23,7 @@ production-qualified.** The executable is `melodee`; it never accesses the Catal
 database or media volumes directly and never evaluates MQL or canonical identity
 locally.
 
-The CLI implements the native API **1.0.1** candidate surface authorized for a client:
+The CLI implements the native API **1.1.0** candidate surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1
@@ -37,7 +37,7 @@ The CLI implements the native API **1.0.1** candidate surface authorized for a c
   concert playlists (occurrence-preserving, revision-bound, import/export),
   independent favorites/ratings/dislikes, preferences and genre exclusions,
   autoplay, listening history/statistics, and two-phase user-state portability.
-- **C6** all **76** administrative operations: reports/CSV, jobs/schedules/SSE and
+- **C6** all **89** administrative operations: reports/CSV, jobs/schedules/SSE and
   inventory, storage volumes/assets/inbound/moves/quarantine, catalog admin and
   review evidence, corrections/legacy/quality, artwork, providers, account
   lifecycle/capabilities/sessions, notifications, metrics and generic typed
@@ -74,8 +74,9 @@ melodee profile add home --url https://melodee.example.test
 melodee --profile home auth login --scope catalog.read --scope catalog.favorite.write
 melodee --profile home auth status --verify
 
-# Native interactive session: rotating, account-rights, for MQL/playlists/
-# listener state/history/sharing/notifications/account security.
+# Native interactive session: rotating, account-rights, for account security
+# and the routes the transport keeps session-only. Listener state can instead be
+# reached by a device credential with listener.read/listener.write.
 melodee --profile home auth login --method magic-link --email you@example.test
 melodee --profile home auth refresh
 
@@ -115,7 +116,7 @@ melodee track show <track-id> -o json
 melodee favorite add <track-id>
 melodee artwork show <artwork-id> --revision 1 --size 250 --out cover.jpg
 
-# C5 listener state (interactive session)
+# C5 listener state (listener.read|write automation or an interactive session)
 melodee mql fields
 melodee mql validate "artist.name = 'Björk' and preference.rating >= 4"
 melodee mql execute "genre.name in ['Rock', 'Pop']" --limit 25
@@ -171,7 +172,7 @@ melodee completion bash
 
 - Fast tests: unit + controlled loopback mocks; no database, network or service.
 - Real-service qualification: `python3 scripts/c3/live.py` checks out the pinned
-  `1.0.1` candidate commit, builds a clean API and seed helper, creates isolated PostgreSQL, two temporary
+  `1.1.0` candidate tree, builds a clean API and seed helper, creates isolated PostgreSQL, two temporary
   Storage Volumes and synthetic media, logs in via the device grant and a loopback
   SMTP magic link, exercises C3–C6 over HTTP only, runs upstream server tests,
   measures resources and removes everything. The sanitized report is
@@ -193,7 +194,7 @@ melodee completion bash
 | [Installation](/components/melodee-cli/installation/) | Binary/source install, completions, credential-store prerequisite, upgrade/rollback |
 | [Configuration](/components/melodee-cli/configuration/) | Profiles, credential families, session rotation, transport security |
 | [Commands](/components/melodee-cli/commands/) | Complete command surface, output and exit codes |
-| [Administration](/components/melodee-cli/administration/) | All 76 admin operations, scopes/capabilities, safeguards |
+| [Administration](/components/melodee-cli/administration/) | All 89 admin operations, scopes/capabilities, safeguards |
 | [Migration](/components/melodee-cli/migration/) | Portable user-state workflow and historical archive verification |
 | [Development](https://github.com/melodee-project/melodee/blob/main/cli/docs/development.md) | Gate, contract pinning, live harness, packaging |
 | [Release preparation](https://github.com/melodee-project/melodee/blob/main/cli/release/README.md) | CalVer, artifacts, reproducibility, signing preparation |
@@ -210,7 +211,7 @@ melodee completion bash
 | [STATUS](https://github.com/melodee-project/melodee/blob/main/cli/design/STATUS.md) | Implementation, verification and qualification ledger |
 | [COMPLETION-AUDIT](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/COMPLETION-AUDIT.md) | Master C0–C7 completion audit |
 | [ADRs](https://github.com/melodee-project/melodee/blob/main/cli/design/adr/README.md) | Decisions and rationale |
-| [OpenAPI provenance](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md) | Pinned 1.0.1 candidate artifact, digest and refresh policy |
+| [OpenAPI provenance](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md) | Pinned 1.1.0 candidate artifact, digest and refresh policy |
 | [API contract summary](https://github.com/melodee-project/melodee/blob/main/cli/contracts/api-v1.observed.md) | Operations, authentication boundary, wire conventions |
 | [Legacy schema-1 dossier](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/LEGACY-SCHEMA-1.md) | Redacted observed export format |
 | [Agent instructions](https://github.com/melodee-project/melodee/blob/main/cli/AGENTS.md) | Repository rules and completion gate |

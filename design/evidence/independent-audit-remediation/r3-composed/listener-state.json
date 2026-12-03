@@ -1,0 +1,64 @@
+{
+  "trackIds": [
+    "01a23795-facf-7066-bf7a-2d8c1ea5ac5b",
+    "01a23795-f99d-7368-990d-c2e250975a53"
+  ],
+  "playlistId": "01a23796-5b93-777b-9413-2e8f855547a4",
+  "eventId": "c4fab7fd-f4ba-40aa-b3e6-5085af557ea2",
+  "favoriteTrack": "01a23795-facf-7066-bf7a-2d8c1ea5ac5b",
+  "favorites": {
+    "items": [
+      {
+        "id": "01a23795-facf-7066-bf7a-2d8c1ea5ac5b",
+        "title": "Glass Horizon",
+        "durationMs": 45035,
+        "favorite": true
+      }
+    ]
+  },
+  "playlist": {
+    "id": "01a23796-5b93-777b-9413-2e8f855547a4",
+    "ownerId": "01a23795-c810-72b1-af02-724e63488dc9",
+    "title": "Qualification playlist",
+    "description": "synthetic restore proof",
+    "kind": "static",
+    "visibility": "private",
+    "mqlQuery": null,
+    "concert": null,
+    "revision": 2,
+    "entryCount": 1,
+    "updatedAtMillis": 1796228930492,
+    "owned": true,
+    "artworkUrl": null,
+    "entries": [
+      {
+        "id": "01a23796-5bbe-76b7-bee5-27fdef90758b",
+        "trackId": "01a23795-facf-7066-bf7a-2d8c1ea5ac5b",
+        "title": "Glass Horizon",
+        "position": 1,
+        "section": null,
+        "note": null,
+        "available": true
+      }
+    ],
+    "evaluated": null
+  },
+  "history": {
+    "items": [
+      {
+        "id": "01a23796-5bd5-718e-b2a2-314ea973d54d",
+        "trackId": "01a23795-facf-7066-bf7a-2d8c1ea5ac5b",
+        "title": "Glass Horizon",
+        "occurredAtMillis": 1796228930517,
+        "playedMillis": 45035,
+        "source": "native_api"
+      }
+    ],
+    "nextCursor": null
+  },
+  "listener": {
+    "favorite": true,
+    "rating": 5,
+    "disliked": false
+  }
+}

@@ -1,12 +1,12 @@
-# Downstream contract handoff — native API 1.0.1
+# Downstream contract handoff — native API 1.1.0
 
 - **Authoritative artifact:** `openapi/v1/openapi.json`
-- **Contract:** OpenAPI 3.1.0, version `1.0.1`, URL major `1`
-- **SHA-256:** 9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281
-- **Artifact bytes:** 440,301
+- **Contract:** OpenAPI 3.1.0, version `1.1.0`, URL major `1`
+- **SHA-256:** 7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988
+- **Artifact bytes:** 512,724
 - **Source development revision:** `f77dba9ea1b85bece26cb72b19088f3f41087371`
-- **Surface:** 159 paths / 183 operations / 76 administrative operations /
-  214 schemas
+- **Surface:** 176 paths / 201 operations / 76 administrative operations /
+  247 schemas
 - **Status:** independent-review remediation candidate for the unpublished
   1.0.0 baseline — **not published, not production-qualified**
 - **Policy:** [ADR 0010](../design/adr/0010-ecosystem-versioning.md) ·
@@ -19,7 +19,7 @@ This is the contract every client must adopt before integrating with the release
 API. The 1.8.0 development-era artifact was an internal pre-release revision; it
 was never a supported public API version. The 1.0.0 reset changed only release
 metadata (version, description, licence metadata, contract status and
-provenance). 1.0.1 is the independent-review remediation candidate; it changes
+provenance). 1.1.0 is the independent-audit corrective candidate; it restores request compatibility and documents additive surface; it changes
 only the public-share surface:
 
 | Change | Direction | Consumer action |
@@ -38,7 +38,7 @@ streaming contract changed. See the
 `1.0.0` is numerically lower than `1.8.0`. That is expected: the development-era
 series ended, and the official series starts at `1.0.0`. Clients must:
 
-1. Adopt the current artifact explicitly by digest/version (1.0.1 for the
+1. Adopt the current artifact explicitly by digest/version (1.1.0 for the
    remediation candidate; 1.0.0 for the preserved baseline).
 2. Not choose the numerically highest OpenAPI version when both are visible.
 3. Not reject the authoritative baseline because its version is lower.
@@ -47,7 +47,7 @@ series ended, and the official series starts at `1.0.0`. Clients must:
    artifact is correct; an open-ended bypass is not.
 
 The served contract reports the same value in `info.version`, the
-`X-Melodee-API-Version` response header and the `"openapi-1.0.1"` ETag. The URL
+`X-Melodee-API-Version` response header and the `"openapi-1.1.0"` ETag. The URL
 major remains `/api/v1` in both cases, so the URL alone cannot distinguish a
 development-era pin from the release baseline.
 
@@ -59,9 +59,9 @@ development-era pin from the release baseline.
 | Path | `api/openapi/v1/openapi.json` |
 | Source development revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.0.1` |
+| Contract version | `1.1.0` |
 | URL major | `1` |
-| SHA-256 | 9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281 |
+| SHA-256 | 7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988 |
 | Previous development version | `1.8.0` |
 | Previous development SHA-256 | `95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0` |
 | Previous source revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
@@ -250,7 +250,7 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281 and its
+   7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988 and its
    `info.version` is `1.0.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
@@ -259,7 +259,7 @@ Before declaring the integration complete:
 5. A disposable live API (not production) is used for authentication, refresh,
    streaming, playlist/history and negative authorization checks.
 6. The served `GET /api/v1/openapi.json` bytes equal the vendored artifact; the
-   `X-Melodee-API-Version: 1.0.0` header and `"openapi-1.0.1"` ETag are asserted.
+   `X-Melodee-API-Version: 1.0.0` header and `"openapi-1.1.0"` ETag are asserted.
 7. Browser clients never read a session bearer from a response; native clients
    never rely on cookies.
 8. `1.0.0` is adopted explicitly, with no permanent downgrade bypass.

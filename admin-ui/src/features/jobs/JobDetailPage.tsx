@@ -73,6 +73,16 @@ export function JobDetailPage() {
     const next = new URLSearchParams(params);
     next.delete("action");
     setParams(next, { replace: true });
+    // The action dialog is URL-driven; return keyboard focus to the control
+    // that opened it instead of dropping it on the document body.
+    window.setTimeout(() => {
+      // Mantine restores focus to the trigger when it can; only take over when
+      // focus would otherwise be lost to the document body.
+      const trigger = document.getElementById("job-cancel-action");
+      if (trigger && document.activeElement === document.body) {
+        trigger.focus();
+      }
+    }, 500);
   };
 
   const state = effective?.state ?? jobRow?.state ?? "";

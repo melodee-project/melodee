@@ -10,12 +10,12 @@ Melodee is an open-source, self-hosted music management and streaming system. Th
 The distribution coordinates the API, Admin UI, Auth UI, on-demand CLI, PostgreSQL and HTTPS edge as one product. Listener applications are independently installed. See [architecture](architecture.md) for component responsibilities.
 
 :::caution Release status
-The current documentation describes a developing distribution. Check [releases](/releases/) and the [installation guide](../installation.md) for actual availability. Do not use an unqualified source checkout to upgrade an existing library.
+The current documentation describes a developing distribution. No image is published for this baseline. Check [releases](/releases/) and the [installation guide](../installation.md) for actual availability, and read status (`design/STATUS.md` in the source repository) before deployment. Do not use an unqualified source checkout to upgrade an existing library.
 :::
 
 ## Choose your path
 
-- [Installation](../installation.md) — prerequisites and the planned supported deployment.
+- [Installation](../installation.md) — prerequisites, first-run storage registration and current availability.
 - [Configuration](../configuration.md) — private settings and storage boundaries.
 - [Core concepts](concepts.md) — canonical Tracks, Releases and listener state.
 - [Operations](../operations.md) — readiness and troubleshooting.

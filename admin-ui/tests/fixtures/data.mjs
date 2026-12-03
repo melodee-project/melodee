@@ -105,6 +105,11 @@ export const trackDetails = Object.fromEntries(
       durationMs: track.durationMs,
       favorite: track.favorite,
       genres: track.genres,
+      revision: 1,
+      credits: [],
+      memberships: [],
+      membershipTotal: 0,
+      membershipsTruncated: false,
       preferredAsset:
         i < 8
           ? {
@@ -443,6 +448,18 @@ export const compatibility = [
     revoked: true,
   },
 ];
+
+export const mailDiagnostics = {
+  configured: true,
+  state: "healthy",
+  degraded: false,
+  stale: false,
+  staleAfterMs: 3600000,
+  lastSuccessAtMillis: 1764550000000,
+  lastFailureAtMillis: 1764540000000,
+  lastFailureReason: "mail.timeout",
+  lastFailureOperation: "sign_in",
+};
 
 export const deliveries = [
   {

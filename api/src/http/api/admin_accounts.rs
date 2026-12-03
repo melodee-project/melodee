@@ -12,7 +12,7 @@ use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
+use super::{ApiError, Authenticated, path_id, require_capability, require_recent, system_now_ms};
 use crate::http::AppState;
 use crate::store::accounts::{self, AccountSummary};
 use crate::store::operations;
@@ -162,6 +162,7 @@ pub async fn set_status(
     Json(body): Json<StatusBody>,
 ) -> Result<Json<AccountDto>, ApiError> {
     let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
     let account = path_id::<kind::Account>(&account_id, "account")?;
     if account == authenticated.account.public_id() {
         return Err(ApiError::conflict(
@@ -202,6 +203,7 @@ pub async fn grant_capability(
     Path((account_id, capability)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
     let account = path_id::<kind::Account>(&account_id, "account")?;
     accounts::require_active(api.pool(), account)
         .await
@@ -226,15 +228,8 @@ pub async fn revoke_capability(
     Path((account_id, capability)): Path<(String, String)>,
 ) -> Result<StatusCode, ApiError> {
     let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
     let account = path_id::<kind::Account>(&account_id, "account")?;
-    if capability == "admin_accounts"
-        && accounts::count_with_capability(api.pool(), &capability).await? <= 1
-    {
-        return Err(ApiError::conflict(
-            "last_account_administrator",
-            "revoking the last administrative capability grant would remove account administration",
-        ));
-    }
     let actor = authenticated.account.public_id().to_hyphenated();
     let revoked = operations::revoke_capability(api.pool(), account, &capability, &actor)
         .await
@@ -257,6 +252,7 @@ pub async fn revoke_sessions(
     Path(account_id): Path<String>,
 ) -> Result<Json<RevokedSessionsDto>, ApiError> {
     let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
     let account = path_id::<kind::Account>(&account_id, "account")?;
     let revoked = crate::auth::management::revoke_all(
         api.pool(),

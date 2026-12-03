@@ -1,0 +1,42 @@
+{
+  "schema": "melodee-two-app-refresh/1",
+  "origin": "https://corrective-r9-105549.localhost:18443",
+  "locks": false,
+  "checks": [
+    {
+      "name": "Admin and Auth applications share one browser context",
+      "ok": true,
+      "detail": "https://corrective-r9-105549.localhost:18443/admin/ | https://corrective-r9-105549.localhost:18443/auth/account"
+    },
+    {
+      "name": "both applications requested a refresh after the forced 401",
+      "ok": true,
+      "detail": "requests=1"
+    },
+    {
+      "name": "only one refresh reached the API",
+      "ok": true,
+      "detail": "requests=1"
+    },
+    {
+      "name": "no refresh replay was rejected",
+      "ok": true,
+      "detail": "statuses=200"
+    },
+    {
+      "name": "both applications remain authenticated after coordination",
+      "ok": true,
+      "detail": "admin=200 auth=200"
+    },
+    {
+      "name": "the pre-rotation cookie is rejected after replay",
+      "ok": true,
+      "detail": "HTTP 401"
+    }
+  ],
+  "summary": {
+    "total": 6,
+    "passed": 6,
+    "failed": 0
+  }
+}

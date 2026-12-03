@@ -65,6 +65,7 @@ fn tone(path: &Path, frequency: u32) {
 fn track(source: &Path, title: &str, number: u16, artists: &[&str], addition: bool) -> TrackInput {
     TrackInput {
         source: source.to_path_buf(),
+        source_identity: None,
         title: title.to_owned(),
         disc: DiscNumber::single(),
         position: TrackNumber::new(number).expect("position"),
@@ -99,6 +100,13 @@ fn release(
         classification,
         main_artist: artist,
         year: year(release_year),
+        source_root: tracks
+            .first()
+            .expect("track")
+            .source
+            .parent()
+            .expect("source parent")
+            .to_path_buf(),
         tracks,
     }
 }

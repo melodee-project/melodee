@@ -1,0 +1,86 @@
+
+Melodee pre-commit checks
+  repository  /home/steven/src/melodee-project/melodee/api
+  git         work/audit-remediation-102 @ 04a0956 (+27 uncommitted)
+  compiler    rustc 1.100.1 (20ddd0171 2026-11-25) (pinned 1.100.1)
+  tools       cargo 1.100.1 (3acc79c0c 2026-11-05) · nextest 0.9.136 · cargo-deny 0.20.2
+  platform    linux · Python 3.15.2
+
+Running 35 checks. Progress is streamed below.
+
+[ 1/35] PASS toolchain                     0.07s  rustc 1.100.1 matches pin; clippy and rustfmt present
+[ 2/35] PASS lockfile                      0.05s  lock file present and consistent with Cargo.toml; tracked by git
+[ 3/35] PASS manifest                      0.01s  40 design-package entries verified
+[ 4/35] PASS docs                          0.04s  144 Markdown document(s), relative links resolve (anchors and external URLs are not fetched)
+[ 5/35] PASS openapi                       0.01s  OpenAPI 3.1, version 1.1.0, 176 paths, 201 operations validated
+[ 6/35] RUN  version
+[ 6/35] PASS version                       0.06s  release-version: VERSION 1.1.0 matches Cargo workspace/packages, Cargo.lock, OpenAPI info.version, PROVENANCE digest/counts, runtime derivation, container labels and primary documentation
+[ 7/35] RUN  release-workflow
+[ 7/35] PASS release-workflow              0.10s  release-workflow: requested-tag checkout, exact-commit verification, mismatch rejection and missing-tag rejection all behave as required
+[ 8/35] PASS hygiene                       1.59s  no live .env, no credential material
+[ 9/35] PASS database-rule                 1.44s  69 SQL file(s) free of BYTEA/BLOB/large-object types
+[10/35] PASS migrations                    0.00s  68 forward migration(s) embedded and ordered
+[11/35] RUN  layering
+[11/35] PASS layering                      0.18s  1 domain crate(s) free of web/runtime/database dependencies
+[12/35] RUN  python-lint
+[12/35] PASS python-lint                   0.05s  9 Python file(s) clean per scripts/ruff.toml
+[13/35] RUN  fmt
+[13/35] PASS fmt                           1.00s  rustfmt reports no changes
+[14/35] RUN  clippy
+[14/35] PASS clippy                        0.40s  no warnings in any workspace member, library, binary or test
+[15/35] RUN  build
+[15/35] PASS build                        11.97s  all workspace targets build from the locked graph
+[16/35] RUN  unit
+[16/35] PASS unit                          1.03s  Summary [   0.457s] 263 tests run: 263 passed, 0 skipped
+[17/35] RUN  doctests
+[17/35] PASS doctests                      2.38s  1 doctest(s) passed; nextest does not run doctests, so this stays a separate check
+[18/35] RUN  suite:integration_http
+[18/35] PASS suite:integration_http        0.49s  Summary [   0.010s] 8 tests run: 8 passed, 0 skipped
+[19/35] RUN  suite:contract_api
+[19/35] PASS suite:contract_api            0.68s  Summary [   0.207s] 8 tests run: 8 passed, 0 skipped
+[20/35] RUN  suite:scale_smoke
+[20/35] PASS suite:scale_smoke             0.51s  Summary [   0.029s] 1 test run: 1 passed, 0 skipped
+[21/35] RUN  suite:labeled_vectors
+[21/35] PASS suite:labeled_vectors         0.36s  Summary [   0.007s] 5 tests run: 5 passed, 0 skipped
+[22/35] RUN  suite:storage
+[22/35] PASS suite:storage                 0.83s  Summary [   0.355s] 20 tests run: 20 passed, 1 skipped
+[23/35] RUN  suite:auth_flow
+[23/35] PASS suite:auth_flow               0.48s  Summary [   0.006s] 6 tests run: 6 passed, 0 skipped
+[24/35] RUN  suite:jobs_flow
+[24/35] PASS suite:jobs_flow               0.48s  Summary [   0.006s] 5 tests run: 5 passed, 0 skipped
+[25/35] RUN  suite:media
+[25/35] PASS suite:media                   2.16s  Summary [   1.699s] 6 tests run: 6 passed, 0 skipped
+[26/35] RUN  suite:database
+       ... suite:database still running (15s)
+[26/35] PASS suite:database               18.06s  Summary [  17.598s] 86 tests run: 86 passed, 1 skipped
+[27/35] RUN  suite:ingest
+       ... suite:ingest still running (15s)
+[27/35] PASS suite:ingest                 21.45s  Summary [  20.970s] 36 tests run: 36 passed, 0 skipped
+[28/35] RUN  suite:api_v1
+       ... suite:api_v1 still running (15s)
+       ... suite:api_v1 still running (30s)
+[28/35] PASS suite:api_v1                 41.37s  Summary [  40.890s] 92 tests run: 92 passed, 0 skipped
+[29/35] RUN  suite:security
+[29/35] PASS suite:security                1.45s  Summary [   0.966s] 8 tests run: 8 passed, 0 skipped
+[30/35] RUN  suite:soak
+[30/35] PASS suite:soak                    1.70s  Summary [   1.228s] 2 tests run: 2 passed, 0 skipped
+[31/35] RUN  suite:auth_failure_recovery
+[31/35] PASS suite:auth_failure_recovery   0.89s  Summary [   0.406s] 3 tests run: 3 passed, 0 skipped
+[32/35] RUN  suite:cli_version
+[32/35] PASS suite:cli_version             0.49s  Summary [   0.016s] 1 test run: 1 passed, 0 skipped
+[33/35] RUN  suite:object_ownership
+[33/35] PASS suite:object_ownership        0.85s  Summary [   0.373s] 3 tests run: 3 passed, 0 skipped
+[34/35] RUN  deny
+[34/35] PASS deny                          0.58s  licences, bans and sources OK
+[35/35] RUN  advisories
+[35/35] PASS advisories                    0.60s  no known advisories for resolved crates
+
+------------------------------------------------------------------------------------------------
+35 checks: 35 passed, 0 failed, 0 skipped, 0 warnings   total 114.0s (compile time included)
+
+Not proven by this gate: deterministic suites cannot prove a real corpus, NAS/mount semantics, external
+providers/clients, production restore, hosted CI or sustained production scale.
+Those remain explicit qualification gates; this verdict is automated evidence only.
+
+RESULT: PASS — all checks executed and passed. Evidence for repository-server review; no commit, publish or deploy authorization is implied.
+EXIT:0

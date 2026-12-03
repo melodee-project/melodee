@@ -1,0 +1,66 @@
+{
+  "schema": "melodee-browser-session-sse/1",
+  "origin": "https://corrective-r8-105232.localhost:18443",
+  "checks": [
+    {
+      "name": "real magic-link sign-in establishes a usable Admin UI session",
+      "ok": true,
+      "detail": "https://corrective-r8-105232.localhost:18443/admin/"
+    },
+    {
+      "name": "ingest paused for SSE window",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "queued ingest job",
+      "ok": true,
+      "detail": "HTTP 202 01a237ae-0ccc-7338-a6e8-e53d678cbff8"
+    },
+    {
+      "name": "ingest resumed",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "Admin UI reconnected after a dropped SSE attempt",
+      "ok": true,
+      "detail": "aborted=1 allowed=1"
+    },
+    {
+      "name": "job page reached terminal state",
+      "ok": true,
+      "detail": "Skip to main content Melodee Music Server Administration Dashboard Library Ingest Devices Access Storage Reports System "
+    },
+    {
+      "name": "cookie refresh without CSRF is forbidden",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "name": "failed CSRF refresh did not consume session",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "exactly one concurrent refresh succeeded",
+      "ok": true,
+      "detail": "statuses=200,401"
+    },
+    {
+      "name": "replayed refresh rejected",
+      "ok": true,
+      "detail": "statuses=200,401"
+    },
+    {
+      "name": "family revoked after replay",
+      "ok": true,
+      "detail": "HTTP 401"
+    }
+  ],
+  "summary": {
+    "total": 11,
+    "passed": 11,
+    "failed": 0
+  }
+}

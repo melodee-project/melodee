@@ -40,6 +40,8 @@ GOOGLE_ISSUER="https://google-fixture.test"
 VOLUME_PATH="$STATE/volume"
 DB_NAME="melodee_test_root"
 DB_URL="postgres://melodee@127.0.0.1:${PG_PORT}/${DB_NAME}"
+APP_PASSWORD="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+APP_URL="postgres://melodee_app:${APP_PASSWORD}@127.0.0.1:${PG_PORT}/${DB_NAME}"
 
 for command in docker psql openssl certutil cargo node npm curl git; do
   command -v "$command" >/dev/null 2>&1 || {
@@ -72,7 +74,9 @@ cleanup() {
   set +e
   if [ -n "$API_PID" ]; then kill "$API_PID" >/dev/null 2>&1; wait "$API_PID" 2>/dev/null; fi
   if [ -n "$GOOGLE_PID" ]; then kill "$GOOGLE_PID" >/dev/null 2>&1; wait "$GOOGLE_PID" 2>/dev/null; fi
-  docker rm -f "$NGINX_NAME" "$MAIL_NAME" "$PG_NAME" >/dev/null 2>&1
+  if [ "${MELODEE_KEEP_PG:-0}" != "1" ]; then
+    docker rm -f "$NGINX_NAME" "$MAIL_NAME" "$PG_NAME" >/dev/null 2>&1
+  fi
   HOME="$STATE/home" bash "$ROOT/tests/integration/tls.sh" untrust >/dev/null 2>&1
   if [ "$status" -eq 0 ] && [ "${MELODEE_KEEP_STATE:-0}" != "1" ]; then
     rm -rf "$STATE"
@@ -119,7 +123,7 @@ docker run -d --name "$PG_NAME" \
   -e POSTGRES_USER=melodee \
   -e POSTGRES_HOST_AUTH_METHOD=trust \
   -e POSTGRES_DB="$DB_NAME" \
-  -p "${PG_PORT}:5432" postgres:18-alpine >/dev/null
+  -p "${PG_PORT}:5432" postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3 >/dev/null
 for _ in $(seq 1 60); do
   pg_isready -h 127.0.0.1 -p "$PG_PORT" -U melodee >/dev/null 2>&1 && break
   sleep 1
@@ -136,8 +140,27 @@ done
 
 printf 'integration: generating and trusting disposable TLS\n'
 bash "$ROOT/tests/integration/tls.sh" generate "$STATE/tls" >/dev/null
+# The disposable test edge runs as its image user; this key is not a real secret.
+chmod 644 "$STATE/tls/server.key"
 HOME="$STATE/home" bash "$ROOT/tests/integration/tls.sh" trust "$STATE/tls/ca.crt"
 
+printf 'integration: applying the schema with the operator credential and provisioning the restricted role\n'
+env MELODEE_DATABASE_URL="$DB_URL" "$API_BIN" migrate >"$STATE/logs/migrate.log" 2>&1
+psql "$DB_URL" -q -v ON_ERROR_STOP=1 -v app_password="$APP_PASSWORD" <<'SQL'
+CREATE ROLE melodee_app LOGIN PASSWORD :'app_password'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT CONNECT, TEMPORARY ON DATABASE melodee_test_root TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO melodee_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO melodee_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO melodee_app;
+SQL
 printf 'integration: provisioning the installation through the operator bootstrap command\n'
 BOOTSTRAP_OUT="$STATE/bootstrap.out"
 (
@@ -212,7 +235,7 @@ curl -fsS "http://127.0.0.1:${GOOGLE_HTTP_PORT}/health" >/dev/null || {
 
 printf 'integration: starting real API with Google and WebAuthn fixtures\n'
 env \
-  MELODEE_DATABASE_URL="$DB_URL" \
+  MELODEE_DATABASE_URL="$APP_URL" \
   MELODEE_HTTP_BIND="127.0.0.1:${API_PORT}" \
   MELODEE_PUBLIC_BASE_URL="https://localhost:${UI_PORT}" \
   MELODEE_SMTP_HOST=127.0.0.1 \

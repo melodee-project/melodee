@@ -3,6 +3,8 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { errorResponse, mockApi } from "../test/api";
 import { emptyResponse, jsonResponse, renderAt } from "../test/render";
+import { AUTOMATION_SCOPES } from "../api/schemas";
+import { describeScope } from "../features/device/scopes";
 
 const TOKEN = {
   id: "77777777-7777-4777-8777-777777777777",
@@ -37,6 +39,23 @@ describe("automation credentials", () => {
     expect(screen.getAllByText("reporting.read").length).toBeGreaterThan(0);
     expect(screen.getByText("Active")).toBeInTheDocument();
     expect(screen.queryByText(ISSUED.token)).not.toBeInTheDocument();
+  });
+
+  it("offers every supported scope as a human outcome with its exact identifier", async () => {
+    mockApi(async (url) => {
+      if (url === "/api/v1/auth/automation-tokens") return jsonResponse([]);
+      throw new Error(`unexpected ${url}`);
+    });
+    renderAt("/auth/account/automation");
+    await screen.findByText(/No automation credentials/i);
+    for (const scope of AUTOMATION_SCOPES) {
+      const detail = describeScope(scope);
+      if (!detail) throw new Error(`missing reviewed scope ${scope}`);
+      expect(screen.getByText(scope)).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(detail.label))).toBeInTheDocument();
+      expect(screen.getByText(detail.description)).toBeInTheDocument();
+    }
+    expect(AUTOMATION_SCOPES).toHaveLength(12);
   });
 
   it("creates a least-privilege credential and reveals the secret exactly once", async () => {

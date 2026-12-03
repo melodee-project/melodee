@@ -20,11 +20,11 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.0.1");
-    assert_eq!(value["operation_count"], 183);
-    assert_eq!(value["admin_operation_count"], 76);
+    assert_eq!(value["contract"], "1.1.0");
+    assert_eq!(value["operation_count"], 201);
+    assert_eq!(value["admin_operation_count"], 90);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 76);
+    assert_eq!(rows.len(), 90);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -32,14 +32,74 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
             "unmapped operation {}",
             row["operation_id"]
         );
-        let unscoped_notification = matches!(
-            row["operation_id"].as_str(),
-            Some("adminListJobs" | "adminListNotifications" | "adminTestNotification")
-        );
         assert!(
-            row["required_scope"].is_string() || unscoped_notification,
-            "unexpected missing scope for {}",
+            row["required_scope"].is_string(),
+            "every published admin operation must declare its automation scope: {}",
             row["operation_id"]
+        );
+    }
+}
+
+#[test]
+fn coverage_scopes_match_the_api_authorization_table() {
+    let out = run(&["-o", "json", "admin", "coverage"]);
+    let value = json_stdout(&out);
+    let rows = value["rows"].as_array().unwrap();
+    let scope = |id: &str| {
+        rows.iter()
+            .find(|row| row["operation_id"] == id)
+            .unwrap_or_else(|| panic!("missing operation {id}"))["required_scope"]
+            .as_str()
+            .map(str::to_owned)
+    };
+    // Provider administration uses its dedicated scope pair, not operations.*.
+    assert_eq!(
+        scope("adminListProviderCircuits").as_deref(),
+        Some("providers.read")
+    );
+    assert_eq!(
+        scope("adminResetProviderCircuit").as_deref(),
+        Some("providers.write")
+    );
+    // The bounded job collection is reachable with operations.read.
+    assert_eq!(scope("adminListJobs").as_deref(), Some("operations.read"));
+    // Delivery-notification administration is scoped operations.read/write by
+    // the current API authorization table.
+    assert_eq!(
+        scope("adminListNotifications").as_deref(),
+        Some("operations.read")
+    );
+    assert_eq!(
+        scope("adminTestNotification").as_deref(),
+        Some("operations.write")
+    );
+
+    // The local capability report must not tell operators that listener-owned
+    // state needs an interactive session when the API accepts listener scopes.
+    let capabilities = run(&["-o", "json", "capabilities"]);
+    let value = json_stdout(&capabilities);
+    let listener = value["listener_automation_scopes"].as_array().unwrap();
+    assert_eq!(
+        listener
+            .iter()
+            .filter_map(|scope| scope.as_str())
+            .collect::<Vec<_>>(),
+        ["listener.read", "listener.write"]
+    );
+    let sessions = value["interactive_session_required"].as_array().unwrap();
+    for required in ["automation_credentials", "compatibility_credentials"] {
+        assert!(sessions.iter().any(|entry| entry == required), "{value}");
+    }
+    for listener_owned in [
+        "playlists",
+        "mql",
+        "notifications",
+        "public_sharing",
+        "history",
+    ] {
+        assert!(
+            !sessions.iter().any(|entry| entry == listener_owned),
+            "{listener_owned} is no longer session-only: {value}"
         );
     }
 }
@@ -790,4 +850,467 @@ fn artwork_variant_rejects_wrong_media_type_and_server_errors() {
     let error: Value =
         serde_json::from_str(stderr(&out).lines().last().expect("error line")).unwrap();
     assert_eq!(error["http_status"], 413);
+}
+
+const ARTIST: &str = "33333333-3333-4333-8333-333333333333";
+const RELEASE: &str = "44444444-4444-4444-8444-444444444444";
+const TRACK: &str = "55555555-5555-4555-8555-555555555555";
+const INVITATION: &str = "66666666-6666-4666-8666-666666666666";
+
+fn admin_ok() -> Response {
+    Response::json(r#"{"revision":2}"#)
+}
+
+#[test]
+fn new_admin_edit_commands_send_published_bodies() {
+    // Confirmation is required before any request for a sensitive edit.
+    let unconfirmed = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "update",
+            ARTIST,
+            "--revision",
+            "1",
+            "--display-name",
+            "Renamed",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(unconfirmed.status.code(), Some(4));
+    assert!(stderr(&unconfirmed).contains("CONFIRMATION_REQUIRED"));
+
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "update",
+            ARTIST,
+            "--revision",
+            "1",
+            "--display-name",
+            "Renamed",
+            "--sort-name",
+            "Renamed, The",
+            "--kind",
+            "group",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["revision"], 2);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!("PUT /api/v1/admin/artists/{ARTIST} HTTP/1.1")));
+    assert!(request.contains(r#""revision":1"#));
+    assert!(request.contains(r#""displayName":"Renamed""#));
+    assert!(request.contains(r#""sortName":"Renamed, The""#));
+    assert!(request.contains(r#""kind":"group""#));
+
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "release",
+            "update",
+            RELEASE,
+            "--revision",
+            "3",
+            "--title",
+            "New Title",
+            "--original-year",
+            "1999",
+            "--main-artist-id",
+            ARTIST,
+            "--classification",
+            "live",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["revision"], 2);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!("PUT /api/v1/admin/releases/{RELEASE} HTTP/1.1")));
+    assert!(request.contains(r#""originalYear":1999"#));
+    assert!(request.contains(&format!(r#""mainArtistId":"{ARTIST}""#)));
+    assert!(request.contains(r#""classification":"live""#));
+
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "update",
+            TRACK,
+            "--revision",
+            "4",
+            "--title",
+            "New Track Title",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["revision"], 2);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!("PUT /api/v1/admin/tracks/{TRACK} HTTP/1.1")));
+    assert!(request.contains(r#""title":"New Track Title""#));
+
+    let dir = tempfile::tempdir().unwrap();
+    let credits = dir.path().join("credits.json");
+    std::fs::write(
+        &credits,
+        r#"[{"artistId":"33333333-3333-4333-8333-333333333333","role":"composer","position":1,"billingText":"A. Person"}]"#,
+    )
+    .unwrap();
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "credits",
+            TRACK,
+            "--revision",
+            "5",
+            "--credits-file",
+            credits.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["revision"], 2);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "PUT /api/v1/admin/tracks/{TRACK}/credits HTTP/1.1"
+    )));
+    assert!(request.contains(r#""role":"composer""#));
+}
+
+#[test]
+fn new_admin_read_commands_use_published_paths_and_queries() {
+    let mock = serve_one(Response::json(
+        r#"{"artistKinds":["person"],"releaseClassifications":["studio"],"creditRoles":["composer"]}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "vocabulary",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["creditRoles"][0], "composer");
+    assert!(
+        request_text(&mock.requests(), 0)
+            .starts_with("GET /api/v1/admin/editing/vocabulary HTTP/1.1")
+    );
+
+    let mock = serve_one(Response::json(r#"{"items":[],"nextCursor":null}"#));
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "json", "admin", "catalog", "merges", "--limit", "7",
+            "--cursor", ARTIST,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["items"].as_array().unwrap().len(), 0);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/merges?"));
+    assert!(request.contains("limit=7"));
+    assert!(request.contains(&format!("cursor={ARTIST}")));
+
+    let mock = serve_one(Response::json(
+        r#"{"id":"77777777-7777-4777-8777-777777777777","referencesByKind":[],"droppedCreditRows":[],"droppedAssetLock":false,"droppedFieldLocks":[]}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "merge-show",
+            "77777777-7777-4777-8777-777777777777",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(
+        json_stdout(&out)["id"],
+        "77777777-7777-4777-8777-777777777777"
+    );
+    assert!(
+        request_text(&mock.requests(), 0)
+            .starts_with("GET /api/v1/admin/merges/77777777-7777-4777-8777-777777777777 HTTP/1.1")
+    );
+
+    let mock = serve_one(Response::json(r#"{"items":[],"nextCursor":null}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "owners",
+            "--owner-kind",
+            "release",
+            "--owner-id",
+            RELEASE,
+            "--limit",
+            "5",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["items"].as_array().unwrap().len(), 0);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/artworks?"));
+    assert!(request.contains("ownerKind=release"));
+    assert!(request.contains(&format!("ownerId={RELEASE}")));
+
+    let mock = serve_one(Response::json(
+        r#"{"id":"88888888-8888-4888-8888-888888888888","derivatives":[]}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "artwork",
+            "owner-show",
+            "88888888-8888-4888-8888-888888888888",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(
+        json_stdout(&out)["id"],
+        "88888888-8888-4888-8888-888888888888"
+    );
+    assert!(
+        request_text(&mock.requests(), 0).starts_with(
+            "GET /api/v1/admin/artworks/88888888-8888-4888-8888-888888888888 HTTP/1.1"
+        )
+    );
+
+    let mock = serve_one(Response::json(
+        r#"{"id":"99999999-9999-4999-8999-999999999999","trackId":"55555555-5555-4555-8555-555555555555","mediaFormat":"mp3","digestAlgorithm":"sha256","contentDigest":"abc","byteSize":1,"lifecycleState":"active","preferred":true,"quarantined":false,"locked":false,"available":true,"createdAtMs":1}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "storage",
+            "asset",
+            "99999999-9999-4999-8999-999999999999",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(
+        json_stdout(&out)["id"],
+        "99999999-9999-4999-8999-999999999999"
+    );
+    assert!(request_text(&mock.requests(), 0).starts_with(
+        "GET /api/v1/admin/storage/assets/99999999-9999-4999-8999-999999999999 HTTP/1.1"
+    ));
+}
+
+#[test]
+fn account_invitation_commands_cover_the_lifecycle_without_leaking_the_token() {
+    let mock = serve_one(Response::json(r#"{"items":[],"nextCursor":null}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "accounts",
+            "invitations",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["items"].as_array().unwrap().len(), 0);
+    assert!(
+        request_text(&mock.requests(), 0)
+            .starts_with("GET /api/v1/admin/accounts/invitations HTTP/1.1")
+    );
+
+    let enrollment = "a".repeat(64);
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"id":"{INVITATION}","accountId":"{ARTIST}","displayName":"Invitee","accountStatus":"active","capabilities":["admin_reports"],"invitedBy":"{ARTIST}","createdAtMillis":1,"expiresAtMillis":2,"status":"pending","signInReady":false,"enrollmentToken":"{enrollment}","enrollmentPath":"/auth/invitations"}}"#
+    )));
+    let dir = tempfile::tempdir().unwrap();
+    let out_path = dir.path().join("invitation.json");
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "accounts",
+            "invite",
+            "--display-name",
+            "Invitee",
+            "--capability",
+            "admin_reports",
+            "--expires-in-hours",
+            "24",
+            "--out",
+            out_path.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["id"], INVITATION);
+    assert_eq!(value["enrollment_token_file"], out_path.to_str().unwrap());
+    assert!(!stdout(&out).contains(&enrollment));
+    assert!(!stderr(&out).contains(&enrollment));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("POST /api/v1/admin/accounts/invitations HTTP/1.1"));
+    assert!(request.contains(r#""displayName":"Invitee""#));
+    assert!(request.contains(r#""capabilities":["admin_reports"]"#));
+    assert!(request.contains(r#""expiresInHours":24"#));
+    let stored = std::fs::read_to_string(&out_path).unwrap();
+    assert!(
+        stored.contains(&enrollment),
+        "the token is in the private file"
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&out_path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    let out = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "accounts",
+            "cancel-invitation",
+            INVITATION,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(4));
+    assert!(stderr(&out).contains("CONFIRMATION_REQUIRED"));
+
+    let mock = serve_one(Response::json("").status("204 No Content"));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "accounts",
+            "cancel-invitation",
+            INVITATION,
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(json_stdout(&out)["cancelled"], true);
+    assert!(request_text(&mock.requests(), 0).starts_with(&format!(
+        "DELETE /api/v1/admin/accounts/invitations/{INVITATION} HTTP/1.1"
+    )));
+}
+
+#[test]
+fn new_admin_edit_denials_keep_scope_and_capability_codes() {
+    for (message, expected) in [
+        ("scope catalog.admin.write is required", "SCOPE_REQUIRED"),
+        (
+            "capability admin_catalog is required",
+            "CAPABILITY_REQUIRED",
+        ),
+    ] {
+        let mock = serve_one(
+            Response::json(&format!(
+                r#"{{"error":{{"code":"forbidden","message":"{message}"}}}}"#
+            ))
+            .status("403 Forbidden"),
+        );
+        let out = run_with_env(
+            &[
+                "--server",
+                &mock.url,
+                "-o",
+                "json",
+                "admin",
+                "catalog",
+                "artist",
+                "update",
+                ARTIST,
+                "--revision",
+                "1",
+                "--display-name",
+                "Renamed",
+                "--yes",
+            ],
+            &env(),
+            &[],
+        );
+        assert_eq!(out.status.code(), Some(6));
+        let text = stderr(&out);
+        let line = text.lines().rfind(|line| !line.trim().is_empty()).unwrap();
+        let error: Value = serde_json::from_str(line).unwrap();
+        assert_eq!(error["code"], expected, "{error}");
+    }
 }

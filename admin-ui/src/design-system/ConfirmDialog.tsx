@@ -139,7 +139,8 @@ export function ConfirmDialog({
             aria-invalid={attempted && phraseInvalid ? true : undefined}
           />
           <small>
-            This phrase is not sent to the API; the server request remains schema-bound.
+            This phrase is checked on this screen only. The server independently checks
+            the request.
           </small>
         </div>
       ) : null}

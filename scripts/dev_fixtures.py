@@ -49,6 +49,8 @@ def ffmpeg(*args: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True, help="destination inside the volume inbound tree")
+    parser.add_argument("--duration", type=int, default=6,
+                        help="track duration in seconds (qualification uses a playable >30s fixture)")
     args = parser.parse_args()
     root = Path(args.out)
     root.mkdir(parents=True, exist_ok=True)
@@ -63,7 +65,7 @@ def main() -> int:
         for title, number, frequency in artist["tracks"]:
             target = album_dir / f"{number:02d} - {title}.mp3"
             ffmpeg(
-                "-f", "lavfi", "-i", f"sine=frequency={frequency}:duration=6",
+                "-f", "lavfi", "-i", f"sine=frequency={frequency}:duration={args.duration}",
                 "-metadata", f"title={title}",
                 "-metadata", f"artist={artist['artist']}",
                 "-metadata", f"album_artist={artist['albumartist']}",

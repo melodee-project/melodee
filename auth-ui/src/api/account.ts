@@ -25,6 +25,7 @@ import type {
 
 const ENDPOINTS = {
   contacts: "/api/v1/auth/contacts",
+  contact: (id: string) => `/api/v1/auth/contacts/${encodeURIComponent(id)}`,
   identities: "/api/v1/auth/identities",
   identity: (id: string) => `/api/v1/auth/identities/${encodeURIComponent(id)}`,
   sessions: "/api/v1/auth/sessions",
@@ -48,6 +49,15 @@ export function listContacts(signal?: AbortSignal): Promise<Contact[]> {
 /** Enroll an additional contact. The API requires recent authentication. */
 export async function enrollContact(email: string): Promise<void> {
   await postJson(ENDPOINTS.contacts, { email }, acceptedSchema);
+}
+
+/**
+ * Retire one of this account's contacts. The API requires a recent
+ * authentication, invalidates pending one-time links for the contact and refuses
+ * to remove the last usable sign-in/recovery path.
+ */
+export function retireContact(id: string): Promise<void> {
+  return deleteNoContent(ENDPOINTS.contact(id));
 }
 
 // ---------------------------------------------------------------------------
@@ -153,3 +163,4 @@ export type {
   Contact,
   Identity,
 };
+export { AUTOMATION_SCOPES } from "./schemas";

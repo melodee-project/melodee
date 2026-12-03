@@ -1,6 +1,10 @@
 import { ApiError } from "./errors";
 import { describeValidationFailure, validateResponse } from "./validate";
 import { emitSessionExpired } from "../shared/session-events";
+import {
+  sessionProtocol,
+  type SessionRefreshMetadata,
+} from "../shared/session-protocol";
 
 const API_PREFIX = "/api/";
 const REFRESH_URL = "/api/v1/auth/refresh";
@@ -106,14 +110,29 @@ async function execute(
   if (response.status === 401 && options.onUnauthorizedRefresh) {
     try {
       await refreshSession();
-    } catch {
+    } catch (refreshError) {
+      // Local private state is cleared either way (fail closed), but the caller
+      // is told the truth: only a rejected refresh proves the session invalid.
+      // A network failure or a coordination timeout means the server
+      // revocation is unconfirmed and must not be reported as signed out.
       emitSessionExpired();
-      throw new ApiError({
-        kind: "http",
-        status: 401,
-        code: "unauthenticated",
-        requestId: requestId(response),
-      });
+      if (refreshError instanceof ApiError && refreshError.status === 401) {
+        throw new ApiError({
+          kind: "http",
+          status: 401,
+          code: "unauthenticated",
+          requestId: requestId(response),
+        });
+      }
+      throw refreshError instanceof ApiError
+        ? refreshError
+        : new ApiError({
+            kind: "network",
+            status: 0,
+            code: "refresh_unavailable",
+            requestId: requestId(response),
+            cause: refreshError,
+          });
     }
     return execute(method, url, { ...options, onUnauthorizedRefresh: false });
   }
@@ -167,27 +186,25 @@ async function readJson(response: Response, operationId: string): Promise<unknow
   return body;
 }
 
-/** Probe one administrative read and return only its HTTP status.
- *
- * This is the authorization boundary's status-only read: the API response body
- * is cancelled without parsing, so a protected payload never enters application
- * state. It still uses the normal transport path, including the single bounded
- * 401 refresh and session-expiry signal. */
-export async function probeStatus(
-  url: string,
-  signal?: AbortSignal,
-): Promise<{ status: number; requestId: string | null }> {
-  assertAllowedUrl(url);
-  const response = await execute("GET", url, {
+/** Read a documented JSON response. The registered contract schema is enforced. */
+/** Public readiness document; 503 still carries dependency detail for operators. */
+export type Readiness = {
+  status: string;
+  checks?: Record<string, string>;
+};
+
+export async function getReadiness(signal?: AbortSignal): Promise<Readiness> {
+  const response = await fetch("/readyz", {
     signal,
-    onUnauthorizedRefresh: true,
+    credentials: "same-origin",
+    headers: { accept: "application/json" },
   });
-  const header = requestId(response);
-  await response.body?.cancel().catch(() => undefined);
-  return { status: response.status, requestId: header };
+  if (response.status !== 200 && response.status !== 503) {
+    throw new Error(`readiness request failed (${response.status})`);
+  }
+  return (await response.json()) as Readiness;
 }
 
-/** Read a documented JSON response. The registered contract schema is enforced. */
 export async function getJson<T>(
   operationId: string,
   url: string,
@@ -230,6 +247,14 @@ export async function postJson<T>(
       body: JSON.stringify(body),
       onUnauthorizedRefresh: true,
     }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+/** POST whose published contract has no request body. */
+export async function postJsonNoBody<T>(operationId: string, url: string): Promise<T> {
+  const response = await ensureOk(
+    await execute("POST", url, { onUnauthorizedRefresh: true }),
   );
   return (await readJson(response, operationId)) as T;
 }
@@ -357,14 +382,34 @@ export type SessionMetadata = {
 
 let inFlightRefresh: Promise<void> | null = null;
 
-async function performRefresh(): Promise<void> {
+function readSessionMetadata(body: unknown): SessionRefreshMetadata | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as Record<string, unknown>;
+  const rotateAtMillis = record.rotateAtMillis;
+  const sessionExpiresMillis = record.sessionExpiresMillis;
+  if (
+    typeof rotateAtMillis !== "number" ||
+    !Number.isFinite(rotateAtMillis) ||
+    typeof sessionExpiresMillis !== "number" ||
+    !Number.isFinite(sessionExpiresMillis)
+  ) {
+    return null;
+  }
+  return { rotateAtMillis, sessionExpiresMillis };
+}
+
+async function performRefresh(): Promise<SessionRefreshMetadata | null> {
+  const refreshHeaders: Record<string, string> = { Accept: "application/json" };
+  // The API requires double-submit CSRF proof for cookie-authenticated refresh.
+  const csrf = readCookie(CSRF_COOKIE);
+  if (csrf) refreshHeaders[CSRF_HEADER] = csrf;
   const response = await fetch(REFRESH_URL, {
     method: "POST",
     credentials: "include",
     redirect: "error",
     cache: "no-store",
     referrerPolicy: "no-referrer",
-    headers: { Accept: "application/json" },
+    headers: refreshHeaders,
   });
   if (!response.ok) {
     throw new ApiError({
@@ -374,29 +419,38 @@ async function performRefresh(): Promise<void> {
       requestId: requestId(response),
     });
   }
-  // The browser refresh rotates HttpOnly cookies. The body is deliberately not
-  // read: no browser bearer is ever exposed to this application.
-  await response.body?.cancel().catch(() => undefined);
+  // The browser refresh rotates HttpOnly cookies. The body carries only
+  // non-secret rotation metadata; no browser bearer is exposed. The metadata is
+  // shared with the other application through the session protocol so it never
+  // rotates the same cookie twice.
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    await response.body?.cancel().catch(() => undefined);
+    return null;
+  }
+  try {
+    return readSessionMetadata(await response.json());
+  } catch {
+    return null;
+  }
 }
 
 /**
- * Refresh the browser session once per tab. Web Locks make the one-time refresh
- * cross-tab so two documents cannot race it. A refresh never stores a token.
+ * Refresh the browser session once across every same-origin tab and both
+ * applications. The shared protocol uses the one shared Web Lock name, falls
+ * back to a bounded same-origin storage lease when Web Locks are unavailable,
+ * and skips a second rotation when another tab already refreshed after this
+ * tab asked for one. The server's replay defence is unchanged. A refresh never
+ * stores a token.
  */
 export function refreshSession(): Promise<void> {
   if (!inFlightRefresh) {
-    inFlightRefresh = (async () => {
-      try {
-        const locks = navigator.locks;
-        if (locks && typeof locks.request === "function") {
-          await locks.request("melodee-admin-session-refresh", performRefresh);
-        } else {
-          await performRefresh();
-        }
-      } finally {
+    inFlightRefresh = sessionProtocol
+      .coordinateRefresh(performRefresh, (metadata) => metadata)
+      .then(() => undefined)
+      .finally(() => {
         inFlightRefresh = null;
-      }
-    })();
+      });
   }
   return inFlightRefresh;
 }
@@ -414,43 +468,82 @@ export function subscribeJobEvents(
     onSnapshot: (data: unknown) => void;
     onOpen: () => void;
     onError: () => void;
+    onTerminal?: (data: unknown) => void;
   },
 ): SseHandle {
   const encoded = encodeURIComponent(jobId);
-  const source = new EventSource(`/api/v1/admin/jobs/${encoded}/events`);
+  const url = `/api/v1/admin/jobs/${encoded}/events`;
   let closed = false;
+  let terminated = false;
   let attempts = 0;
   let retryTimer: number | null = null;
+  let source: EventSource | null = null;
 
-  const attach = () => {
-    source.addEventListener("open", () => {
+  const clearRetry = () => {
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+  };
+
+  const detach = () => {
+    const current = source;
+    source = null;
+    current?.close();
+  };
+
+  const connect = () => {
+    if (closed || terminated) return;
+    // A fresh EventSource per attempt: a closed instance never reconnects and
+    // retains its listeners, so reusing it silently stops delivering events.
+    const current = new EventSource(url);
+    source = current;
+    current.addEventListener("open", () => {
+      if (source !== current) return;
       attempts = 0;
       handlers.onOpen();
     });
-    source.addEventListener("progress", (event) => {
-      if (!(event instanceof MessageEvent)) return;
+    current.addEventListener("progress", (event: Event) => {
+      if (source !== current || !(event instanceof MessageEvent)) return;
       try {
         handlers.onSnapshot(JSON.parse(String(event.data)));
       } catch {
         handlers.onError();
       }
     });
-    source.addEventListener("error", () => {
+    current.addEventListener("terminal", (event: Event) => {
+      if (source !== current) return;
+      let parsed: unknown = null;
+      try {
+        parsed = event instanceof MessageEvent ? JSON.parse(String(event.data)) : null;
+      } catch {
+        parsed = null;
+      }
+      terminated = true;
+      detach();
+      handlers.onSnapshot(parsed);
+      handlers.onTerminal?.(parsed);
+    });
+    current.addEventListener("error", () => {
+      if (source !== current || closed || terminated) return;
       handlers.onError();
-      if (closed) return;
-      source.close();
+      detach();
       attempts += 1;
-      const delay = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
-      retryTimer = window.setTimeout(attach, delay);
+      const base = Math.min(30_000, 1_000 * 2 ** Math.min(attempts, 5));
+      const jitter = Math.floor(base * 0.2 * Math.random());
+      retryTimer = window.setTimeout(() => {
+        retryTimer = null;
+        connect();
+      }, base + jitter);
     });
   };
-  attach();
+  connect();
 
   return {
     close: () => {
       closed = true;
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
-      source.close();
+      clearRetry();
+      detach();
     },
   };
 }

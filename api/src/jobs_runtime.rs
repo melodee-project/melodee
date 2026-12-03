@@ -18,8 +18,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use melodee_domain::jobs::{FailureClass, JobId, JobKind};
-use melodee_domain::reporting::Timestamp;
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::{AttemptId, Timestamp};
 use sqlx::PgPool;
+use tokio::task::JoinSet;
 
 use crate::cancel::CancellationToken;
 use crate::store::operations;
@@ -45,6 +47,9 @@ pub struct JobContext {
     pub internal_id: i64,
     /// Public job identity.
     pub job: JobId,
+    /// Reporting attempt identity for this claim. Stable for the execution that
+    /// owns [`JobContext::owner_epoch`], and distinct from every retry.
+    pub attempt: AttemptId,
     /// Job kind.
     pub kind: JobKind,
     /// Configured batch bound.
@@ -107,13 +112,33 @@ impl JobContext {
         percent: Option<u8>,
         bytes_processed: Option<u64>,
     ) -> Result<(), StoreError> {
-        operations::update_progress(
+        operations::update_progress_fenced(
             &self.pool,
             self.job,
             stage,
             percent,
             bytes_processed,
             &self.owner,
+            jobs::AttemptFence::new(self.internal_id, self.owner_epoch),
+        )
+        .await
+    }
+
+    /// Record an audit row fenced to this claimed attempt.
+    ///
+    /// A replaced attempt cannot append externally visible audit evidence. The
+    /// insert and the epoch verification share one transaction.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::StaleAttempt`] when a retry owns the job.
+    pub async fn audit(&self, action: &str, target: &str, detail: &str) -> Result<(), StoreError> {
+        operations::record_audit_fenced(
+            &self.pool,
+            "worker",
+            action,
+            target,
+            detail,
+            jobs::AttemptFence::new(self.internal_id, self.owner_epoch),
         )
         .await
     }
@@ -243,6 +268,9 @@ async fn run_once_matching<H: JobHandler + Sync>(
     let context = Arc::new(JobContext {
         internal_id: claimed.id,
         job: claimed.public_id,
+        attempt: AttemptId::from_public(PublicId::<kind::Attempt>::from_uuid(
+            claimed.attempt_public_id,
+        )),
         kind: claimed.kind,
         batch_size,
         owner: owner.to_owned(),
@@ -251,11 +279,34 @@ async fn run_once_matching<H: JobHandler + Sync>(
         pool: pool.clone(),
     });
 
+    // A cancelled handler is asked to stop and then given a bounded window to
+    // unwind. Dropping the future alone is not proof that blocking work or a
+    // subprocess stopped, so the token is always raised before this window.
+    let grace = Duration::from_millis((lease_ms / 2).clamp(100, 5_000));
     let heartbeat = Duration::from_millis((lease_ms / 4).clamp(10, 1_000));
+    // Lease renewal must never share a task with the handler. The handler owns
+    // database transactions that lock its own job row; waiting for that row lock
+    // on the handler-polling task would stop the very future that must commit and
+    // release it. A dedicated heartbeat task renews the lease, reports ownership
+    // loss over a channel, and bounds every renewal attempt so a lock wait cannot
+    // silently expire the lease.
+    let heartbeat_budget = Duration::from_millis((lease_ms / 2).clamp(50, 5_000));
+    let (heartbeat_tx, mut heartbeat_rx) = tokio::sync::mpsc::channel(4);
+    let heartbeat_task = tokio::spawn(heartbeat_loop(
+        pool.clone(),
+        claimed.id,
+        claimed.owner_epoch,
+        lease_ms,
+        heartbeat,
+        heartbeat_budget,
+        context.cancel.clone(),
+        heartbeat_tx,
+    ));
     let mut handler_future = Box::pin(handler.handle(&context));
     let mut outcome: Option<HandlerOutcome> = None;
     let mut timed_out = false;
     let mut shutdown_requested = false;
+    let mut lease_error: Option<StoreError> = None;
     let deadline = tokio::time::sleep(Duration::from_millis(timeout_ms));
     tokio::pin!(deadline);
     loop {
@@ -265,6 +316,9 @@ async fn run_once_matching<H: JobHandler + Sync>(
                 break;
             }
             () = &mut deadline => {
+                // Cancellation is cooperative: signal blocking/subprocess work
+                // instead of dropping the await and pretending it stopped.
+                context.cancel.cancel();
                 timed_out = true;
                 break;
             }
@@ -276,20 +330,58 @@ async fn run_once_matching<H: JobHandler + Sync>(
                 shutdown_requested = true;
                 break;
             }
-            () = tokio::time::sleep(heartbeat) => {
-                let now = Timestamp::from_millis(system_now_ms());
-                if !jobs::extend_lease(pool, claimed.id, claimed.owner_epoch, lease_ms, now).await? {
-                    return Err(StoreError::InvalidState {
-                        entity: "job",
-                        state: "lease_lost".to_owned(),
-                    });
-                }
-                if jobs::cancellation_requested(pool, claimed.id).await? {
-                    context.cancel.cancel();
+            event = heartbeat_rx.recv() => {
+                match event {
+                    Some(HeartbeatEvent::LeaseLost(error)) => {
+                        // Lost ownership: stop the handler before a retry can
+                        // claim the same work, and refuse to record any outcome.
+                        context.cancel.cancel();
+                        lease_error = Some(error);
+                        break;
+                    }
+                    Some(HeartbeatEvent::CancelRequested) => {
+                        context.cancel.cancel();
+                    }
+                    None => {
+                        // The renewal task is gone without a lease verdict. Treat
+                        // that as lost ownership rather than run unbounded.
+                        context.cancel.cancel();
+                        lease_error = Some(StoreError::InvalidState {
+                            entity: "job",
+                            state: "heartbeat_stopped".to_owned(),
+                        });
+                        break;
+                    }
                 }
             }
         }
     }
+
+    if let Some(error) = lease_error {
+        // Bounded join boundary: cooperative handlers observe the token; the
+        // durable epoch already fences further catalog/reservation effects.
+        heartbeat_task.abort();
+        let _ = tokio::time::timeout(grace, &mut handler_future).await;
+        let _ = heartbeat_task.await;
+        return Err(error);
+    }
+    if timed_out || shutdown_requested {
+        // The handler gets a bounded window to finish. A successful completion
+        // inside that window is authoritative: overwriting it with a synthetic
+        // timeout/cancellation would both lose real committed work and report a
+        // false state. A non-success result still follows timeout semantics. The
+        // heartbeat keeps running during this window so a real commit is not lost
+        // because the lease was allowed to expire.
+        if let Ok(HandlerOutcome::Succeeded) =
+            tokio::time::timeout(grace, &mut handler_future).await
+        {
+            outcome = Some(HandlerOutcome::Succeeded);
+            timed_out = false;
+            shutdown_requested = false;
+        }
+    }
+    heartbeat_task.abort();
+    let _ = heartbeat_task.await;
 
     let outcome = if timed_out {
         HandlerOutcome::TransientFailure("job.timeout".to_owned())
@@ -398,6 +490,350 @@ async fn run_once_matching<H: JobHandler + Sync>(
         owner_epoch: claimed.owner_epoch,
         terminal_failure,
     }))
+}
+
+/// Events reported by the dedicated lease-renewal task.
+enum HeartbeatEvent {
+    /// The attempt no longer owns the job lease.
+    LeaseLost(StoreError),
+    /// An administrator requested cancellation of the running job.
+    CancelRequested,
+}
+
+/// Renew one claimed job's lease independently of the handler.
+///
+/// The handler frequently holds a transaction that locks its own job row (for
+/// example the fenced catalog/membership commit or the terminal completion). If
+/// lease renewal ran on the same task that polls the handler, waiting for that
+/// row lock would stop the handler from ever committing and releasing it — a
+/// self-deadlock. Running here means the handler keeps making progress; every
+/// renewal attempt is bounded so a lock wait cannot hold a connection or silently
+/// let the lease expire, and ownership is confirmed with a read (which is not
+/// blocked by the handler's row lock) before a deferral is tolerated.
+#[allow(clippy::too_many_arguments)] // one explicit lease-renewal boundary
+async fn heartbeat_loop(
+    pool: PgPool,
+    job: i64,
+    owner_epoch: i64,
+    lease_ms: u64,
+    interval: Duration,
+    budget: Duration,
+    cancel: CancellationToken,
+    events: tokio::sync::mpsc::Sender<HeartbeatEvent>,
+) {
+    let mut ticker = tokio::time::interval(interval);
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut cancellation_reported = false;
+    loop {
+        ticker.tick().await;
+        let now = Timestamp::from_millis(system_now_ms());
+        match tokio::time::timeout(
+            budget,
+            jobs::extend_lease(&pool, job, owner_epoch, lease_ms, now),
+        )
+        .await
+        {
+            Ok(Ok(true)) => {}
+            Ok(Ok(false)) => {
+                // The row did not change. Either this attempt already recorded
+                // its own terminal state (the handler may complete its job before
+                // returning) or a retry owns the job. A replacement always
+                // increments the epoch, so same-claim terminal completion means
+                // success, not lease loss.
+                let terminal = matches!(
+                    tokio::time::timeout(budget, jobs::claim_is_terminal(&pool, job, owner_epoch),)
+                        .await,
+                    Ok(Ok(true))
+                );
+                if !terminal {
+                    let _ = events
+                        .send(HeartbeatEvent::LeaseLost(StoreError::InvalidState {
+                            entity: "job",
+                            state: "lease_lost".to_owned(),
+                        }))
+                        .await;
+                    return;
+                }
+                tracing::debug!(job, "job already terminal for this claim");
+            }
+            Ok(Err(error)) => {
+                let _ = events.send(HeartbeatEvent::LeaseLost(error)).await;
+                return;
+            }
+            Err(_) => {
+                // The renewal UPDATE is waiting on a row lock held by this
+                // attempt's own transaction. Do not declare loss: confirm durable
+                // running ownership, or same-claim terminal completion, with
+                // non-blocking reads and renew again next tick.
+                let owned = matches!(
+                    tokio::time::timeout(budget, jobs::owns_attempt(&pool, job, owner_epoch)).await,
+                    Ok(Ok(true))
+                );
+                if owned {
+                    tracing::warn!(
+                        job,
+                        "lease renewal deferred by a job-row lock; ownership retained"
+                    );
+                } else {
+                    let terminal = matches!(
+                        tokio::time::timeout(
+                            budget,
+                            jobs::claim_is_terminal(&pool, job, owner_epoch),
+                        )
+                        .await,
+                        Ok(Ok(true))
+                    );
+                    if !terminal {
+                        let _ = events
+                            .send(HeartbeatEvent::LeaseLost(StoreError::InvalidState {
+                                entity: "job",
+                                state: "lease_lost".to_owned(),
+                            }))
+                            .await;
+                        return;
+                    }
+                    tracing::debug!(job, "job already terminal for this claim");
+                }
+            }
+        }
+        if !cancellation_reported {
+            match tokio::time::timeout(budget, jobs::cancellation_requested(&pool, job)).await {
+                Ok(Ok(true)) => {
+                    cancellation_reported = true;
+                    cancel.cancel();
+                    let _ = events.send(HeartbeatEvent::CancelRequested).await;
+                }
+                // A read that cannot complete is retried next tick; the bounded
+                // renewal above already protects ownership.
+                Ok(Ok(false)) | Err(_) => {}
+                Ok(Err(error)) => {
+                    let _ = events.send(HeartbeatEvent::LeaseLost(error)).await;
+                    return;
+                }
+            }
+        }
+    }
+}
+
+/// Durable attempt ownership used to fence side effects from a stale execution.
+///
+/// A handler that outlives its lease (for example a blocking filesystem call on
+/// a stalled mount) must not commit catalog or reporting effects after a retry
+/// owns the same job. Callers check [`EffectFence::is_current`] at safe
+/// boundaries immediately before a protected write. The window between the
+/// check and the write is closed by the epoch-conditioned job completion
+/// (`jobs::complete`/`jobs::fail_attempt`): a stale writer cannot mark the job
+/// finished, and `commit_effect` is keyed to one operation/generation.
+#[derive(Debug, Clone)]
+pub struct EffectFence {
+    pool: PgPool,
+    job: i64,
+    owner_epoch: i64,
+}
+
+impl EffectFence {
+    /// Build a fence for one claimed job execution.
+    #[must_use]
+    pub fn new(pool: &PgPool, job: i64, owner_epoch: i64) -> Self {
+        Self {
+            pool: pool.clone(),
+            job,
+            owner_epoch,
+        }
+    }
+
+    /// Whether this execution still owns the job lease.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] for database failure.
+    pub async fn is_current(&self) -> Result<bool, StoreError> {
+        jobs::owns_attempt(&self.pool, self.job, self.owner_epoch).await
+    }
+
+    /// The durable `(job, owner_epoch)` pair for a transactional commit fence.
+    #[must_use]
+    pub fn attempt(&self) -> (i64, i64) {
+        (self.job, self.owner_epoch)
+    }
+}
+
+/// Runnable policy for the bounded worker supervisor.
+#[derive(Debug, Clone, Copy)]
+pub struct WorkerSettings {
+    /// Lease duration requested on each claim and heartbeat.
+    pub lease_ms: u64,
+    /// Backoff when no job is admissible.
+    pub idle_backoff: Duration,
+    /// How often due schedules are coalesced and enqueued.
+    pub scheduler_interval: Duration,
+    /// Hard process-local ceiling on concurrent attempts, independent of the
+    /// durable global limit. Keeps a large configured limit from exhausting the
+    /// shared database pool and interactive capacity.
+    pub max_slots: usize,
+    /// Bounded drain window after shutdown.
+    pub shutdown_grace: Duration,
+}
+
+impl Default for WorkerSettings {
+    fn default() -> Self {
+        Self {
+            lease_ms: 60_000,
+            idle_backoff: Duration::from_secs(2),
+            scheduler_interval: Duration::from_secs(30),
+            // The shared pool is 16 connections. Four attempts leave most of it
+            // for HTTP, playback authorization and heartbeat traffic.
+            max_slots: 4,
+            shutdown_grace: Duration::from_secs(10),
+        }
+    }
+}
+
+/// Coalesce missed schedule intervals and enqueue one job per due schedule.
+///
+/// Idempotent for the same instant: occurrence identity and the schedule's
+/// durable `next_run_at` prevent duplicate work. Also installs the reviewed
+/// maintenance schedules once (a retired/deleted schedule is not recreated).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn scheduler_tick(
+    pool: &PgPool,
+    now: Timestamp,
+    max_schedules: u32,
+) -> Result<u64, StoreError> {
+    operations::ensure_reference_schedules(pool, now).await?;
+    operations::enqueue_due_schedules(pool, now, max_schedules).await
+}
+
+/// Run the supervised worker: bounded concurrent attempts plus a periodic
+/// scheduler tick, until `shutdown` is raised.
+///
+/// Concurrency is bounded by both the durable global limit (re-read at each
+/// dispatch decision) and [`WorkerSettings::max_slots`]. Per-type and per-resource
+/// ceilings are enforced inside the admission transaction, so two eligible jobs
+/// overlap only when every durable ceiling permits it.
+///
+/// # Errors
+/// Returns [`StoreError`] only for an unrecoverable dispatch failure; a single
+/// failed attempt is logged and does not stop the supervisor.
+#[allow(clippy::too_many_lines)] // one supervised worker loop with explicit shutdown branches
+pub async fn run_worker<H>(
+    pool: PgPool,
+    owner: &str,
+    handler: Arc<H>,
+    shutdown: CancellationToken,
+    settings: WorkerSettings,
+) -> Result<(), StoreError>
+where
+    H: JobHandler + Send + Sync + 'static,
+{
+    let mut tasks: JoinSet<Result<Option<RunReport>, StoreError>> = JoinSet::new();
+    let mut next_scheduler_tick = tokio::time::Instant::now();
+    loop {
+        if shutdown.is_cancelled() {
+            break;
+        }
+        if tokio::time::Instant::now() >= next_scheduler_tick {
+            let now = Timestamp::from_millis(system_now_ms());
+            match scheduler_tick(&pool, now, 16).await {
+                Ok(0) => {}
+                Ok(enqueued) => {
+                    tracing::info!(enqueued, "scheduler enqueued due occurrences");
+                }
+                Err(error) => {
+                    tracing::error!(reason = error.reason_code(), "scheduler tick failed");
+                }
+            }
+            next_scheduler_tick = tokio::time::Instant::now() + settings.scheduler_interval;
+        }
+        let limits = match jobs::current_limits(&pool).await {
+            Ok(limits) => limits,
+            Err(error) => {
+                tracing::error!(reason = error.reason_code(), "worker limit read failed");
+                tokio::select! {
+                    () = tokio::time::sleep(settings.idle_backoff) => {}
+                    () = shutdown.cancelled() => {}
+                }
+                continue;
+            }
+        };
+        let target = if limits.paused || limits.global <= 0 {
+            0
+        } else {
+            usize::try_from(limits.global)
+                .unwrap_or(settings.max_slots)
+                .min(settings.max_slots)
+        };
+        // With no pending attempt there is nothing to join, so wait out the
+        // idle backoff before claiming again. This is the only place a fully
+        // idle worker probes for work.
+        if tasks.is_empty() {
+            tokio::select! {
+                () = tokio::time::sleep(settings.idle_backoff) => {}
+                () = shutdown.cancelled() => {}
+            }
+        }
+        while tasks.len() < target && !shutdown.is_cancelled() {
+            let pool = pool.clone();
+            let owner = owner.to_owned();
+            let handler = Arc::clone(&handler);
+            let task_shutdown = shutdown.clone();
+            let lease_ms = settings.lease_ms;
+            tasks.spawn(async move {
+                run_once_with_shutdown(
+                    &pool,
+                    &owner,
+                    handler.as_ref(),
+                    Timestamp::from_millis(system_now_ms()),
+                    lease_ms,
+                    &task_shutdown,
+                )
+                .await
+            });
+        }
+        let mut found_work = false;
+        if !tasks.is_empty() {
+            tokio::select! {
+                joined = tasks.join_next() => {
+                    if let Some(joined) = joined {
+                        match joined {
+                            Ok(Ok(Some(report))) => {
+                                found_work = true;
+                                tracing::info!(
+                                    job = %report.job.public_id().to_hyphenated(),
+                                    state = report.state,
+                                    "worker job finished"
+                                );
+                            }
+                            Ok(Ok(None)) => {}
+                            Ok(Err(error)) => {
+                                tracing::error!(reason = error.reason_code(), "worker attempt failed");
+                            }
+                            Err(error) => {
+                                tracing::error!(reason = %error, "worker task failed");
+                            }
+                        }
+                    }
+                }
+                () = shutdown.cancelled() => {}
+            }
+        }
+        // An attempt that found no admissible job releases its slot. Wait out the
+        // backoff before refilling it: with a long-running attempt still in the
+        // set, immediately refilling empty slots would spin on claim/limit
+        // queries and burn a CPU core while the queue is empty.
+        if !found_work && !shutdown.is_cancelled() {
+            tokio::select! {
+                () = tokio::time::sleep(settings.idle_backoff) => {}
+                () = shutdown.cancelled() => {}
+            }
+        }
+    }
+    let _ = tokio::time::timeout(settings.shutdown_grace, async {
+        while tasks.join_next().await.is_some() {}
+    })
+    .await;
+    Ok(())
 }
 
 async fn wait_for_shutdown(shutdown: Option<&CancellationToken>) {

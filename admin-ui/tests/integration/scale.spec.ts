@@ -17,7 +17,7 @@ test.describe("bounded catalog behaviour at scale", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Library · Tracks" }),
     ).toBeVisible();
-    await expect(page.getByText(/50 of 50 loaded rows/)).toBeVisible();
+    await expect(page.getByText(/50 shown · no total reported/).first()).toBeVisible();
     const firstPageMs = Date.now() - started;
     expect(responses.length).toBeGreaterThan(0);
     for (const response of responses) {
@@ -29,7 +29,7 @@ test.describe("bounded catalog behaviour at scale", () => {
 
     await page.getByRole("button", { name: "Next page" }).click();
     await expect(page).toHaveURL(/cursor=/);
-    await expect(page.getByText(/50 of 50 loaded rows/)).toBeVisible();
+    await expect(page.getByText(/50 shown · no total reported/).first()).toBeVisible();
     await expect(page.getByText(/no total reported/)).toBeVisible();
 
     const heap = await page.evaluate(() =>
@@ -55,7 +55,7 @@ test.describe("bounded catalog behaviour at scale", () => {
     });
     await expect(page.getByRole("heading", { level: 1, name: "Search" })).toBeVisible();
     await expect(
-      page.getByText(/Result counts describe the returned page only/),
+      page.getByText(/Result counts describe the rows loaded so far/),
     ).toBeVisible();
     const rows = await page.getByRole("row").count();
     expect(rows).toBeLessThanOrEqual(52);

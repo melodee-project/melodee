@@ -1,3 +1,5 @@
+import { installDiagnosticsGuard } from "./diagnostics";
+
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
@@ -41,3 +43,7 @@ afterEach(() => {
   document.cookie = "melodee_csrf=; Path=/; Max-Age=0";
   window.history.replaceState({}, "", "/");
 });
+
+// Fail on unexpected React act/nesting/console diagnostics, with narrow
+// per-test allowances for deliberately exercised error paths.
+installDiagnosticsGuard();

@@ -322,13 +322,11 @@ export function AccountDetailPage() {
                 </Panel>
                 <Notice
                   tone="info"
-                  title="admin_providers has no enforcing operation in 1.0.0"
+                  title="Provider access does not unlock provider screens"
                 >
-                  The capability is in the account registry, but provider circuit
-                  operations require <span className="mono">admin_catalog</span>.
-                  Granting <span className="mono">admin_providers</span> alone does not
-                  enable those routes. This mismatch is recorded in the contract-gap
-                  evidence.
+                  Provider permissions are recorded on the account, but the provider
+                  circuit screens are controlled by Catalog editing. Granting provider
+                  access alone does not enable those actions.
                 </Notice>
               </div>
               <div className="stack">

@@ -70,6 +70,9 @@ pub fn login_magic_link(
             "interactive login requires HTTPS on a non-loopback server",
         ));
     }
+    // Diagnose a missing/unusable OS credential store before sending a one-time
+    // sign-in link or accepting a one-time token.
+    store.preflight()?;
     api.request_magic_link(&options.email)?;
     eprintln!(
         "A sign-in link was requested for {}. Open it and provide its one-time 64-hex token via --link-token-file (private file) or stdin.",

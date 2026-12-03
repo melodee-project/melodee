@@ -8,8 +8,11 @@ use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, path_id, require_recent, system_now_ms};
-use crate::auth::{linking, passkey};
+use super::{
+    ApiError, Authenticated, ClientSource, path_id, require_admission, require_recent,
+    system_now_ms,
+};
+use crate::auth::passkey;
 use crate::http::AppState;
 
 /// Passkey DTO.
@@ -167,15 +170,8 @@ pub async fn revoke(
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     let id = path_id::<kind::PasskeyCredential>(&passkey_id, "passkey")?;
-    let paths = linking::usable_paths(api.pool(), authenticated.account)
-        .await
-        .map_err(map_link_error)?;
-    if paths <= 1 {
-        return Err(ApiError::conflict(
-            "last_usable_path",
-            "revoking the last passkey would remove the final sign-in path",
-        ));
-    }
+    // The last-usable-path invariant is enforced inside the revocation
+    // transaction, serialized with contact retirement and identity unlinking.
     passkey::revoke(
         api.pool(),
         authenticated.account,
@@ -197,13 +193,10 @@ fn map_error(error: passkey::PasskeyError) -> ApiError {
         passkey::PasskeyError::Conflict => {
             ApiError::conflict("passkey_conflict", "credential is unavailable")
         }
-    }
-}
-
-fn map_link_error(error: linking::LinkError) -> ApiError {
-    match error {
-        linking::LinkError::Store(store) => ApiError::from_store(store),
-        _ => ApiError::internal("could not count credential paths"),
+        passkey::PasskeyError::LastUsablePath => ApiError::conflict(
+            "last_usable_path",
+            "revoking the last passkey would remove the final sign-in path",
+        ),
     }
 }
 
@@ -259,6 +252,24 @@ pub async fn register_finish(
         .map_err(|error| {
             ApiError::unprocessable("passkey_verification_failed", error.to_string())
         })?;
+    // Reject a disallowed authenticator before any protected object is written.
+    let mut aaguid = String::with_capacity(32);
+    for byte in credential.aaguid {
+        use std::fmt::Write;
+        let _ = write!(aaguid, "{byte:02x}");
+    }
+    if !api.webauthn_allows_aaguid(&aaguid) {
+        return Err(ApiError::unprocessable(
+            "passkey_attestation_not_allowed",
+            "the authenticator AAGUID is not in the configured allowlist",
+        ));
+    }
+    let credential_id = credential.id.to_b64url();
+    let transports = (!credential.transports.is_empty()).then(|| credential.transports.join(","));
+    let backed_up = credential
+        .backup_state
+        .or(credential.backup_eligible)
+        .unwrap_or(false);
     let (volume_id, volume) = api
         .volumes()
         .writable()
@@ -273,24 +284,7 @@ pub async fn register_finish(
     )
     .await
     .map_err(map_error)?;
-    let credential_id = credential.id.to_b64url();
-    let transports = (!credential.transports.is_empty()).then(|| credential.transports.join(","));
-    let mut aaguid = String::with_capacity(32);
-    for byte in credential.aaguid {
-        use std::fmt::Write;
-        let _ = write!(aaguid, "{byte:02x}");
-    }
-    let backed_up = credential
-        .backup_state
-        .or(credential.backup_eligible)
-        .unwrap_or(false);
-    if !api.webauthn_allows_aaguid(&aaguid) {
-        return Err(ApiError::unprocessable(
-            "passkey_attestation_not_allowed",
-            "the authenticator AAGUID is not in the configured allowlist",
-        ));
-    }
-    let info = passkey::register(
+    let info = match passkey::register(
         api.pool(),
         authenticated.account,
         &credential_id,
@@ -302,7 +296,15 @@ pub async fn register_finish(
         now,
     )
     .await
-    .map_err(map_error)?;
+    {
+        Ok(info) => info,
+        Err(error) => {
+            // The object was already published; retire its reference so a
+            // failed registration cannot leave a usable orphan.
+            let _ = passkey::retire_object(api.pool(), object.public_id, now).await;
+            return Err(map_error(error));
+        }
+    };
     Ok(Json(RegistrationResult {
         id: info.public_id.to_hyphenated(),
         credential_id: info.credential_id,
@@ -547,10 +549,14 @@ fn flow_cookie(token: &str, secure: bool) -> String {
 }
 
 /// `GET /api/v1/auth/passkeys/sign-in/start`
-pub async fn sign_in_start(State(state): State<AppState>) -> Result<Response, ApiError> {
+pub async fn sign_in_start(
+    State(state): State<AppState>,
+    Extension(source): Extension<ClientSource>,
+) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
+    require_admission(api.pool(), crate::auth::budget::PASSKEY_START, &source).await?;
     let webauthn = api
         .webauthn()
         .ok_or_else(|| ApiError::unavailable("WebAuthn is not configured"))?;
@@ -583,6 +589,7 @@ pub async fn sign_in_start(State(state): State<AppState>) -> Result<Response, Ap
 }
 
 /// `POST /api/v1/auth/passkeys/sign-in/finish`
+#[allow(clippy::too_many_lines)] // one ceremony verification and issuance flow
 pub async fn sign_in_finish(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -632,8 +639,16 @@ pub async fn sign_in_finish(
             "user handle does not match the credential owner",
         ));
     }
-    passkey::update_authentication(
-        api.pool(),
+    // Counter advancement and the replacement session commit atomically: a
+    // failed grant leaves the counter untouched, and a committed grant cannot
+    // exist without the counter update that proves this assertion was consumed.
+    let mut tx = api
+        .pool()
+        .begin()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    passkey::update_authentication_in_tx(
+        &mut tx,
         account,
         &outcome.credential_id.to_b64url(),
         i64::from(outcome.new_counter),
@@ -642,13 +657,13 @@ pub async fn sign_in_finish(
     )
     .await
     .map_err(map_error)?;
-    let issued = crate::auth::durable::issue(
-        api.pool(),
+    let issued = crate::auth::durable::issue_in_tx(
+        &mut tx,
         account,
         "passkey",
         now,
-        15 * 60 * 1_000,
-        30 * 24 * 60 * 60 * 1_000,
+        crate::auth::DEFAULT_SESSION_ROTATION_MS,
+        crate::auth::DEFAULT_SESSION_ABSOLUTE_MS,
     )
     .await
     .map_err(|error| match error {
@@ -657,6 +672,9 @@ pub async fn sign_in_finish(
             ApiError::unauthenticated("the account is not available")
         }
     })?;
+    tx.commit()
+        .await
+        .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
     let _ = crate::auth::management::record_event(
         api.pool(),
         Some(account),

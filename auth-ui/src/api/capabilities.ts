@@ -1,14 +1,18 @@
 import { ApiError, getJson } from "./client";
 import {
   authCapabilitiesSchema,
-  contractDocumentSchema,
   isSupportedContract,
+  serverLivenessSchema,
 } from "./schemas";
 import type { AuthCapabilities } from "./schemas";
 
 const ENDPOINTS = {
   authCapabilities: "/api/v1/auth/capabilities",
-  contractDocument: "/api/v1/openapi.json",
+  /**
+   * Public liveness metadata. It carries only `status`, `service` and `version`,
+   * and it is the smallest authoritative source for contract negotiation.
+   */
+  serverLiveness: "/healthz",
 } as const;
 
 export interface ServerCapabilities {
@@ -19,58 +23,64 @@ export interface ServerCapabilities {
   };
 }
 
-let contractDocumentPromise: Promise<{
+let contractMetadataPromise: Promise<{
   version: string;
   major: number;
 }> | null = null;
 
-async function loadContractDocument(): Promise<{ version: string; major: number }> {
-  if (!contractDocumentPromise) {
-    contractDocumentPromise = getJson(
-      ENDPOINTS.contractDocument,
-      contractDocumentSchema,
+/**
+ * Negotiate contract compatibility from the public liveness document.
+ *
+ * The 440 KB OpenAPI document remains publicly available (`/api/v1/openapi.json`)
+ * for clients that deliberately want it, but the sign-in page must not download
+ * it just to read a version string. `/healthz` reports the same release version
+ * the API publishes as the OpenAPI `info.version`; both are derived from one
+ * package version and the API gate fails on drift.
+ */
+async function loadContractMetadata(
+  signal?: AbortSignal,
+): Promise<{ version: string; major: number }> {
+  if (!contractMetadataPromise) {
+    contractMetadataPromise = getJson(
+      ENDPOINTS.serverLiveness,
+      serverLivenessSchema,
+      signal,
     )
-      .then((document) => {
-        const rawMajor = document["x-melodee-api-major"] ?? "1";
-        const major =
-          typeof rawMajor === "number"
-            ? rawMajor
-            : Number.parseInt(String(rawMajor), 10);
-        if (major !== 1 || !isSupportedContract(document.info.version)) {
+      .then((liveness) => {
+        if (!isSupportedContract(liveness.version)) {
           throw new ApiError({
             kind: "contract",
             status: 0,
             code: "unsupported_api_contract",
           });
         }
-        return { version: document.info.version, major };
+        return { version: liveness.version, major: 1 };
       })
       .catch((error: unknown) => {
-        contractDocumentPromise = null;
+        contractMetadataPromise = null;
         throw error;
       });
   }
-  return contractDocumentPromise;
+  return contractMetadataPromise;
 }
 
 /** Test isolation: forget the in-document contract cache. */
 export function resetContractDocumentCacheForTests(): void {
-  contractDocumentPromise = null;
+  contractMetadataPromise = null;
 }
 
 /**
- * Load public capability discovery and verify the published contract version
- * before offering any method. `/api/v1/auth/capabilities` is public; the served
- * OpenAPI document is also public and is the authoritative version signal. The
- * authenticated `/api/v1/capabilities` operation is deliberately not used from a
- * public sign-in page.
+ * Load public capability discovery and verify the served release version before
+ * offering any method. `/api/v1/auth/capabilities` is public; `/healthz` is public
+ * and tiny. The authenticated `/api/v1/capabilities` operation is deliberately not
+ * used from a public sign-in page.
  */
 export async function loadServerCapabilities(
   signal?: AbortSignal,
 ): Promise<ServerCapabilities> {
   const [auth, contract] = await Promise.all([
     getJson(ENDPOINTS.authCapabilities, authCapabilitiesSchema, signal),
-    loadContractDocument(),
+    loadContractMetadata(signal),
   ]);
   if (!auth.browserSessions) {
     throw new ApiError({

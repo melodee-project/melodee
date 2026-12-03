@@ -44,7 +44,7 @@ fn server_status_negotiates_the_pinned_contract_without_a_token() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let value = json_stdout(&out);
     assert_eq!(value["contract"]["compatible"], true);
-    assert_eq!(value["contract"]["server_version"], "1.0.1");
+    assert_eq!(value["contract"]["server_version"], "1.1.0");
     assert_eq!(value["contract"]["api_major"], 1);
     assert_eq!(value["authenticated"], false);
     assert_eq!(value["readiness_verified"], false);
@@ -465,4 +465,46 @@ fn auth_status_reports_explicit_source_without_leaking_and_login_refuses_it() {
     );
     assert_eq!(logout.status.code(), Some(3));
     assert!(stderr(&logout).contains("not managed by auth logout"));
+}
+
+#[test]
+fn artist_show_uses_the_published_detail_path_and_page_parameters() {
+    let mock = serve(vec![
+        capabilities(),
+        Response::json(
+            r#"{"id":"11111111-1111-4111-8111-111111111111","name":"Björk","kind":"person","sortName":"Björk","revision":4,"aliases":[{"name":"Björk Guðmundsdóttir","scope":"credit"}],"releases":{"items":[],"nextCursor":null},"releaseCount":8,"trackCreditCount":12}"#,
+        ),
+    ]);
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "artist",
+            "show",
+            "11111111-1111-4111-8111-111111111111",
+            "--limit",
+            "2",
+        ],
+        &token_env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(
+        value["artist"]["id"],
+        "11111111-1111-4111-8111-111111111111"
+    );
+    assert_eq!(value["artist"]["releaseCount"], 8);
+    assert_eq!(value["artist"]["aliases"][0]["scope"], "credit");
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 2);
+    let request = request_text(&requests, 1);
+    assert!(
+        request.starts_with(
+            "GET /api/v1/artists/11111111-1111-4111-8111-111111111111?limit=2 HTTP/1.1"
+        ),
+        "{request}"
+    );
 }

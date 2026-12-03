@@ -2,12 +2,12 @@
 
 Authoritative source: `melodee-api` commit
 `0267c458207082337d9baf1130deeb65f43c9d4a`, `openapi/v1/openapi.json`,
-`info.version = 1.0.1`, artifact SHA-256
-`9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281`, 440301 bytes,
-159 paths, 183 operations, 214 schemas and 76 administrative operations.
+`info.version = 1.1.0`, artifact SHA-256
+`f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`, 512724 bytes,
+176 paths, 201 operations, 247 schemas and 76 administrative operations.
 
 The design kit recorded the 1.0.0 artifact blob
-(`83f7ea2bbf113a10ab1d6c9bba334416aaed7017`). The 1.0.1 artifact is the
+(`83f7ea2bbf113a10ab1d6c9bba334416aaed7017`). The 1.1.0 artifact is the
 independent-review remediation candidate for that never-published 1.0.0 baseline:
 public-share pagination uses opaque composite string cursors, a metadata open
 starts a bounded playback-authorization window reported as

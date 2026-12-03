@@ -20,27 +20,66 @@ passed to CLI commands must be container paths relative to this workspace, e.g.
 invoking host UID/GID. Separate installations/operators should use separate private
 workspaces and appropriate host permissions.
 
-## Authentication limitation
+## Authentication and credential storage
 
-The upstream CLI currently uses Linux user-scoped `systemd-creds` (systemd 256+)
-with no plaintext fallback for interactive login. A minimal ordinary container
-cannot be assumed to have that OS integration. Until the contract is qualified,
-use the upstream native binary for interactive login and store access. For scoped
-unattended commands only, create a credential through authorized account UI,
-write it directly to a private regular file in the CLI workspace (0600), and
-reference the file rather than placing the secret in command arguments:
+Interactive login requires Linux user-scoped `systemd-creds` 256+ with no
+plaintext fallback. The packaged Debian CLI container does **not** include
+systemd, so the container launcher is **automation-only**: `auth login` fails
+during the credential-store preflight, before any one-time device code or magic
+link is requested. The error names the missing backend instead of reporting a
+transport failure. Use the native Linux binary for interactive login and stored
+sessions; use scoped automation credentials for the container.
+
+Create automation credentials through the authorized account UI and reference
+them only through a private file (`0600`) in the CLI workspace, never a command
+argument:
 
 ```sh
 ./melodee --token-file /workspace/token favorite list
 ./melodee --token-file /workspace/token admin jobs list --state failed
+./melodee --token-file /workspace/token playlist list   # listener.read scope
 ```
 
-The latter requires the relevant scope and account capability. Automation tokens
-cannot substitute for interactive sessions on session-only routes. Revoke/rotate
-credentials when appropriate. For container TLS, the hostname resolves to the
-HTTPS edge through Docker DNS; the certificate must be trusted inside the CLI
-image as well as on the host. Private CA trust, interactive credential storage,
-UID/GID behavior, TTY passthrough and import/export are release gates.
+The token must carry the scope the command needs (`catalog.read`,
+`operations.read`, `listener.read|write`, `providers.read|write`, and so on) and
+the account must hold the matching capability for administrative routes.
+Automation tokens cannot substitute for the delivery-notification and
+account-security routes that remain session-only. Token files are rejected unless
+they are regular, non-symlink and private, and the token is never printed.
+
+`./melodee doctor` reports the credential backend and its availability without
+printing a credential. The `./melodee` launcher runs the pinned CLI image with
+`--rm --no-deps`, a host-user UID/GID, a private workspace and a TLS-validated
+server URL; it passes the argument vector without shell interpolation. It does
+not mount the database, media, Docker socket, host keyring or home directory, and
+it is not a privilege boundary: Docker host operators are already trusted.
+
+## Private certificate authority
+
+An installation whose HTTPS edge uses a private CA can give the CLI the CA bundle
+without disabling verification:
+
+```sh
+# Host path to a PEM bundle containing the CA certificate(s), no private key.
+MELODEE_CA_FILE=/etc/melodee/private-ca.pem ./melodee doctor
+MELODEE_CA_BUNDLE=/etc/melodee/private-ca.pem ./melodee server status -o json
+```
+
+The launcher validates the host path (absolute, regular file, not a symlink, not
+group/world writable, certificates only), mounts it read-only at
+`/run/melodee-ca/ca.pem` and forwards `MELODEE_CA_FILE` to the CLI. The bundle is
+separate from the proxy's private signing key and is never copied into the image,
+the workspace or a build layer. Only one of `MELODEE_CA_FILE`/`MELODEE_CA_BUNDLE`
+may be set. Inside the container, `--ca-file /run/melodee-ca/ca.pem` is equivalent.
+
+Certificate verification and hostname validation always stay enabled; the bundle
+only adds roots. A wrong CA, a hostname mismatch or an untrusted certificate fails
+with a TLS error, and there is no `--insecure` flag or environment setting that
+disables validation. The native binary accepts the same `MELODEE_CA_FILE`
+(and `SSL_CERT_FILE`) variables for an operator-managed trust bundle.
+
+UID/GID behavior, TTY passthrough and import/export remain release-qualification
+gates; the x86_64 container path is exercised where the runtime is available.
 
 A fully pinned disposable candidate requires `./melodee --system-candidate ...`.
 This is not a switch to bypass authentication or trust verification.

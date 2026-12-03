@@ -43,6 +43,9 @@ class StubHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 (http.server API)
         body = json.dumps({'service': self.service, 'path': self.path,
                            'xff': self.headers.get('X-Forwarded-For'),
+                           'xfp': self.headers.get('X-Forwarded-Port'),
+                           'xfhost': self.headers.get('X-Forwarded-Host'),
+                           'request_id': self.headers.get('X-Request-Id'),
                            'host': self.headers.get('Host')}).encode()
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
@@ -71,10 +74,11 @@ class StubUpstream:
         self.thread.join(timeout=5)
 
 
-def request(port: int, path: str, host: str = HOST) -> tuple[int, dict[str, str], dict]:
+def request(port: int, path: str, host: str = HOST,
+            extra_headers: dict[str, str] | None = None) -> tuple[int, dict[str, str], dict]:
     context = ssl._create_unverified_context()
     conn = http.client.HTTPSConnection('127.0.0.1', port, context=context, timeout=5)
-    conn.request('GET', path, headers={'Host': host})
+    conn.request('GET', path, headers={'Host': host, **(extra_headers or {})})
     response = conn.getresponse()
     body = response.read()
     headers = {key.lower(): value for key, value in response.getheaders()}
@@ -111,6 +115,8 @@ class EdgeRoutingTest(unittest.TestCase):
         key.chmod(0o600)
         proxy_inc = self.prefix / 'proxy.inc'
         proxy_inc.write_text((ROOT / 'config/nginx/proxy.inc').read_text())
+        auth_headers = self.prefix / 'auth-security-headers.conf'
+        auth_headers.write_text((ROOT / 'config/auth-ui/security-headers.conf').read_text())
         streaming_inc = self.prefix / 'streaming.inc'
         streaming_inc.write_text((ROOT / 'config/nginx/streaming.inc').read_text())
         edge = (ROOT / 'config/nginx/default.conf.template').read_text()
@@ -125,6 +131,7 @@ class EdgeRoutingTest(unittest.TestCase):
         edge = edge.replace('proxy_pass $auth;', f'proxy_pass http://127.0.0.1:{self.stubs["auth"].port};')
         edge = edge.replace('proxy_pass $admin;', f'proxy_pass http://127.0.0.1:{self.stubs["admin"].port};')
         edge = edge.replace('/etc/nginx/conf.d/melodee-proxy.inc', str(proxy_inc))
+        edge = edge.replace('/etc/nginx/melodee-auth-security-headers.conf', str(auth_headers))
         edge = edge.replace('/etc/nginx/conf.d/melodee-streaming.inc', str(streaming_inc))
         edge = edge.replace('/etc/nginx/tls/fullchain.pem', str(cert))
         edge = edge.replace('/etc/nginx/tls/privkey.pem', str(key))
@@ -217,6 +224,68 @@ http {{
                 self.assertEqual(payload.get('service'), service)
                 self.assertEqual(payload.get('path'), path)
 
+    def test_hsts_survives_location_level_add_header_directives(self):
+        # nginx add_header inheritance is all-or-nothing. Every location that
+        # declares X-Request-Id or the Auth policy must therefore repeat HSTS;
+        # otherwise production silently drops it on all proxied routes.
+        expected = [
+            ('/auth', 308),
+            ('/auth/login', 200),
+            ('/admin/index.html', 200),
+            ('/api/v1/auth/capabilities', 200),
+            ('/not-a-route', 404),
+        ]
+        for path, status in expected:
+            with self.subTest(path=path):
+                actual, headers, _ = request(self.port, path, HOST)
+                self.assertEqual(actual, status)
+                self.assertEqual(
+                    headers.get('strict-transport-security'),
+                    'max-age=31536000',
+                    f'HSTS missing or wrong on {path}',
+                )
+
+    def test_forwarded_port_is_the_trusted_listen_port(self):
+        status, headers, payload = request(self.port, '/api/v1/ping', HOST)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload.get('xfp'), str(self.port))
+        self.assertTrue(headers.get('x-request-id'))
+        self.assertEqual(headers.get('x-request-id'), payload.get('request_id'))
+
+    def test_spoofed_forwarded_headers_are_replaced(self):
+        status, headers, payload = request(
+            self.port, '/api/v1/ping', HOST,
+            {'X-Forwarded-Port': '9999', 'X-Forwarded-Proto': 'http', 'X-Forwarded-Host': 'evil.test',
+             'X-Request-Id': 'client-supplied'})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload.get('xfp'), str(self.port))
+        self.assertEqual(payload.get('xfhost'), HOST)
+        self.assertNotEqual(payload.get('request_id'), 'client-supplied')
+        self.assertEqual(headers.get('x-request-id'), payload.get('request_id'))
+
+    def test_edge_access_log_redacts_credentials_and_is_correlated(self):
+        secret = 'SYNTHETIC-EDGE-SECRET-9f4e2a71'
+        status, _, _ = request(
+            self.port,
+            f'/not-a-route/{secret}?access_token={secret}&code={secret}',
+            HOST,
+            {'Authorization': f'Bearer {secret}', 'Cookie': f'melodee_session={secret}',
+             'X-Forwarded-Port': '9999'},
+        )
+        self.assertEqual(status, 404)
+        deadline = time.time() + 5
+        output = ''
+        while time.time() < deadline:
+            output = (self.prefix / 'nginx-output.log').read_text()
+            if 'GET other' in output:
+                break
+            time.sleep(0.05)
+        self.assertIn('GET other', output)
+        self.assertIn('request_id=', output)
+        self.assertNotIn(secret, output)
+        self.assertNotIn('access_token', output)
+        self.assertNotIn('Bearer', output)
+
     def test_forwarded_client_address_replaces_incoming_spoof(self):
         conn = http.client.HTTPSConnection('127.0.0.1', self.port, timeout=5,
                                            context=ssl._create_unverified_context())
@@ -231,6 +300,11 @@ http {{
         self.assertEqual(status, 404)
         status, _, _ = request(self.port, '/admin/', 'other.test')
         self.assertEqual(status, 421)
+
+    def test_auth_surface_rate_limit_is_generous_but_bounded(self):
+        statuses = [request(self.port, '/api/v1/auth/login', HOST)[0] for _ in range(70)]
+        self.assertIn(200, statuses)
+        self.assertIn(429, statuses)
 
     def test_public_share_rate_limit(self):
         statuses = [request(self.port, '/api/v1/public/shares/abc', HOST)[0] for _ in range(40)]

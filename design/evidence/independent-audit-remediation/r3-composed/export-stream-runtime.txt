@@ -1,0 +1,2 @@
+STATUS 200 BODY b'{"document":{"schema":"melodee-user-state/1","source":{"namespace":"melodee-native","instance":"af9616075340c99c","exportedAtMillis":1796234796823},"favorites":[{"track":{"trackId":"68f25425-8d19-4011'
+{"fullExportRows": 200000, "fullRssKb": 33460, "fullFds": 20, "slowClientRssKb": 34240, "slowClientFds": 21, "disconnectActiveTransactions": [0, 1], "disconnectDetail": "1", "dbFailure": "stream-ended", "healthyAfterDbFailure": 200, "concurrentStatuses": [200, 200, 503]}

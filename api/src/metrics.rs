@@ -207,6 +207,183 @@ impl Default for IngestionMetrics {
 /// The process-wide registry.
 pub static INGESTION: IngestionMetrics = IngestionMetrics::new();
 
+/// Bounded counters for actual ingestion work, used to prove that exact-byte
+/// reuse skips redundant reads without weakening verification (DATA-11).
+///
+/// These are fixed-name counters only; no paths, digests or operation ids become
+/// labels, so memory use cannot grow with input volume.
+#[derive(Debug)]
+pub struct WorkMetrics {
+    discovery_operations: AtomicU64,
+    tag_probes: AtomicU64,
+    media_probes: AtomicU64,
+    full_decodes: AtomicU64,
+    fingerprint_operations: AtomicU64,
+    hash_operations: AtomicU64,
+    bytes_hashed: AtomicU64,
+    existing_object_checks: AtomicU64,
+    publications: AtomicU64,
+    exact_reuse_decisions: AtomicU64,
+    conflict_reviews: AtomicU64,
+    decode_skips: AtomicU64,
+}
+
+impl WorkMetrics {
+    /// An empty registry.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            discovery_operations: AtomicU64::new(0),
+            tag_probes: AtomicU64::new(0),
+            media_probes: AtomicU64::new(0),
+            full_decodes: AtomicU64::new(0),
+            fingerprint_operations: AtomicU64::new(0),
+            hash_operations: AtomicU64::new(0),
+            bytes_hashed: AtomicU64::new(0),
+            existing_object_checks: AtomicU64::new(0),
+            publications: AtomicU64::new(0),
+            exact_reuse_decisions: AtomicU64::new(0),
+            conflict_reviews: AtomicU64::new(0),
+            decode_skips: AtomicU64::new(0),
+        }
+    }
+
+    /// A consistent-enough snapshot.
+    #[must_use]
+    pub fn snapshot(&self) -> WorkSnapshot {
+        let get = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
+        WorkSnapshot {
+            discovery_operations: get(&self.discovery_operations),
+            tag_probes: get(&self.tag_probes),
+            media_probes: get(&self.media_probes),
+            full_decodes: get(&self.full_decodes),
+            fingerprint_operations: get(&self.fingerprint_operations),
+            hash_operations: get(&self.hash_operations),
+            bytes_hashed: get(&self.bytes_hashed),
+            existing_object_checks: get(&self.existing_object_checks),
+            publications: get(&self.publications),
+            exact_reuse_decisions: get(&self.exact_reuse_decisions),
+            conflict_reviews: get(&self.conflict_reviews),
+            decode_skips: get(&self.decode_skips),
+        }
+    }
+
+    /// Reset every counter. Intended for tests and explicit measurement windows.
+    pub fn reset(&self) {
+        for counter in [
+            &self.discovery_operations,
+            &self.tag_probes,
+            &self.media_probes,
+            &self.full_decodes,
+            &self.fingerprint_operations,
+            &self.hash_operations,
+            &self.bytes_hashed,
+            &self.existing_object_checks,
+            &self.publications,
+            &self.exact_reuse_decisions,
+            &self.conflict_reviews,
+            &self.decode_skips,
+        ] {
+            counter.store(0, Ordering::Relaxed);
+        }
+    }
+}
+
+impl WorkMetrics {
+    fn bump(counter: &AtomicU64, value: u64) {
+        counter.fetch_add(value, Ordering::Relaxed);
+    }
+
+    /// Record one discovery scan.
+    pub fn record_discovery(&self) {
+        Self::bump(&self.discovery_operations, 1);
+    }
+
+    /// Record one tag probe.
+    pub fn record_tag_probe(&self) {
+        Self::bump(&self.tag_probes, 1);
+    }
+
+    /// Record one `ffprobe` invocation and whether it also decoded.
+    pub fn record_media_probe(&self, full_decode: bool) {
+        Self::bump(&self.media_probes, 1);
+        if full_decode {
+            Self::bump(&self.full_decodes, 1);
+        } else {
+            Self::bump(&self.decode_skips, 1);
+        }
+    }
+
+    /// Record one fingerprint capture.
+    pub fn record_fingerprint(&self) {
+        Self::bump(&self.fingerprint_operations, 1);
+    }
+
+    /// Record one content hash of `bytes` bytes.
+    pub fn record_hash(&self, bytes: u64) {
+        Self::bump(&self.hash_operations, 1);
+        Self::bump(&self.bytes_hashed, bytes);
+    }
+
+    /// Record one existing-object verification during publication.
+    pub fn record_existing_object_check(&self) {
+        Self::bump(&self.existing_object_checks, 1);
+    }
+
+    /// Record one new physical publication.
+    pub fn record_publication(&self) {
+        Self::bump(&self.publications, 1);
+    }
+
+    /// Record one exact-byte Track/asset reuse.
+    pub fn record_exact_reuse(&self) {
+        Self::bump(&self.exact_reuse_decisions, 1);
+    }
+
+    /// Record one semantic conflict routed to review.
+    pub fn record_conflict_review(&self) {
+        Self::bump(&self.conflict_reviews, 1);
+    }
+}
+
+impl Default for WorkMetrics {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Immutable view of the work counters.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WorkSnapshot {
+    /// Discovery scans started.
+    pub discovery_operations: u64,
+    /// Per-file tag probes attempted.
+    pub tag_probes: u64,
+    /// `ffprobe` invocations.
+    pub media_probes: u64,
+    /// Full decode verifications.
+    pub full_decodes: u64,
+    /// Fingerprint captures.
+    pub fingerprint_operations: u64,
+    /// Content hash operations.
+    pub hash_operations: u64,
+    /// Bytes read for content hashing.
+    pub bytes_hashed: u64,
+    /// Existing-object digest verifications during publication.
+    pub existing_object_checks: u64,
+    /// New physical publications (reuse excluded).
+    pub publications: u64,
+    /// Exact-byte reuse decisions that skipped decode/publication.
+    pub exact_reuse_decisions: u64,
+    /// Exact-byte semantic conflicts routed to review.
+    pub conflict_reviews: u64,
+    /// Decode checks skipped because a trusted prior probe matched.
+    pub decode_skips: u64,
+}
+
+/// The process-wide work registry.
+pub static WORK: WorkMetrics = WorkMetrics::new();
+
 /// A running stage timer that records exactly one observation when finished.
 #[derive(Debug)]
 pub struct StageTimer {

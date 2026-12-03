@@ -1,8 +1,9 @@
 //! Personal inbox and notification subscriptions.
 //!
-//! The API restricts these operations to an interactive session; automation
-//! credentials cannot read or manage notifications. Subscriptions replace the
-//! caller's complete set, so targeted changes read the current set first.
+//! A device credential carrying `listener.read`/`listener.write` reaches only
+//! the owning account's inbox; an interactive session also works. Subscriptions
+//! replace the caller's complete set, so targeted changes read the current set
+//! first.
 
 use crate::{
     client::ApiClient,

@@ -15,10 +15,10 @@ const generatedPath = path.join(root, "src/api/schema.d.ts");
 const inventoryPath = path.join(root, "design/design-kit/design/screen-inventory.json");
 
 const EXPECTED_SURFACE = {
-  paths: 159,
-  operations: 183,
-  schemas: 214,
-  administrativeOperations: 76,
+  paths: 176,
+  operations: 201,
+  schemas: 247,
+  administrativeOperations: 90,
 };
 
 const REQUIRED_SCHEMAS = [
@@ -40,6 +40,7 @@ const REQUIRED_SCHEMAS = [
   "StorageAssetInventoryItem",
   "AdminAccount",
   "AdminAccountPage",
+  "AuthMailDiagnostics",
   "AutomationToken",
   "CompatibilityCredential",
   "ReportCatalog",

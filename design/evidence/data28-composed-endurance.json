@@ -1,0 +1,1378 @@
+{
+  "schema": "melodee-data28-composed-endurance/1",
+  "generatedAt": "2026-12-03T05:29:37.225589+00:00",
+  "candidate": "sha256:4dc7e6c2e98b58a14cff4400a89d623046ef23a3efd8639a6e6dfd1e3c4512c0",
+  "project": "melodee-qual-nal103",
+  "origin": "https://q102-final103.localhost:18444",
+  "durationSeconds": 1800,
+  "loadedSeconds": 1800.8,
+  "workers": 4,
+  "catalogTracksSeeded": 200027,
+  "baseline": [
+    {
+      "at": "2026-12-03T04:59:14Z",
+      "api": {
+        "containerMemoryMiB": 11.6,
+        "cpuPercent": 0.06,
+        "pids": 27,
+        "rssMiB": 18.5,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 222.4,
+        "cpuPercent": 0.08,
+        "connections": 7,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 209972371,
+        "tempFiles": 56,
+        "tempBytes": 299358592
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "jobQueueDepth": 0
+    },
+    {
+      "at": "2026-12-03T04:59:18Z",
+      "api": {
+        "containerMemoryMiB": 12.6,
+        "cpuPercent": 0.14,
+        "pids": 27,
+        "rssMiB": 18.5,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 222.6,
+        "cpuPercent": 0.08,
+        "connections": 7,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 209972371,
+        "tempFiles": 56,
+        "tempBytes": 299358592
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "jobQueueDepth": 0
+    },
+    {
+      "at": "2026-12-03T04:59:22Z",
+      "api": {
+        "containerMemoryMiB": 11.7,
+        "cpuPercent": 0.06,
+        "pids": 26,
+        "rssMiB": 18.5,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 222.3,
+        "cpuPercent": 5.66,
+        "connections": 7,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 209972371,
+        "tempFiles": 56,
+        "tempBytes": 299358592
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "jobQueueDepth": 0
+    }
+  ],
+  "sustainedSamples": [
+    {
+      "at": "2026-12-03T04:59:26Z",
+      "api": {
+        "containerMemoryMiB": 13.5,
+        "cpuPercent": 1.4,
+        "pids": 27,
+        "rssMiB": 18.5,
+        "fds": 20,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 227.0,
+        "cpuPercent": 134.22,
+        "connections": 8,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 209972371,
+        "tempFiles": 56,
+        "tempBytes": 299358592
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 3.6,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:00:29Z",
+      "api": {
+        "containerMemoryMiB": 13.6,
+        "cpuPercent": 1.32,
+        "pids": 28,
+        "rssMiB": 18.5,
+        "fds": 19,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 236.5,
+        "cpuPercent": 59.81,
+        "connections": 8,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 210062483,
+        "tempFiles": 56,
+        "tempBytes": 299358592
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 67.3,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:01:33Z",
+      "api": {
+        "containerMemoryMiB": 13.1,
+        "cpuPercent": 1.12,
+        "pids": 28,
+        "rssMiB": 19.1,
+        "fds": 20,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 235.1,
+        "cpuPercent": 23.96,
+        "connections": 8,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 210185363,
+        "tempFiles": 58,
+        "tempBytes": 310425984
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 131.0,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:02:37Z",
+      "api": {
+        "containerMemoryMiB": 13.9,
+        "cpuPercent": 1.21,
+        "pids": 28,
+        "rssMiB": 19.1,
+        "fds": 19,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 236.6,
+        "cpuPercent": 3.91,
+        "connections": 8,
+        "active": 3,
+        "idleInTransaction": 0,
+        "databaseBytes": 210283667,
+        "tempFiles": 58,
+        "tempBytes": 310425984
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 194.8,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:03:41Z",
+      "api": {
+        "containerMemoryMiB": 13.7,
+        "cpuPercent": 1.44,
+        "pids": 28,
+        "rssMiB": 19.3,
+        "fds": 19,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 236.1,
+        "cpuPercent": 59.68,
+        "connections": 8,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 210365587,
+        "tempFiles": 60,
+        "tempBytes": 321526144
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 258.5,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:04:44Z",
+      "api": {
+        "containerMemoryMiB": 15.5,
+        "cpuPercent": 1.25,
+        "pids": 28,
+        "rssMiB": 19.3,
+        "fds": 19,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 233.4,
+        "cpuPercent": 59.9,
+        "connections": 8,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 210455699,
+        "tempFiles": 60,
+        "tempBytes": 321526144
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 322.2,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:05:48Z",
+      "api": {
+        "containerMemoryMiB": 14.1,
+        "cpuPercent": 1.27,
+        "pids": 28,
+        "rssMiB": 19.3,
+        "fds": 20,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 235.2,
+        "cpuPercent": 34.56,
+        "connections": 8,
+        "active": 3,
+        "idleInTransaction": 0,
+        "databaseBytes": 210537619,
+        "tempFiles": 62,
+        "tempBytes": 332659072
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 386.0,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:06:52Z",
+      "api": {
+        "containerMemoryMiB": 14.7,
+        "cpuPercent": 1.44,
+        "pids": 28,
+        "rssMiB": 19.3,
+        "fds": 18,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 234.6,
+        "cpuPercent": 100.61,
+        "connections": 8,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 210635923,
+        "tempFiles": 62,
+        "tempBytes": 332659072
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 449.7,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:07:55Z",
+      "api": {
+        "containerMemoryMiB": 14.8,
+        "cpuPercent": 1.33,
+        "pids": 28,
+        "rssMiB": 19.4,
+        "fds": 18,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 229.9,
+        "cpuPercent": 91.96,
+        "connections": 8,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 210726035,
+        "tempFiles": 64,
+        "tempBytes": 343816576
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 513.4,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:08:59Z",
+      "api": {
+        "containerMemoryMiB": 13.6,
+        "cpuPercent": 1.37,
+        "pids": 28,
+        "rssMiB": 19.2,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 215.3,
+        "cpuPercent": 84.64,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 210848915,
+        "tempFiles": 64,
+        "tempBytes": 343816576
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 577.2,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:10:03Z",
+      "api": {
+        "containerMemoryMiB": 15.3,
+        "cpuPercent": 1.17,
+        "pids": 28,
+        "rssMiB": 19.4,
+        "fds": 15,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 203.2,
+        "cpuPercent": 62.71,
+        "connections": 5,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 210971795,
+        "tempFiles": 66,
+        "tempBytes": 355006848
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 640.9,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:11:07Z",
+      "api": {
+        "containerMemoryMiB": 13.6,
+        "cpuPercent": 1.45,
+        "pids": 28,
+        "rssMiB": 19.2,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 214.8,
+        "cpuPercent": 5.19,
+        "connections": 6,
+        "active": 3,
+        "idleInTransaction": 0,
+        "databaseBytes": 211070099,
+        "tempFiles": 66,
+        "tempBytes": 355006848
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 704.6,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:12:10Z",
+      "api": {
+        "containerMemoryMiB": 14.6,
+        "cpuPercent": 1.21,
+        "pids": 28,
+        "rssMiB": 19.2,
+        "fds": 18,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 216.6,
+        "cpuPercent": 3.48,
+        "connections": 6,
+        "active": 3,
+        "idleInTransaction": 0,
+        "databaseBytes": 211160211,
+        "tempFiles": 68,
+        "tempBytes": 366229888
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 768.3,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:13:14Z",
+      "api": {
+        "containerMemoryMiB": 14.1,
+        "cpuPercent": 1.49,
+        "pids": 28,
+        "rssMiB": 19.2,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 205.4,
+        "cpuPercent": 101.55,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 211258515,
+        "tempFiles": 68,
+        "tempBytes": 366229888
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 832.0,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:14:18Z",
+      "api": {
+        "containerMemoryMiB": 13.8,
+        "cpuPercent": 1.19,
+        "pids": 28,
+        "rssMiB": 19.3,
+        "fds": 18,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 214.9,
+        "cpuPercent": 51.3,
+        "connections": 6,
+        "active": 2,
+        "idleInTransaction": 0,
+        "databaseBytes": 211356819,
+        "tempFiles": 70,
+        "tempBytes": 377485696
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 895.7,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:15:21Z",
+      "api": {
+        "containerMemoryMiB": 14.5,
+        "cpuPercent": 1.3,
+        "pids": 28,
+        "rssMiB": 19.3,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 209.1,
+        "cpuPercent": 37.22,
+        "connections": 6,
+        "active": 2,
+        "idleInTransaction": 0,
+        "databaseBytes": 211479699,
+        "tempFiles": 70,
+        "tempBytes": 377485696
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 959.4,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:16:25Z",
+      "api": {
+        "containerMemoryMiB": 14.2,
+        "cpuPercent": 1.37,
+        "pids": 28,
+        "rssMiB": 19.2,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 212.8,
+        "cpuPercent": 46.94,
+        "connections": 6,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 211553427,
+        "tempFiles": 72,
+        "tempBytes": 388766080
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1023.2,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:17:29Z",
+      "api": {
+        "containerMemoryMiB": 14.1,
+        "cpuPercent": 25.37,
+        "pids": 29,
+        "rssMiB": 19.3,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 213.7,
+        "cpuPercent": 50.1,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 211643539,
+        "tempFiles": 74,
+        "tempBytes": 400079232
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1086.9,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:18:33Z",
+      "api": {
+        "containerMemoryMiB": 14.0,
+        "cpuPercent": 1.49,
+        "pids": 29,
+        "rssMiB": 19.3,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 211.0,
+        "cpuPercent": 85.95,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 211750035,
+        "tempFiles": 74,
+        "tempBytes": 400079232
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1150.7,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:19:36Z",
+      "api": {
+        "containerMemoryMiB": 13.8,
+        "cpuPercent": 1.57,
+        "pids": 29,
+        "rssMiB": 19.3,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 213.6,
+        "cpuPercent": 84.8,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 211823763,
+        "tempFiles": 76,
+        "tempBytes": 411425152
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1214.4,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:20:40Z",
+      "api": {
+        "containerMemoryMiB": 14.6,
+        "cpuPercent": 5.3,
+        "pids": 29,
+        "rssMiB": 19.1,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 205.1,
+        "cpuPercent": 82.51,
+        "connections": 5,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 211930259,
+        "tempFiles": 76,
+        "tempBytes": 411425152
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1278.2,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:21:44Z",
+      "api": {
+        "containerMemoryMiB": 14.4,
+        "cpuPercent": 1.25,
+        "pids": 29,
+        "rssMiB": 19.5,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 203.5,
+        "cpuPercent": 94.68,
+        "connections": 5,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 212061331,
+        "tempFiles": 78,
+        "tempBytes": 422803840
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1341.9,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:22:48Z",
+      "api": {
+        "containerMemoryMiB": 14.2,
+        "cpuPercent": 1.11,
+        "pids": 29,
+        "rssMiB": 19.2,
+        "fds": 18,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 209.6,
+        "cpuPercent": 38.51,
+        "connections": 6,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 212135059,
+        "tempFiles": 78,
+        "tempBytes": 422803840
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1405.6,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:23:51Z",
+      "api": {
+        "containerMemoryMiB": 14.1,
+        "cpuPercent": 5.22,
+        "pids": 29,
+        "rssMiB": 19.3,
+        "fds": 18,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 215.0,
+        "cpuPercent": 9.06,
+        "connections": 6,
+        "active": 2,
+        "idleInTransaction": 0,
+        "databaseBytes": 212233363,
+        "tempFiles": 80,
+        "tempBytes": 434215296
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1469.4,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:24:55Z",
+      "api": {
+        "containerMemoryMiB": 14.1,
+        "cpuPercent": 1.47,
+        "pids": 29,
+        "rssMiB": 19.3,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 211.9,
+        "cpuPercent": 67.65,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 212339859,
+        "tempFiles": 80,
+        "tempBytes": 434215296
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1533.0,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:25:59Z",
+      "api": {
+        "containerMemoryMiB": 14.3,
+        "cpuPercent": 1.28,
+        "pids": 29,
+        "rssMiB": 19.4,
+        "fds": 17,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 214.9,
+        "cpuPercent": 33.16,
+        "connections": 6,
+        "active": 3,
+        "idleInTransaction": 0,
+        "databaseBytes": 212429971,
+        "tempFiles": 82,
+        "tempBytes": 445651328
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1596.7,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:27:02Z",
+      "api": {
+        "containerMemoryMiB": 15.1,
+        "cpuPercent": 1.19,
+        "pids": 30,
+        "rssMiB": 19.4,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 215.4,
+        "cpuPercent": 25.05,
+        "connections": 6,
+        "active": 2,
+        "idleInTransaction": 0,
+        "databaseBytes": 212528275,
+        "tempFiles": 82,
+        "tempBytes": 445651328
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1660.4,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:28:06Z",
+      "api": {
+        "containerMemoryMiB": 14.6,
+        "cpuPercent": 1.14,
+        "pids": 30,
+        "rssMiB": 19.6,
+        "fds": 15,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 203.4,
+        "cpuPercent": 87.09,
+        "connections": 5,
+        "active": 1,
+        "idleInTransaction": 0,
+        "databaseBytes": 212602003,
+        "tempFiles": 84,
+        "tempBytes": 457128320
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1724.2,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    },
+    {
+      "at": "2026-12-03T05:29:10Z",
+      "api": {
+        "containerMemoryMiB": 14.6,
+        "cpuPercent": 1.32,
+        "pids": 30,
+        "rssMiB": 19.6,
+        "fds": 15,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 204.7,
+        "cpuPercent": 94.47,
+        "connections": 5,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 212716691,
+        "tempFiles": 84,
+        "tempBytes": 457128320
+      },
+      "storage": {
+        "libraryBytes": 201738938,
+        "objectFiles": 28,
+        "stagingFiles": 0
+      },
+      "elapsedSeconds": 1787.9,
+      "jobQueueDepth": 0,
+      "failedJobs": 7
+    }
+  ],
+  "recovery": {
+    "boundSeconds": 180,
+    "recoveredAfterSeconds": 3.5,
+    "samples": [
+      {
+        "at": "2026-12-03T05:29:36Z",
+        "api": {
+          "containerMemoryMiB": 12.3,
+          "cpuPercent": 0.0,
+          "pids": 26,
+          "rssMiB": 19.4,
+          "fds": 14,
+          "childProcesses": 1,
+          "tmpBytes": 40
+        },
+        "postgres": {
+          "containerMemoryMiB": 191.4,
+          "cpuPercent": 0.01,
+          "connections": 4,
+          "active": 0,
+          "idleInTransaction": 0,
+          "databaseBytes": 212724883,
+          "tempFiles": 84,
+          "tempBytes": 457128320
+        },
+        "storage": {
+          "libraryBytes": 201738938,
+          "objectFiles": 28,
+          "stagingFiles": 0
+        },
+        "jobQueueDepth": 0
+      }
+    ]
+  },
+  "exports": [
+    {
+      "at": "2026-12-03T05:01:23Z",
+      "status": 200,
+      "bytes": 30506924,
+      "seconds": 0.48,
+      "digest": "603e22abe097b393897eb1bb688da2ddb83a9ff27d6b13166e159bb46a61c497",
+      "documentBytes": 30506835,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:03:23Z",
+      "status": 200,
+      "bytes": 30569196,
+      "seconds": 0.49,
+      "digest": "0b4f8d01b3b5707a9936e0e2ca9c903a94471edd6cea42b326f41ca3e3b63444",
+      "documentBytes": 30569107,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:05:24Z",
+      "status": 200,
+      "bytes": 30632024,
+      "seconds": 0.48,
+      "digest": "44ed1be0dd391b77bccc017b3999c249cf818e9706b9ff1f979cc142940e2227",
+      "documentBytes": 30631935,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:07:24Z",
+      "status": 200,
+      "bytes": 30694574,
+      "seconds": 0.47,
+      "digest": "843d5b313bb1261693b160b2114001457e19d83e318242e1790da6f906b1b1d1",
+      "documentBytes": 30694485,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:09:25Z",
+      "status": 200,
+      "bytes": 30757402,
+      "seconds": 0.52,
+      "digest": "75b1cd093484db6a2a5af098ea53dad04317f0e14e533d54b0940dfa3cb2d318",
+      "documentBytes": 30757313,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:11:25Z",
+      "status": 200,
+      "bytes": 30819952,
+      "seconds": 0.49,
+      "digest": "79bd3411729cc5bb4e5fce55c8e54cd57d57daa1be3ca08302274b74a1e2988b",
+      "documentBytes": 30819863,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:13:26Z",
+      "status": 200,
+      "bytes": 30883336,
+      "seconds": 0.5,
+      "digest": "6631029c78228d3c7fa6fd8a2033bcdc8097a8f1304826b3e1fcfce49d354f1b",
+      "documentBytes": 30883247,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:15:26Z",
+      "status": 200,
+      "bytes": 30945886,
+      "seconds": 0.49,
+      "digest": "65fa9a239e3cf4fa6582a8ce2a8afa73a5730b57c7a53442dc22896861c246c4",
+      "documentBytes": 30945797,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:17:27Z",
+      "status": 200,
+      "bytes": 31007880,
+      "seconds": 0.49,
+      "digest": "b868cef06f50deb45546c490da7b4318df8469f2c233f7514f08b8667c34b3e2",
+      "documentBytes": 31007791,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:19:27Z",
+      "status": 200,
+      "bytes": 31070986,
+      "seconds": 0.53,
+      "digest": "c91a37a373e631da6b39f3b9ae9bb126704e5bea4b2e7a246ba33fc27a7d6ca8",
+      "documentBytes": 31070897,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:21:28Z",
+      "status": 200,
+      "bytes": 31133536,
+      "seconds": 0.47,
+      "digest": "b0d83ee333417d78bd5344acb21094d1dce82e109b72f7da0b060f5cb04760a4",
+      "documentBytes": 31133447,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:23:28Z",
+      "status": 200,
+      "bytes": 31196920,
+      "seconds": 0.46,
+      "digest": "9a88c63510055d2e14a93cc5b8f1d510b94d104608ca93f29ea7ddde76af8fd8",
+      "documentBytes": 31196831,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:25:29Z",
+      "status": 200,
+      "bytes": 31259192,
+      "seconds": 0.48,
+      "digest": "caf7229d879bfcf141e252c8fbaa6ac4e8127f050bed5bbfe3269f3d28e55136",
+      "documentBytes": 31259103,
+      "verified": true
+    },
+    {
+      "at": "2026-12-03T05:27:29Z",
+      "status": 200,
+      "bytes": 31321742,
+      "seconds": 0.48,
+      "digest": "f380b00e8e4efe9e526892b9aacd205cf62545e715bbdf5dcb0349b2527fd309",
+      "documentBytes": 31321653,
+      "verified": true
+    }
+  ],
+  "ingests": [
+    {
+      "round": 1,
+      "job": "01a23a45-48b8-7756-9559-8577ab1c4b5e",
+      "state": "succeeded",
+      "seconds": 2.31
+    },
+    {
+      "round": 2,
+      "job": "01a23a4a-14e5-7084-bd50-37bfc8933128",
+      "state": "succeeded",
+      "seconds": 2.38
+    },
+    {
+      "round": 3,
+      "job": "01a23a4e-b296-77b5-b5f7-94b483e09dab",
+      "state": "succeeded",
+      "seconds": 1.31
+    },
+    {
+      "round": 4,
+      "job": "01a23a53-4c33-76a2-9fb8-4324cacafa5a",
+      "state": "succeeded",
+      "seconds": 2.31
+    },
+    {
+      "round": 5,
+      "job": "01a23a57-e9e7-761b-869e-776d9a331685",
+      "state": "succeeded",
+      "seconds": 2.35
+    },
+    {
+      "round": 6,
+      "job": "01a23a5c-8772-76fb-a48e-2450d8645755",
+      "state": "succeeded",
+      "seconds": 2.31
+    }
+  ],
+  "scheduledOperations": [
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    },
+    {
+      "status": 200,
+      "enqueued": 0
+    }
+  ],
+  "operations": {
+    "operations": {
+      "export": {
+        "requests": 14,
+        "failures": 0,
+        "p50Ms": 482.54,
+        "p95Ms": 522.04,
+        "maxMs": 529.7719819936901
+      },
+      "history": {
+        "requests": 3370,
+        "failures": 0,
+        "p50Ms": 6.7,
+        "p95Ms": 8.5,
+        "maxMs": 23.333054006798193
+      },
+      "ingest": {
+        "requests": 6,
+        "failures": 0,
+        "p50Ms": 2307.7,
+        "p95Ms": 2381.14,
+        "maxMs": 2381.1367549933493
+      },
+      "mql": {
+        "requests": 3368,
+        "failures": 0,
+        "p50Ms": 12.96,
+        "p95Ms": 53.37,
+        "maxMs": 61.32468601572327
+      },
+      "play": {
+        "requests": 3367,
+        "failures": 0,
+        "p50Ms": 8.66,
+        "p95Ms": 47.14,
+        "maxMs": 59.237234003376216
+      },
+      "playlists": {
+        "requests": 3368,
+        "failures": 0,
+        "p50Ms": 4.03,
+        "p95Ms": 5.4,
+        "maxMs": 18.864404992200434
+      },
+      "principal": {
+        "requests": 450,
+        "failures": 0,
+        "p50Ms": 1.96,
+        "p95Ms": 2.78,
+        "maxMs": 14.404979010578245
+      },
+      "scheduled_run_due": {
+        "requests": 29,
+        "failures": 0,
+        "p50Ms": 2.3,
+        "p95Ms": 3.49,
+        "maxMs": 5.468563002068549
+      },
+      "search": {
+        "requests": 3371,
+        "failures": 0,
+        "p50Ms": 9.16,
+        "p95Ms": 11.49,
+        "maxMs": 26.629182015312836
+      },
+      "sessions": {
+        "requests": 449,
+        "failures": 0,
+        "p50Ms": 1.89,
+        "p95Ms": 2.7,
+        "maxMs": 10.347446979722008
+      },
+      "stats": {
+        "requests": 3371,
+        "failures": 0,
+        "p50Ms": 332.73,
+        "p95Ms": 378.21,
+        "maxMs": 435.7634149782825
+      },
+      "stream": {
+        "requests": 3368,
+        "failures": 0,
+        "p50Ms": 4.37,
+        "p95Ms": 5.81,
+        "maxMs": 17.88404499529861
+      }
+    },
+    "failures": 0
+  },
+  "failures": 0,
+  "notes": []
+}

@@ -1,0 +1,1 @@
+{"fullExportRows": 200000, "fullRssKb": 32388, "fullFds": 18, "slowClientRssKb": 33044, "slowClientFds": 19, "disconnectActiveTransactions": 1, "disconnectDetail": "", "dbFailure": "IncompleteRead", "healthyAfterDbFailure": 200, "concurrentStatuses": [200, 200, 503]}

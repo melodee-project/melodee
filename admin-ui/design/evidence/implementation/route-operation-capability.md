@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.0.1 artifact (`9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281`, upstream `0267c45`).
+Generated from the pinned OpenAPI 1.1.0 artifact (`7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -147,10 +147,10 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | yes |
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | yes |
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | session | `getArtworkVariant` | GET | `/api/v1/artworks/{artwork_id}/{revision}/{size}` | yes |
-| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | **no** |
-| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | **no** |
-| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | **no** |
-| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | **no** |
+| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
+| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
+| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
+| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
 | report-catalog | `/reports/catalog` | Core | admin_reports | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | yes |
 | report-catalog | `/reports/catalog` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-ingestion | `/reports/ingestion` | Core | admin_reports | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | yes |
@@ -183,7 +183,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | account-action | `/access/accounts/:accountId?action=disable` | Core | admin_accounts | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | account-action | `/access/accounts/:accountId?action=disable` | Core | admin_accounts | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | account-action | `/access/accounts/:accountId?action=disable` | Core | admin_accounts | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | yes |
-| devices | `/access/devices` | Core / limited | session | `listSessions` | GET | `/api/v1/auth/sessions` | **no** |
+| devices | `/access/devices` | Core / limited | session | `listSessions` | GET | `/api/v1/auth/sessions` | yes |
 | devices | `/access/devices` | Core / limited | session | `revokeOtherSessions` | DELETE | `/api/v1/auth/sessions` | **no** |
 | devices | `/access/devices` | Core / limited | session | `revokeSession` | DELETE | `/api/v1/auth/sessions/{session_id}` | **no** |
 | devices | `/access/devices` | Core / limited | session | `getAuthCapabilities` | GET | `/api/v1/auth/capabilities` | yes |
@@ -191,7 +191,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | devices | `/access/devices` | Core / limited | session | `logoutSession` | POST | `/api/v1/auth/logout` | **no** |
 | session-revoke | `/access/devices?action=revoke` | Core | session | `revokeOtherSessions` | DELETE | `/api/v1/auth/sessions` | **no** |
 | session-revoke | `/access/devices?action=revoke` | Core | session | `revokeSession` | DELETE | `/api/v1/auth/sessions/{session_id}` | **no** |
-| session-revoke | `/access/devices?action=revoke` | Core | session | `listSessions` | GET | `/api/v1/auth/sessions` | **no** |
+| session-revoke | `/access/devices?action=revoke` | Core | session | `listSessions` | GET | `/api/v1/auth/sessions` | yes |
 | automation-credentials | `/integrations/automation` | Core | session | `listAutomationTokens` | GET | `/api/v1/auth/automation-tokens` | yes |
 | automation-credentials | `/integrations/automation` | Core | session | `issueAutomationToken` | POST | `/api/v1/auth/automation-tokens` | yes |
 | automation-credentials | `/integrations/automation` | Core | session | `revokeAutomationToken` | DELETE | `/api/v1/auth/automation-tokens/{token_id}` | **no** |
@@ -228,7 +228,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 
 ## Operations without documented success bodies
 
-28 of 102 referenced operations publish no 2xx response content.
+25 of 102 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.
@@ -251,11 +251,8 @@ verified by disposable real-stack integration; see `contract-gaps.md`.
 | `adminRunDueJobSchedules` | POST | `/api/v1/admin/job-schedules/run-due` | 200 |
 | `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | 204 |
 | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | 204 |
-| `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | 200 |
-| `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | 200 |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | 204 |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | 204 |
-| `listSessions` | GET | `/api/v1/auth/sessions` | 200 |
 | `revokeOtherSessions` | DELETE | `/api/v1/auth/sessions` | 204 |
 | `revokeSession` | DELETE | `/api/v1/auth/sessions/{session_id}` | 204 |
 | `logoutSession` | POST | `/api/v1/auth/logout` | 204 |

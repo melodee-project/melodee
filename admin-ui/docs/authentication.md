@@ -53,7 +53,7 @@ page mounts. Only the HTTP status is consumed: every response body is cancelled
 without parsing, so no protected payload enters application state. A `200`
 proves a grant; `403` proves a denial; any other result is an unavailable check,
 never a grant or a denial. `admin_providers` has no enforcing operation in
-contract 1.0.1 and stays unknown.
+contract 1.1.0 and stays unknown.
 
 - At least one granted capability authorizes the shell; capability-aware
   controls and page-level `403` states still distinguish the permitted subsets.

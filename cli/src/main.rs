@@ -44,7 +44,7 @@ use std::{path::PathBuf, process::ExitCode};
         "\nCLI application version: ",
         env!("CARGO_PKG_VERSION"),
         "\nSupported API contract: >=1.0.0 <2.0.0 (URL major 1)",
-        "\nPinned contract: 1.0.1"
+        "\nPinned contract: 1.1.0"
     ),
     about = "Native command-line client for the Melodee Canonical Music Architecture",
     after_help = "Examples:\n  melodee profile add home --url https://music.example.test\n  melodee auth login --scope catalog.read\n  melodee auth login --method magic-link --email you@example.test\n  melodee search 'Björk' --limit 10\n  melodee playlist create --title Live --kind concert\n  melodee state inspect state.json\n  melodee admin reports catalog -o csv --out catalog.csv\n  melodee admin coverage -o json\n\nJSON is written to stdout; diagnostics and progress go to stderr. See docs/commands.md."
@@ -102,6 +102,12 @@ enum Command {
     Search {
         /// Plain-text query (at most 200 characters).
         query: String,
+        /// Result type: all, artists, releases or tracks.
+        #[arg(long = "type", value_name = "TYPE")]
+        kind: Option<String>,
+        /// Opaque continuation cursor returned by a previous search of the same type.
+        #[arg(long)]
+        cursor: Option<String>,
         /// Results per group (1–100, server-bound).
         #[arg(long)]
         limit: Option<u32>,
@@ -183,7 +189,7 @@ enum Command {
         #[command(subcommand)]
         command: share::Command,
     },
-    /// Personal notifications and subscriptions (interactive sessions).
+    /// Personal notifications and subscriptions (listener scopes or an interactive session).
     Notification {
         #[command(subcommand)]
         command: notification::Command,
@@ -244,6 +250,14 @@ enum ServerCommand {
 enum ArtistCommand {
     /// List Artists with bounded keyset pagination.
     List {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one Artist, its aliases and bounded Release page.
+    Show {
+        id: String,
         #[arg(long)]
         limit: Option<u32>,
         #[arg(long)]
@@ -348,6 +362,12 @@ enum AuthCommand {
         /// Private file containing the 64-hex bootstrap code.
         #[arg(long)]
         code_file: PathBuf,
+    },
+    /// Accept an account invitation and store the issued native session.
+    AcceptInvitation {
+        /// Private file containing the one-time invitation token.
+        #[arg(long)]
+        invitation_token_file: PathBuf,
     },
     /// Manage interactive sessions/devices.
     Sessions {
@@ -531,6 +551,43 @@ fn auth_login(
             )
         }
     }
+}
+
+fn auth_accept_invitation(cli: &Cli, token_file: &std::path::Path) -> Result<Value> {
+    if token::source(cli.token_file.as_deref()).is_some() {
+        return Err(CliError::config(
+            "an explicit token source is active; unset MELODEE_AUTOMATION_TOKEN/--token-file before accepting an invitation",
+        ));
+    }
+    let target = resolve_target(cli)?;
+    if target.base.scheme() == "http" && !api::is_loopback(&target.base) {
+        return Err(CliError::config(
+            "invitation acceptance requires HTTPS on a non-loopback server",
+        ));
+    }
+    let store = credentials::Store::system()?;
+    store.preflight()?;
+    let token = command::read_private_text(token_file, 8 * 1024)?;
+    let token = token.trim();
+    if token.is_empty() || token.len() > 4_096 || token.chars().any(char::is_control) {
+        return Err(CliError::input(
+            "invitation token file must contain one bounded token",
+        ));
+    }
+    let client = client::ApiClient::new(target.base.clone(), None, cli.timeout_secs)?;
+    let session = client.accept_invitation(token)?;
+    let bearer = session.validate()?;
+    let credential = StoredCredential::new_session(
+        target.server_url().to_owned(),
+        target.profile.clone(),
+        bearer,
+        session.account_id.clone(),
+        session.rotate_at_millis,
+        session.session_expires_at_millis,
+        "invitation".to_owned(),
+    );
+    store.save(target.profile_name(), target.server_url(), &credential)?;
+    Ok(session::report(&target, &credential, store.label()))
 }
 
 fn auth_logout(cli: &Cli, local_only: bool) -> Result<Value> {
@@ -723,6 +780,19 @@ fn liveness(cli: &Cli, doctor: bool) -> Result<Value> {
         "server_url":target.server_url(),"scope":"liveness_only","readiness_verified":false});
     if doctor {
         value["connection_config_valid"] = json!(true);
+        let (backend, available, detail) = match credentials::Store::system() {
+            Ok(store) => match store.preflight() {
+                Ok(()) => (store.label(), true, Value::Null),
+                Err(error) => (store.label(), false, json!(error.message)),
+            },
+            Err(error) => ("unavailable", false, json!(error.message)),
+        };
+        value["credential_store"] = json!({
+            "backend": backend,
+            "available": available,
+            "detail": detail,
+            "plaintext_fallback": false
+        });
         value["authentication_verified"] = json!(false);
         value["openapi_negotiated"] = json!(false);
         value["cli_version"] = json!(env!("CARGO_PKG_VERSION"));
@@ -835,6 +905,9 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 let store = credentials::Store::system()?;
                 account::bootstrap(&target, &store, code_file, cli.timeout_secs)?
             }
+            AuthCommand::AcceptInvitation {
+                invitation_token_file,
+            } => auth_accept_invitation(cli, invitation_token_file)?,
             AuthCommand::Sessions { command } => {
                 value_or_return!(account::sessions(command, &connection(cli)?)?)
             }
@@ -903,10 +976,11 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                     "compatibility_credentials","session_passkey_identity_management","local_playlist_draft_validation",
                     "local_concert_draft_validation","legacy_structural_inspection","legacy_schema1_verification","shell_completion"
                 ],
+                "listener_automation_scopes": ["listener.read", "listener.write"],
+                "provider_automation_scopes": ["providers.read", "providers.write"],
                 "interactive_session_required": [
-                    "mql","playlists","listener_preferences","ratings","dislikes","user_state","history","statistics",
-                    "public_sharing","notifications","notification_subscriptions","automation_credentials",
-                    "compatibility_credentials","session_passkey_identity_management"
+                    "automation_credentials","compatibility_credentials",
+                    "session_passkey_identity_management"
                 ],
                 "browser_owned": [
                     "magic_link_request_confirmation_ui","passkey_registration_and_assertion_ceremonies",
@@ -919,22 +993,47 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                 "server_capabilities_discovered": false
             })
         }
-        Command::Search { query, limit } => {
+        Command::Search {
+            query,
+            kind,
+            cursor,
+            limit,
+        } => {
             if query.trim().is_empty() || query.chars().count() > 200 {
                 return Err(CliError::input(
                     "search query must contain 1–200 characters",
                 ));
             }
+            if let Some(kind) = kind
+                && !matches!(kind.as_str(), "all" | "artists" | "releases" | "tracks")
+            {
+                return Err(CliError::input(
+                    "--type must be all, artists, releases or tracks",
+                ));
+            }
+            if cursor.is_some() && kind.as_deref().is_none_or(|kind| kind == "all") {
+                return Err(CliError::input(
+                    "--cursor requires --type artists, releases or tracks",
+                ));
+            }
             let client = connection(cli)?;
             let capabilities = client.connect()?;
             let effective = limit.unwrap_or(25);
-            let results = client.search(query, *limit, capabilities.max_page_size)?;
+            let results = client.search(
+                query,
+                kind.as_deref(),
+                cursor.as_deref(),
+                *limit,
+                capabilities.max_page_size,
+            )?;
             json!({
                 "query": query,
+                "type": kind.as_deref().unwrap_or("all"),
                 "limit": effective,
                 "artists": results.artists,
                 "releases": results.releases,
-                "tracks": results.tracks
+                "tracks": results.tracks,
+                "nextCursors": results.next_cursors
             })
         }
         Command::Artist { command } => match command {
@@ -948,6 +1047,17 @@ fn execute(cli: &Cli) -> Result<Outcome> {
                     "items": page.items,
                     "next_cursor": page.next_cursor
                 })
+            }
+            ArtistCommand::Show { id, limit, cursor } => {
+                let client = connection(cli)?;
+                let capabilities = client.connect()?;
+                let value = client.artist_detail(
+                    id,
+                    *limit,
+                    cursor.as_deref(),
+                    capabilities.max_page_size,
+                )?;
+                json!({"kind": "artist_detail", "artist": value})
             }
         },
         Command::Release { command } => match command {

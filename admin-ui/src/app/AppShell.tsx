@@ -18,7 +18,7 @@ import { useSession } from "../features/session/SessionProvider";
 import { useCapabilities } from "../features/capabilities/CapabilitiesProvider";
 import { AUTH_UI_BASE, authUi } from "./auth-ui";
 import { LoadingBlock } from "../design-system/AsyncBoundary";
-import { NAV_GROUPS, TOP_TABS, activeGroup, activeLeaf } from "./navigation";
+import { activeGroup, activeLeaf, buildNavigation } from "./navigation";
 
 function useGlobalSearchShortcut(open: () => void) {
   useEffect(() => {
@@ -141,7 +141,6 @@ function UserMenu() {
   const session = useSession();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
-  const [failed, setFailed] = useState(false);
   return (
     <Menu position="bottom-end" width={230}>
       <Menu.Target>
@@ -154,7 +153,7 @@ function UserMenu() {
         </button>
       </Menu.Target>
       <Menu.Dropdown className="menu-surface">
-        <Menu.Label className="menu-label">Signed-in operator</Menu.Label>
+        <Menu.Label className="menu-label">Signed in</Menu.Label>
         <Menu.Item
           className="menu-item"
           leftSection={<IconExternalLink size={15} />}
@@ -176,14 +175,13 @@ function UserMenu() {
           leftSection={<IconLogout size={15} />}
           onClick={async () => {
             setSigningOut(true);
-            setFailed(false);
             try {
               // The session boundary replaces this document with the Auth UI
-              // as soon as the API session is cleared. Never navigate to a
-              // second in-app authentication screen.
+              // as soon as local private state is cleared. When the server
+              // revocation cannot be confirmed, the boundary renders the
+              // standalone unconfirmed screen with a retry instead of claiming
+              // a signed-out server state.
               await session.signOut();
-            } catch {
-              setFailed(true);
             } finally {
               setSigningOut(false);
             }
@@ -192,12 +190,9 @@ function UserMenu() {
         >
           {signingOut ? "Signing out…" : "Sign out"}
         </Menu.Item>
-        {failed ? (
-          <Menu.Label className="menu-label text-danger">
-            Sign-out failed; use the Auth UI.
-          </Menu.Label>
-        ) : null}
-        <Menu.Label className="menu-label">Session cookie owned by the API</Menu.Label>
+        <Menu.Label className="menu-label">
+          Secure session managed by Melodee
+        </Menu.Label>
       </Menu.Dropdown>
     </Menu>
   );
@@ -225,10 +220,10 @@ function QuickActions() {
         </NavLink>
       )}
       <a className="btn" href={authUi.device}>
-        Device Consent
+        Approve a device
       </a>
       <NavLink className="btn" to="/system/status">
-        Check API Health
+        System status
       </NavLink>
     </div>
   );
@@ -245,8 +240,7 @@ function ServerBox() {
       </strong>
       {capabilities ? (
         <>
-          <div className="muted">API {capabilities.apiVersion}</div>
-          <div className="muted">Server {capabilities.serverVersion}</div>
+          <div className="muted">Melodee server {capabilities.serverVersion}</div>
         </>
       ) : (
         <div className="muted">Service details unavailable</div>
@@ -260,11 +254,13 @@ function ServerBox() {
 
 function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   const location = useLocation();
+  const capabilities = useCapabilities();
+  const navigation = buildNavigation(capabilities.state);
   const group = activeGroup(location.pathname);
   return (
     <>
       <nav className="side-nav" aria-label="Administration">
-        {NAV_GROUPS.map((item) => {
+        {navigation.groups.map((item) => {
           const Icon = item.icon;
           const isActive = group?.key === item.key;
           return (
@@ -317,6 +313,8 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppShell({ children }: { children?: ReactNode } = {}) {
   const location = useLocation();
+  const capabilities = useCapabilities();
+  const navigation = buildNavigation(capabilities.state);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
@@ -357,12 +355,12 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             height={37}
           />
           <div>
-            <strong>melodee-admin-ui</strong>
+            <strong>Melodee</strong>
             <small>Music Server Administration</small>
           </div>
         </NavLink>
         <nav className="topnav" aria-label="Primary">
-          {TOP_TABS.map((tab) => (
+          {navigation.tops.map((tab) => (
             <NavLink
               key={tab.key}
               to={tab.to}

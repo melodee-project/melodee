@@ -1,50 +1,189 @@
 # Operations and troubleshooting
 
-This runbook applies to a qualified installation after release; deploy commands
-(`install`, `pull`, `start`, `bootstrap`) require a qualified lock or an explicit
-`--candidate` on a fully pinned lock. The starter is not production support
-evidence.
+This runbook covers a qualified release installation and the disposable local
+development stack. They are different topologies: the development stack
+(`./scripts/dev`, Mailpit, test fixtures, loopback port 8443) must never be
+presented as the supported release. The release uses `compose.yaml` and
+`scripts/system.py`. Both share the same images and edge templates only where
+explicitly stated.
+
+## Supported commands
 
 ```sh
 python3 scripts/system.py status
-python3 scripts/system.py smoke
 python3 scripts/system.py stop
 python3 scripts/system.py start
-python3 scripts/system.py install --resume   # partial first install; add --candidate for a pinned candidate
-# Inspect logs privately, never paste unreviewed output in a public issue:
-docker compose logs --tail 100 api
+python3 scripts/system.py preflight
+python3 scripts/system.py install [--resume]
+python3 scripts/system.py storage-check
+python3 scripts/system.py storage-init --name Library --kind local
+python3 scripts/system.py ready
+python3 scripts/system.py bootstrap --name "Administrator"
+python3 scripts/system.py smoke
+python3 scripts/system.py db-backup        # database-only, not a recovery point
+python3 scripts/recovery.py backup|verify|restore ...
 ```
 
-`status`, `stop`, `smoke` and `db-backup` skip the qualification gate: they work
-without a qualified lock, readable TLS material or storage checks. `status` lists
-containers by project label; `stop` renders Compose when pins are complete and
-otherwise stops running project containers by label in dependency order. `stop`
-retains containers, networks and data; `start` requests the normal stack.
-`/healthz` is process liveness; `/readyz` requires DB and writable registered
-storage. An exited, successful `schema-check` is expected; the CLI is not a daemon.
-A readiness failure before Storage Volume registration is distinct from a dead API.
-The smoke helper only checks HTTPS status and same-origin response locations; it
-is not a browser, API contract, authorization or playback test.
+`status`, `stop`, `smoke`, `db-backup`, `storage-check` and `ready` deliberately
+skip the qualification gate, so a broken lock, TLS setup or storage mount can be
+diagnosed and shut down safely. Deploy actions (`pull`, `install`, `start`,
+`storage-init`, `bootstrap`) require a qualified lock or an explicit
+`--candidate` on a fully pinned candidate.
 
-| Symptom | Check first |
+## Status and logs
+
+```sh
+python3 scripts/system.py status
+docker compose ps
+docker compose logs --tail 200 api
+docker compose logs --tail 100 proxy
+```
+
+Logs can contain requester metadata and URLs. Treat them as sensitive; do not
+paste raw logs, environment files, tokens, database dumps or media paths into a
+public issue. `/healthz` is process liveness only. `/readyz` requires the
+database and a writable registered Storage Volume. An exited `schema-check` with
+status 0 is expected; the CLI is not a daemon.
+
+## Storage permissions and mount loss
+
+Storage is group-shared, not world-writable:
+
+- `MELODEE_LIBRARY_PATH` and `MELODEE_INBOUND_PATH` are mode 2770 (setgid) and
+  owned by `MELODEE_STORAGE_GID`.
+- The API image runs as its own unprivileged user and joins that group.
+- `python3 scripts/system.py storage-check` runs a write probe as the API
+  identity and names the failing path.
+
+| Symptom | First checks |
 | --- | --- |
-| Preflight says no qualified lock | Wait for an actual release or use a maintainer-approved fully pinned disposable candidate. `status` and `stop` still work for diagnosis. |
-| `install` refuses existing resources | Inspect the listed containers/volumes/networks. Use `install --resume` only for a partial install of the same project; do not rename the project to bypass the guard. |
-| Upload returns 413 | The edge allows 1 MiB by default and 16 MiB provisionally on `/api/`. Confirm the exact route limit under D-06 before changing it. |
-| Image pull fails | Correct immutable pins, GHCR visibility, registry authentication and host architecture. Never fall back to legacy tags. |
-| Schema check exits nonzero | Verify DB identity and migration compatibility; do not force downgrade or delete the database. |
-| HTTPS/TLS fails | DNS, correct bind address, firewall, fullchain, hostname SAN, time and client trust. |
-| API works, UI fails | Confirm correct routes, UI image contract, asset base paths and browser CSP. |
-| `/readyz` fails | DB connection, actual mounted storage, API UID/GID, registered volume marker and write access. |
-| CLI fails to store credential | Use the documented native CLI until container credential integration is qualified. |
-| Failed install left a DB volume | Inspect and back up before any migration; the install helper intentionally refuses reuse. |
+| `storage-check` says "not writable" | Compare `ls -ldn` group/mode with `MELODEE_STORAGE_GID`; fix the mount group, do not `chmod 777`. |
+| `/readyz` storage not ok | Is the volume mounted, and is the `.melodee-volume` marker present and readable? Check `docker compose logs api` for the storage error. |
+| NAS mount disappeared behind the directory | Stop the API/ingest, remount, verify the marker and expected files, then restart. Do not register a new empty directory under the same identity. |
+| `storage init` refuses a marker | The marker belongs to another volume. Restore the correct mount/marker or use an explicit reviewed `--public-id`; never edit the marker by hand. |
 
-Check Docker host capacity and filesystem/NAS identity before ingestion. If the
-NAS fails, stop ingestion and keep the missing-volume evidence; never register a
-new empty mount under the same identity. Monitor queue depth, capacity, backup
-age and restore tests once operational checks exist. API logs are structured;
-proxy access logs are intentionally off to avoid URL credentials and share tokens.
-Treat error logs, traces, exports and diagnostic bundles as sensitive nonetheless.
+## Ingest failures
 
-Do not run multiple API replicas, change DB major versions, enable a public port,
+1. Confirm the inbound path is mounted and writable (`storage-check`).
+2. Confirm the source is inside the registered volume: the API registers
+   `/media/library`; inbound is mounted at `/media/library/inbound`.
+3. Inspect the job state, not just the HTTP response:
+   `docker compose logs --tail 200 api` and the Admin UI → Operations → Jobs.
+4. A duplicate/byte-identical file is expected to be skipped, not duplicated.
+5. Do not delete the database or volume to clear a failed job. Correct the source
+   or mount and retry; failed jobs keep their diagnostics.
+
+## Notifications and SMTP
+
+Provider settings live in `config/api.env` (mode 0600) and reach only the API
+container. Validate with a synthetic event:
+
+- SMTP: request a magic link to a controlled mailbox and confirm delivery. In
+  development, Mailpit at `http://127.0.0.1:8025` receives mail; the release
+  installation has no Mailpit.
+- Telegram: set `MELODEE_TELEGRAM_BOT_TOKEN`, `MELODEE_TELEGRAM_CHAT_ID` and a
+  low `MELODEE_TELEGRAM_MIN_SEVERITY` for the test, then trigger a synthetic job
+  failure. Remove or restore the test severity afterwards.
+- A misconfigured provider fails configuration or delivery; it never leaks the
+  secret in an HTTP response or a log line. Do not paste the token into a
+  ticket. Rotate it if exposed.
+
+`scripts/system.py` validates the provider file; core runtime overrides and
+`MELODEE_ALLOW_TEST_CREDENTIALS`/`MELODEE_TEST_*` are refused.
+
+### Authentication mail diagnostics
+
+Public sign-in and recovery responses stay generic; they never reveal whether an
+address exists or whether delivery succeeded. An operator holding the
+`admin_accounts` capability can read bounded, redacted delivery health:
+
+```sh
+curl --cookie "$SESSION_COOKIE" --header "X-CSRF-Token: $CSRF" \
+  https://melodee.example/api/v1/admin/auth/mail-diagnostics
+```
+
+The response reports `configured`, `state` (`unconfigured`, `unknown`, `healthy`
+or `degraded`), `degraded`, `stale`, the last success/failure timestamps and a
+stable reason code such as `mail.timeout`, `mail.refused` or `mail.tls`. One state
+row is kept; recipient addresses, one-time links, tokens and relay credentials are
+never stored or returned. A successful delivery clears `degraded` and records a
+fresh success timestamp, while the earlier failure remains for context; a failure
+older than the advertised `staleAfterMs` is reported as stale. Use the reason
+code with `docker compose logs api` and the SMTP settings to correct the relay,
+then request a new sign-in link to re-test.
+
+### Retiring an authentication contact
+
+A signed-in user can retire one of their own email contacts with
+`DELETE /api/v1/auth/contacts/{contact_id}`. The API requires a recent
+interactive authentication, returns 404 for another account's contact and 409
+`last_usable_path` when the contact is the only remaining verified email,
+linked identity or passkey. Pending sign-in, recovery and verification links for
+the retired address stop working in the same transaction, and the retired row is
+hidden from the contact list. The address stays reserved to the same account and
+can be re-enrolled with a fresh verification.
+
+## TLS, private CA and renewal
+
+The edge serves one hostname with an operator-provided chain/key. Automated ACME
+is not included; manual TLS is a valid supported option.
+
+- The edge binds `MELODEE_BIND_IP:443` (loopback by default). Restrict a LAN bind
+  with a host firewall; public exposure needs the separate security review.
+- The private key is read-only in the proxy and must not be group/world
+  accessible on the host.
+- If clients use a private CA, distribute that CA to the clients. The bundled
+  CLI accepts a read-only host PEM bundle via `MELODEE_CA_FILE` /
+  `MELODEE_CA_BUNDLE`; certificate and hostname verification stay enabled.
+- The dev stack uses a generated private CA and installs it into the browser NSS
+  store; that trust step is development-only and is never part of release
+  guidance.
+
+### Replace or renew a certificate
+
+1. Place the new chain and key at the same `MELODEE_TLS_PATH` names.
+2. Validate that the chain matches the key and covers `MELODEE_HOSTNAME`
+   (`openssl x509 -noout -modulus`/`-subject`/`-ext subjectAltName`).
+3. Reload the edge: `docker compose up -d --force-recreate proxy` (or
+   `docker compose restart proxy`). Only the proxy needs the reload; the API
+   does not read the certificate.
+4. Verify with `python3 scripts/system.py smoke` and from a client that trusts
+   the new chain (including expiry notifications).
+
+Never disable TLS verification or serve the private key to a browser.
+
+## Secrets
+
+- `.env`, `config/api.env`, TLS keys, API state and recovery points are private
+  (0600/0700).
+- Do not put secrets in Git, image arguments, Compose labels, screenshots, logs
+  or support tickets.
+- The API currently takes secret-bearing environment variables; host and Docker
+  administrators can read them. Protect the Docker socket and backups.
+- Rotating the database password requires a coordinated PostgreSQL role update
+  and `.env` change; coordinate it with a recovery point.
+
+## Capacity and maintenance
+
+Monitor disk headroom for PostgreSQL, the library/artwork volume and backups.
+A database dump can be several times the live database size during creation.
+Backups and restore rehearsals are operational requirements; see
+[backup and recovery](backup-restore.md). Upgrade windows and measured
+large-table migration limits are in [upgrades](upgrades.md).
+
+Do not run multiple API replicas, change PostgreSQL majors, publish extra ports
 or switch to an external proxy without a separately qualified configuration.
+
+## Development topology
+
+```sh
+./scripts/dev up          # build from this repository; loopback HTTPS :8443
+./scripts/dev verify      # integrated product checks
+./scripts/dev stop        # keep data and volumes
+./scripts/dev reset --yes # DESTRUCTIVE: delete only ./dev state
+```
+
+Mailpit, generated test fixtures, the private dev CA and the `melodee-dev`
+project are development-only. `./scripts/dev` refuses to delete state without
+`--yes` and never touches a release project. Isolated qualification stacks add
+their own project, ports and paths; they do not share `./dev`.

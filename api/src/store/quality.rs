@@ -86,6 +86,7 @@ pub async fn record(
     combined: Option<u16>,
     policy: &QualityPolicy,
     now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<PublicId<kind::Track>, StoreError> {
     let row: Option<(i64, i64)> = sqlx::query_as(
         "SELECT t.id, a.id FROM track t JOIN media_asset a ON a.id = $2 \
@@ -160,6 +161,9 @@ pub async fn record(
         .bind(flag)
         .execute(&mut *tx)
         .await?;
+    }
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut tx).await?;
     }
     tx.commit().await?;
     Ok(public_id)
@@ -261,6 +265,7 @@ pub async fn reassess_stale(
     policy: &QualityPolicy,
     limit: i64,
     now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<ReassessReport, StoreError> {
     let limit = limit.clamp(1, 1_000);
     let stale: Vec<(Uuid,)> = sqlx::query_as(
@@ -279,8 +284,9 @@ pub async fn reassess_stale(
     };
     for (public_id,) in stale {
         let track = PublicId::<kind::Track>::from_uuid(public_id);
-        match reassess_one(pool, track, policy, now).await {
+        match reassess_one(pool, track, policy, now, attempt).await {
             Ok(()) => report.reassessed = report.reassessed.saturating_add(1),
+            Err(StoreError::StaleAttempt) => return Err(StoreError::StaleAttempt),
             Err(_) => report.failed = report.failed.saturating_add(1),
         }
     }
@@ -293,6 +299,7 @@ async fn reassess_one(
     track: PublicId<kind::Track>,
     policy: &QualityPolicy,
     now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<(), StoreError> {
     use melodee_domain::quality::{
         AudioFacts, FieldScoreInput, MediaFormat, ScoreGroup, SourceLineage, TrustLevel,
@@ -397,6 +404,7 @@ async fn reassess_one(
         combined,
         policy,
         now,
+        attempt,
     )
     .await?;
     Ok(())

@@ -77,7 +77,9 @@ jobs:
     runs-on: ubuntu-24.04
     services:
       postgres:
-        image: postgres:18
+        # Supported distribution major from versions.lock.json (postgres 17);
+        # `scripts/ci-hardening.py` fails if this drifts or is not digest-pinned.
+        image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
         env:
           POSTGRES_USER: melodee
           POSTGRES_PASSWORD: melodee
@@ -137,8 +139,11 @@ jobs:
           rustflags: ""
       - name: Build binary
         run: make build-release
-      - name: Build and verify the component image
+      - name: Build and verify the component image provenance
         run: |
           set -euo pipefail
-          docker build --build-arg VERSION="$(cat VERSION)" -t melodee-api:ci .
+          python3 ../scripts/provenance.py build api --candidate --tag melodee-api:ci \
+            --manifest "${RUNNER_TEMP}/melodee-api-manifest.json"
+          python3 ../scripts/provenance.py verify \
+            --manifest "${RUNNER_TEMP}/melodee-api-manifest.json" --require-clean
           docker image inspect --format '{{json .Config.Labels}}' melodee-api:ci

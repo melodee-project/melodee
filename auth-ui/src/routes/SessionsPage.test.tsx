@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { errorResponse, mockApi } from "../test/api";
+import { mockApi } from "../test/api";
 import { emptyResponse, jsonResponse, renderAt } from "../test/render";
 
 const CURRENT = {
@@ -110,12 +110,18 @@ describe("sessions", () => {
     ).toBeInTheDocument();
   });
 
-  it("requires sign-in when the session is absent", async () => {
-    mockApi(async (url) => {
-      if (url === "/api/v1/auth/refresh") return errorResponse(401, "unauthenticated");
-      return errorResponse(401, "unauthenticated");
-    });
+  it("requires sign-in and reads no sessions when the session is absent", async () => {
+    const mock = mockApi(
+      async (url) => {
+        throw new Error(`unexpected account read: ${url}`);
+      },
+      { session: "anonymous" },
+    );
     renderAt("/auth/account/sessions");
     expect(await screen.findByText("Sign in to continue")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Account sections" }),
+    ).not.toBeInTheDocument();
+    expect(mock.calls.some((call) => call.url === "/api/v1/auth/sessions")).toBe(false);
   });
 });

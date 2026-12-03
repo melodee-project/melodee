@@ -318,6 +318,56 @@ const MIGRATIONS: &[Migration] = &[
         description: "public_share_playback",
         sql: include_str!("../../migrations/0058_public_share_playback.sql"),
     },
+    Migration {
+        version: 59,
+        description: "automation_provider_scopes",
+        sql: include_str!("../../migrations/0059_automation_provider_scopes.sql"),
+    },
+    Migration {
+        version: 60,
+        description: "listener_automation_scopes",
+        sql: include_str!("../../migrations/0060_listener_automation_scopes.sql"),
+    },
+    Migration {
+        version: 61,
+        description: "family_reauthentication",
+        sql: include_str!("../../migrations/0061_family_reauthentication.sql"),
+    },
+    Migration {
+        version: 62,
+        description: "merge_listener_state",
+        sql: include_str!("../../migrations/0062_merge_listener_state.sql"),
+    },
+    Migration {
+        version: 70,
+        description: "account_invitation",
+        sql: include_str!("../../migrations/0070_account_invitation.sql"),
+    },
+    Migration {
+        version: 71,
+        description: "canonical_edit_revision",
+        sql: include_str!("../../migrations/0071_canonical_edit_revision.sql"),
+    },
+    Migration {
+        version: 74,
+        description: "ingestion_rollup_freshness",
+        sql: include_str!("../../migrations/0074_ingestion_rollup_freshness.sql"),
+    },
+    Migration {
+        version: 72,
+        description: "auth_contact_retirement",
+        sql: include_str!("../../migrations/0072_auth_contact_retirement.sql"),
+    },
+    Migration {
+        version: 73,
+        description: "auth_mail_delivery_state",
+        sql: include_str!("../../migrations/0073_auth_mail_delivery_state.sql"),
+    },
+    Migration {
+        version: 75,
+        description: "shared_media_identity",
+        sql: include_str!("../../migrations/0075_shared_media_identity.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

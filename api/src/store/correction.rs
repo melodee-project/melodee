@@ -100,6 +100,20 @@ pub struct TrackMergeSummary {
     pub events: u64,
     /// Playlist entry occurrences reattributed.
     pub playlist_entries: u64,
+    /// Per-listener ratings preserved (moved or reconciled to the survivor).
+    pub ratings: u64,
+    /// Per-listener dislikes preserved (moved or reconciled).
+    pub dislikes: u64,
+    /// Canonical genre assignments preserved (moved or deduplicated).
+    pub genres: u64,
+    /// Historical cumulative summaries preserved (moved or added).
+    pub historical_summaries: u64,
+    /// Editorial field locks preserved.
+    pub field_locks: u64,
+    /// Editorial asset lock preserved, when the source held one.
+    pub asset_lock: bool,
+    /// Pending/imported user-state references moved to the survivor.
+    pub user_state_references: u64,
     /// Whether the survivor adopted the source preferred asset.
     pub preferred_changed: bool,
 }
@@ -125,6 +139,20 @@ pub struct TrackSplitSummary {
     pub events: u64,
     /// Playlist entry occurrences restored.
     pub playlist_entries: u64,
+    /// Ratings restored to their pre-merge identities/values.
+    pub ratings: u64,
+    /// Dislikes restored.
+    pub dislikes: u64,
+    /// Genre assignments restored.
+    pub genres: u64,
+    /// Historical summaries restored (including survivor count rollback).
+    pub historical_summaries: u64,
+    /// Editorial field locks restored.
+    pub field_locks: u64,
+    /// Whether a dropped source asset lock was restored.
+    pub asset_lock: bool,
+    /// User-state references restored.
+    pub user_state_references: u64,
 }
 
 // ------------------------------------------------------------------------- //
@@ -782,6 +810,37 @@ pub async fn merge_tracks(
         to_row.id,
     )
     .await?;
+    // Every later Track-keyed relationship carries an explicit disposition in
+    // TRACK_REFERENCE_POLICY; move/reconcile the listener state and editorial
+    // locks here so a merge cannot silently strand them on the retired identity.
+    let ratings = merge_ratings(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let dislikes = merge_dislikes(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let genres = merge_genres(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let historical_summaries =
+        merge_history_summaries(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let field_locks = merge_field_locks(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let asset_lock = merge_asset_lock(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let import_items = journal_move(
+        &mut tx,
+        merge_id,
+        "import_item",
+        "UPDATE user_state_import_item SET target_track_id = $2 \
+         WHERE target_track_id = $1 RETURNING id",
+        from_row.id,
+        to_row.id,
+    )
+    .await?;
+    let unresolved = journal_move(
+        &mut tx,
+        merge_id,
+        "unresolved_reference",
+        "UPDATE user_state_unresolved SET resolved_track_id = $2 \
+         WHERE resolved_track_id = $1 RETURNING id",
+        from_row.id,
+        to_row.id,
+    )
+    .await?;
+    let user_state_references = import_items.saturating_add(unresolved);
 
     let mut preferred_changed = false;
     if to_row.preferred.is_none()
@@ -828,6 +887,13 @@ pub async fn merge_tracks(
         favorites,
         events,
         playlist_entries,
+        ratings,
+        dislikes,
+        genres,
+        historical_summaries,
+        field_locks,
+        asset_lock,
+        user_state_references,
         preferred_changed,
     })
 }
@@ -837,6 +903,7 @@ pub async fn merge_tracks(
 /// # Errors
 /// Returns [`StoreError::MergeNotEligible`] when the merge is unknown/already
 /// reversed and [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one transactional reversal boundary
 pub async fn split_track_merge(
     pool: &PgPool,
     merge: PublicId<kind::Merge>,
@@ -908,6 +975,15 @@ pub async fn split_track_merge(
     let credits = restore_references(&mut tx, merge_id, "credit").await?;
     let events = restore_references(&mut tx, merge_id, "listening_event").await?;
     let playlist_entries = restore_references(&mut tx, merge_id, "playlist_entry").await?;
+    let ratings = split_ratings(&mut tx, merge_id, from_id, to_id).await?;
+    let dislikes = split_dislikes(&mut tx, merge_id, from_id, to_id).await?;
+    let genres = split_genres(&mut tx, merge_id, from_id, to_id).await?;
+    let historical_summaries = split_history_summaries(&mut tx, merge_id, from_id, to_id).await?;
+    let field_locks = split_field_locks(&mut tx, merge_id, from_id, to_id).await?;
+    let asset_lock = split_asset_lock(&mut tx, merge_id, from_id, to_id).await?;
+    let user_state_references = restore_references(&mut tx, merge_id, "import_item")
+        .await?
+        .saturating_add(restore_references(&mut tx, merge_id, "unresolved_reference").await?);
     let favorites = split_favorites(&mut tx, merge_id, from_id, to_id).await?;
     let dropped_credits = restore_dropped_credits(&mut tx, merge_id, from_id).await?;
 
@@ -945,6 +1021,13 @@ pub async fn split_track_merge(
         favorites,
         events,
         playlist_entries,
+        ratings,
+        dislikes,
+        genres,
+        historical_summaries,
+        field_locks,
+        asset_lock,
+        user_state_references,
     })
 }
 
@@ -1195,6 +1278,509 @@ async fn merge_favorites(
     Ok(journaled)
 }
 
+async fn merge_ratings(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    // Journal every source rating. A survivor rating for the same account wins;
+    // its value is left untouched and the source value is restorable.
+    let journaled = sqlx::query(
+        "INSERT INTO track_merge_rating (merge_id, account_id, rating, rated_at, source, moved) \
+         SELECT $1, r.account_id, r.rating, r.rated_at, r.source, \
+                NOT EXISTS (SELECT 1 FROM track_rating x \
+                            WHERE x.account_id = r.account_id AND x.track_id = $3) \
+         FROM track_rating r WHERE r.track_id = $2",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "DELETE FROM track_rating r WHERE r.track_id = $1 \
+         AND EXISTS (SELECT 1 FROM track_rating x \
+                     WHERE x.account_id = r.account_id AND x.track_id = $2)",
+    )
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE track_rating SET track_id = $2 WHERE track_id = $1")
+        .bind(from_id)
+        .bind(to_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(journaled)
+}
+
+async fn merge_dislikes(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let journaled = sqlx::query(
+        "INSERT INTO track_merge_dislike (merge_id, account_id, disliked_at, source, moved) \
+         SELECT $1, d.account_id, d.disliked_at, d.source, \
+                NOT EXISTS (SELECT 1 FROM track_dislike x \
+                            WHERE x.account_id = d.account_id AND x.track_id = $3) \
+         FROM track_dislike d WHERE d.track_id = $2",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "DELETE FROM track_dislike d WHERE d.track_id = $1 \
+         AND EXISTS (SELECT 1 FROM track_dislike x \
+                     WHERE x.account_id = d.account_id AND x.track_id = $2)",
+    )
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE track_dislike SET track_id = $2 WHERE track_id = $1")
+        .bind(from_id)
+        .bind(to_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(journaled)
+}
+
+async fn merge_genres(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let journaled = sqlx::query(
+        "INSERT INTO track_merge_genre (merge_id, genre_id, source, assigned_at, moved) \
+         SELECT $1, g.genre_id, g.source, g.assigned_at, \
+                NOT EXISTS (SELECT 1 FROM track_genre x \
+                            WHERE x.track_id = $3 AND x.genre_id = g.genre_id) \
+         FROM track_genre g WHERE g.track_id = $2",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "DELETE FROM track_genre g WHERE g.track_id = $1 \
+         AND EXISTS (SELECT 1 FROM track_genre x \
+                     WHERE x.track_id = $2 AND x.genre_id = g.genre_id)",
+    )
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE track_genre SET track_id = $2 WHERE track_id = $1")
+        .bind(from_id)
+        .bind(to_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(journaled)
+}
+
+async fn merge_history_summaries(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    // Cumulative summaries are not dated events; when both identities have a
+    // summary for the same account/source key the counts are added so the merge
+    // neither loses plays nor fabricates events. The survivor's pre-merge values
+    // are journaled for an exact split.
+    let journaled = sqlx::query(
+        "INSERT INTO track_merge_history_summary \
+         (merge_id, account_id, source_namespace, source_instance, source_play_count, \
+          source_played_ms, source_last_played_at, source_imported_at, \
+          target_before_play_count, target_before_played_ms, target_before_last_played_at, moved) \
+         SELECT $1, s.account_id, s.source_namespace, s.source_instance, s.play_count, \
+                s.played_ms, s.last_played_at, s.imported_at, \
+                t.play_count, t.played_ms, t.last_played_at, t.track_id IS NULL \
+         FROM historical_play_summary s \
+         LEFT JOIN historical_play_summary t \
+           ON t.account_id = s.account_id AND t.track_id = $3 \
+          AND t.source_namespace = s.source_namespace \
+          AND t.source_instance = s.source_instance \
+         WHERE s.track_id = $2",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "UPDATE historical_play_summary t SET \
+             play_count = t.play_count + j.source_play_count, \
+             played_ms = t.played_ms + j.source_played_ms, \
+             last_played_at = GREATEST(t.last_played_at, j.source_last_played_at) \
+         FROM track_merge_history_summary j \
+         WHERE j.merge_id = $1 AND NOT j.moved \
+           AND t.account_id = j.account_id AND t.track_id = $2 \
+           AND t.source_namespace = j.source_namespace \
+           AND t.source_instance = j.source_instance",
+    )
+    .bind(merge_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM historical_play_summary s USING track_merge_history_summary j \
+         WHERE j.merge_id = $1 AND NOT j.moved AND s.track_id = $2 \
+           AND s.account_id = j.account_id \
+           AND s.source_namespace = j.source_namespace \
+           AND s.source_instance = j.source_instance",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "UPDATE historical_play_summary s SET track_id = $3 \
+         FROM track_merge_history_summary j \
+         WHERE j.merge_id = $1 AND j.moved AND s.track_id = $2 \
+           AND s.account_id = j.account_id \
+           AND s.source_namespace = j.source_namespace \
+           AND s.source_instance = j.source_instance",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(journaled)
+}
+
+async fn merge_field_locks(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    // A survivor lock for the same field wins; the source active row is dropped
+    // but journaled. Released locks are pure history and always move.
+    sqlx::query(
+        "INSERT INTO track_merge_dropped_field_lock \
+         (merge_id, field, locked_value, actor, reason, created_at) \
+         SELECT $1, s.field, s.locked_value, s.actor, s.reason, s.created_at \
+         FROM track_field_lock s \
+         WHERE s.track_id = $2 AND s.released_at IS NULL \
+           AND EXISTS (SELECT 1 FROM track_field_lock t \
+                       WHERE t.track_id = $3 AND t.field = s.field AND t.released_at IS NULL)",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM track_field_lock s WHERE s.track_id = $1 AND s.released_at IS NULL \
+         AND EXISTS (SELECT 1 FROM track_field_lock t \
+                     WHERE t.track_id = $2 AND t.field = s.field AND t.released_at IS NULL)",
+    )
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    let moved = journal_move(
+        tx,
+        merge_id,
+        "field_lock",
+        "UPDATE track_field_lock SET track_id = $2 WHERE track_id = $1 RETURNING id",
+        from_id,
+        to_id,
+    )
+    .await?;
+    let dropped: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM track_merge_dropped_field_lock WHERE merge_id = $1",
+    )
+    .bind(merge_id)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(moved.saturating_add(u64::try_from(dropped).unwrap_or(0)))
+}
+
+async fn merge_asset_lock(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<bool, StoreError> {
+    let dropped = sqlx::query(
+        "INSERT INTO track_merge_dropped_asset_lock (merge_id, actor, reason, created_at) \
+         SELECT $1, s.actor, s.reason, s.created_at FROM track_asset_lock s \
+         WHERE s.track_id = $2 AND s.released_at IS NULL \
+           AND EXISTS (SELECT 1 FROM track_asset_lock t \
+                       WHERE t.track_id = $3 AND t.released_at IS NULL)",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    if dropped > 0 {
+        sqlx::query("DELETE FROM track_asset_lock WHERE track_id = $1 AND released_at IS NULL")
+            .bind(from_id)
+            .execute(&mut **tx)
+            .await?;
+    }
+    let moved = journal_move(
+        tx,
+        merge_id,
+        "asset_lock",
+        "UPDATE track_asset_lock SET track_id = $2 WHERE track_id = $1 RETURNING id",
+        from_id,
+        to_id,
+    )
+    .await?;
+    Ok(moved > 0 || dropped > 0)
+}
+
+async fn split_ratings(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let rows: Vec<(i64, bool)> =
+        sqlx::query_as("SELECT account_id, moved FROM track_merge_rating WHERE merge_id = $1")
+            .bind(merge_id)
+            .fetch_all(&mut **tx)
+            .await?;
+    let mut restored: u64 = 0;
+    for (account_id, moved) in rows {
+        if moved {
+            let updated = sqlx::query(
+                "UPDATE track_rating SET track_id = $1 WHERE account_id = $2 AND track_id = $3",
+            )
+            .bind(from_id)
+            .bind(account_id)
+            .bind(to_id)
+            .execute(&mut **tx)
+            .await?;
+            restored = restored.saturating_add(updated.rows_affected());
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO track_rating (account_id, track_id, rating, rated_at, source) \
+             SELECT j.account_id, $2, j.rating, j.rated_at, j.source \
+             FROM track_merge_rating j \
+             WHERE j.merge_id = $1 AND j.account_id = $3 \
+               AND NOT EXISTS (SELECT 1 FROM track_rating r \
+                               WHERE r.account_id = j.account_id AND r.track_id = $2) \
+             ON CONFLICT (account_id, track_id) DO NOTHING",
+        )
+        .bind(merge_id)
+        .bind(from_id)
+        .bind(account_id)
+        .execute(&mut **tx)
+        .await?;
+        restored = restored.saturating_add(inserted.rows_affected());
+    }
+    Ok(restored)
+}
+
+async fn split_dislikes(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let rows: Vec<(i64, bool)> =
+        sqlx::query_as("SELECT account_id, moved FROM track_merge_dislike WHERE merge_id = $1")
+            .bind(merge_id)
+            .fetch_all(&mut **tx)
+            .await?;
+    let mut restored: u64 = 0;
+    for (account_id, moved) in rows {
+        if moved {
+            let updated = sqlx::query(
+                "UPDATE track_dislike SET track_id = $1 WHERE account_id = $2 AND track_id = $3",
+            )
+            .bind(from_id)
+            .bind(account_id)
+            .bind(to_id)
+            .execute(&mut **tx)
+            .await?;
+            restored = restored.saturating_add(updated.rows_affected());
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO track_dislike (account_id, track_id, disliked_at, source) \
+             SELECT j.account_id, $2, j.disliked_at, j.source \
+             FROM track_merge_dislike j \
+             WHERE j.merge_id = $1 AND j.account_id = $3 \
+               AND NOT EXISTS (SELECT 1 FROM track_dislike d \
+                               WHERE d.account_id = j.account_id AND d.track_id = $2) \
+             ON CONFLICT (account_id, track_id) DO NOTHING",
+        )
+        .bind(merge_id)
+        .bind(from_id)
+        .bind(account_id)
+        .execute(&mut **tx)
+        .await?;
+        restored = restored.saturating_add(inserted.rows_affected());
+    }
+    Ok(restored)
+}
+
+async fn split_genres(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let rows: Vec<(i64, bool)> =
+        sqlx::query_as("SELECT genre_id, moved FROM track_merge_genre WHERE merge_id = $1")
+            .bind(merge_id)
+            .fetch_all(&mut **tx)
+            .await?;
+    let mut restored: u64 = 0;
+    for (genre_id, moved) in rows {
+        if moved {
+            let updated = sqlx::query(
+                "UPDATE track_genre SET track_id = $1 WHERE genre_id = $2 AND track_id = $3",
+            )
+            .bind(from_id)
+            .bind(genre_id)
+            .bind(to_id)
+            .execute(&mut **tx)
+            .await?;
+            restored = restored.saturating_add(updated.rows_affected());
+        }
+        let inserted = sqlx::query(
+            "INSERT INTO track_genre (track_id, genre_id, source, assigned_at) \
+             SELECT $2, j.genre_id, j.source, j.assigned_at \
+             FROM track_merge_genre j \
+             WHERE j.merge_id = $1 AND j.genre_id = $3 \
+               AND NOT EXISTS (SELECT 1 FROM track_genre g \
+                               WHERE g.track_id = $2 AND g.genre_id = j.genre_id) \
+             ON CONFLICT (track_id, genre_id) DO NOTHING",
+        )
+        .bind(merge_id)
+        .bind(from_id)
+        .bind(genre_id)
+        .execute(&mut **tx)
+        .await?;
+        restored = restored.saturating_add(inserted.rows_affected());
+    }
+    Ok(restored)
+}
+
+async fn split_history_summaries(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    // Restore the survivor's pre-merge counts first, then re-create the source
+    // summary. This is exact for both moved and added rows and never converts a
+    // cumulative summary into dated events.
+    sqlx::query(
+        "UPDATE historical_play_summary t SET \
+             play_count = j.target_before_play_count, \
+             played_ms = j.target_before_played_ms, \
+             last_played_at = j.target_before_last_played_at \
+         FROM track_merge_history_summary j \
+         WHERE j.merge_id = $1 AND NOT j.moved \
+           AND t.account_id = j.account_id AND t.track_id = $2 \
+           AND t.source_namespace = j.source_namespace \
+           AND t.source_instance = j.source_instance \
+           AND j.target_before_play_count IS NOT NULL",
+    )
+    .bind(merge_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    let moved_rows = sqlx::query(
+        "UPDATE historical_play_summary s SET track_id = $1 \
+         FROM track_merge_history_summary j \
+         WHERE j.merge_id = $3 AND j.moved AND s.track_id = $2 \
+           AND s.account_id = j.account_id \
+           AND s.source_namespace = j.source_namespace \
+           AND s.source_instance = j.source_instance",
+    )
+    .bind(from_id)
+    .bind(to_id)
+    .bind(merge_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let inserted = sqlx::query(
+        "INSERT INTO historical_play_summary \
+         (account_id, track_id, source_namespace, source_instance, play_count, played_ms, \
+          last_played_at, imported_at) \
+         SELECT j.account_id, $2, j.source_namespace, j.source_instance, \
+                j.source_play_count, j.source_played_ms, j.source_last_played_at, \
+                j.source_imported_at \
+         FROM track_merge_history_summary j \
+         WHERE j.merge_id = $1 \
+           AND NOT EXISTS (SELECT 1 FROM historical_play_summary s \
+                           WHERE s.account_id = j.account_id AND s.track_id = $2 \
+                             AND s.source_namespace = j.source_namespace \
+                             AND s.source_instance = j.source_instance) \
+         ON CONFLICT (account_id, track_id, source_namespace, source_instance) DO NOTHING",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    Ok(moved_rows.saturating_add(inserted))
+}
+
+async fn split_field_locks(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let mut restored = restore_references(tx, merge_id, "field_lock").await?;
+    let inserted = sqlx::query(
+        "INSERT INTO track_field_lock (track_id, field, locked_value, actor, reason, created_at) \
+         SELECT $2, field, locked_value, actor, reason, created_at \
+         FROM track_merge_dropped_field_lock WHERE merge_id = $1",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    restored = restored.saturating_add(inserted);
+    let _ = to_id;
+    Ok(restored)
+}
+
+async fn split_asset_lock(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<bool, StoreError> {
+    let restored = restore_references(tx, merge_id, "asset_lock").await?;
+    let inserted = sqlx::query(
+        "INSERT INTO track_asset_lock (track_id, actor, reason, created_at) \
+         SELECT $2, actor, reason, created_at \
+         FROM track_merge_dropped_asset_lock WHERE merge_id = $1",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    let _ = to_id;
+    Ok(restored > 0 || inserted > 0)
+}
+
 async fn restore_references(
     tx: &mut Transaction<'_, Postgres>,
     merge_id: i64,
@@ -1245,6 +1831,36 @@ async fn restore_references(
         }
         "playlist_entry" => {
             sqlx::query("UPDATE playlist_entry SET track_id = $2 WHERE id = ANY($1)")
+                .bind(&ids)
+                .bind(from_id)
+                .execute(&mut **tx)
+                .await?
+        }
+        "import_item" => {
+            sqlx::query("UPDATE user_state_import_item SET target_track_id = $2 WHERE id = ANY($1)")
+                .bind(&ids)
+                .bind(from_id)
+                .execute(&mut **tx)
+                .await?
+        }
+        "unresolved_reference" => {
+            sqlx::query(
+                "UPDATE user_state_unresolved SET resolved_track_id = $2 WHERE id = ANY($1)",
+            )
+            .bind(&ids)
+            .bind(from_id)
+            .execute(&mut **tx)
+            .await?
+        }
+        "field_lock" => {
+            sqlx::query("UPDATE track_field_lock SET track_id = $2 WHERE id = ANY($1)")
+                .bind(&ids)
+                .bind(from_id)
+                .execute(&mut **tx)
+                .await?
+        }
+        "asset_lock" => {
+            sqlx::query("UPDATE track_asset_lock SET track_id = $2 WHERE id = ANY($1)")
                 .bind(&ids)
                 .bind(from_id)
                 .execute(&mut **tx)
@@ -1314,6 +1930,187 @@ async fn split_favorites(
         restored = restored.saturating_add(inserted.rows_affected());
     }
     Ok(restored)
+}
+
+/// Reviewed disposition of one Track-keyed relationship during merge/split.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackMergeDisposition {
+    /// The row moves to the survivor and is journaled for reversal.
+    Move,
+    /// The row moves unless the survivor already carries the same fact; a
+    /// conflict follows the documented target-precedence rule and the pre-merge
+    /// state is journaled.
+    Reconcile,
+    /// The row stays with the identity it describes; it is derived evidence and
+    /// is not part of the reversible listener-state journal.
+    Retain,
+    /// Merge journal/redirect infrastructure, not a listener relationship.
+    Infrastructure,
+}
+
+/// One classified Track reference: table, column, disposition and rationale.
+///
+/// [`unclassified_track_references`] fails coverage when a migration adds a new
+/// Track foreign key that is not listed here, so a later relationship cannot
+/// silently escape the merge/split policy.
+#[derive(Debug, Clone, Copy)]
+pub struct TrackReferencePolicy {
+    /// Referencing table.
+    pub table: &'static str,
+    /// Referencing column.
+    pub column: &'static str,
+    /// Reviewed disposition.
+    pub disposition: TrackMergeDisposition,
+    /// Why this disposition is correct.
+    pub rationale: &'static str,
+}
+
+/// Every current relationship to a canonical Track and its merge disposition.
+pub const TRACK_REFERENCE_POLICY: &[TrackReferencePolicy] = &[
+    TrackReferencePolicy {
+        table: "release_membership",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Move,
+        rationale: "Release membership follows canonical identity; repeated occurrences stay distinct.",
+    },
+    TrackReferencePolicy {
+        table: "media_asset",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Immutable bytes follow the canonical Track; preferred-asset precedence is explicit.",
+    },
+    TrackReferencePolicy {
+        table: "listening_event",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Move,
+        rationale: "Dated listening events are listener history and follow canonical identity.",
+    },
+    TrackReferencePolicy {
+        table: "playlist_entry",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Move,
+        rationale: "Occurrence identity and order are preserved; repeated entries remain repeated.",
+    },
+    TrackReferencePolicy {
+        table: "track_favorite",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "A favorite is preserved for every account; the survivor's existing row wins.",
+    },
+    TrackReferencePolicy {
+        table: "track_rating",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Per-account ratings are preserved; a conflicting survivor rating wins and both values are journaled.",
+    },
+    TrackReferencePolicy {
+        table: "track_dislike",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Per-account dislikes are preserved without leaking between accounts.",
+    },
+    TrackReferencePolicy {
+        table: "track_genre",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Genre relationships merge with deduplication; provenance is journaled for reversal.",
+    },
+    TrackReferencePolicy {
+        table: "historical_play_summary",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Cumulative summaries are reconciled per listener/source without creating synthetic events.",
+    },
+    TrackReferencePolicy {
+        table: "track_field_lock",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Editorial field locks follow identity; the survivor's active lock wins per field.",
+    },
+    TrackReferencePolicy {
+        table: "track_asset_lock",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "The editorial asset lock follows identity; the survivor's active lock wins.",
+    },
+    TrackReferencePolicy {
+        table: "track_artist_credit",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Reconcile,
+        rationale: "Structured credits merge with Artist/role deduplication and journaled restoration.",
+    },
+    TrackReferencePolicy {
+        table: "user_state_import_item",
+        column: "target_track_id",
+        disposition: TrackMergeDisposition::Move,
+        rationale: "A plan's canonical target follows identity so a pending apply cannot target a retired Track.",
+    },
+    TrackReferencePolicy {
+        table: "user_state_unresolved",
+        column: "resolved_track_id",
+        disposition: TrackMergeDisposition::Move,
+        rationale: "A resolved legacy reference follows canonical identity.",
+    },
+    TrackReferencePolicy {
+        table: "quality_assessment",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Retain,
+        rationale: "MQS is derived evidence for the identity it assessed; the survivor is reassessed independently.",
+    },
+    TrackReferencePolicy {
+        table: "track_redirect",
+        column: "from_track_id",
+        disposition: TrackMergeDisposition::Infrastructure,
+        rationale: "Durable redirect written by the merge and removed by the split.",
+    },
+    TrackReferencePolicy {
+        table: "track_redirect",
+        column: "to_track_id",
+        disposition: TrackMergeDisposition::Infrastructure,
+        rationale: "Durable redirect written by the merge and removed by the split.",
+    },
+    TrackReferencePolicy {
+        table: "track_merge",
+        column: "from_track_id",
+        disposition: TrackMergeDisposition::Infrastructure,
+        rationale: "Merge journal header; retained for audit after reversal.",
+    },
+    TrackReferencePolicy {
+        table: "track_merge",
+        column: "to_track_id",
+        disposition: TrackMergeDisposition::Infrastructure,
+        rationale: "Merge journal header; retained for audit after reversal.",
+    },
+];
+
+/// Current single-column foreign keys to `track` that have no reviewed policy.
+///
+/// The query reads the live catalog, so a migration that adds a Track-keyed
+/// table fails the coverage test until its disposition is recorded here.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn unclassified_track_references(
+    pool: &PgPool,
+) -> Result<Vec<(String, String)>, StoreError> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT c.conrelid::regclass::text, a.attname \
+         FROM pg_constraint c \
+         JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] \
+         WHERE c.contype = 'f' AND c.confrelid = 'track'::regclass \
+           AND array_length(c.conkey, 1) = 1 \
+         ORDER BY 1, 2",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|(table, column)| {
+            !TRACK_REFERENCE_POLICY
+                .iter()
+                .any(|policy| policy.table == table && policy.column == column)
+        })
+        .collect())
 }
 
 fn validate_field(field: &str, allowed: &[&str]) -> Result<(), StoreError> {

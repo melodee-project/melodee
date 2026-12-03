@@ -349,7 +349,7 @@ async fn fanout(
             "email" => {
                 let recipient: Option<(String,)> = sqlx::query_as(
                     "SELECT address FROM auth_contact WHERE account_id = $1 \
-                       AND verified_at IS NOT NULL AND kind = 'email' \
+                       AND verified_at IS NOT NULL AND retired_at IS NULL AND kind = 'email' \
                      ORDER BY verified_at, id LIMIT 1",
                 )
                 .bind(account_key)

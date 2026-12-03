@@ -109,6 +109,28 @@ fn page(params: &HashMap<String, String>, key: &str, default: i64) -> i64 {
         .clamp(0, MAX_PAGE)
 }
 
+/// Normalize a client search term into a bounded `LIKE` pattern over the
+/// catalog's stored normalized key columns.
+///
+/// The usable trigram/prefix indexes cover `name_key` and `title_key`, not the
+/// display columns, so the predicate must use the normalized key. The query is
+/// normalized first (so full-width and case variants match) and then `LIKE`
+/// metacharacters are escaped so user text stays literal.
+fn search_pattern(query: &str) -> String {
+    match melodee_domain::text::search_key(query) {
+        Some(key) => {
+            let escaped = key
+                .as_str()
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_");
+            format!("%{escaped}%")
+        }
+        // Over-long input has no derivable key; match nothing rather than all.
+        None => "\u{7}".to_owned(),
+    }
+}
+
 fn escape_xml(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -507,6 +529,47 @@ fn artist_json(row: &sqlx::postgres::PgRow) -> Value {
     })
 }
 
+/// Complete, ordered Artist enumeration grouped into `OpenSubsonic` index groups.
+///
+/// `getArtists` has no paging parameter, so the adapter returns every
+/// non-retired Artist exactly once in normalized-key order. There is no
+/// alphabetical rank cap: a client-visible Artist is always present at its
+/// position. Memory is O(Artists), which the protocol response itself requires.
+async fn artist_indexes(pool: &PgPool) -> Result<Vec<Value>, Fault> {
+    let rows = sqlx::query(
+        "SELECT ar.public_id AS artist_id, ar.display_name, \
+                (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
+                  AND r2.retired_at IS NULL) AS album_count, \
+                (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
+                  AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL \
+                  LIMIT 1) AS artwork_id \
+         FROM artist ar WHERE ar.retired_at IS NULL AND ar.kind <> 'system' \
+         ORDER BY ar.name_key, ar.id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(|error| Fault::from(StoreError::Database(error)))?;
+    let mut indexes: Vec<(String, Vec<Value>)> = Vec::new();
+    for row in &rows {
+        let name = text(row, "display_name");
+        let letter = name
+            .chars()
+            .next()
+            .map(|ch| ch.to_uppercase().to_string())
+            .filter(|value| value.chars().all(char::is_alphanumeric))
+            .unwrap_or_else(|| "#".to_owned());
+        if let Some((_, artists)) = indexes.iter_mut().find(|(key, _)| *key == letter) {
+            artists.push(artist_json(row));
+        } else {
+            indexes.push((letter, vec![artist_json(row)]));
+        }
+    }
+    Ok(indexes
+        .into_iter()
+        .map(|(name, artist)| json!({ "name": name, "artist": artist }))
+        .collect())
+}
+
 async fn playlist_json(
     pool: &PgPool,
     account: Uuid,
@@ -604,40 +667,23 @@ async fn dispatch(
             ));
         }
         "getartists" => {
-            let rows = sqlx::query(
-                "SELECT ar.public_id AS artist_id, ar.display_name, \
-                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
-                          AND r2.retired_at IS NULL) AS album_count, \
-                        (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
-                          AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL \
-                          LIMIT 1) AS artwork_id \
-                 FROM artist ar WHERE ar.kind <> 'system' \
-                 ORDER BY ar.name_key LIMIT 2000",
-            )
-            .fetch_all(pool)
-            .await
-            .map_err(|error| Fault::from(StoreError::Database(error)))?;
-            let mut indexes: Vec<(String, Vec<Value>)> = Vec::new();
-            for row in &rows {
-                let name = text(row, "display_name");
-                let letter = name
-                    .chars()
-                    .next()
-                    .map(|ch| ch.to_uppercase().to_string())
-                    .filter(|value| value.chars().all(char::is_alphanumeric))
-                    .unwrap_or_else(|| "#".to_owned());
-                if let Some((_, artists)) = indexes.iter_mut().find(|(key, _)| *key == letter) {
-                    artists.push(artist_json(row));
-                } else {
-                    indexes.push((letter, vec![artist_json(row)]));
-                }
-            }
+            let indexes = artist_indexes(pool).await?;
             return Ok(success(
                 json!({"artists": {
                     "ignoredArticles": "The El La Los Las Le Les",
-                    "index": indexes.into_iter().map(|(name, artist)| json!({
-                        "name": name, "artist": artist
-                    })).collect::<Vec<_>>(),
+                    "index": indexes,
+                }}),
+                format,
+            ));
+        }
+        "getindexes" => {
+            let indexes = artist_indexes(pool).await?;
+            return Ok(success(
+                json!({"indexes": {
+                    "ignoredArticles": "The El La Los Las Le Les",
+                    "lastModified": now().as_millis(),
+                    "shortcut": [],
+                    "index": indexes,
                 }}),
                 format,
             ));
@@ -652,7 +698,8 @@ async fn dispatch(
                 "SELECT ar.public_id AS artist_id, ar.display_name, \
                         (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
                           AND r2.retired_at IS NULL) AS album_count \
-                 FROM artist ar WHERE ar.public_id = $1",
+                 FROM artist ar WHERE ar.public_id = $1 \
+                   AND ar.retired_at IS NULL AND ar.kind <> 'system'",
             )
             .bind(artist.as_uuid())
             .fetch_optional(pool)
@@ -663,7 +710,7 @@ async fn dispatch(
             };
             let albums = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "{ALBUM_SELECT} AND r.main_artist_id = (SELECT id FROM artist WHERE public_id = $1) \
-                 ORDER BY r.original_year NULLS LAST, r.title LIMIT {MAX_PAGE}"
+                 ORDER BY r.original_year NULLS LAST, r.title_key, r.id"
             )))
             .bind(artist.as_uuid())
             .fetch_all(pool)
@@ -684,7 +731,7 @@ async fn dispatch(
                 return Err(Fault::not_found("album"));
             };
             let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "{SONG_SELECT} AND r.public_id = $2 ORDER BY mbr.position LIMIT {MAX_PAGE}"
+                "{SONG_SELECT} AND r.public_id = $2 ORDER BY mbr.disc_number, mbr.position, t.id"
             )))
             .bind(key)
             .bind(release.as_uuid())
@@ -715,13 +762,34 @@ async fn dispatch(
                     )));
                 }
             };
-            let query = format!("{ALBUM_SELECT} ORDER BY {order} LIMIT $1 OFFSET $2");
-            let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+            let rows = if kind == "random" {
+                // Sample Release identities and evaluate the expensive
+                // per-Release aggregates only for the page.
+                let picked: Vec<(Uuid,)> = sqlx::query_as(
+                    "SELECT id FROM release WHERE retired_at IS NULL \
+                     ORDER BY random() LIMIT $1 OFFSET $2",
+                )
                 .bind(size)
                 .bind(offset)
                 .fetch_all(pool)
                 .await
                 .map_err(|error| Fault::from(StoreError::Database(error)))?;
+                let picked: Vec<Uuid> = picked.into_iter().map(|(id,)| id).collect();
+                let query = format!("{ALBUM_SELECT} AND r.id = ANY($1) ORDER BY random()");
+                sqlx::query(sqlx::AssertSqlSafe(query))
+                    .bind(&picked)
+                    .fetch_all(pool)
+                    .await
+                    .map_err(|error| Fault::from(StoreError::Database(error)))?
+            } else {
+                let query = format!("{ALBUM_SELECT} ORDER BY {order} LIMIT $1 OFFSET $2");
+                sqlx::query(sqlx::AssertSqlSafe(query))
+                    .bind(size)
+                    .bind(offset)
+                    .fetch_all(pool)
+                    .await
+                    .map_err(|error| Fault::from(StoreError::Database(error)))?
+            };
             return Ok(success(
                 json!({"albumList2": {"album": rows.iter().map(album_json).collect::<Vec<_>>()}}),
                 format,
@@ -729,10 +797,22 @@ async fn dispatch(
         }
         "getrandomsongs" => {
             let size = page(params, "size", 10).clamp(1, MAX_PAGE);
-            let query = format!("{SONG_SELECT} ORDER BY random() LIMIT $2");
+            // Sample Track identities first and hydrate only the page. Sorting
+            // the 8-byte internal keys avoids evaluating the wide projection and
+            // its per-Track membership/artwork/favorite joins for every catalog
+            // row, while every active Track keeps equal inclusion probability.
+            let picked: Vec<(i64,)> = sqlx::query_as(
+                "SELECT id FROM track WHERE retired_at IS NULL ORDER BY random() LIMIT $1",
+            )
+            .bind(size)
+            .fetch_all(pool)
+            .await
+            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let picked: Vec<i64> = picked.into_iter().map(|(id,)| id).collect();
+            let query = format!("{SONG_SELECT} AND t.id = ANY($2) ORDER BY random()");
             let rows = sqlx::query(sqlx::AssertSqlSafe(query))
                 .bind(key)
-                .bind(size)
+                .bind(&picked)
                 .fetch_all(pool)
                 .await
                 .map_err(|error| Fault::from(StoreError::Database(error)))?;
@@ -743,11 +823,14 @@ async fn dispatch(
         }
         "search3" => {
             let query = params.get("query").cloned().unwrap_or_default();
-            let pattern = format!("%{}%", query.replace('%', "\\%").replace('_', "\\_"));
+            let pattern = search_pattern(&query);
             let artists = sqlx::query(
                 "SELECT ar.public_id AS artist_id, ar.display_name, \
-                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id) AS album_count \
-                 FROM artist ar WHERE ar.display_name ILIKE $1 ESCAPE '\\' ORDER BY ar.name_key \
+                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
+                          AND r2.retired_at IS NULL) AS album_count \
+                 FROM artist ar WHERE ar.name_key LIKE $1 ESCAPE '\\' \
+                   AND ar.retired_at IS NULL AND ar.kind <> 'system' \
+                 ORDER BY ar.name_key, ar.id \
                  LIMIT $2",
             )
             .bind(&pattern)
@@ -756,7 +839,7 @@ async fn dispatch(
             .await
             .map_err(|error| Fault::from(StoreError::Database(error)))?;
             let albums = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "{ALBUM_SELECT} AND r.title ILIKE $1 ESCAPE '\\' ORDER BY r.title_key \
+                "{ALBUM_SELECT} AND r.title_key LIKE $1 ESCAPE '\\' ORDER BY r.title_key, r.id \
                  LIMIT $2"
             )))
             .bind(&pattern)
@@ -765,7 +848,7 @@ async fn dispatch(
             .await
             .map_err(|error| Fault::from(StoreError::Database(error)))?;
             let songs = sqlx::query(sqlx::AssertSqlSafe(format!(
-                "{SONG_SELECT} AND t.title ILIKE $2 ESCAPE '\\' ORDER BY t.title_key LIMIT $3"
+                "{SONG_SELECT} AND t.title_key LIKE $2 ESCAPE '\\' ORDER BY t.title_key, t.id LIMIT $3"
             )))
             .bind(key)
             .bind(&pattern)

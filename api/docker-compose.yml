@@ -9,13 +9,27 @@ services:
       POSTGRES_USER: melodee
       POSTGRES_PASSWORD: ${MELODEE_DB_PASSWORD:?set MELODEE_DB_PASSWORD}
       POSTGRES_DB: melodee
+      MELODEE_APP_DB_PASSWORD: ${MELODEE_APP_DB_PASSWORD:?set MELODEE_APP_DB_PASSWORD}
     volumes:
       - melodee-db:/var/lib/postgresql/data
+      - ../config/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U melodee -d melodee"]
       interval: 5s
       timeout: 5s
       retries: 20
+
+  migrate:
+    build: .
+    command: [migrate]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD:?set MELODEE_DB_PASSWORD}@postgres/melodee
+      MELODEE_LOG_FORMAT: json
+      MELODEE_LOG_FILTER: info
 
   api:
     build: .
@@ -23,8 +37,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
-      MELODEE_DATABASE_URL: postgres://melodee:${MELODEE_DB_PASSWORD}@postgres/melodee
+      MELODEE_DATABASE_URL: postgres://melodee_app:${MELODEE_APP_DB_PASSWORD:?set MELODEE_APP_DB_PASSWORD}@postgres/melodee
       MELODEE_HTTP_BIND: 0.0.0.0:8080
       MELODEE_PUBLIC_BASE_URL: ${MELODEE_PUBLIC_BASE_URL:?set MELODEE_PUBLIC_BASE_URL}
       MELODEE_LOG_FORMAT: json

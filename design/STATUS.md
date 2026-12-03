@@ -1,12 +1,123 @@
-# Status — 1.0.0 consolidated baseline
+# Status — owner-testing remediation (branch `work/audit-remediation-102`)
 
-**Outcome: consolidated source baseline. No component publication or deployment qualification.**
+**Outcome: a committed, locally verified remediation candidate. This is not an
+independent acceptance, a merge, a publication or a production qualification.**
+The distribution lock remains `starter`; every image pin in `versions.lock.json`
+is still `null`. Branch integration readiness and the remaining external
+qualification are recorded in the private execution evidence
+(`REMEDIATION-RESULTS.md`, `FINAL-CANDIDATE.md`, `REMAINING-WORK.md`).
 
-No Melodee component image has been pulled, published, tagged or run for this revision. No
-real media, NAS, credentials or production data was accessed. This revision makes
-the previously hand-recorded checks repeatable and fixes lifecycle, edge and test
-gaps. It does **not** establish image availability, runtime contract compatibility
-or a supported installation.
+## Current source identity
+
+- Branch: `work/audit-remediation-102` (not merged, not pushed).
+- Consolidated baseline: `main` = tag `v1.0.0` =
+  `6aec18c46a412a7ece6017c5ca7de8226b779757` (unchanged by this round).
+- Previous round started at `add7e2fc44a162947bd3c52f06ebf877f6dfef90`;
+  remediation-103 started at `86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc`.
+- Final application source commit for the evidence in this round:
+  `84690a1154720a4cad191d92c74baaba72d834ab` (clean candidate build
+  `q102-final103`).
+- Product version `1.0.0`; API `1.1.0`; Admin UI/Auth UI `2026.11.0-rc.0`; CLI
+  `2026.11.0-rc.1`.
+- OpenAPI 3.1, version `1.1.0`, SHA-256
+  `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`
+  (176 paths / 201 operations / 247 schemas).
+- Migrations: 68 forward files, applied max version 75.
+
+## What this round corrected
+
+- **CONTRACT:** one root regeneration entry point (`make contracts-generate`)
+  regenerates every consumer; Admin UI validators and design evidence are current;
+  `Search.nextCursors` and TrackDetail response guarantees are required again
+  because the runtime always serializes them.
+- **REAL STACK:** the four failing browser scenarios are fixed; the suite is a
+  mandatory CI job; the three 500,000-Track scale scenarios execute and pass.
+- **DATABASE:** independently generated bootstrap and application secrets;
+  `melodee_app` is a restricted, non-owner runtime role; migrations and operator
+  initialisation use the bootstrap credential in one-shot containers; an
+  idempotent transition exists for existing installations.
+- **GATES:** Ruff and ShellCheck are mandatory in the root gate; generated consumer
+  drift fails without Node; advisory retrieval retries only transient failures.
+- **SESSION:** stale rotations that complete after invalidation are not recorded;
+  Admin and Auth share the byte-identical protocol; cross-tab sign-out is covered
+  in a real browser.
+- **AUTH UI:** the passkey suite's shared-account precondition is isolated and
+  restored; the refusal assertion is scoped to the API alert; the full six-suite
+  real-stack run is a mandatory CI job and passes twice consecutively.
+- **WORKERS:** an idle-supervisor busy loop (24,040 transactions in three
+  seconds, one pinned CPU core) is corrected and regression-tested.
+- **STORAGE:** interrupted reclamation now finishes reference-aware cleanup, and
+  a same-volume move retry no longer unlinks the object its new generation
+  references. Regression tests cover both.
+- **DATA:** exact-byte reimports are proven to hash/probe without decode,
+  fingerprint or publication; ten composed failure windows and recoveries pass;
+  composed export cancellation/disconnect accounting passes; the
+  40,000/150,000/550,000 synthetic matrix executes; a 30-minute composed
+  mixed-load endurance run executes. The earlier 550,000-Track mixed workload
+  remains green.
+
+## Verification executed on this candidate
+
+| Check | Actual result |
+|---|---|
+| API full gate on disposable PostgreSQL | **PASS 35/35**, 0 failed, 0 skipped (101.9 s) |
+| API `ingest` suite | **36 passed, 1 skipped** |
+| API `database` suite | **87 passed, 1 skipped** |
+| API `api_v1` suite | **92/92 passed** (one transient failure in a concurrently loaded run passed isolated and on a clean full rerun) |
+| API `security` / `storage` / `media` / `jobs_flow` | 8/8, 20/20, 6/6, 5/5 |
+| Admin UI full gate | **PASS** (all checks except the mock-API e2e run, which could not bind port 8080 because an unrelated user process owns it) |
+| Admin UI real-stack browser suite | **17 passed, 0 failed** |
+| Admin UI 500,000-Track scale suite | **3/3 passed** (500,002 tracks; first page 945 ms; 51 rows) |
+| Auth UI full gate | **PASS** |
+| Auth UI real-stack authentication suite | **6/6 passed twice consecutively** (44.8 s, 44.3 s) |
+| CLI full gate | **PASS 17/17** |
+| Contract and version consistency | **PASS** (`contracts.py check`, `versions.py check`) |
+| Restricted `melodee_app` runtime | **PASS**: no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS; CREATE TABLE/ROLE/DATABASE denied |
+| DATA-11 exact-byte activity | **PASS**: exact reimports hash/probe but do not decode, fingerprint or publish |
+| DATA-17/DATA-08 composed failure windows | **PASS 10/10 windows and recoveries**; two cleanup defects corrected |
+| DATA-25 composed export cancellation | **PASS**: 29.6 MB complete export, slow/abrupt clients, snapshot matched, recovery 3.4 s |
+| DATA-27 40K/150K/550K matrix | **PASS**: no failures; DB 55.6/158.8/538.4 MB (listener), API RSS 32/78/148 MiB, PostgreSQL 143/242/364 MiB |
+| DATA-28 30-minute composed endurance | **PASS**: 24,531 requests, 0 failures, 0 admission rejections; 29 per-minute samples; recovery 3.5 s |
+| Owner-testing quickstart (fresh worktree) | **PASS 40/40**: browser bootstrap, ingestion, duplicate reimport, artwork, ranged streaming, CLI search, stop/start persistence |
+| Root distribution gate | **PASS** (Compose interpolation, lint, contracts, versions) |
+| Edge routing | **9/9 passed** in a disposable nginx 1.26.3/OpenSSL container |
+| Contract regeneration | exit 0; second run produces no tracked changes |
+| Composed first run (restricted role) | **40/40 checks** |
+| Backup → destroy → restore into fresh installation | **PASS**, media/artwork byte-identical, listener state exact |
+| Baseline-to-candidate upgrade / interrupted migration | **PASS** |
+| 7,500-request / 550,000-Track mixed probe | **7,500/7,500 HTTP 200**, 0 failures, statistics match persisted state |
+| Dependency advisories | API PASS, CLI PASS; no yanked crate remains |
+
+These are local deterministic and disposable-stack results. They are not
+independent acceptance, real-corpus or NAS qualification, live-provider
+qualification, off-host recovery or sustained endurance evidence.
+
+## Still not qualified (external or owner-controlled)
+
+- Independent re-acceptance of this round's implementation evidence.
+- Real owner-media performance and actual NAS/NFS behaviour. The 40K/150K/550K
+  matrix is synthetic catalog measurement only.
+- The 24-hour endurance requirement. A 30-minute composed mixed-load run with
+  per-minute resource sampling is executed and recorded; it is not a substitute
+  for 24 hours.
+- Native ARM64 runtime, published immutable multi-architecture images and
+  genuinely off-host recovery.
+- Physical/synchronized WebAuthn and live Google credentials.
+- Human assistive-technology acceptance.
+- Explicit owner acceptance of any broader delegation policy than the recorded
+  conservative SEC-03 policy.
+- PROD-35 private vulnerability reporting if the repository setting remains
+  disabled (no GitHub setting was changed).
+
+**Do not describe this branch as merge-ready or release-ready without reading the
+private final-candidate and remaining-work records.** Isolated small-collection
+testing with synthetic fixtures and disposable copies is the supported milestone.
+
+## Historical sections
+
+The consolidation, 1.0.0 baseline, earlier candidate and development-era sections
+below are retained as historical evidence. They describe earlier revisions and
+must not be read as the current corrective candidate's status.
 
 ## Consolidation (2026-12-01)
 
@@ -129,12 +240,13 @@ references are repository-relative today.
 
 ## What the gates actually prove
 
-The local gate proves source-level behavior: validation, Compose interpolation,
-nginx configuration syntax, and routing between synthetic upstreams. It does
-**not** prove that any published image has the expected entrypoint, ports,
-assets, health tooling, UID/GID, migration behavior or security headers. It does
-not prove browser authentication, CSRF, WebAuthn, queue/ingest behavior, backup
-or restore, or multi-architecture support.
+The root gate proves source-level behavior: validation, Compose interpolation,
+nginx configuration syntax, unit tests and routing between synthetic upstreams.
+It does **not** prove that any published image has the expected entrypoint,
+ports, assets, health tooling, UID/GID, migration behavior or security headers.
+The disposable qualification above does prove local first-run, restore,
+migration and browser behaviour on source-snapshot images, but neither proves a
+published release or multi-architecture support.
 
 ## What can be done without published images
 
@@ -152,7 +264,7 @@ independent-review backlog is closed by this baseline.
 | Check | Result | Evidence |
 | --- | --- | --- |
 | API `cargo fmt --all -- --check` | FAIL: `api/src/storage_cli.rs:278` formatting diff | Same diff in the pre-consolidation `melodee-api` working tree at `df1ff9a`. |
-| API clippy (`-D warnings`) | FAIL: 3 lints — manual `Debug` impl missing fields (`api/src/config.rs:539`), `assigning_clones` and `collapsible_if` (`api/src/storage_cli.rs`) | `cargo clippy --all-targets --all-features -- -D warnings` exits 101 in both the consolidated tree and the original `melodee-api` checkout. The `Debug` impl intentionally omits fields; changing it could leak configuration, so it is left to remediation review. |
+| API clippy (`-D warnings`) | RESOLVED (remediation branch) | The three baseline lints were fixed (Debug now includes every field without exposing the SMTP secret; storage CLI uses `clone_into` and a let-chain), and the full API gate now passes 35/35. |
 | Website `npm run prechecks` | RESOLVED (2026-12-01): newly published advisories produced 1 critical and 19 high results through `webpack-dev-server` -> `sockjs` -> `websocket-driver` | Every high result was a transitive consequence of the one critical package. The reviewed `websocket-driver@0.8.3` override in `website/package.json` (documented in `website/DEPENDENCY-SECURITY.md`, regression test `website/scripts/websocket-driver.test.mjs`) restored a clean audit. No audit suppression, exclusion or forced upgrade; `@docusaurus/core` remains on its latest published `3.10.2`. |
 | Edge routing tests | SKIP locally (NOT RUN) | `nginx` is not installed on the baseline host and `sudo` is unavailable; the tests and the nginx `-t` checks run in the distribution CI workflow. |
 

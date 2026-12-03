@@ -93,6 +93,8 @@ export function lookupFailureMessage(failure: string): string {
       return "Too many device approval attempts. Wait 15 minutes before trying again.";
     case "forbidden":
       return "This browser does not have an interactive session. Sign in again and retry.";
+    case "changed":
+      return "This device request changed after you reviewed it, so it was not approved. Look it up again to see the current client and permissions.";
     case "contract":
       return "Melodee returned an unexpected response. This request was not approved here.";
     case "server":
@@ -107,6 +109,8 @@ export function decisionFailureMessage(failure: string): string {
       return "Too many device approval attempts. Wait 15 minutes before trying again.";
     case "rejected":
       return "Melodee refused this decision. Look up the request again before retrying.";
+    case "changed":
+      return "This device request changed after you reviewed it, so it was not approved. Look it up again to see the current client and permissions.";
     default:
       return "The decision could not be completed. Look up the request again.";
   }

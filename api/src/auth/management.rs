@@ -28,6 +28,9 @@ pub struct SessionInfo {
     pub rotate_at_ms: i64,
     /// Absolute expiry epoch milliseconds.
     pub absolute_expiry_ms: i64,
+    /// Whether the current access token in the family is still inside its
+    /// rotation window. A family remains refreshable after this is false.
+    pub access_valid: bool,
     /// Whether this is the caller's session.
     pub current: bool,
 }
@@ -95,16 +98,27 @@ pub async fn list_sessions(
     current: Option<SessionId>,
     now: Timestamp,
 ) -> Result<Vec<SessionInfo>, StoreError> {
-    let rows: Vec<(Uuid, Uuid, String, i64, i64, i64)> = sqlx::query_as(
-        "SELECT s.public_id, f.public_id, s.method, \
-                (EXTRACT(EPOCH FROM s.issued_at) * 1000)::bigint, \
-                (EXTRACT(EPOCH FROM s.rotate_at) * 1000)::bigint, \
-                (EXTRACT(EPOCH FROM s.absolute_expiry) * 1000)::bigint \
-         FROM auth_session s JOIN auth_session_family f ON f.id = s.family_id \
-         JOIN account a ON a.id = s.account_id \
-         WHERE a.public_id = $1 AND s.state = 'active' AND f.revoked_at IS NULL \
-           AND s.rotate_at > to_timestamp($2::bigint / 1000.0) \
-         ORDER BY s.issued_at DESC, s.id DESC",
+    // Inventory is by session family, not by access-token validity: a family
+    // remains a live, refreshable sign-in after its access token passes
+    // `rotate_at`, so it must stay listed and individually revocable until its
+    // absolute expiry or revocation.
+    let rows: Vec<(Uuid, Uuid, String, i64, i64, i64, bool)> = sqlx::query_as(
+        "SELECT latest.public_id, latest.family_public, latest.method, latest.issued_at_ms, \
+                latest.rotate_at_ms, latest.absolute_expiry_ms, latest.access_valid \
+         FROM ( \
+             SELECT DISTINCT ON (f.id) s.public_id, f.public_id AS family_public, s.method, \
+                    (EXTRACT(EPOCH FROM s.issued_at) * 1000)::bigint AS issued_at_ms, \
+                    (EXTRACT(EPOCH FROM s.rotate_at) * 1000)::bigint AS rotate_at_ms, \
+                    (EXTRACT(EPOCH FROM f.absolute_expiry) * 1000)::bigint \
+                        AS absolute_expiry_ms, \
+                    s.rotate_at > to_timestamp($2::bigint / 1000.0) AS access_valid \
+             FROM auth_session s JOIN auth_session_family f ON f.id = s.family_id \
+             JOIN account a ON a.id = s.account_id \
+             WHERE a.public_id = $1 AND f.revoked_at IS NULL \
+               AND f.absolute_expiry > to_timestamp($2::bigint / 1000.0) \
+             ORDER BY f.id, s.generation DESC \
+         ) latest \
+         ORDER BY latest.issued_at_ms DESC, latest.public_id DESC",
     )
     .bind(account.public_id().as_uuid())
     .bind(millis(now))
@@ -113,13 +127,14 @@ pub async fn list_sessions(
     Ok(rows
         .into_iter()
         .map(
-            |(public_id, family, method, issued, rotate, absolute)| SessionInfo {
+            |(public_id, family, method, issued, rotate, absolute, access_valid)| SessionInfo {
                 public_id: PublicId::from_uuid(public_id),
                 family_public: PublicId::from_uuid(family),
                 method,
                 issued_at_ms: issued,
                 rotate_at_ms: rotate,
                 absolute_expiry_ms: absolute,
+                access_valid,
                 current: current.is_some_and(|id| id.public_id().as_uuid() == public_id),
             },
         )
@@ -213,16 +228,7 @@ pub async fn revoke_all(
     now: Timestamp,
 ) -> Result<u64, StoreError> {
     let mut tx = pool.begin().await?;
-    let rows: Vec<(Uuid,)> = sqlx::query_as(
-        "SELECT f.public_id FROM auth_session_family f JOIN account a ON a.id = f.account_id \
-         WHERE a.public_id = $1 AND f.revoked_at IS NULL",
-    )
-    .bind(account.public_id().as_uuid())
-    .fetch_all(&mut *tx)
-    .await?;
-    for (family,) in &rows {
-        revoke_family_tx(&mut tx, *family, now).await?;
-    }
+    let count = revoke_all_in_tx(&mut tx, account, now).await?;
     tx.commit().await?;
     record_event(
         pool,
@@ -231,9 +237,35 @@ pub async fn revoke_all(
         "auth.recovery",
         None,
         "success",
-        Some(&format!("families={}", rows.len())),
+        Some(&format!("families={count}")),
     )
     .await?;
+    Ok(count)
+}
+
+/// Revoke every session family for an account inside an existing transaction.
+///
+/// Used by recovery so that account-status validation, one-time credential
+/// consumption, prior-session revocation and the replacement grant commit or
+/// roll back as one unit.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn revoke_all_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    account: AccountId,
+    now: Timestamp,
+) -> Result<u64, StoreError> {
+    let rows: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT f.public_id FROM auth_session_family f JOIN account a ON a.id = f.account_id \
+         WHERE a.public_id = $1 AND f.revoked_at IS NULL",
+    )
+    .bind(account.public_id().as_uuid())
+    .fetch_all(&mut **tx)
+    .await?;
+    for (family,) in &rows {
+        revoke_family_tx(tx, *family, now).await?;
+    }
     Ok(u64::try_from(rows.len()).unwrap_or(u64::MAX))
 }
 

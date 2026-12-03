@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
-import { errorResponse, mockApi } from "../test/api";
+import { mockApi } from "../test/api";
 import { jsonResponse, renderAt } from "../test/render";
 
 const CONTACT = {
@@ -15,6 +15,15 @@ const SESSION = {
   rotateAtMillis: 1_700_000_900_000,
   absoluteExpiryMillis: 1_700_086_400_000,
   current: true,
+};
+const PASSKEY = {
+  id: "66666666-6666-4666-8666-666666666666",
+  label: "Laptop",
+  createdAtMillis: 1_700_000_000_000,
+  lastUsedAtMillis: null,
+  signCount: 1,
+  transports: "internal",
+  backedUp: true,
 };
 
 function overviewHandler(
@@ -50,8 +59,8 @@ describe("account overview", () => {
   it("summarises real server data without inventing a display name", async () => {
     mockApi(overviewHandler());
     renderAt("/auth/account");
-    const main = await screen.findByRole("main");
-    expect(within(main).getByText(/verified email address/i)).toBeInTheDocument();
+    expect(await screen.findByText(/verified email address/i)).toBeInTheDocument();
+    const main = screen.getByRole("main");
     expect(within(main).getByText(/passkeys registered/i)).toBeInTheDocument();
     expect(within(main).getAllByText(/linked identities/i).length).toBeGreaterThan(0);
     expect(within(main).getByText(/signed in with magic_link/i)).toBeInTheDocument();
@@ -72,18 +81,100 @@ describe("account overview", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows setup in progress after bootstrap until a durable method is added", async () => {
+    mockApi(
+      overviewHandler({ contacts: [], passkeys: [], identities: [], sessions: [] }),
+    );
+    renderAt("/auth/account?bootstrap=1");
+    expect(await screen.findByText("Setup in progress")).toBeInTheDocument();
+    expect(screen.getByText(/no durable sign-in method yet/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Add a verified email" })).toHaveAttribute(
+      "href",
+      "/auth/account/contacts",
+    );
+    expect(screen.getByRole("link", { name: "Add a passkey" })).toHaveAttribute(
+      "href",
+      "/auth/account/passkeys",
+    );
+    expect(screen.getByText(/Account recovery:/i)).toBeInTheDocument();
+  });
+
+  it("warns a passkey-only account that no recovery alternative exists", async () => {
+    mockApi(
+      overviewHandler({
+        contacts: [],
+        passkeys: [PASSKEY],
+        identities: [],
+      }),
+    );
+    renderAt("/auth/account");
+    expect(await screen.findByText("Recovery not ready")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only passkeys are registered and no verified email address/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/no supported recovery alternative/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Add a verified email" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows recoverably configured completion with a verified alternative", async () => {
+    mockApi(overviewHandler({ passkeys: [PASSKEY] }));
+    renderAt("/auth/account");
+    expect(await screen.findByText("Recovery ready")).toBeInTheDocument();
+    expect(screen.getByText("Sign-in and recovery are ready")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/no supported recovery alternative/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("explains actionable mail and storage prerequisites instead of inventing methods", async () => {
+    mockApi(
+      overviewHandler({ contacts: [], passkeys: [], identities: [], sessions: [] }),
+      {
+        auth: {
+          magicLink: { enabled: false },
+          recovery: { enabled: false },
+          passkey: { enabled: true, protectedStorageWritable: false },
+        },
+      },
+    );
+    renderAt("/auth/account");
+    expect(
+      await screen.findByText(/Email delivery is not configured/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/no writable protected storage volume/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Add a verified email" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Add a passkey" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows recovery completion context", async () => {
     mockApi(overviewHandler());
     renderAt("/auth/account?recovered=1");
     expect(await screen.findByText(/Account recovery completed/i)).toBeInTheDocument();
   });
 
-  it("requires sign-in when the session is absent", async () => {
-    mockApi(async (url) => {
-      if (url === "/api/v1/auth/refresh") return errorResponse(401, "unauthenticated");
-      return errorResponse(401, "unauthenticated");
-    });
+  it("requires sign-in without account navigation or reads when the session is absent", async () => {
+    const mock = mockApi(
+      async (url) => {
+        throw new Error(`unexpected account read: ${url}`);
+      },
+      { session: "anonymous" },
+    );
     renderAt("/auth/account");
     expect(await screen.findByText("Sign in to continue")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Account sections" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+    expect(
+      mock.calls.filter((call) => call.url.startsWith("/api/v1/auth/")).length,
+    ).toBe(0);
   });
 });

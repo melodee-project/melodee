@@ -1,0 +1,379 @@
+{
+  "schema": "melodee-openapi-diff/1",
+  "from": {
+    "revision": "b507ae833a0470e42822b96e69213155b3be57ca",
+    "version": "1.0.1"
+  },
+  "to": {
+    "revision": "54f22abad305a29d7292901bae83217e587490d1",
+    "version": "1.1.0"
+  },
+  "counts": {
+    "paths": [
+      176,
+      176
+    ],
+    "operations": [
+      201,
+      201
+    ],
+    "schemas": [
+      246,
+      247
+    ]
+  },
+  "paths_added": [],
+  "paths_removed": [],
+  "operations_added": [],
+  "operations_removed": [],
+  "changed_operations": {
+    "GET /api/v1/auth/sessions": [
+      {
+        "field": "response 200",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content",
+            "change": "added",
+            "new": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SessionDto"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "path": "/description",
+            "change": "value",
+            "old": "Success",
+            "new": "Live session families for the caller's account"
+          }
+        ]
+      }
+    ],
+    "GET /api/v1/search": [
+      {
+        "field": "query parameter cursor",
+        "change": "added",
+        "new": {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string"
+          },
+          "description": "Opaque continuation cursor returned in nextCursors for the same type and query."
+        }
+      },
+      {
+        "field": "query parameter limit",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/schema/default",
+            "change": "added",
+            "new": 25
+          },
+          {
+            "path": "/schema/maximum",
+            "change": "added",
+            "new": 100
+          },
+          {
+            "path": "/schema/minimum",
+            "change": "added",
+            "new": 1
+          },
+          {
+            "path": "/schema/type",
+            "change": "value",
+            "old": "string",
+            "new": "integer"
+          }
+        ]
+      },
+      {
+        "field": "query parameter q",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/schema/description",
+            "change": "added",
+            "new": "Plain-text query."
+          },
+          {
+            "path": "/schema/maxLength",
+            "change": "added",
+            "new": 200
+          }
+        ]
+      },
+      {
+        "field": "query parameter type",
+        "change": "added",
+        "new": {
+          "name": "type",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "all",
+              "artists",
+              "releases",
+              "tracks"
+            ],
+            "default": "all"
+          },
+          "description": "Restrict results to one type."
+        }
+      }
+    ],
+    "POST /api/v1/admin/artworks/prune": [
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/required",
+            "change": "value",
+            "old": true,
+            "new": false
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/admin/artworks/prune-cache": [
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/required",
+            "change": "value",
+            "old": true,
+            "new": false
+          }
+        ]
+      }
+    ],
+    "POST /api/v1/auth/device/approve": [
+      {
+        "field": "request body",
+        "change": "changed",
+        "details": [
+          {
+            "path": "/content/application/json/schema/properties/clientId/description",
+            "change": "value",
+            "old": "Registered client id shown on the consent screen",
+            "new": "Optional compatibility confirmation. When supplied it must match the stored grant; omission never broadens the approved scopes."
+          },
+          {
+            "path": "/content/application/json/schema/properties/scopes/description",
+            "change": "value",
+            "old": "Exact scopes shown on the consent screen",
+            "new": "Optional compatibility confirmation. When supplied the exact set must match the stored grant."
+          },
+          {
+            "path": "/content/application/json/schema/required",
+            "change": "list",
+            "old": [
+              "userCode",
+              "clientId",
+              "scopes"
+            ],
+            "new": [
+              "userCode"
+            ]
+          },
+          {
+            "path": "/required",
+            "change": "value",
+            "old": true,
+            "new": false
+          }
+        ]
+      }
+    ]
+  },
+  "schemas_added": [
+    "SessionDto"
+  ],
+  "schemas_removed": [],
+  "changed_schemas": {
+    "Search": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/required",
+          "change": "list",
+          "old": [
+            "artists",
+            "nextCursors",
+            "releases",
+            "tracks"
+          ],
+          "new": [
+            "artists",
+            "releases",
+            "tracks"
+          ]
+        }
+      ]
+    },
+    "SessionDto": {
+      "change": "added",
+      "new": {
+        "type": "object",
+        "required": [
+          "id",
+          "method",
+          "issuedAtMillis",
+          "rotateAtMillis",
+          "absoluteExpiryMillis",
+          "state",
+          "current"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "issuedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rotateAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "absoluteExpiryMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "awaiting_refresh"
+            ]
+          },
+          "current": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "TrackDetail": {
+      "change": "changed",
+      "details": [
+        {
+          "path": "/allOf",
+          "change": "list",
+          "old": [
+            {
+              "$ref": "#/components/schemas/Track"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "preferredAsset": {
+                  "$ref": "#/components/schemas/PreferredAsset"
+                },
+                "genres": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "credits": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackCredit"
+                  }
+                },
+                "memberships": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackMembershipRef"
+                  }
+                },
+                "membershipTotal": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "membershipsTruncated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "credits",
+                "genres",
+                "membershipTotal",
+                "memberships",
+                "membershipsTruncated",
+                "revision"
+              ]
+            }
+          ],
+          "new": [
+            {
+              "$ref": "#/components/schemas/Track"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "preferredAsset": {
+                  "$ref": "#/components/schemas/PreferredAsset"
+                },
+                "genres": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "credits": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackCredit"
+                  }
+                },
+                "memberships": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrackMembershipRef"
+                  }
+                },
+                "membershipTotal": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "membershipsTruncated": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "genres"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "security_schemes_changed": false
+}

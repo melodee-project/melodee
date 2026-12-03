@@ -107,6 +107,8 @@ EXPECTED_SUITES: tuple[tuple[str, str, str], ...] = (
         "secured native API v1 browse/stream/favorite/play contract (S1-05)",
     ),
     ("security", "configured", "authentication/security regressions (S0-06, S3)"),
+    ("auth_failure_recovery", "configured", "transactional rollback and one-time recovery races"),
+    ("object_ownership", "configured", "object-level ownership, CSRF and public-share revocation"),
     ("soak", "configured", "bounded soak regression (real endurance remains S6)"),
 )
 
@@ -127,6 +129,8 @@ SUITE_REQUIRED_ENV: dict[str, str] = {
     "ingest": "MELODEE_TEST_DATABASE_URL",
     "api_v1": "MELODEE_TEST_DATABASE_URL",
     "security": "MELODEE_TEST_DATABASE_URL",
+    "auth_failure_recovery": "MELODEE_TEST_DATABASE_URL",
+    "object_ownership": "MELODEE_TEST_DATABASE_URL",
     "soak": "MELODEE_TEST_DATABASE_URL",
 }
 
@@ -159,6 +163,12 @@ def strip_ansi(text: str) -> str:
     """Remove terminal control sequences so captured output reads correctly."""
     return ANSI_ESCAPE.sub("", text)
 
+
+ADVISORY_CONFIRMED_HINTS = re.compile(
+    r"(error\[vulnerability\]|error\[yanked\]|detected (?:a )?yanked|"
+    r"RUSTSEC-\d{4}-\d{4})",
+    re.IGNORECASE,
+)
 
 NETWORK_HINTS = re.compile(
     r"(failed to (?:fetch|download|update)"
@@ -1282,30 +1292,49 @@ def check_advisories(ctx: Context) -> Result:
                           f"{overlay_note}; could not create a writable overlay: {error}")
 
     started = time.monotonic()
+    attempts = 0
+    last_output = ""
     try:
-        code, out = ctx.run(args, timeout=ADVISORIES_TIMEOUT_SECONDS, extra_env=extra_env)
+        while attempts < 3:
+            attempts += 1
+            code, out = ctx.run(args, timeout=ADVISORIES_TIMEOUT_SECONDS, extra_env=extra_env)
+            last_output = out
+            if code == 0:
+                seconds = time.monotonic() - started
+                detail_suffix = (
+                    "" if overlay_note is None
+                    else f" ({overlay_note}; used a temporary writable overlay)"
+                )
+                return Result("advisories", "RustSec advisories", Status.PASS,
+                              f"no known advisories for resolved crates{detail_suffix}"
+                              + (f" after {attempts} attempt(s)" if attempts > 1 else ""),
+                              command_text(args), seconds=seconds)
+            # A confirmed advisory or yanked crate is never retried.
+            if ADVISORY_CONFIRMED_HINTS.search(out):
+                seconds = time.monotonic() - started
+                return Result("advisories", "RustSec advisories", Status.FAIL,
+                              "a known advisory or yanked crate affects a resolved crate",
+                              command_text(args), out, seconds)
+            if not (code is None or NETWORK_HINTS.search(out)):
+                break
+            if attempts < 3:
+                time.sleep(2 ** (attempts - 1))
     finally:
         if overlay is not None:
             shutil.rmtree(overlay, ignore_errors=True)
     seconds = time.monotonic() - started
-    detail_suffix = (
-        "" if overlay_note is None else f" ({overlay_note}; used a temporary writable overlay)"
-    )
-    if code == 0:
-        return Result("advisories", "RustSec advisories", Status.PASS,
-                      f"no known advisories for resolved crates{detail_suffix}",
-                      command_text(args), seconds=seconds)
-    if code is None or NETWORK_HINTS.search(out):
-        if ctx.allow_offline:
-            return Result("advisories", "RustSec advisories", Status.SKIP,
-                          "advisory database unreachable (offline run); rerun with network "
-                          "before release", command_text(args), seconds=seconds)
-        return Result("advisories", "RustSec advisories", Status.FAIL,
-                      "cannot reach the RustSec database; rerun with network, or pass "
-                      "--allow-offline to record an explicit gap",
-                      command_text(args), out, seconds)
-    return Result("advisories", "RustSec advisories", Status.FAIL,
-                  "a known advisory affects a resolved crate", command_text(args), out, seconds)
+    if ctx.allow_offline:
+        return Result("advisories", "RustSec advisories", Status.SKIP,
+                      "advisory database unreachable (offline run); rerun with network "
+                      "before release", command_text(args), seconds=seconds)
+    transient = code is None or bool(NETWORK_HINTS.search(last_output))
+    return Result(
+        "advisories", "RustSec advisories", Status.FAIL,
+        ("cannot reach the RustSec database after 3 attempts; the mandatory security "
+         "verdict has no current advisory coverage" if transient
+         else "the advisory tool failed for a non-network reason; the mandatory security "
+              "verdict cannot be given"),
+        command_text(args), last_output, seconds)
 
 
 # --------------------------------------------------------------------------- #

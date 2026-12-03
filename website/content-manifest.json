@@ -2,13 +2,15 @@
   "schema": 1,
   "distributionDocs": [
     "installation.md",
+    "owner-testing.md",
     "development-local.md",
     "configuration.md",
     "operations.md",
     "backup-restore.md",
     "upgrades.md",
     "cli.md",
-    "legacy-migration.md"
+    "legacy-migration.md",
+    "supply-chain.md"
   ],
   "siteDocs": [
     "site/intro.md",

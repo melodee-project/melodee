@@ -9,17 +9,37 @@ disposable prefix, never into the repository or a live edge.
 from __future__ import annotations
 
 import argparse
+import http.client
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LINK_RE = re.compile(r'!?\[[^\]]*\]\(([^)]+)\)')
 FENCE_RE = re.compile(r'^\s*(```|~~~)')
 MD_ROOTS = ('README.md', 'AGENTS.md', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'NOTICE.md')
+ADD_HEADER_RE = re.compile(r'^\s*add_header\s+([^\s]+)\s+"([^"]*)"\s+always;\s*$', re.MULTILINE)
+AUTH_HEADERS_AUTHORITATIVE = ROOT / 'auth-ui/deploy/nginx/security-headers.conf'
+AUTH_HEADERS_VENDORED = ROOT / 'config/auth-ui/security-headers.conf'
+AUTH_CONFIGS = (
+    (ROOT / 'config/auth-ui/default.conf.template', '/etc/nginx/melodee-security-headers.conf'),
+    (ROOT / 'config/dev/auth-ui/default.conf.template', '/etc/nginx/snippets/melodee-security-headers.conf'),
+)
+REQUIRED_AUTH_HEADERS = (
+    'Content-Security-Policy',
+    'Cross-Origin-Opener-Policy',
+    'Cross-Origin-Resource-Policy',
+    'Permissions-Policy',
+    'Referrer-Policy',
+    'X-Content-Type-Options',
+    'X-Frame-Options',
+    'X-Permitted-Cross-Domain-Policies',
+)
 
 
 def markdown_files() -> list[Path]:
@@ -93,6 +113,8 @@ def write_configs(prefix: Path) -> list[Path]:
     streaming.write_text((ROOT / 'config/nginx/streaming.inc').read_text())
     headers = prefix / 'security-headers.conf'
     headers.write_text((ROOT / 'config/auth-ui/security-headers.conf').read_text())
+    auth_headers = prefix / 'auth-security-headers.conf'
+    auth_headers.write_text((ROOT / 'config/auth-ui/security-headers.conf').read_text())
     key, cert = self_signed_certificate(prefix)
 
     edge = substitute((ROOT / 'config/nginx/default.conf.template').read_text(),
@@ -101,6 +123,7 @@ def write_configs(prefix: Path) -> list[Path]:
                          f'error_log {prefix}/edge-error.log crit;')
                 .replace('/etc/nginx/conf.d/melodee-proxy.inc', str(inc))
                 .replace('/etc/nginx/conf.d/melodee-streaming.inc', str(streaming))
+                .replace('/etc/nginx/melodee-auth-security-headers.conf', str(auth_headers))
                 .replace('/etc/nginx/tls/fullchain.pem', str(cert))
                 .replace('/etc/nginx/tls/privkey.pem', str(key))
                 .replace('listen 443 ssl;', 'listen 127.0.0.1:18443 ssl;'))
@@ -140,6 +163,152 @@ def check_nginx(required: bool) -> bool:
     return True
 
 
+def read_add_headers(path: Path) -> dict[str, str]:
+    """Map header name -> value for an nginx `add_header ... always` snippet."""
+    return {name: value for name, value in ADD_HEADER_RE.findall(path.read_text())}
+
+
+def check_auth_header_policy() -> list[str]:
+    """The composed edge must carry the Auth UI's reviewed header policy."""
+    problems = []
+    authoritative = read_add_headers(AUTH_HEADERS_AUTHORITATIVE)
+    vendored = read_add_headers(AUTH_HEADERS_VENDORED)
+    if not authoritative:
+        return [f'{AUTH_HEADERS_AUTHORITATIVE.relative_to(ROOT)} defines no add_header directives']
+    for name in REQUIRED_AUTH_HEADERS:
+        if name not in authoritative:
+            problems.append(f'authoritative Auth UI policy is missing {name}')
+        if name not in vendored:
+            problems.append(f'composed Auth UI edge is missing {name}; copy the reviewed policy')
+        elif vendored[name] != authoritative.get(name):
+            problems.append(f'{name} differs from the reviewed Auth UI policy')
+    for name in sorted(set(vendored) - set(authoritative)):
+        problems.append(f'composed Auth UI edge adds an unreviewed header: {name}')
+    csp = vendored.get('Content-Security-Policy', '')
+    if "'unsafe-eval'" in csp:
+        problems.append("Auth UI CSP must not allow 'unsafe-eval'")
+    if 'frame-ancestors' not in csp or "frame-ancestors 'none'" not in csp:
+        problems.append("Auth UI CSP must keep frame-ancestors 'none'")
+    if 'script-src' not in csp:
+        problems.append('Auth UI CSP must constrain script-src')
+    if 'https://accounts.google.com' not in csp:
+        problems.append('Auth UI CSP must keep the reviewed Google Identity Services origins')
+    permissions = vendored.get('Permissions-Policy', '')
+    if 'publickey-credentials-get' in permissions:
+        problems.append('Auth UI Permissions-Policy must not restrict publickey-credentials-get (WebAuthn passkeys)')
+    if 'camera=()' not in permissions or 'payment=()' not in permissions or 'usb=()' not in permissions:
+        problems.append('Auth UI Permissions-Policy must keep the reviewed feature restrictions')
+    for template, include in AUTH_CONFIGS:
+        text = template.read_text()
+        if f'include {include};' not in text.split('server {', 1)[-1].split('location', 1)[0]:
+            problems.append(f'{template.relative_to(ROOT)} must include the security headers at server level')
+        if text.count(f'include {include};') < 3:
+            problems.append(f'{template.relative_to(ROOT)} does not include the policy for its 404/error locations')
+    return problems
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def request(port: int, path: str) -> tuple[int, dict[str, str], bytes]:
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+    conn.request('GET', path)
+    response = conn.getresponse()
+    body = response.read()
+    headers = {key.lower(): value for key, value in response.getheaders()}
+    conn.close()
+    return response.status, headers, body
+
+
+def check_auth_headers_runtime(required: bool) -> bool:
+    """Run each Auth UI listener and assert headers on 200 and 404 responses."""
+    nginx = shutil.which('nginx')
+    if nginx is None:
+        print('NOT RUN: nginx unavailable; Auth UI response headers were not exercised.')
+        return not required
+    ok = True
+    for template, _include in AUTH_CONFIGS:
+        prefix = Path(tempfile.mkdtemp(prefix='melodee-auth-headers-'))
+        # A CI runner and a containerized nginx may use different worker uids;
+        # keep the disposable tree world-readable but never writable.
+        prefix.chmod(0o755)
+        process = None
+        try:
+            headers_file = prefix / 'melodee-security-headers.conf'
+            headers_file.write_text(AUTH_HEADERS_VENDORED.read_text())
+            headers_file.chmod(0o644)
+            document_root = prefix / 'html'
+            document_root.mkdir()
+            document_root.chmod(0o755)
+            (document_root / 'index.html').write_text('<!doctype html><title>auth</title>')
+            (document_root / 'index.html').chmod(0o644)
+            port = free_port()
+            server_block = substitute(template.read_text(), {'MELODEE_UI_PORT': str(port)})
+            server_block = (server_block
+                            .replace('/etc/nginx/melodee-security-headers.conf', str(headers_file))
+                            .replace('/etc/nginx/snippets/melodee-security-headers.conf', str(headers_file))
+                            .replace('root /usr/share/nginx/html;', f'root {document_root};')
+                            .replace('error_log /var/log/nginx/error.log crit;',
+                                     f'error_log {prefix}/auth-error.log crit;')
+                            .replace('listen ' + str(port) + ';', f'listen 127.0.0.1:{port};'))
+            config = prefix / 'auth.conf'
+            config.write_text(http_wrapper(prefix, 'auth-headers', server_block))
+            process = subprocess.Popen([nginx, '-e', str(prefix / 'auth-error.log'), '-c', str(config),
+                                        '-p', str(prefix), '-g', 'daemon off;'],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            deadline = time.time() + 10
+            while True:
+                if process.poll() is not None:
+                    print(f'FAIL: Auth UI nginx exited for {template.relative_to(ROOT)}:\n'
+                          f'{(process.stderr.read() if process.stderr else "").strip()}', file=sys.stderr)
+                    ok = False
+                    break
+                try:
+                    with socket.create_connection(('127.0.0.1', port), timeout=0.2):
+                        break
+                except OSError:
+                    if time.time() > deadline:
+                        print(f'FAIL: Auth UI nginx did not start for {template.relative_to(ROOT)}', file=sys.stderr)
+                        ok = False
+                        break
+                    time.sleep(0.05)
+            if not ok:
+                continue
+            for path, expected_status in (('/auth/login', 200), ('/index.html', 200),
+                                          ('/assets/missing.js', 404), ('/nope', 404),
+                                          ('/version.json', 404)):
+                status, headers, body = request(port, path)
+                if status != expected_status:
+                    print(f'FAIL: {template.relative_to(ROOT)} {path} returned {status}, '
+                          f'expected {expected_status}', file=sys.stderr)
+                    ok = False
+                    continue
+                if expected_status == 200 and b'<!doctype html>' not in body.lower():
+                    print(f'FAIL: {template.relative_to(ROOT)} {path} did not serve the index document',
+                          file=sys.stderr)
+                    ok = False
+                for name in REQUIRED_AUTH_HEADERS:
+                    if name.lower() not in headers:
+                        print(f'FAIL: {template.relative_to(ROOT)} {path} ({status}) is missing {name}; '
+                              'the policy must use `always` so errors and redirects carry it too',
+                              file=sys.stderr)
+                        ok = False
+            print(f'PASS: Auth UI response headers on 200/404 for {template.relative_to(ROOT)}.')
+        finally:
+            if process and process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            shutil.rmtree(prefix, ignore_errors=True)
+    return ok
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--require-nginx', action='store_true',
@@ -151,7 +320,15 @@ def main() -> int:
             print(f'FAIL: broken local link {source} -> {target}', file=sys.stderr)
         return 1
     print(f'PASS: local Markdown links ({len(markdown_files())} files).')
-    return 0 if check_nginx(args.require_nginx) else 1
+    policy_problems = check_auth_header_policy()
+    if policy_problems:
+        for problem in policy_problems:
+            print(f'FAIL: {problem}', file=sys.stderr)
+        return 1
+    print('PASS: composed Auth UI edge carries the reviewed security header policy.')
+    if not check_nginx(args.require_nginx):
+        return 1
+    return 0 if check_auth_headers_runtime(args.require_nginx) else 1
 
 
 if __name__ == '__main__':

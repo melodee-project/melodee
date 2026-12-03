@@ -80,7 +80,15 @@ async fn seed(pool: &PgPool, tracks: i64) -> u128 {
     .expect("releases");
     sqlx::query(AssertSqlSafe(format!(
         "INSERT INTO track (public_id, title, title_key) \
-         SELECT gen_random_uuid(), 'Search Track ' || g, 'search track ' || g \
+         SELECT gen_random_uuid(), \
+                CASE WHEN g % 997 = 0 THEN 'Love Song ' || g \
+                     WHEN g % 1013 = 0 THEN 'Café Münchén ' || g \
+                     WHEN g % 4999 = 0 THEN 'The Long And Winding Road Remastered ' || g \
+                     ELSE 'Search Track ' || g END, \
+                CASE WHEN g % 997 = 0 THEN 'love song ' || g \
+                     WHEN g % 1013 = 0 THEN 'café münchén ' || g \
+                     WHEN g % 4999 = 0 THEN 'the long and winding road remastered ' || g \
+                     ELSE 'search track ' || g END \
          FROM generate_series(1, {tracks}) g"
     )))
     .execute(pool)
@@ -101,6 +109,60 @@ fn percentile(values: &mut [f64], fraction: f64) -> f64 {
     values.sort_by(f64::total_cmp);
     let index = ((values.len() - 1) as f64 * fraction).round() as usize;
     values[index]
+}
+
+fn proc_value(key: &str) -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix(key))
+                .and_then(|line| line.split_whitespace().next())
+                .and_then(|value| value.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+fn cpu_ticks() -> u64 {
+    let fields: Vec<String> = std::fs::read_to_string("/proc/self/stat").map_or_else(
+        |_| Vec::new(),
+        |text| text.split_whitespace().map(str::to_owned).collect(),
+    );
+    let utime = fields
+        .get(13)
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    let stime = fields
+        .get(14)
+        .and_then(|v| v.parse::<u64>().ok())
+        .unwrap_or(0);
+    utime.saturating_add(stime)
+}
+
+/// Status-aware request for validation cases (empty/over-long query) where a
+/// deliberate 400 is the correct result, not a failure.
+async fn request_status(
+    client: &Client,
+    base: &str,
+    token: &str,
+    query: &str,
+) -> (u16, usize, f64) {
+    let started = Instant::now();
+    let response = client
+        .get(format!("{base}/api/v1/search"))
+        .bearer_auth(token)
+        .query(&[("q", query), ("limit", "25")])
+        .send()
+        .await;
+    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+    match response {
+        Ok(response) => {
+            let status = response.status().as_u16();
+            let bytes = response.text().await.map_or(0, |body| body.len());
+            (status, bytes, elapsed)
+        }
+        Err(_) => (0, 0, elapsed),
+    }
 }
 
 async fn request(
@@ -147,6 +209,10 @@ async fn main() {
         .clamp(1, MAX_TRACKS);
     let (admin, pool, database) = create_database().await;
     let seed_ms = seed(&pool, tracks).await;
+    sqlx::query("ANALYZE")
+        .execute(&pool)
+        .await
+        .expect("analyze");
     let account = PublicId::<melodee_domain::kind::Account>::generate();
     melodee_api::store::favorites::ensure_account(&pool, account, "Search Benchmark")
         .await
@@ -181,9 +247,19 @@ async fn main() {
     let client = Client::new();
     let queries = [
         ("rare", format!("Search Track {tracks}")),
+        ("rare-mid", format!("Search Track {}", tracks / 2)),
         ("high-frequency", "Search Track".to_owned()),
+        ("common-word", "Love Song".to_owned()),
         ("artist", format!("Search Artist {}", (tracks / 4).max(1))),
         ("release", format!("Search Release {}", (tracks / 4).max(1))),
+        ("prefix", format!("Search Track {}", tracks / 10)),
+        ("unicode", "Café Münchén".to_owned()),
+        ("accent-folded", "cafe munchen".to_owned()),
+        ("long", "a".repeat(180)),
+        (
+            "multiword",
+            "the long and winding road remastered".to_owned(),
+        ),
         ("miss", "zzzz-no-result".to_owned()),
         ("apostrophe", "Hoppípolla 'live'".to_owned()),
     ];
@@ -224,6 +300,79 @@ async fn main() {
             }),
         );
     }
+    // Empty and over-long terms must be rejected with 400, not scanned.
+    let mut validation = serde_json::Map::new();
+    for (label, query) in [
+        ("empty", String::new()),
+        ("blank", "   ".to_owned()),
+        ("over-long", "a".repeat(201)),
+    ] {
+        let (status, bytes, ms) = request_status(&client, &base, &token, &query).await;
+        validation.insert(
+            label.to_owned(),
+            json!({"status": status, "bytes": bytes, "ms": ms}),
+        );
+    }
+    // Query plans for the three native search shapes (prefix, substring, unicode).
+    let plan_sql = "EXPLAIN (ANALYZE, BUFFERS) SELECT public_id, title, duration_ms, favorite, title_key, rank FROM ( \
+           SELECT t.public_id, t.title, a.duration_ms, \
+                  EXISTS (SELECT 1 FROM track_favorite f \
+                          WHERE f.track_id = t.id AND f.account_id = $9) AS favorite, \
+                  t.title_key, t.id, \
+                  CASE WHEN t.title_key = $1 THEN 0 \
+                       WHEN t.title_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
+           FROM track t LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
+           WHERE t.retired_at IS NULL \
+             AND (t.title_key = $1 OR t.title_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND t.title_key LIKE $4 ESCAPE '\\')) \
+         ) x \
+         WHERE ($5::int IS NULL OR (rank, title_key COLLATE \"C\", public_id) > ($5, $6::text COLLATE \"C\", $7::uuid)) \
+         ORDER BY rank, title_key COLLATE \"C\", public_id LIMIT $8";
+    let account_key: i64 = sqlx::query_scalar("SELECT id FROM account WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .expect("account key");
+    let mut plans = serde_json::Map::new();
+    for (label, key, prefix, allow_substring) in [
+        (
+            "prefix",
+            format!("search track {}", tracks / 10),
+            format!("search track {}%", tracks / 10),
+            true,
+        ),
+        (
+            "substring",
+            "search track".to_owned(),
+            "search track%".to_owned(),
+            true,
+        ),
+        (
+            "unicode",
+            "café münchén".to_owned(),
+            "café münchén%".to_owned(),
+            true,
+        ),
+    ] {
+        let pattern = format!("%{key}%");
+        let rows: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(plan_sql.to_owned()))
+            .bind(&key)
+            .bind(&prefix)
+            .bind(allow_substring)
+            .bind(&pattern)
+            .bind(None::<i32>)
+            .bind(None::<String>)
+            .bind(None::<sqlx::types::Uuid>)
+            .bind(25_i64)
+            .bind(account_key)
+            .fetch_all(&pool)
+            .await
+            .expect("search plan");
+        plans.insert(
+            label.to_owned(),
+            json!(rows.into_iter().map(|(line,)| line).collect::<Vec<_>>()),
+        );
+    }
     // Bounded concurrent high-frequency throughput.
     let started = Instant::now();
     let outcomes: Vec<Result<usize, String>> = futures_util::stream::iter(0..200)
@@ -248,6 +397,11 @@ async fn main() {
             "tracks": tracks,
             "seedMs": seed_ms,
             "queries": results,
+            "validation": validation,
+            "plans": plans,
+            "rssKb": proc_value("VmRSS:"),
+            "peakRssKb": proc_value("VmHWM:"),
+            "processCpuTicks": cpu_ticks(),
             "concurrentRequests": outcomes.len(),
             "concurrentFailures": failures.len(),
             "concurrentFailureSamples": failures.iter().take(3).collect::<Vec<_>>(),

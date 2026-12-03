@@ -2,7 +2,7 @@
 
 `melodee admin` is the scriptable administrative surface over the published
 native API. It never accesses PostgreSQL or media volumes directly. Every one of
-the **76** administrative operations in the pinned 1.0.1 contract has a reviewed
+the **89** administrative operations in the pinned 1.1.0 contract has a reviewed
 command path; `melodee admin coverage` is the authoritative offline matrix
 ([committed copy](../design/C6-COVERAGE.md)).
 
@@ -13,7 +13,7 @@ Administrative access needs both a credential scope and an account capability:
 | Scope | Typical commands | Capability |
 |---|---|---|
 | `reporting.read` | `admin reports ...`, snapshot list/show | `admin_reports` |
-| `operations.read` | job controls/schedules/events (job inventory is interactive-only), storage volumes/assets/inbound, provider circuits, metrics, account inventory | `admin_jobs`, `admin_storage`, `admin_accounts` |
+| `operations.read` | job controls/schedules/events/collection, storage volumes/assets/inbound, provider circuits, metrics, account inventory | `admin_jobs`, `admin_storage`, `admin_accounts` |
 | `operations.write` | job cancel/retry/progress/run-due/enqueue-ingest/enqueue-normalize, storage moves/quarantine, report capture, circuit reset, account status/capabilities/sessions | corresponding admin capability |
 | `catalog.admin.read` | reviews/review evidence, locks, track quality, legacy fields, quality calibration | `admin_catalog` |
 | `catalog.admin.write` | aliases, locks, corrections import, classification, merge/split, artwork mutation, editorial genres | `admin_catalog` |
@@ -113,20 +113,33 @@ melodee admin accounts revoke-sessions <account-id> --yes
 
 melodee admin metrics            # Prometheus text on stdout
 melodee admin notifications list
-melodee admin notifications test --yes   # interactive session required
+melodee admin notifications test --yes   # operations.write + admin_jobs
 ```
 
-`admin jobs list`, `admin notifications list` and `admin notifications test`
-require an interactive session (the 1.0.1 transport excludes the job-inventory
-and delivery-notification routes from scoped automation). Account status changes
-are guarded by the server (`409 cannot_change_own_status`,
+`admin jobs list` requires `operations.read` (plus the `admin_jobs` capability);
+`admin notifications list` and `admin notifications test` require
+`operations.read`/`operations.write` plus the `admin_jobs` capability. Account
+status changes are guarded by the server (`409 cannot_change_own_status`,
 `409 last_account_administrator`); these are not retried. Disabling an account
 revokes its sessions and automation credentials immediately. `admin metrics`
-requires `operations.read` automation or the `admin_jobs` capability. The
-delivery-notification routes are restricted to an interactive session by the
-1.0.1 transport even though they carry the administrative tag; the CLI surfaces
-`INTERACTIVE_SESSION_REQUIRED` rather than pretending an automation credential
-works.
+requires `operations.read` automation or the `admin_jobs` capability.
+
+## Catalog editing, invitations and the merge journal
+
+`admin catalog vocabulary` returns the server-owned Artist kinds, Release
+classifications and credit roles. `admin catalog artist|release|track update`
+sends an optimistic-concurrency edit body with `--revision`; `admin catalog
+track credits` replaces the structured credit array from a validated JSON file.
+`admin catalog merges` and `merge-show` expose the merge journal and its
+recoverable detail. All mutations require `--yes` and the appropriate
+`catalog.admin.write` scope plus `admin_catalog` capability.
+
+Account invitations use `admin accounts invitations`, `invite` and
+`cancel-invitation`. The create response contains a one-time enrollment token:
+the CLI writes the complete response to the private `--out` file (mode 0600) and
+prints only redacted metadata, never the token. The invitee completes the flow
+with the non-administrative `auth accept-invitation --invitation-token-file`,
+which stores a rotating native session in the OS credential store.
 
 ## Catalog administration
 

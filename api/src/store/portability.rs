@@ -19,6 +19,7 @@
 //! * historical summaries are a separate fact from dated events and are never
 //!   expanded into synthetic events or added to per-event counts.
 
+use futures_util::TryStreamExt;
 use melodee_domain::ids::TrackId;
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
@@ -26,6 +27,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
+use tokio::sync::mpsc;
 
 use super::StoreError;
 
@@ -1191,6 +1193,7 @@ pub async fn apply(
     expected_revision: i64,
     limit: u32,
     now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<ApplyOutcome, StoreError> {
     let batch = limit.clamp(1, MAX_BATCH);
     let mut tx = pool.begin().await?;
@@ -1228,6 +1231,10 @@ pub async fn apply(
     .bind(i64::from(batch))
     .fetch_all(&mut *tx)
     .await?;
+    // A batch may only begin while this attempt still owns the job.
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut tx).await?;
+    }
     tx.commit().await?;
 
     let account_public: (Uuid,) = sqlx::query_as("SELECT public_id FROM account WHERE id = $1")
@@ -1244,6 +1251,11 @@ pub async fn apply(
     let mut conflicts_now = 0_i32;
     let mut last_ordinal = 0_i32;
     for (item_id, ordinal, kind, target_track, payload) in &items {
+        if let Some(fence) = attempt
+            && !fence.is_current(pool).await?
+        {
+            return Err(StoreError::StaleAttempt);
+        }
         last_ordinal = *ordinal;
         let value: serde_json::Value = serde_json::from_str(payload)
             .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
@@ -1287,6 +1299,7 @@ pub async fn apply(
     let remaining = i32::try_from(remaining.0).unwrap_or(i32::MAX);
     let new_revision = expected_revision + 1;
     let status = if remaining == 0 { "applied" } else { "preview" };
+    let mut finalize = pool.begin().await?;
     sqlx::query(
         "UPDATE user_state_import SET cursor_ordinal = GREATEST(cursor_ordinal, $2), \
                 applied_count = applied_count + $3, conflict_count = conflict_count + $4, \
@@ -1302,8 +1315,12 @@ pub async fn apply(
     .bind(conflicts_now)
     .bind(status)
     .bind(millis(now))
-    .execute(pool)
+    .execute(&mut *finalize)
     .await?;
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut finalize).await?;
+    }
+    finalize.commit().await?;
     Ok(ApplyOutcome {
         status: status.to_owned(),
         applied_now,
@@ -1660,43 +1677,137 @@ async fn apply_playlist(
     Ok(Some(format!("playlist {public} created")))
 }
 
-/// Export the account's portable state.
+/// Hard cap on rows read for one export.
+///
+/// Stream one account's complete portable state as a bounded JSON document.
+///
+/// Rows are fetched and serialized incrementally inside a repeatable-read,
+/// read-only transaction, so the exported document is a consistent snapshot and
+/// application memory is bounded by one row plus a small send buffer. The wire
+/// format is unchanged: `{"document":{...},"digest":"<sha256 of document bytes>"}`.
+/// A disconnected client drops the receiver; the producer stops, the transaction
+/// rolls back and the database connection is released.
 ///
 /// # Errors
-/// Returns [`StoreError`] for database failure.
-#[allow(clippy::too_many_lines)] // one consistent export document
-pub async fn export(
+/// Returns a human-readable error when the database fails or the client goes
+/// away. The error is delivered through the stream when headers were already
+/// sent, so an interrupted export is visibly truncated rather than complete.
+#[allow(clippy::too_many_lines)] // one linear streaming document writer
+pub async fn stream_export(
     pool: &PgPool,
     account: Uuid,
     instance: &str,
     now: Timestamp,
-) -> Result<(UserStateDocument, String), StoreError> {
-    let account_key = account_key(pool, account).await?;
-    let favorites: Vec<(Uuid, i64)> = sqlx::query_as(
+    tx: mpsc::Sender<Result<Vec<u8>, String>>,
+) -> Result<(), String> {
+    let account_key = account_key(pool, account)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut transaction = pool.begin().await.map_err(|error| error.to_string())?;
+    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        .execute(&mut *transaction)
+        .await
+        .map_err(|error| error.to_string())?;
+    let mut writer = ExportWriter::new(tx);
+    writer.write_raw(b"{\"document\":").await?;
+    writer.write_doc(b"{\"schema\":").await?;
+    writer.write_doc_value(&SCHEMA).await?;
+    writer.write_doc(b",\"source\":").await?;
+    writer
+        .write_doc_value(&SourceRef {
+            namespace: "melodee-native".to_owned(),
+            instance: instance.to_owned(),
+            exported_at_millis: millis(now),
+        })
+        .await?;
+
+    // Favorites.
+    writer.write_doc(b",\"favorites\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
         "SELECT t.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint \
          FROM track_favorite f JOIN track t ON t.id = f.track_id \
          WHERE f.account_id = $1 ORDER BY f.favorited_at, f.track_id",
     )
     .bind(account_key)
-    .fetch_all(pool)
-    .await?;
-    let ratings: Vec<(Uuid, i16, i64)> = sqlx::query_as(
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((track, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&FavoriteDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                favorited_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Ratings.
+    writer.write_doc(b"],\"ratings\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i16, i64)>(
         "SELECT t.public_id, r.rating, (EXTRACT(EPOCH FROM r.rated_at) * 1000)::bigint \
          FROM track_rating r JOIN track t ON t.id = r.track_id \
          WHERE r.account_id = $1 ORDER BY r.rated_at, r.track_id",
     )
     .bind(account_key)
-    .fetch_all(pool)
-    .await?;
-    let dislikes: Vec<(Uuid, i64)> = sqlx::query_as(
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((track, rating, at)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&RatingDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                rating,
+                rated_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Dislikes.
+    writer.write_doc(b"],\"dislikes\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
         "SELECT t.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint \
          FROM track_dislike d JOIN track t ON t.id = d.track_id \
          WHERE d.account_id = $1 ORDER BY d.disliked_at, d.track_id",
     )
     .bind(account_key)
-    .fetch_all(pool)
-    .await?;
-    let events: Vec<(String, String, Uuid, i64, i64, String, String)> = sqlx::query_as(
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((track, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&DislikeDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                disliked_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // History events.
+    writer.write_doc(b"],\"history\":{\"events\":[").await?;
+    let mut rows = sqlx::query_as::<_, (String, String, Uuid, i64, i64, String, String)>(
         "SELECT e.event_namespace, e.event_value, t.public_id, \
                 (EXTRACT(EPOCH FROM e.occurred_at) * 1000)::bigint, e.played_ms, \
                 e.playback_source, e.qualification \
@@ -1705,59 +1816,128 @@ pub async fn export(
          ORDER BY e.occurred_at, e.id",
     )
     .bind(account.to_string())
-    .fetch_all(pool)
-    .await?;
-    let summaries: Vec<(Uuid, i64, i64, Option<i64>)> = sqlx::query_as(
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((namespace, value, track, occurred, played, source, qualification)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&HistoryEventDoc {
+                id: format!("{namespace}:{value}"),
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                occurred_at_millis: occurred,
+                played_ms: u64::try_from(played).unwrap_or_default(),
+                source: Some(source),
+                qualification: Some(qualification),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // History summaries.
+    writer.write_doc(b"],\"summaries\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64, i64, Option<i64>)>(
         "SELECT t.public_id, s.play_count, s.played_ms, \
                 (EXTRACT(EPOCH FROM s.last_played_at) * 1000)::bigint \
          FROM historical_play_summary s JOIN track t ON t.id = s.track_id \
          WHERE s.account_id = $1 ORDER BY s.play_count DESC, t.id",
     )
     .bind(account_key)
-    .fetch_all(pool)
-    .await?;
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((track, count, played, last)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&HistorySummaryDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                play_count: count,
+                played_ms: Some(played),
+                last_played_at_millis: last,
+            })
+            .await?;
+    }
+    drop(rows);
+    writer.write_doc(b"]},\"playlists\":[").await?;
+
+    // Playlists (entry rows are streamed; the playlist list itself is bounded).
     let playlists: Vec<RawPlaylist> = sqlx::query_as(
         "SELECT public_id, title, description, kind, visibility, mql_query, \
-                    to_char(concert_date, 'YYYY-MM-DD') \
-             FROM playlist WHERE account_id = $1 AND retired_at IS NULL ORDER BY id",
+                to_char(concert_date, 'YYYY-MM-DD') \
+         FROM playlist WHERE account_id = $1 AND retired_at IS NULL ORDER BY id",
     )
     .bind(account_key)
-    .fetch_all(pool)
-    .await?;
-    let mut playlist_docs = Vec::with_capacity(playlists.len());
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?;
+    let mut first_playlist = true;
     for (public, title, description, kind, visibility, mql_query, concert_date) in playlists {
-        let entries: Vec<(Uuid, Option<String>, Option<String>)> = sqlx::query_as(
-            "SELECT t.public_id, e.section, e.note FROM playlist_entry e \
-             JOIN track t ON t.id = e.track_id WHERE e.playlist_id = \
-                (SELECT id FROM playlist WHERE public_id = $1) ORDER BY e.position",
-        )
-        .bind(public)
-        .fetch_all(pool)
-        .await?;
+        if !first_playlist {
+            writer.write_doc(b",").await?;
+        }
+        first_playlist = false;
+        writer.write_doc(b"{\"id\":").await?;
+        writer.write_doc_value(&Some(public.to_string())).await?;
+        writer.write_doc(b",\"title\":").await?;
+        writer.write_doc_value(&title).await?;
+        writer.write_doc(b",\"description\":").await?;
+        writer.write_doc_value(&description).await?;
+        writer.write_doc(b",\"kind\":").await?;
+        writer.write_doc_value(&kind).await?;
+        writer.write_doc(b",\"visibility\":").await?;
+        writer.write_doc_value(&Some(visibility)).await?;
+        writer.write_doc(b",\"mqlQuery\":").await?;
+        writer.write_doc_value(&mql_query).await?;
         let concert: Option<(Option<Uuid>, Option<String>, Option<String>)> = sqlx::query_as(
             "SELECT a.public_id, p.concert_venue, p.concert_city FROM playlist p \
              LEFT JOIN artist a ON a.id = p.concert_artist_id WHERE p.public_id = $1",
         )
         .bind(public)
-        .fetch_optional(pool)
-        .await?;
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(|error| error.to_string())?;
         let concert = concert.map(|(artist, venue, city)| ConcertDoc {
             artist_id: artist.map(|id| id.to_string()),
-            date: concert_date.clone(),
+            date: concert_date,
             venue,
             city,
         });
-        playlist_docs.push(PlaylistDoc {
-            id: Some(public.to_string()),
-            title,
-            description,
-            kind,
-            visibility: Some(visibility),
-            mql_query,
-            concert,
-            entries: entries
-                .into_iter()
-                .map(|(track, section, note)| PlaylistEntryDoc {
+        writer.write_doc(b",\"concert\":").await?;
+        writer.write_doc_value(&concert).await?;
+        writer.write_doc(b",\"entries\":[").await?;
+        let mut entries = sqlx::query_as::<_, (Uuid, Option<String>, Option<String>)>(
+            "SELECT t.public_id, e.section, e.note FROM playlist_entry e \
+             JOIN track t ON t.id = e.track_id WHERE e.playlist_id = \
+                (SELECT id FROM playlist WHERE public_id = $1) ORDER BY e.position",
+        )
+        .bind(public)
+        .fetch(&mut *transaction);
+        let mut first_entry = true;
+        while let Some((track, section, note)) = entries
+            .try_next()
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            if !first_entry {
+                writer.write_doc(b",").await?;
+            }
+            first_entry = false;
+            writer
+                .write_doc_value(&PlaylistEntryDoc {
                     track: TrackRefDoc {
                         track_id: Some(track.to_string()),
                         ..TrackRefDoc::default()
@@ -1765,9 +1945,14 @@ pub async fn export(
                     section,
                     note,
                 })
-                .collect(),
-        });
+                .await?;
+        }
+        drop(entries);
+        writer.write_doc(b"]}").await?;
     }
+
+    // Preferences.
+    writer.write_doc(b"],\"preferences\":").await?;
     let preference: Option<(bool, bool, bool, Vec<String>)> = sqlx::query_as(
         "SELECT p.autoplay_enabled, p.prefer_lossless, p.scrobble_enabled, \
                 COALESCE((SELECT array_agg(g.name ORDER BY g.id3_index) \
@@ -1776,91 +1961,88 @@ pub async fn export(
          FROM account_listener_preference p WHERE p.account_id = $1",
     )
     .bind(account_key)
-    .fetch_optional(pool)
-    .await?;
-    let document = UserStateDocument {
-        schema: SCHEMA.to_owned(),
-        source: SourceRef {
-            namespace: "melodee-native".to_owned(),
-            instance: instance.to_owned(),
-            exported_at_millis: millis(now),
-        },
-        favorites: favorites
-            .into_iter()
-            .map(|(track, at)| FavoriteDoc {
-                track: TrackRefDoc {
-                    track_id: Some(track.to_string()),
-                    ..TrackRefDoc::default()
-                },
-                favorited_at_millis: Some(at),
-            })
-            .collect(),
-        ratings: ratings
-            .into_iter()
-            .map(|(track, rating, at)| RatingDoc {
-                track: TrackRefDoc {
-                    track_id: Some(track.to_string()),
-                    ..TrackRefDoc::default()
-                },
-                rating,
-                rated_at_millis: Some(at),
-            })
-            .collect(),
-        dislikes: dislikes
-            .into_iter()
-            .map(|(track, at)| DislikeDoc {
-                track: TrackRefDoc {
-                    track_id: Some(track.to_string()),
-                    ..TrackRefDoc::default()
-                },
-                disliked_at_millis: Some(at),
-            })
-            .collect(),
-        history: HistoryDoc {
-            events: events
-                .into_iter()
-                .map(
-                    |(namespace, value, track, at, played, source, qualification)| {
-                        HistoryEventDoc {
-                            id: format!("{namespace}:{value}"),
-                            track: TrackRefDoc {
-                                track_id: Some(track.to_string()),
-                                ..TrackRefDoc::default()
-                            },
-                            occurred_at_millis: at,
-                            played_ms: u64::try_from(played).unwrap_or(0),
-                            source: Some(source),
-                            qualification: Some(qualification),
-                        }
-                    },
-                )
-                .collect(),
-            summaries: summaries
-                .into_iter()
-                .map(|(track, play_count, played_ms, last)| HistorySummaryDoc {
-                    track: TrackRefDoc {
-                        track_id: Some(track.to_string()),
-                        ..TrackRefDoc::default()
-                    },
-                    play_count,
-                    played_ms: Some(played_ms),
-                    last_played_at_millis: last,
-                })
-                .collect(),
-        },
-        playlists: playlist_docs,
-        preferences: preference.map(|(autoplay, lossless, scrobble, genres)| PreferencesDoc {
-            autoplay_enabled: autoplay,
-            prefer_lossless: lossless,
-            scrobble_enabled: scrobble,
-            excluded_genres: genres,
-        }),
-    };
-    let digest = digest_bytes(
-        &serde_json::to_vec(&document)
-            .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-    );
-    Ok((document, digest))
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(|error| error.to_string())?;
+    let preferences = preference.map(|(autoplay, lossless, scrobble, excluded)| PreferencesDoc {
+        autoplay_enabled: autoplay,
+        prefer_lossless: lossless,
+        scrobble_enabled: scrobble,
+        excluded_genres: excluded,
+    });
+    writer.write_doc_value(&preferences).await?;
+    writer.write_doc(b"}").await?;
+    writer.finish().await?;
+    transaction
+        .commit()
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+struct ExportWriter {
+    buffer: Vec<u8>,
+    hasher: Sha256,
+    tx: mpsc::Sender<Result<Vec<u8>, String>>,
+}
+
+impl ExportWriter {
+    fn new(tx: mpsc::Sender<Result<Vec<u8>, String>>) -> Self {
+        Self {
+            buffer: Vec::with_capacity(64 * 1024),
+            hasher: Sha256::new(),
+            tx,
+        }
+    }
+
+    async fn write_raw(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.buffer.extend_from_slice(bytes);
+        self.maybe_flush().await
+    }
+
+    async fn write_doc(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.hasher.update(bytes);
+        self.buffer.extend_from_slice(bytes);
+        self.maybe_flush().await
+    }
+
+    async fn write_doc_value<T: Serialize>(&mut self, value: &T) -> Result<(), String> {
+        let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+        self.write_doc(&bytes).await
+    }
+
+    async fn maybe_flush(&mut self) -> Result<(), String> {
+        if self.buffer.len() >= 64 * 1024 {
+            self.flush().await?;
+        }
+        Ok(())
+    }
+
+    async fn flush(&mut self) -> Result<(), String> {
+        if self.buffer.is_empty() {
+            return Ok(());
+        }
+        let chunk = std::mem::take(&mut self.buffer);
+        self.tx
+            .send(Ok(chunk))
+            .await
+            .map_err(|_| "export client disconnected".to_owned())
+    }
+
+    async fn finish(mut self) -> Result<(), String> {
+        self.flush().await?;
+        let digest = self.hasher.finalize();
+        let mut hex = String::with_capacity(64);
+        for byte in digest {
+            use core::fmt::Write;
+            let _ = write!(hex, "{byte:02x}");
+        }
+        let suffix = format!(",\"digest\":\"{hex}\"}}");
+        self.tx
+            .send(Ok(suffix.into_bytes()))
+            .await
+            .map_err(|_| "export client disconnected".to_owned())
+    }
 }
 
 /// List unresolved legacy references for an account.
@@ -1977,7 +2159,7 @@ pub async fn apply_to_completion(
                 applied_total: summary.applied_count,
             });
         }
-        let outcome = apply(pool, plan, summary.plan_revision, batch, now).await?;
+        let outcome = apply(pool, plan, summary.plan_revision, batch, now, None).await?;
         if outcome.status == "applied" {
             return Ok(outcome);
         }

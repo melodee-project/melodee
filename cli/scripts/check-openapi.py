@@ -7,12 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ARTIFACT = ROOT / "contracts/openapi/v1/openapi.json"
-EXPECTED_SHA256 = "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
-EXPECTED_VERSION = "1.0.1"
-EXPECTED_PATHS = 159
-EXPECTED_OPERATIONS = 183
-EXPECTED_ADMIN_OPERATIONS = 76
-EXPECTED_SCHEMAS = 214
+PROVENANCE = ROOT / "contracts/openapi/PROVENANCE.json"
 EXPECTED_MAJOR = 1
 REQUIRED_OPERATIONS = {
     "healthz",
@@ -152,15 +147,25 @@ def main():
     if len(sys.argv) != 1:
         print("usage: check-openapi.py", file=sys.stderr)
         return 2
+    if not PROVENANCE.is_file():
+        fail("contracts/openapi/PROVENANCE.json is missing; run `make contracts-generate`")
+    provenance = json.loads(PROVENANCE.read_text(encoding="utf-8"))
+    expected_sha256 = provenance.get("artifactSha256")
+    expected_version = provenance.get("contractVersion")
+    surface = provenance.get("surface") or {}
+    expected_paths = surface.get("paths")
+    expected_operations = surface.get("operations")
+    expected_admin = surface.get("administrativeOperations")
+    expected_schemas = surface.get("schemas")
     bytes_ = ARTIFACT.read_bytes()
     digest = hashlib.sha256(bytes_).hexdigest()
-    if digest != EXPECTED_SHA256:
+    if digest != expected_sha256:
         fail(f"vendored artifact SHA-256 drifted: {digest}")
     document = json.loads(bytes_)
     if document.get("openapi") != "3.1.0":
         fail("artifact is not OpenAPI 3.1.0")
     version = document.get("info", {}).get("version")
-    if version != EXPECTED_VERSION:
+    if version != expected_version:
         fail(f"unexpected contract version {version!r}")
     raw_major = document.get("x-melodee-api-major")
     try:
@@ -198,14 +203,14 @@ def main():
             )[0] == "admin":
                 admin_count += 1
     schemas = document.get("components", {}).get("schemas", {})
-    if len(paths) != EXPECTED_PATHS:
-        fail(f"expected {EXPECTED_PATHS} paths, found {len(paths)}")
-    if len(operations) != EXPECTED_OPERATIONS:
-        fail(f"expected {EXPECTED_OPERATIONS} operations, found {len(operations)}")
-    if admin_count != EXPECTED_ADMIN_OPERATIONS:
-        fail(f"expected {EXPECTED_ADMIN_OPERATIONS} admin operations, found {admin_count}")
-    if len(schemas) != EXPECTED_SCHEMAS:
-        fail(f"expected {EXPECTED_SCHEMAS} schemas, found {len(schemas)}")
+    if len(paths) != expected_paths:
+        fail(f"expected {expected_paths} paths, found {len(paths)}")
+    if len(operations) != expected_operations:
+        fail(f"expected {expected_operations} operations, found {len(operations)}")
+    if admin_count != expected_admin:
+        fail(f"expected {expected_admin} admin operations, found {admin_count}")
+    if len(schemas) != expected_schemas:
+        fail(f"expected {expected_schemas} schemas, found {len(schemas)}")
     missing = sorted(REQUIRED_OPERATIONS - set(operations))
     if missing:
         fail(f"missing required operations: {', '.join(missing)}")
@@ -226,6 +231,10 @@ def main():
         "operations.write",
         "catalog.admin.read",
         "catalog.admin.write",
+        "providers.read",
+        "providers.write",
+        "listener.read",
+        "listener.write",
     ]:
         fail(f"automation scope enum drifted: {scopes!r}")
     ingestion_report = document["paths"]["/api/v1/admin/reports/ingestion"]["get"]

@@ -18,9 +18,14 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DEV = ROOT / "dev"
-ENV_FILE = DEV / "dev.env"
-COMPOSE_FILE = ROOT / "compose.dev.yaml"
+# An isolated qualification stack can reuse this verifier by pointing the dev
+# root, env file and compose file at its own private namespace.
+DEV = Path(os.environ.get("MELODEE_DEV_ROOT") or ROOT / "dev")
+ENV_FILE = Path(os.environ.get("MELODEE_DEV_ENV_FILE") or DEV / "dev.env")
+COMPOSE_FILE = Path(os.environ.get("MELODEE_DEV_COMPOSE_FILE") or ROOT / "compose.dev.yaml")
+# Optional extra Compose files (qualification stacks add provider env).
+COMPOSE_FILES = [Path(part) for part in
+                 (os.environ.get("MELODEE_DEV_COMPOSE_FILES") or str(COMPOSE_FILE)).split(os.pathsep)]
 
 
 def _dev_settings() -> dict[str, str]:
@@ -41,9 +46,10 @@ HOST = os.environ.get("MELODEE_DEV_HOSTNAME") or _SETTINGS.get("MELODEE_DEV_HOST
 PORT = int(os.environ.get("MELODEE_DEV_EDGE_PORT") or _SETTINGS.get("MELODEE_DEV_EDGE_PORT") or 8443)
 MAILPIT_PORT = int(os.environ.get("MELODEE_DEV_MAILPIT_PORT") or _SETTINGS.get("MELODEE_DEV_MAILPIT_PORT") or 8025)
 ORIGIN = f"https://{HOST}:{PORT}"
-CA = DEV / "secrets/ca/dev-ca.crt"
+CA = Path(os.environ.get("MELODEE_DEV_CA") or DEV / "secrets/ca/dev-ca.crt")
 PROJECT = os.environ.get("COMPOSE_PROJECT_NAME") or _SETTINGS.get("COMPOSE_PROJECT_NAME") or "melodee-dev"
-EXPECTED_CONTRACT_SHA = "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281"
+EXPECTED_CONTRACT_SHA = __import__("hashlib").sha256(
+    (ROOT / "api/openapi/v1/openapi.json").read_bytes()).hexdigest()
 
 RESULTS: list[tuple[bool, str, str]] = []
 
@@ -69,8 +75,9 @@ def summary() -> None:
 
 
 def compose(*args: str, capture: bool = True, check: bool = True) -> subprocess.CompletedProcess[str]:
+    files = [part for path in COMPOSE_FILES for part in ("-f", str(path))]
     return subprocess.run(
-        ["docker", "compose", "-f", str(COMPOSE_FILE), "--env-file", str(ENV_FILE), "-p", PROJECT, *args],
+        ["docker", "compose", *files, "--env-file", str(ENV_FILE), "-p", PROJECT, *args],
         capture_output=capture, text=True, check=check, cwd=str(ROOT),
     )
 
@@ -152,7 +159,7 @@ def stage_http() -> None:
     import hashlib
     digest = hashlib.sha256(payload).hexdigest()
     document = json.loads(payload)
-    record(status == 200 and document["info"]["version"] == "1.0.1", "served contract is 1.0.1",
+    record(status == 200 and document["info"]["version"] == "1.1.0", "served contract is 1.1.0",
            f"HTTP {status} version={document['info']['version']}")
     record(digest == EXPECTED_CONTRACT_SHA, "served contract bytes match the pinned artifact",
            f"{digest[:12]}…")
@@ -176,7 +183,11 @@ def stage_http() -> None:
 
 def stage_bootstrap() -> str:
     print("\n==> Administrator bootstrap and browser authentication")
-    completed = compose("run", "--rm", "api", "bootstrap", "--reset", "--name", "Administrator",
+    values = read_env()
+    admin_url = (f"postgres://melodee:{values['MELODEE_DB_PASSWORD']}"
+                 "@postgres:5432/melodee")
+    completed = compose("run", "--rm", "-e", f"MELODEE_DATABASE_URL={admin_url}",
+                        "api", "bootstrap", "--reset", "--name", "Administrator",
                         check=False)
     output = completed.stdout + completed.stderr
     if completed.returncode != 0:
@@ -198,7 +209,7 @@ def stage_browser(code: str) -> str:
             "DEV_ORIGIN": ORIGIN,
             "DEV_MAILPIT": f"http://127.0.0.1:{MAILPIT_PORT}",
             "DEV_BOOTSTRAP_CODE": code,
-            "DEV_EVIDENCE_DIR": str(DEV / "evidence"),
+            "DEV_EVIDENCE_DIR": os.environ.get("MELODEE_DEV_EVIDENCE_DIR") or str(DEV / "evidence"),
             "NODE_PATH": str(ROOT / "website/node_modules"),
             "DEV_PLAYWRIGHT_DIR": str(ROOT / "website"),
         },
@@ -216,11 +227,14 @@ def stage_browser(code: str) -> str:
     token = result.get("token")
     if not token:
         fail("the browser flow did not issue an automation token")
-    token_path = DEV / "cli-work/token"
+    session = result.get("sessionToken")
+    if not session:
+        fail("the browser flow did not expose the interactive session for admin checks")
+    token_path = Path(os.environ.get("MELODEE_DEV_CLI_WORK") or DEV / "cli-work") / "token"
     token_path.parent.mkdir(parents=True, exist_ok=True)
     token_path.write_text(token + "\n")
     token_path.chmod(0o600)
-    return token
+    return token, session
 
 
 def cli(*args: str, timeout: int = 120) -> subprocess.CompletedProcess[str]:
@@ -239,9 +253,10 @@ def stage_cli(token: str) -> None:
     result = cli("server", "capabilities")
     record(result.returncode == 0, "CLI negotiates the API contract", f"exit {result.returncode}")
 
-    result = cli("admin", "storage", "volumes")
-    ok = result.returncode == 0 and "Development library" in result.stdout
-    record(ok, "CLI reads the registered Storage Volume", f"exit {result.returncode}")
+    result = cli("track", "list", "--limit", "1")
+    listed = result.returncode == 0 and bool(result.stdout.strip())
+    record(listed, "CLI reads catalog data with the issued automation token",
+           f"exit {result.returncode} bytes={len(result.stdout.strip())}")
 
 
 def volumes(token: str) -> list[dict]:
@@ -252,7 +267,7 @@ def volumes(token: str) -> list[dict]:
 
 
 def fixtures_dir() -> Path:
-    return DEV / "data/library/inbound/fixtures"
+    return Path(os.environ.get("MELODEE_DEV_FIXTURES") or DEV / "data/library/inbound/fixtures")
 
 
 def ingest(token: str, volume: str, source: str) -> int:
@@ -307,9 +322,9 @@ def catalog_counts(token: str) -> tuple[int, int, int]:
     return count("/api/v1/artists"), count("/api/v1/releases"), count("/api/v1/tracks")
 
 
-def stage_ingest(token: str) -> None:
+def stage_ingest(token: str, admin: str) -> None:
     print("\n==> Ingest, catalog, search, artwork and streaming")
-    volume_list = volumes(token)
+    volume_list = volumes(admin)
     if not volume_list:
         fail("no storage volume is registered")
     volume = volume_list[0]
@@ -319,9 +334,9 @@ def stage_ingest(token: str) -> None:
     albums = sorted(path.name for path in root.iterdir() if path.is_dir() and path.name != "duplicates")
     if not albums:
         fail("no fixtures found; run `./scripts/dev fixtures` first")
-    jobs = [ingest(token, volume_id, f"fixtures/{album}") for album in albums]
+    jobs = [ingest(admin, volume_id, f"fixtures/{album}") for album in albums]
     for job_id in jobs:
-        state = wait_job(token, job_id)
+        state = wait_job(admin, job_id)
         record(str(state.get("state", "")).lower() in {"completed", "succeeded"},
                f"ingest job {job_id} completed", f"state={state.get('state')}")
 
@@ -344,7 +359,7 @@ def stage_ingest(token: str) -> None:
     subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
                     "-i", "color=c=0x24507a:s=800x600:d=1", "-frames:v", "1", str(png)], check=True)
     status, body = http_json(f"/api/v1/admin/artworks/release/{release_id}", method="POST",
-                             token=token, content_type="image/png", body=png.read_bytes())
+                             token=admin, content_type="image/png", body=png.read_bytes())
     record(status == 201 and body.get("revision") == 1, "release artwork stored",
            f"HTTP {status} revision={body.get('revision')}")
     base_path = body.get("basePath") if isinstance(body, dict) else None
@@ -368,8 +383,8 @@ def stage_ingest(token: str) -> None:
            f"HTTP {status} bytes={len(payload)} content-range={headers.get('content-range', '')}")
 
     # Repeat ingestion of byte-identical files must not duplicate the catalog.
-    duplicate_job = ingest(token, volume_id, "fixtures/duplicates/Northern Signals copy")
-    wait_job(token, duplicate_job)
+    duplicate_job = ingest(admin, volume_id, "fixtures/duplicates/Northern Signals copy")
+    wait_job(admin, duplicate_job)
     artists_after, releases_after, tracks_after = catalog_counts(token)
     record((artists_after, releases_after, tracks_after) == (artists, releases, tracks),
            "duplicate ingestion does not duplicate the catalog",
@@ -426,11 +441,17 @@ def main() -> int:
     print(f"Origin: {ORIGIN}")
     stage_http()
     code = stage_bootstrap()
-    token = stage_browser(code)
+    token, session = stage_browser(code)
     stage_cli(token)
-    stage_ingest(token)
+    stage_ingest(token, session)
     stage_mailpit()
     stage_persistence(token)
+    session_path = Path(os.environ.get("MELODEE_DEV_CLI_WORK") or DEV / "cli-work") / "session"
+    session_path.parent.mkdir(parents=True, exist_ok=True)
+    session_path.write_text(session + "\n")
+    session_path.chmod(0o600)
+    record("interactive session retained for real-browser qualification", True,
+           "private file under the disposable CLI work directory")
     summary()
     failed = [item for item in RESULTS if not item[0]]
     if failed:

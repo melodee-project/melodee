@@ -1,0 +1,7 @@
+{
+  "actualRequirementMet": true,
+  "expected": "stale attempt has no externally visible quarantine or audit mutation",
+  "lifecycleAfterStaleAttempt": "available",
+  "quarantineAuditRows": 0,
+  "runResult": "Ok(Some(RunReport { job: JobId(PublicId { value: 01a23871-983f-703c-acd6-360d4c4cc8eb, kind: PhantomData<melodee_domain::public_id::kind::Job> }), state: \"cancelled\", owner_epoch: 1, terminal_failure: false }))"
+}

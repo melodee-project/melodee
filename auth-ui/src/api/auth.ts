@@ -9,6 +9,7 @@ const ENDPOINTS = {
   recovery: "/api/v1/auth/recovery",
   recoveryConfirm: "/api/v1/auth/recovery/confirm",
   bootstrap: "/api/v1/auth/bootstrap",
+  invitationAccept: "/api/v1/auth/invitations/accept",
   contactVerify: "/api/v1/auth/contacts/verify",
   googleNonce: "/api/v1/auth/google/nonce",
   googleLink: "/api/v1/auth/google/link",
@@ -44,6 +45,15 @@ export function confirmRecovery(token: string): Promise<BrowserSession> {
 /** Consume the operator-issued one-time bootstrap challenge exactly once. */
 export function completeBootstrap(code: string): Promise<BrowserSession> {
   return postJson(ENDPOINTS.bootstrap, { code }, browserSessionSchema);
+}
+
+/**
+ * Consume a one-time account-invitation token exactly once. The API returns the
+ * same browser-session metadata as every other interactive sign-in method; the
+ * UI must only call this after an explicit recipient action.
+ */
+export function acceptInvitation(token: string): Promise<BrowserSession> {
+  return postJson(ENDPOINTS.invitationAccept, { token }, browserSessionSchema);
 }
 
 /** Confirm a contact-verification token from the delivered email link. */

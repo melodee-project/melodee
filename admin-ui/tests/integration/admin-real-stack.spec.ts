@@ -1,4 +1,18 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+
 import { test, expect, type Page } from "@playwright/test";
+
+// The contract version and digest come from the authoritative vendored artifact
+// instead of a frozen literal, so this suite verifies agreement with the served
+// API rather than pinning one historical release.
+const CONTRACT_BYTES = readFileSync(
+  new URL("../../contracts/openapi/v1/openapi.json", import.meta.url),
+);
+const CONTRACT = JSON.parse(CONTRACT_BYTES.toString("utf8")) as {
+  info: { version: string };
+};
+const CONTRACT_SHA256 = createHash("sha256").update(CONTRACT_BYTES).digest("hex");
 
 const ACCOUNT = process.env.INTEGRATION_ACCOUNT_ID ?? "";
 const VOLUME_A = process.env.INTEGRATION_VOLUME_A ?? "";
@@ -29,7 +43,17 @@ test("authenticated shell reads the real API and matches the served contract", a
   await expect(page.getByText("Served contract matches pin")).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.getByText("1.0.1").first()).toBeVisible();
+  const served = await page.request.get(
+    `${process.env.INTEGRATION_API_BASE}/api/v1/openapi.json`,
+  );
+  expect(served.ok()).toBe(true);
+  const servedBytes = await served.body();
+  expect(createHash("sha256").update(servedBytes).digest("hex")).toBe(CONTRACT_SHA256);
+  const servedContract = JSON.parse(servedBytes.toString("utf8")) as {
+    info: { version: string };
+  };
+  expect(servedContract.info.version).toBe(CONTRACT.info.version);
+  await expect(page.getByText(CONTRACT.info.version).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -267,7 +291,7 @@ test("artist alias and scoped match decision are real editorial records", async 
 }) => {
   await go(page, "/library/artists/11111111-1111-4111-8111-111111111111");
   await expect(
-    page.getByRole("heading", { level: 1, name: "Artist detail" }),
+    page.getByRole("heading", { level: 1, name: "Integration Artist" }),
   ).toBeVisible();
   await page.locator("#alias-name").fill("Integration Alias");
   await page.locator("#alias-scope").fill("integration");
@@ -292,7 +316,7 @@ test("release classification is revisioned and review resolution is deliberate",
   await expect(
     page.getByRole("heading", { level: 1, name: "Integration Release" }),
   ).toBeVisible();
-  await page.getByLabel("Classification").click();
+  await page.getByLabel("New classification").click();
   await page.getByRole("option", { name: "Compilation" }).click();
   await page.getByLabel(/Reason/).fill("integration classification verification");
   await page.getByRole("button", { name: "Save classification" }).click();
@@ -394,20 +418,50 @@ test("snapshot capture and correction dry-run use server data", async ({ page })
   await expect(
     page.getByRole("heading", { level: 1, name: "Correction Import / Export" }),
   ).toBeVisible();
-  const exportResponse = await page.request.get("/api/v1/admin/corrections/export");
-  expect(exportResponse.ok()).toBe(true);
-  const document = await exportResponse.json();
+  const document = {
+    schemaVersion: 1,
+    exportedAtMs: Date.now(),
+    aliases: [
+      {
+        artistId: "11111111-1111-4111-8111-111111111111",
+        name: "Imported Alias",
+        scope: "integration-import",
+      },
+    ],
+    decisions: [],
+    fieldLocks: [],
+    assetLocks: [],
+    merges: [],
+  };
   await page.getByLabel("Correction JSON file").setInputFiles({
     name: "corrections.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(document)),
   });
   await expect(page.getByText("Document loaded")).toBeVisible();
+  const applyButton = page.getByRole("button", { name: "Apply import" });
+  await expect(applyButton).toBeDisabled();
   await page.getByRole("button", { name: "Validate (dry run)" }).click();
-  await expect(page.getByText("Dry-run result")).toBeVisible();
+  await expect(page.getByText("Dry-run result", { exact: true })).toBeVisible();
+  await expect(page.getByText("Document reviewed")).toBeVisible();
+  await expect(applyButton).toBeEnabled();
+  await applyButton.click();
+  const applyDialog = page.getByRole("dialog", {
+    name: "Apply this correction document?",
+  });
+  await applyDialog.getByRole("button", { name: "Apply import" }).click();
   await expect(
-    page.getByRole("button", { name: "Apply import (disabled)" }),
-  ).toBeDisabled();
+    page.getByText("Correction import applied", { exact: true }),
+  ).toBeVisible();
+  const exported = await page.request.get("/api/v1/admin/corrections/export");
+  expect(exported.ok()).toBe(true);
+  const persisted = await exported.json();
+  expect(
+    persisted.aliases.some(
+      (alias: { name: string; scope: string }) =>
+        alias.name === "Imported Alias" && alias.scope === "integration-import",
+    ),
+  ).toBe(true);
 });
 
 test("revoking a capability is enforced by the server and can be restored", async ({
@@ -454,4 +508,36 @@ test("anonymous browser is replaced by the dedicated Auth UI", async ({ browser 
   await expect(page.locator("header.shell-header")).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Administration" })).toHaveCount(0);
   await context.close();
+});
+
+test("sign-out revokes the server session and closes every same-origin tab", async ({
+  page,
+  context,
+}) => {
+  await go(page, "/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Dashboard Overview" }),
+  ).toBeVisible();
+  const second = await context.newPage();
+  await second.goto("/admin/library/tracks", { waitUntil: "domcontentloaded" });
+  await expect(
+    second.getByRole("heading", { level: 1, name: "Library · Tracks" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Account and session menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/auth\/login/, { timeout: 15_000 });
+
+  // The other tab receives the shared invalidation and must not keep protected
+  // navigation or content.
+  await expect(second.getByRole("navigation", { name: "Administration" })).toHaveCount(
+    0,
+    { timeout: 15_000 },
+  );
+
+  const denied = await context.request.get(
+    `${process.env.INTEGRATION_API_BASE}/api/v1/capabilities`,
+  );
+  expect([401, 403]).toContain(denied.status());
+  await second.close();
 });

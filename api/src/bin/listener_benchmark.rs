@@ -17,6 +17,31 @@ use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{AssertSqlSafe, PgPool};
 
+/// Mirrors `SONG_SELECT` in `src/compat/subsonic.rs`; the benchmark records the
+/// plan for the exact projection the adapter sorts with `ORDER BY random()`.
+const RANDOM_SONGS_SQL: &str = "SELECT t.public_id AS track_id, t.title, \
+     m.duration_ms, m.byte_size, m.media_format, \
+     r.public_id AS release_id, r.title AS release_title, r.original_year AS year, \
+     ar.public_id AS artist_id, ar.display_name AS artist_name, mbr.position, \
+     (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id \
+       WHERE tg.track_id = t.id ORDER BY g.name LIMIT 1) AS genre, \
+     aw.public_id AS artwork_id, \
+     (f.track_id IS NOT NULL) AS starred, \
+     (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint::text AS favorited_at, \
+     tr.rating \
+     FROM track t \
+     LEFT JOIN LATERAL (SELECT mbr.* FROM release_membership mbr \
+                         WHERE mbr.track_id = t.id ORDER BY mbr.release_id, mbr.position \
+                         LIMIT 1) mbr ON TRUE \
+     LEFT JOIN release r ON r.id = mbr.release_id \
+     LEFT JOIN artist ar ON ar.id = r.main_artist_id \
+     LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
+     LEFT JOIN artwork aw ON aw.owner_kind = 'track' \
+          AND aw.owner_public_id = t.public_id AND aw.retired_at IS NULL \
+     LEFT JOIN track_favorite f ON f.track_id = t.id AND f.account_id = $1 \
+     LEFT JOIN track_rating tr ON tr.track_id = t.id AND tr.account_id = $1 \
+     WHERE t.retired_at IS NULL";
+
 const DEFAULT_TRACKS: i64 = 40_000;
 const MAX_TRACKS: i64 = 600_000;
 
@@ -53,6 +78,11 @@ async fn create_database() -> (PgPool, PgPool, String) {
         .apply_migrations()
         .await
         .expect("migrations");
+    // Optional statement statistics for the authentication read-cost section;
+    // absent when the disposable server did not preload the extension.
+    let _ = sqlx::query("CREATE EXTENSION IF NOT EXISTS pg_stat_statements")
+        .execute(&pool)
+        .await;
     (admin, pool, unique)
 }
 
@@ -136,7 +166,7 @@ async fn seed(
           track_id, occurred_at, played_ms, playback_source, completion_status, \
           qualification, policy_revision) \
          SELECT gen_random_uuid(), 'account', $1::text, 'benchmark', 'event-' || t.rn, \
-                t.id, now() - make_interval(days => (t.rn % 90)::int), 30000, \
+                t.id, now() - make_interval(days => (t.rn % 365)::int), 30000, \
                 'native_api', 'completed', 'qualified', 1 \
          FROM (SELECT id, row_number() OVER (ORDER BY id) rn FROM track) t \
          WHERE t.rn % 2 = 0"
@@ -191,6 +221,66 @@ fn percentile(values: &mut [f64], fraction: f64) -> f64 {
     values.sort_by(f64::total_cmp);
     let index = ((values.len() - 1) as f64 * fraction).round() as usize;
     values[index]
+}
+
+/// Read one `/proc/self/status` value in KiB (or the field's native unit).
+fn proc_value(key: &str) -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix(key))
+                .and_then(|line| line.split_whitespace().next())
+                .and_then(|value| value.parse().ok())
+        })
+        .unwrap_or(0)
+}
+
+/// Reset `VmHWM` so the next peak sample covers a single measured operation.
+fn reset_peak_rss() {
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+}
+
+fn fd_count() -> u64 {
+    std::fs::read_dir("/proc/self/fd")
+        .map_or(0, |entries| u64::try_from(entries.count()).unwrap_or(0))
+}
+
+/// Live database transaction counter, used to attribute one authentication to
+/// one read transaction rather than guessing from source.
+async fn xact_commits(pool: &PgPool) -> i64 {
+    let row: (i64,) = sqlx::query_as(
+        "SELECT xact_commit FROM pg_stat_database WHERE datname = current_database()",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("database statistics");
+    row.0
+}
+
+/// Request that also returns the parsed JSON body (distribution checks).
+async fn request_value(client: &Client, base: &str, path: &str) -> (Result<Value, String>, f64) {
+    let started = Instant::now();
+    let result = client.get(format!("{base}{path}")).send().await;
+    let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+    match result {
+        Ok(response) if response.status().is_success() => match response.json::<Value>().await {
+            Ok(value) => (Ok(value), elapsed),
+            Err(error) => (Err(error.to_string()), elapsed),
+        },
+        Ok(response) => {
+            let status = response.status();
+            let body: String = response
+                .text()
+                .await
+                .unwrap_or_default()
+                .chars()
+                .take(200)
+                .collect();
+            (Err(format!("status {status}: {body}")), elapsed)
+        }
+        Err(error) => (Err(error.to_string()), elapsed),
+    }
 }
 
 async fn request(
@@ -291,7 +381,7 @@ async fn measure(
 }
 
 #[tokio::main]
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
 async fn main() {
     assert_eq!(
         std::env::var("MELODEE_ALLOW_BENCH").as_deref(),
@@ -311,6 +401,12 @@ async fn main() {
     let (admin, pool, database) = create_database().await;
     let account = PublicId::<melodee_domain::kind::Account>::generate();
     let seed_ms = seed(&pool, tracks, account).await;
+    // Seed is excluded from `seed_ms`; the planner must see representative
+    // statistics before any query plan or latency is recorded.
+    sqlx::query("ANALYZE")
+        .execute(&pool)
+        .await
+        .expect("analyze");
     eprintln!("seed complete: {tracks} tracks in {seed_ms} ms");
     let static_playlist: (sqlx::types::Uuid,) =
         sqlx::query_as("SELECT public_id FROM playlist WHERE title_key = 'bench static'")
@@ -366,7 +462,7 @@ async fn main() {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |duration| duration.as_millis());
-    let from = now.saturating_sub(90 * 24 * 60 * 60 * 1_000);
+    let window = |days: u128| now.saturating_sub(days * 24 * 60 * 60 * 1_000);
     let mut scenarios = Vec::new();
     eprintln!("measuring scenarios");
     eprintln!("scenario start");
@@ -438,6 +534,7 @@ async fn main() {
         .await,
     );
     eprintln!("scenario start");
+    let from = window(90);
     scenarios.push(
         measure(
             &client,
@@ -453,22 +550,29 @@ async fn main() {
         .await,
     );
     eprintln!("scenario start");
-    scenarios.push(
-        measure(
-            &client,
-            &base,
-            &token,
-            "charts",
-            reqwest::Method::GET,
-            &format!(
-                "/api/v1/stats/listening?fromMillis={from}&toMillis={now}&timezone=UTC&limit=25"
-            ),
-            None,
-            &[],
-            iterations,
-        )
-        .await,
-    );
+    for (label, days) in [
+        ("charts_2d", 2_u128),
+        ("charts_30d", 30),
+        ("charts_365d", 365),
+    ] {
+        let from = window(days);
+        scenarios.push(
+            measure(
+                &client,
+                &base,
+                &token,
+                label,
+                reqwest::Method::GET,
+                &format!(
+                    "/api/v1/stats/listening?fromMillis={from}&toMillis={now}&timezone=UTC&limit=25"
+                ),
+                None,
+                &[],
+                iterations,
+            )
+            .await,
+        );
+    }
     eprintln!("scenario start");
     scenarios.push(
         measure(
@@ -508,6 +612,42 @@ async fn main() {
             &client,
             &base,
             &token,
+            "subsonic_random_songs",
+            reqwest::Method::GET,
+            &format!(
+                "/rest/getRandomSongs.view?c=bench&v=1.16.1&size=50&apiKey={}&f=json",
+                subsonic.secret
+            ),
+            None,
+            &[],
+            iterations,
+        )
+        .await,
+    );
+    eprintln!("scenario start");
+    scenarios.push(
+        measure(
+            &client,
+            &base,
+            &token,
+            "subsonic_random_albums",
+            reqwest::Method::GET,
+            &format!(
+                "/rest/getAlbumList2.view?c=bench&v=1.16.1&type=random&size=50&apiKey={}&f=json",
+                subsonic.secret
+            ),
+            None,
+            &[],
+            iterations,
+        )
+        .await,
+    );
+    eprintln!("scenario start");
+    scenarios.push(
+        measure(
+            &client,
+            &base,
+            &token,
             "jellyfin_items",
             reqwest::Method::GET,
             "/Items?searchTerm=Bench&includeItemTypes=Audio&limit=50",
@@ -517,6 +657,267 @@ async fn main() {
         )
         .await,
     );
+    eprintln!("random sample distribution");
+    // Draw 10 random Tracks per request and compare the id-decile histogram with
+    // the uniform expectation. A sampler that systematically excludes high or low
+    // ids shows a clearly empty decile; duplicates within one response are a
+    // defect regardless of the histogram.
+    let random_rounds = std::env::var("MELODEE_BENCH_RANDOM_ROUNDS")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(100)
+        .clamp(10, 1000);
+    let deciles: Vec<(sqlx::types::Uuid, i32)> =
+        sqlx::query_as("SELECT public_id, ntile(10) OVER (ORDER BY id) FROM track ORDER BY id")
+            .fetch_all(&pool)
+            .await
+            .expect("deciles");
+    let decile_of: std::collections::HashMap<sqlx::types::Uuid, i32> =
+        deciles.into_iter().collect();
+    let mut histogram = [0_u64; 10];
+    let mut unique: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut draws = 0_u64;
+    let mut duplicates_inside = 0_u64;
+    let mut random_failures = 0_u64;
+    let mut random_latency = Vec::new();
+    for _ in 0..random_rounds {
+        let (result, ms) = request_value(
+            &client,
+            &base,
+            &format!(
+                "/rest/getRandomSongs.view?c=bench&v=1.16.1&size=10&apiKey={}&f=json",
+                subsonic.secret
+            ),
+        )
+        .await;
+        let Ok(value) = result else {
+            random_failures += 1;
+            continue;
+        };
+        random_latency.push(ms);
+        let songs = value["subsonic-response"]["randomSongs"]["song"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let mut seen = std::collections::HashSet::new();
+        for song in songs {
+            let Some(id) = song["id"].as_str() else {
+                continue;
+            };
+            draws += 1;
+            if !seen.insert(id.to_owned()) {
+                duplicates_inside += 1;
+            }
+            unique.insert(id.to_owned());
+            if let Some(decile) = sqlx::types::Uuid::parse_str(id)
+                .ok()
+                .and_then(|uuid| decile_of.get(&uuid).copied())
+            {
+                histogram[usize::try_from(decile - 1).unwrap_or(0)] += 1;
+            }
+        }
+    }
+    let expected = f64::from(u32::try_from(draws / 10).unwrap_or(0));
+    let max_deviation = histogram
+        .iter()
+        .map(|count| (f64::from(u32::try_from(*count).unwrap_or(0)) - expected).abs())
+        .fold(0.0_f64, f64::max);
+    let distribution = json!({
+        "rounds": random_rounds,
+        "failures": random_failures,
+        "draws": draws,
+        "uniqueIds": unique.len(),
+        "duplicatesInsideResponse": duplicates_inside,
+        "decileHistogram": histogram,
+        "expectedPerDecile": expected,
+        "maxDecileDeviation": max_deviation,
+        "p50Ms": percentile(&mut random_latency.clone(), 0.50),
+        "p95Ms": percentile(&mut random_latency.clone(), 0.95),
+    });
+    eprintln!("authentication read cost");
+    // One direct authentication transaction per call: BEGIN + SELECT + COMMIT.
+    // `pg_stat_statements` (when the disposable server preloads it) attributes
+    // the exact statement counts; the database transaction counter is also kept.
+    let stats_available: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_stat_statements')",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap_or(false);
+    if stats_available {
+        let _ = sqlx::query("SELECT pg_stat_statements_reset()")
+            .execute(&pool)
+            .await;
+    }
+    let auth_rounds = 2000_u32;
+    let auth_now =
+        melodee_domain::reporting::Timestamp::from_millis(u64::try_from(now).unwrap_or(u64::MAX));
+    let xact_before = xact_commits(&pool).await;
+    let mut auth_latency = Vec::with_capacity(usize::try_from(auth_rounds).unwrap_or(0));
+    for _ in 0..auth_rounds {
+        let started = Instant::now();
+        let session = melodee_api::auth::durable::authenticate(&pool, &token, auth_now)
+            .await
+            .expect("authenticate");
+        assert_eq!(session.account.public_id(), account);
+        auth_latency.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    let auth_xacts = xact_commits(&pool).await.saturating_sub(xact_before);
+    let auth_statements: i64 = if stats_available {
+        sqlx::query_scalar(
+            "SELECT COALESCE(sum(calls), 0)::bigint FROM pg_stat_statements \
+             WHERE query LIKE '%JOIN auth_session_family%' AND query NOT LIKE '%FOR UPDATE%'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap_or(0)
+    } else {
+        0
+    };
+    // Per-request overhead on a normal authenticated endpoint, counting the
+    // authentication statement rather than inferring it from source.
+    let http_auth_requests = 200_usize;
+    if stats_available {
+        let _ = sqlx::query("SELECT pg_stat_statements_reset()")
+            .execute(&pool)
+            .await;
+    }
+    let mut http_latency = Vec::with_capacity(http_auth_requests);
+    for _ in 0..http_auth_requests {
+        let (result, ms) = request(
+            &client,
+            &base,
+            &token,
+            reqwest::Method::GET,
+            "/api/v1/history?limit=1",
+            None,
+            &[],
+        )
+        .await;
+        assert!(result.is_ok(), "authenticated request failed");
+        http_latency.push(ms);
+    }
+    let (http_auth_calls, http_begin_calls, http_commit_calls): (i64, i64, i64) = if stats_available
+    {
+        sqlx::query_as(
+                "SELECT COALESCE(sum(calls) FILTER (WHERE query LIKE '%JOIN auth_session_family%' \
+                                                      AND query NOT LIKE '%FOR UPDATE%'), 0)::bigint, \
+                        COALESCE(sum(calls) FILTER (WHERE query = 'BEGIN'), 0)::bigint, \
+                        COALESCE(sum(calls) FILTER (WHERE query = 'COMMIT'), 0)::bigint \
+                 FROM pg_stat_statements",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap_or((0, 0, 0))
+    } else {
+        (0, 0, 0)
+    };
+    let authentication = json!({
+        "statsAvailable": stats_available,
+        "authStatements": auth_statements,
+        "rounds": auth_rounds,
+        "transactionDelta": auth_xacts,
+        "transactionsPerCall": if auth_rounds == 0 { 0.0 } else {
+            auth_xacts as f64 / f64::from(auth_rounds)
+        },
+        "avgMs": if auth_latency.is_empty() { 0.0 } else {
+            auth_latency.iter().sum::<f64>() / auth_latency.len() as f64
+        },
+        "p50Ms": percentile(&mut auth_latency.clone(), 0.50),
+        "p95Ms": percentile(&mut auth_latency.clone(), 0.95),
+        "p99Ms": percentile(&mut auth_latency.clone(), 0.99),
+        "httpRequests": http_auth_requests,
+        "httpAuthStatements": http_auth_calls,
+        "httpBeginStatements": http_begin_calls,
+        "httpCommitStatements": http_commit_calls,
+        "httpAuthStatementsPerRequest": if http_auth_requests == 0 { 0.0 } else {
+            http_auth_calls as f64 / http_auth_requests as f64
+        },
+        "httpP50Ms": percentile(&mut http_latency.clone(), 0.50),
+        "httpP95Ms": percentile(&mut http_latency.clone(), 0.95),
+    });
+    eprintln!("export resource");
+    // Peak RSS for one whole-state export. `/proc/self/clear_refs=5` resets the
+    // kernel high-water mark so the sample is scoped to the export call.
+    reset_peak_rss();
+    let export_rss_before = proc_value("VmRSS:");
+    let export_started = Instant::now();
+    let (export_result, _) = request(
+        &client,
+        &base,
+        &token,
+        reqwest::Method::GET,
+        "/api/v1/user-state/export",
+        None,
+        &[],
+    )
+    .await;
+    let export_ms = export_started.elapsed().as_secs_f64() * 1000.0;
+    let export_peak = proc_value("VmHWM:");
+    let export_bytes = export_result.unwrap_or(0);
+    let export_resource = json!({
+        "bytes": export_bytes,
+        "ms": export_ms,
+        "rssBeforeKb": export_rss_before,
+        "peakRssKb": export_peak,
+        "peakDeltaKb": export_peak.saturating_sub(export_rss_before),
+        "fds": fd_count(),
+    });
+    eprintln!("plans");
+    let account_key: i64 = sqlx::query_scalar("SELECT id FROM account WHERE public_id = $1")
+        .bind(account.as_uuid())
+        .fetch_one(&pool)
+        .await
+        .expect("account key");
+    let random_plan: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, BUFFERS) {RANDOM_SONGS_SQL} ORDER BY random() LIMIT $2"
+    )))
+    .bind(account_key)
+    .bind(50_i64)
+    .fetch_all(&pool)
+    .await
+    .expect("random plan");
+    let selection_plan: Vec<(String,)> = sqlx::query_as(
+        "EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM track \
+         WHERE retired_at IS NULL ORDER BY random() LIMIT 50",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("selection plan");
+    let picked: Vec<(i64,)> =
+        sqlx::query_as("SELECT id FROM track WHERE retired_at IS NULL ORDER BY random() LIMIT 50")
+            .fetch_all(&pool)
+            .await
+            .expect("picked ids");
+    let ids = picked
+        .iter()
+        .map(|(id,)| id.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+    let hydration_plan: Vec<(String,)> = sqlx::query_as(AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, BUFFERS) {RANDOM_SONGS_SQL} \
+         AND t.id = ANY(ARRAY[{ids}]::bigint[]) ORDER BY random()"
+    )))
+    .bind(account_key)
+    .fetch_all(&pool)
+    .await
+    .expect("hydration plan");
+    let chart_from = i64::try_from(window(365)).unwrap_or(i64::MAX);
+    let chart_to = i64::try_from(now).unwrap_or(i64::MAX);
+    let chart_plan: Vec<(String,)> = sqlx::query_as(
+        "EXPLAIN (ANALYZE, BUFFERS) SELECT count(*)::bigint, \
+                COALESCE(sum(e.played_ms), 0)::bigint FROM listening_event e \
+         WHERE e.listener_namespace = 'account' AND e.listener_id = $1 \
+           AND e.qualification = 'qualified' \
+           AND e.occurred_at >= to_timestamp($2::bigint / 1000.0) \
+           AND e.occurred_at < to_timestamp($3::bigint / 1000.0)",
+    )
+    .bind(account.to_hyphenated())
+    .bind(chart_from)
+    .bind(chart_to)
+    .fetch_all(&pool)
+    .await
+    .expect("chart plan");
     eprintln!("measuring concurrent workload");
     // Concurrent mixed workload over the same services.
     let started = Instant::now();
@@ -613,11 +1014,18 @@ async fn main() {
             "databaseBytes": database_size.0,
             "relations": relations,
             "scenarios": scenarios,
+            "randomSample": distribution,
+            "authentication": authentication,
+            "exportResource": export_resource,
             "concurrentRequests": outcomes.len(),
             "concurrentFailures": failures,
             "concurrentMs": concurrent_ms,
             "historyPlan": history_plan.into_iter().map(|(line,)| line).collect::<Vec<_>>(),
             "playlistPlan": playlist_plan.into_iter().map(|(line,)| line).collect::<Vec<_>>(),
+            "randomPlan": random_plan.into_iter().map(|(line,)| line).collect::<Vec<_>>(),
+            "randomSelectionPlan": selection_plan.into_iter().map(|(line,)| line).collect::<Vec<_>>(),
+            "randomHydrationPlan": hydration_plan.into_iter().map(|(line,)| line).collect::<Vec<_>>(),
+            "chartPlan": chart_plan.into_iter().map(|(line,)| line).collect::<Vec<_>>(),
         })
     );
     let _ = std::io::Write::flush(&mut std::io::stdout());

@@ -6,6 +6,8 @@ export type OperationId = keyof operations;
 export type Liveness = Schemas["Liveness"];
 export type Capabilities = Schemas["Capabilities"];
 export type AuthCapabilities = Schemas["AuthCapabilities"];
+export type AuthMailDiagnostics = Schemas["AuthMailDiagnostics"];
+export type Principal = Schemas["Principal"];
 export type ApiErrorBody = Schemas["Error"];
 
 export type Track = Schemas["Track"];
@@ -78,6 +80,12 @@ export type CompatibilityCredentialList = Schemas["CompatibilityCredentialList"]
 export type CompatibilityProtocol = "subsonic" | "jellyfin";
 export type ProviderCircuit = Schemas["ProviderCircuit"];
 
+export type ShareSummary = Schemas["ShareSummary"];
+export type ShareCreated = Schemas["ShareCreated"];
+export type ShareTargetKind = "playlist" | "release" | "track";
+export type Playlist = Schemas["Playlist"];
+export type PlaylistPage = Schemas["PlaylistPage"];
+
 export type NotificationDelivery = Schemas["NotificationDelivery"];
 export type NotificationSubscriptionList = Schemas["NotificationSubscriptionList"];
 export type NotificationSubscription = Schemas["NotificationSubscription"];
@@ -102,3 +110,24 @@ export type CalibrationReport = {
 export type AccountCapabilityName = AccountCapability;
 export type Genre = Schemas["Genre"];
 export type GenreRegistry = Schemas["GenreRegistry"];
+
+// PROD-01..07 administration capabilities.
+export type ArtistDetail = Schemas["ArtistDetail"];
+export type ArtistAlias = Schemas["ArtistAlias"];
+export type TrackCredit = Schemas["TrackCredit"];
+export type TrackMembershipRef = Schemas["TrackMembershipRef"];
+export type SearchCursors = Schemas["SearchCursors"];
+export type AdminInvitation = Schemas["AdminInvitation"];
+export type AdminInvitationPage = Schemas["AdminInvitationPage"];
+export type AdminInvitationCreated = Schemas["AdminInvitationCreated"];
+export type AdminEditingVocabulary = Schemas["AdminEditingVocabulary"];
+export type EditResult = Schemas["EditResult"];
+export type MergeJournalEntry = Schemas["MergeJournalEntry"];
+export type MergeJournalPage = Schemas["MergeJournalPage"];
+export type MergeJournalDetail = Schemas["MergeJournalDetail"];
+export type OwnerArtwork = Schemas["OwnerArtwork"];
+export type OwnerArtworkPage = Schemas["OwnerArtworkPage"];
+export type OwnerArtworkDetail = Schemas["OwnerArtworkDetail"];
+export type ArtworkDerivative = Schemas["ArtworkDerivative"];
+export type ArtworkPruneResult = Schemas["ArtworkPruneResult"];
+export type ArtworkCachePruneResult = Schemas["ArtworkCachePruneResult"];

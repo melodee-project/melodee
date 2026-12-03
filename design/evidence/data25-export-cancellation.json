@@ -1,0 +1,140 @@
+{
+  "schema": "melodee-data25-export-cancellation/1",
+  "generatedAt": "2026-12-03T04:04:15.835737+00:00",
+  "candidate": "sha256:4dc7e6c2e98b58a14cff4400a89d623046ef23a3efd8639a6e6dfd1e3c4512c0",
+  "project": "melodee-qual-nal103",
+  "origin": "https://q102-final103.localhost:18444",
+  "catalogTracks": 200000,
+  "assertions": {
+    "failures": [],
+    "result": "PASS"
+  },
+  "completeExports": [
+    {
+      "status": 200,
+      "bytes": 29624787,
+      "seconds": 0.45,
+      "digest": "ab84c0ef05fa2a987af464b5fa661e1855b0cf5d593cc8c8d0aee0b0d7f8c384",
+      "digestVerified": true,
+      "favorites": 20000,
+      "ratings": 10000,
+      "plays": 0
+    },
+    {
+      "status": 200,
+      "bytes": 29625108,
+      "seconds": 0.75,
+      "digest": "3f4727e41ec7c8ae2722ec1ea73029cd478b6899895a402dc8f6bfdabc161572",
+      "digestVerified": true,
+      "favorites": 20001,
+      "afterConcurrentWrites": true
+    }
+  ],
+  "abruptDisconnects": [
+    {
+      "attempt": 1,
+      "status": 200,
+      "bytesBeforeClose": 32768
+    },
+    {
+      "attempt": 2,
+      "status": 200,
+      "bytesBeforeClose": 32768
+    },
+    {
+      "attempt": 3,
+      "status": 200,
+      "bytesBeforeClose": 32768
+    }
+  ],
+  "baseline": {
+    "at": "2026-12-03T04:04:27Z",
+    "api": {
+      "containerMemoryMiB": 4.3,
+      "cpuPercent": 0.09,
+      "pids": 26,
+      "rssMiB": 15.6,
+      "fds": 16,
+      "childProcesses": 1,
+      "tmpBytes": 40
+    },
+    "postgres": {
+      "containerMemoryMiB": 168.3,
+      "cpuPercent": 0.6,
+      "connections": 7,
+      "active": 1,
+      "idleInTransaction": 0,
+      "databaseBytes": 206643727,
+      "tempFiles": 2,
+      "tempBytes": 9623936
+    },
+    "storage": {
+      "libraryBytes": 47,
+      "objectFiles": 0,
+      "stagingFiles": 0
+    }
+  },
+  "slowClient": {
+    "status": 200,
+    "bytes": 29624787,
+    "seconds": 2.81,
+    "digestVerified": true,
+    "favoritesAtStart": "40e2d93d201e06e697b8ec847c2c98e2e4de15e53fa51fd53d6cff1fd2d7f1bb:20000",
+    "favoritesExported": "40e2d93d201e06e697b8ec847c2c98e2e4de15e53fa51fd53d6cff1fd2d7f1bb:20000",
+    "snapshotMatchedStart": true,
+    "concurrentFavoriteExcluded": true
+  },
+  "snapshotConsistency": {
+    "format": "sha256 of ordered favorite track ids plus count",
+    "before": "40e2d93d201e06e697b8ec847c2c98e2e4de15e53fa51fd53d6cff1fd2d7f1bb:20000",
+    "duringExport": "40e2d93d201e06e697b8ec847c2c98e2e4de15e53fa51fd53d6cff1fd2d7f1bb:20000",
+    "afterWritesPersisted": "f3e4cdb3265fd7fa8755f18f5a11c20b60f9588f72506ca97625c6de69299206:20001",
+    "freshExport": "f3e4cdb3265fd7fa8755f18f5a11c20b60f9588f72506ca97625c6de69299206:20001",
+    "freshExportIncludesConcurrentWrite": true
+  },
+  "during": {
+    "samples": 1,
+    "peak": {
+      "apiRssMiB": 18.0,
+      "apiFds": 16.0,
+      "apiTmpBytes": 40.0,
+      "postgresConnections": 6.0,
+      "postgresActive": 0.0,
+      "postgresIdleInTransaction": 0.0,
+      "postgresTempBytes": 30873984.0,
+      "stagingFiles": 0.0
+    }
+  },
+  "recovery": {
+    "boundSeconds": 60,
+    "recoveredAfterSeconds": 3.4,
+    "final": {
+      "at": "2026-12-03T04:04:38Z",
+      "api": {
+        "containerMemoryMiB": 7.0,
+        "cpuPercent": 0.0,
+        "pids": 26,
+        "rssMiB": 18.8,
+        "fds": 16,
+        "childProcesses": 1,
+        "tmpBytes": 40
+      },
+      "postgres": {
+        "containerMemoryMiB": 173.0,
+        "cpuPercent": 0.01,
+        "connections": 6,
+        "active": 0,
+        "idleInTransaction": 0,
+        "databaseBytes": 206834835,
+        "tempFiles": 14,
+        "tempBytes": 73398656
+      },
+      "storage": {
+        "libraryBytes": 47,
+        "objectFiles": 0,
+        "stagingFiles": 0
+      }
+    },
+    "samples": 1
+  }
+}

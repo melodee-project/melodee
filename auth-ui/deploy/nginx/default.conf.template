@@ -78,6 +78,15 @@ server {
         add_header Cache-Control "no-store" always;
     }
 
+    # Public share recipient links carry a one-time token in the path. Never
+    # write that URL to an access log, even in the redacted format above.
+    location ^~ /auth/share/ {
+        access_log off;
+        try_files $uri /index.html;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header Cache-Control "no-store" always;
+    }
+
     # Auth pages and deep links are never cached and never fall back to a
     # silently fabricated route.
     location ^~ /auth/ {

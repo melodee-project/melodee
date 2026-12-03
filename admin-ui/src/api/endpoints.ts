@@ -3,9 +3,11 @@ import {
   deleteNoContent,
   getBlob,
   getJson,
+  getReadiness,
   getText,
   postBinary,
   postJson,
+  postJsonNoBody,
   postNoContent,
   putJson,
   putNoContent,
@@ -13,11 +15,21 @@ import {
 import type {
   AccountCapability,
   AccountSession,
+  OwnerArtworkPage,
+  OwnerArtworkDetail,
+  MergeJournalPage,
+  MergeJournalDetail,
+  EditResult,
+  ArtistDetail,
+  AdminEditingVocabulary,
+  AdminInvitationPage,
+  AdminInvitationCreated,
   AdminAccount,
   AdminAccountPage,
   ArtworkResponse,
   Assessment,
   AuthCapabilities,
+  AuthMailDiagnostics,
   AutomationScope,
   AutomationToken,
   AutomationTokenIssued,
@@ -52,6 +64,7 @@ import type {
   PageRelease,
   PageTrack,
   PreferredAsset,
+  Principal,
   ProviderCircuit,
   QueuedJob,
   ReassessResult,
@@ -67,10 +80,15 @@ import type {
   ReviewDetail,
   ReviewPage,
   Revision,
+  PlaylistPage,
   SearchResponse,
+  ShareCreated,
+  ShareSummary,
+  ShareTargetKind,
   SnapshotCreated,
   SnapshotKind,
   StorageAssetPage,
+  StorageAsset,
   StorageVolume,
   TrackDetail,
   TrackLocks,
@@ -100,8 +118,23 @@ export const getCapabilities = (signal?: AbortSignal): Promise<Capabilities> =>
 export const getAuthCapabilities = (signal?: AbortSignal): Promise<AuthCapabilities> =>
   getJson("getAuthCapabilities", "/api/v1/auth/capabilities", signal);
 
+/** Bounded, redacted authentication-mail delivery health for operators. */
+export const getAuthMailDiagnostics = (
+  signal?: AbortSignal,
+): Promise<AuthMailDiagnostics> =>
+  getJson("getAuthMailDiagnostics", "/api/v1/admin/auth/mail-diagnostics", signal);
+
+/** One authenticated call supplies the effective current capabilities. The
+ * administration boundary uses this instead of probing administrative resource
+ * endpoints to infer authority; the API remains the enforcement point. */
+export const getAuthPrincipal = (signal?: AbortSignal): Promise<Principal> =>
+  getJson("getAuthPrincipal", "/api/v1/auth/principal", signal);
+
 export const getHealth = (signal?: AbortSignal): Promise<Liveness> =>
   getJson("healthz", "/healthz", signal);
+
+export type { Readiness } from "./transport";
+export { getReadiness };
 
 export const logout = (): Promise<void> => postNoContent("/api/v1/auth/logout");
 
@@ -282,11 +315,14 @@ export const getTrackQuality = (
 
 /** The reassess endpoint accepts a bounded filter object. Only the documented
  * empty request and a single Track id are used by this UI. */
-export const reassessQuality = (body: Record<string, never> | { trackId: string }) =>
-  postJson<ReassessResult>(
+/**
+ * Rewrite a bounded batch of stale Track assessments. The scope is the batch
+ * reported in the response; there is no per-Track reassessment contract.
+ */
+export const reassessQuality = (limit: number): Promise<ReassessResult> =>
+  postJsonNoBody<ReassessResult>(
     "adminReassessQuality",
-    "/api/v1/admin/quality/reassess",
-    body,
+    `/api/v1/admin/quality/reassess${query({ limit })}`,
   );
 
 export const getQualityCalibration = (
@@ -893,6 +929,7 @@ export type {
   PageRelease,
   PageTrack,
   PreferredAsset,
+  Principal,
   ProviderCircuit,
   QueuedJob,
   ReassessResult,
@@ -908,11 +945,218 @@ export type {
   ReviewDetail,
   ReviewPage,
   Revision,
+  PlaylistPage,
   SearchResponse,
+  ShareCreated,
+  ShareSummary,
+  ShareTargetKind,
   SnapshotCreated,
   SnapshotKind,
   StorageAssetPage,
+  StorageAsset,
   StorageVolume,
   TrackDetail,
   TrackLocks,
 };
+
+// ---------------------------------------------------------------------------
+// Public sharing (owner side)
+// ---------------------------------------------------------------------------
+
+/** The owner inventory is bounded by the API and has no page cursor. */
+export const listShares = (signal?: AbortSignal): Promise<ShareSummary[]> =>
+  getJson("listShares", `/api/v1/shares${query({ limit: 100 })}`, signal).then(
+    (page) => (page as { items: ShareSummary[] }).items,
+  );
+
+export const createShare = (input: {
+  targetKind: ShareTargetKind;
+  targetId: string;
+  expiresInDays: number;
+  maxUses?: number;
+}): Promise<ShareCreated> =>
+  postJson("createShare", "/api/v1/shares", {
+    targetKind: input.targetKind,
+    targetId: input.targetId,
+    expiresInDays: input.expiresInDays,
+    ...(input.maxUses === undefined ? {} : { maxUses: input.maxUses }),
+  });
+
+export const revokeShare = (shareId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/shares/${enc(shareId)}`);
+
+export const listPlaylists = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<PlaylistPage> =>
+  getJson("listPlaylists", `/api/v1/playlists${query({ limit, cursor })}`, signal);
+
+// ---------------------------------------------------------------------------
+// PROD-01 — account provisioning invitations
+// ---------------------------------------------------------------------------
+
+export const listAccountInvitations = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<AdminInvitationPage> =>
+  getJson(
+    "listAdminAccountInvitations",
+    `/api/v1/admin/accounts/invitations${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const createAccountInvitation = (body: {
+  displayName: string;
+  capabilities: AccountCapability[];
+  expiresInHours?: number;
+}): Promise<AdminInvitationCreated> =>
+  postJson("createAdminAccountInvitation", "/api/v1/admin/accounts/invitations", body);
+
+export const cancelAccountInvitation = (invitationId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/admin/accounts/invitations/${enc(invitationId)}`);
+
+// ---------------------------------------------------------------------------
+// PROD-02 — canonical metadata corrections
+// ---------------------------------------------------------------------------
+
+export const getEditingVocabulary = (
+  signal?: AbortSignal,
+): Promise<AdminEditingVocabulary> =>
+  getJson("getAdminEditingVocabulary", "/api/v1/admin/editing/vocabulary", signal);
+
+export const updateArtist = (
+  artistId: string,
+  body: {
+    revision: number;
+    displayName?: string;
+    sortName?: string | null;
+    kind?: string;
+  },
+): Promise<EditResult> =>
+  putJson("adminUpdateArtist", `/api/v1/admin/artists/${enc(artistId)}`, body);
+
+export const updateRelease = (
+  releaseId: string,
+  body: {
+    revision: number;
+    title?: string;
+    originalYear?: number;
+    mainArtistId?: string;
+    classification?: string;
+  },
+): Promise<EditResult> =>
+  putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);
+
+export const updateTrack = (
+  trackId: string,
+  body: { revision: number; title: string },
+): Promise<EditResult> =>
+  putJson("adminUpdateTrack", `/api/v1/admin/tracks/${enc(trackId)}`, body);
+
+export const replaceTrackCredits = (
+  trackId: string,
+  body: {
+    revision: number;
+    credits: Array<{
+      artistId: string;
+      role: string;
+      position: number;
+      billingText?: string | null;
+    }>;
+  },
+): Promise<EditResult> =>
+  putJson(
+    "adminReplaceTrackCredits",
+    `/api/v1/admin/tracks/${enc(trackId)}/credits`,
+    body,
+  );
+
+// ---------------------------------------------------------------------------
+// PROD-03/PROD-04/PROD-05 — self-contained detail, filters, continuation
+// ---------------------------------------------------------------------------
+
+export type TrackFilters = {
+  limit: number;
+  cursor?: string | null;
+  q?: string;
+  artist?: string;
+  release?: string;
+  genre?: string;
+  year?: number;
+  sort?: "title" | "artist" | "release" | "year";
+  direction?: "asc" | "desc";
+};
+
+export const listTracksFiltered = (
+  filters: TrackFilters,
+  signal?: AbortSignal,
+): Promise<PageTrack> =>
+  getJson("listTracks", `/api/v1/tracks${query({ ...filters })}`, signal);
+
+export const getArtist = (
+  artistId: string,
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<ArtistDetail> =>
+  getJson(
+    "getArtist",
+    `/api/v1/artists/${enc(artistId)}${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const searchCatalogPage = (
+  q: string,
+  type: "artists" | "releases" | "tracks",
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<SearchResponse> =>
+  getJson("search", `/api/v1/search${query({ q, type, limit, cursor })}`, signal);
+
+// ---------------------------------------------------------------------------
+// PROD-06 — asset, merge journal and owner artwork
+// ---------------------------------------------------------------------------
+
+export const getStorageAsset = (
+  assetId: string,
+  signal?: AbortSignal,
+): Promise<StorageAsset> =>
+  getJson(
+    "adminGetStorageAsset",
+    `/api/v1/admin/storage/assets/${enc(assetId)}`,
+    signal,
+  );
+
+export const listMerges = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<MergeJournalPage> =>
+  getJson("adminListMerges", `/api/v1/admin/merges${query({ limit, cursor })}`, signal);
+
+export const getMerge = (
+  mergeId: string,
+  signal?: AbortSignal,
+): Promise<MergeJournalDetail> =>
+  getJson("adminGetMerge", `/api/v1/admin/merges/${enc(mergeId)}`, signal);
+
+export const listOwnerArtworks = (
+  filters: { ownerKind?: "artist" | "release" | "track"; ownerId?: string },
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<OwnerArtworkPage> =>
+  getJson(
+    "adminListOwnerArtworks",
+    `/api/v1/admin/artworks${query({ ...filters, limit, cursor })}`,
+    signal,
+  );
+
+export const getOwnerArtwork = (
+  artworkId: string,
+  signal?: AbortSignal,
+): Promise<OwnerArtworkDetail> =>
+  getJson("adminGetOwnerArtwork", `/api/v1/admin/artworks/${enc(artworkId)}`, signal);

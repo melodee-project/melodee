@@ -556,6 +556,14 @@ pub async fn claim_reclaim(
                            AND (p.expires_at IS NULL \
                                 OR p.expires_at > to_timestamp($3::bigint / 1000.0))) \
            AND NOT EXISTS (SELECT 1 FROM track t WHERE t.preferred_asset_id = a.id) \
+           AND NOT EXISTS ( \
+             SELECT 1 FROM asset_location mine \
+             JOIN asset_location other \
+               ON other.volume_id = mine.volume_id \
+              AND other.relative_path = mine.relative_path \
+              AND other.asset_id <> mine.asset_id \
+             JOIN media_asset oa ON oa.id = other.asset_id \
+             WHERE mine.asset_id = a.id AND oa.lifecycle_state <> 'reclaimed') \
          RETURNING a.id",
     )
     .bind(asset.raw())
@@ -669,6 +677,34 @@ pub struct AssetStorage {
     pub state: String,
 }
 
+/// Whether another non-reclaimed asset references the same physical object.
+///
+/// Distinct reviewed Tracks may share one published object (DATA-02). A move or
+/// reclamation must not delete bytes another Track still owns; callers use this
+/// check to leave the old object in place.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn location_shared_with(
+    pool: &PgPool,
+    volume_id: i64,
+    relative_path: &str,
+    asset: MediaAssetId,
+) -> Result<bool, StoreError> {
+    let shared: (bool,) = sqlx::query_as(
+        "SELECT EXISTS ( \
+           SELECT 1 FROM asset_location l JOIN media_asset a ON a.id = l.asset_id \
+           WHERE l.volume_id = $1 AND l.relative_path = $2 AND l.asset_id <> $3 \
+             AND a.lifecycle_state <> 'reclaimed')",
+    )
+    .bind(volume_id)
+    .bind(relative_path)
+    .bind(asset.raw())
+    .fetch_one(pool)
+    .await?;
+    Ok(shared.0)
+}
+
 /// Read the current verified/published location of an asset for a move.
 ///
 /// # Errors
@@ -734,6 +770,7 @@ pub async fn asset_storage(
 /// Returns [`StoreError::AssetNotAvailable`] for a non-available asset,
 /// [`StoreError::NotFound`] for a stale generation and [`StoreError`] for database
 /// failure.
+#[allow(clippy::too_many_arguments)] // explicit location/ownership inputs, no hidden struct
 pub async fn switch_location_after_copy(
     pool: &PgPool,
     asset: MediaAssetId,
@@ -742,6 +779,7 @@ pub async fn switch_location_after_copy(
     target_relative_path: &str,
     byte_size: i64,
     owner_epoch: i64,
+    attempt: Option<super::jobs::AttemptFence>,
 ) -> Result<i32, StoreError> {
     if byte_size <= 0 || owner_epoch <= 0 {
         return Err(StoreError::InvalidInput(
@@ -749,8 +787,12 @@ pub async fn switch_location_after_copy(
         ));
     }
     let mut tx = pool.begin().await?;
+    // Serialize the location switch on the asset row. The job fence is verified
+    // after this resource lock and immediately before the commit, so a stale move
+    // cannot switch the catalog to a target object it copied before a retry
+    // became authoritative.
     let lifecycle: Option<(String,)> =
-        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1")
+        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1 FOR UPDATE")
             .bind(asset.raw())
             .fetch_optional(&mut *tx)
             .await?;
@@ -806,6 +848,9 @@ pub async fn switch_location_after_copy(
     if retired.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut tx).await?;
+    }
     tx.commit().await?;
     Ok(next_generation)
 }
@@ -831,6 +876,53 @@ pub async fn mark_location_reclaimed(
         return Err(StoreError::NotFound);
     }
     Ok(())
+}
+
+/// Every retired location of an asset whose object has not yet been removed.
+///
+/// A move commits the new reference before it removes the old object. If the
+/// removal is interrupted, the old generation stays `retired`/unreclaimed and a
+/// later move must be able to finish the cleanup safely. Returns
+/// `(generation, volume_id, relative_path)` in generation order.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn retired_locations(
+    pool: &PgPool,
+    asset: MediaAssetId,
+) -> Result<Vec<(i32, i64, String)>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT generation, volume_id, relative_path FROM asset_location \
+         WHERE asset_id = $1 AND state = 'retired' AND reclaimed_at IS NULL \
+         ORDER BY generation",
+    )
+    .bind(asset.raw())
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Whether one of the asset's current (non-retired) generations still points at
+/// the same volume and relative path.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn current_location_matches(
+    pool: &PgPool,
+    asset: MediaAssetId,
+    volume_id: i64,
+    relative_path: &str,
+) -> Result<bool, StoreError> {
+    let row: (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM asset_location \
+         WHERE asset_id = $1 AND volume_id = $2 AND relative_path = $3 \
+           AND state IN ('published', 'verified'))",
+    )
+    .bind(asset.raw())
+    .bind(volume_id)
+    .bind(relative_path)
+    .fetch_one(pool)
+    .await?;
+    Ok(row.0)
 }
 
 /// Public identifier of a registered volume.
@@ -975,6 +1067,17 @@ pub async fn asset_key(
     .transpose()
 }
 
+/// Audit row written atomically with a worker quarantine transition.
+#[derive(Debug, Clone, Copy)]
+pub struct QuarantineAudit<'a> {
+    /// Stable audit action code.
+    pub action: &'a str,
+    /// Audit target (the asset public identifier).
+    pub target: &'a str,
+    /// Human-readable detail.
+    pub detail: &'a str,
+}
+
 /// Quarantine or release a media asset without deleting its bytes.
 ///
 /// # Errors
@@ -986,11 +1089,40 @@ pub async fn set_asset_quarantine(
     quarantine: bool,
     now: Timestamp,
 ) -> Result<(), StoreError> {
+    set_asset_quarantine_fenced(pool, asset, quarantine, now, None, None).await
+}
+
+/// Apply a quarantine transition fenced to a claimed job attempt.
+///
+/// The asset row lock is acquired before the job-row fence: a handler stalled on
+/// a contended asset must not hold its job row while waiting. Once the asset lock
+/// is ours, the job epoch is locked and verified in the same transaction, so a
+/// replacement that won while we waited makes this transition fail and roll back
+/// instead of committing stale state. When `audit` is supplied the audit row is
+/// inserted under the same fence and transaction, so a stale attempt can neither
+/// quarantine the asset nor add an audit record.
+///
+/// # Errors
+/// Returns [`StoreError::StaleAttempt`] when a retry owns the job, plus the normal
+/// state/validation errors.
+pub async fn set_asset_quarantine_fenced(
+    pool: &PgPool,
+    asset: i64,
+    quarantine: bool,
+    now: Timestamp,
+    attempt: Option<super::jobs::AttemptFence>,
+    audit: Option<QuarantineAudit<'_>>,
+) -> Result<(), StoreError> {
+    let mut transaction = pool.begin().await?;
+    // Potentially blocking resource lock first; never hold the job row across it.
     let row: Option<(String,)> =
-        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1")
+        sqlx::query_as("SELECT lifecycle_state FROM media_asset WHERE id = $1 FOR UPDATE")
             .bind(asset)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *transaction)
             .await?;
+    if let Some(fence) = attempt {
+        fence.verify_running(&mut transaction).await?;
+    }
     let Some((state,)) = row else {
         return Err(StoreError::NotFound);
     };
@@ -1011,7 +1143,7 @@ pub async fn set_asset_quarantine(
         )
         .bind(asset)
         .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
-        .execute(pool)
+        .execute(&mut *transaction)
         .await?;
     } else {
         sqlx::query(
@@ -1019,9 +1151,20 @@ pub async fn set_asset_quarantine(
              WHERE id = $1",
         )
         .bind(asset)
-        .execute(pool)
+        .execute(&mut *transaction)
         .await?;
     }
+    if let Some(audit) = audit {
+        super::operations::insert_audit_in_tx(
+            &mut transaction,
+            "worker",
+            audit.action,
+            audit.target,
+            audit.detail,
+        )
+        .await?;
+    }
+    transaction.commit().await?;
     Ok(())
 }
 
@@ -1227,4 +1370,94 @@ pub async fn list_assets(
         .then(|| items.last().map(|item| item.public_id))
         .flatten();
     Ok(AssetInventoryPage { items, next_cursor })
+}
+
+// ------------------------------------------------------------------------- //
+// PROD-06 — self-contained single-asset read
+// ------------------------------------------------------------------------- //
+
+/// Read one Storage Asset by public id for an authorized operator.
+///
+/// The projection is identical to the bounded inventory row: scalar metadata and
+/// a volume-relative path only, never an absolute filesystem path.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn asset_detail(
+    pool: &PgPool,
+    asset: PublicId<kind::MediaAsset>,
+) -> Result<Option<AssetInventoryItem>, StoreError> {
+    let row: Option<(String,)> = sqlx::query_as(
+        "SELECT json_build_object( \
+                'assetId', a.public_id::text, 'trackId', t.public_id::text, \
+                'format', a.media_format, 'digestAlgorithm', a.digest_algorithm, \
+                'contentDigest', a.content_digest, \
+                'volumeId', v.public_id::text, 'relativePath', l.relative_path, \
+                'byteSize', a.byte_size, 'durationMs', a.duration_ms, \
+                'sampleRateHz', a.sample_rate_hz, 'channelCount', a.channel_count, \
+                'bitrateKbps', a.bitrate_kbps, 'lifecycleState', a.lifecycle_state, \
+                'locationState', l.state, \
+                'preferred', (t.preferred_asset_id = a.id), \
+                'quarantined', (a.lifecycle_state = 'quarantined'), \
+                'locked', EXISTS (SELECT 1 FROM track_asset_lock k \
+                   WHERE k.track_id = t.id AND k.released_at IS NULL), \
+                'createdAtMs', (EXTRACT(EPOCH FROM a.created_at) * 1000)::bigint, \
+                'locationCreatedAtMs', (EXTRACT(EPOCH FROM l.created_at) * 1000)::bigint, \
+                'verifiedAtMs', (EXTRACT(EPOCH FROM l.verified_at) * 1000)::bigint, \
+                'quarantinedAtMs', (EXTRACT(EPOCH FROM a.quarantined_at) * 1000)::bigint)::text \
+           FROM media_asset a \
+           JOIN track t ON t.id = a.track_id \
+           LEFT JOIN LATERAL ( \
+                SELECT x.volume_id, x.relative_path, x.state, x.created_at, x.verified_at \
+                  FROM asset_location x WHERE x.asset_id = a.id \
+                 ORDER BY x.generation DESC LIMIT 1) l ON TRUE \
+           LEFT JOIN storage_volume v ON v.id = l.volume_id \
+          WHERE a.public_id = $1",
+    )
+    .bind(asset.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    let Some((raw,)) = row else {
+        return Ok(None);
+    };
+    let row: serde_json::Value = serde_json::from_str(&raw)
+        .map_err(|error| StoreError::InvalidInput(format!("invalid asset detail row: {error}")))?;
+    let text = |key: &str| row.get(key).and_then(serde_json::Value::as_str);
+    let number = |key: &str| row.get(key).and_then(serde_json::Value::as_i64);
+    let boolean = |key: &str| {
+        row.get(key)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+    let public_id = text("assetId")
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or_else(|| StoreError::InvalidInput("asset detail missing id".to_owned()))?;
+    let track = text("trackId")
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or_else(|| StoreError::InvalidInput("asset detail missing track".to_owned()))?;
+    Ok(Some(AssetInventoryItem {
+        public_id: PublicId::<kind::MediaAsset>::from_uuid(public_id),
+        track: PublicId::<kind::Track>::from_uuid(track),
+        media_format: text("format").unwrap_or_default().to_owned(),
+        digest_algorithm: text("digestAlgorithm").unwrap_or_default().to_owned(),
+        content_digest: text("contentDigest").unwrap_or_default().to_owned(),
+        volume: text("volumeId")
+            .and_then(|value| Uuid::parse_str(value).ok())
+            .map(PublicId::<kind::StorageVolume>::from_uuid),
+        relative_path: text("relativePath").map(ToOwned::to_owned),
+        byte_size: number("byteSize").unwrap_or(0),
+        duration_ms: number("durationMs"),
+        sample_rate_hz: number("sampleRateHz").and_then(|value| i32::try_from(value).ok()),
+        channel_count: number("channelCount").and_then(|value| i16::try_from(value).ok()),
+        bitrate_kbps: number("bitrateKbps").and_then(|value| i32::try_from(value).ok()),
+        lifecycle_state: text("lifecycleState").unwrap_or_default().to_owned(),
+        location_state: text("locationState").map(ToOwned::to_owned),
+        preferred: boolean("preferred"),
+        quarantined: boolean("quarantined"),
+        locked: boolean("locked"),
+        created_at_ms: number("createdAtMs").unwrap_or(0),
+        location_created_at_ms: number("locationCreatedAtMs"),
+        verified_at_ms: number("verifiedAtMs"),
+        quarantined_at_ms: number("quarantinedAtMs"),
+    }))
 }

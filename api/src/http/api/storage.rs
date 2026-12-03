@@ -193,6 +193,7 @@ pub async fn move_asset(
         target.owner_epoch(),
         volume_record.min_free_bytes,
         Timestamp::from_millis(super::system_now_ms()),
+        None,
     )
     .await
     .map_err(lifecycle_error)?;
@@ -649,8 +650,19 @@ pub async fn browse_inbound(
             "path must be a bounded relative directory",
         ));
     }
-    let root = volume
+    // The inbound contract has exactly one root: `<volume root>/inbound`. The
+    // browser must not see the volume root itself (media objects, staging), and
+    // the path it returns is relative to the same inbound root the ingest job
+    // uses, so `Album/...` cannot become `inbound/inbound/...`.
+    let volume_root = volume
         .root()
+        .canonicalize()
+        .map_err(|error| ApiError::internal(error.to_string()))?;
+    let inbound_root = volume_root.join("inbound");
+    if !inbound_root.is_dir() {
+        return Ok(Json(Vec::new()));
+    }
+    let root = inbound_root
         .canonicalize()
         .map_err(|error| ApiError::internal(error.to_string()))?;
     let requested = if relative.is_empty() {
@@ -664,7 +676,7 @@ pub async fn browse_inbound(
     if !requested.starts_with(&root) || !requested.is_dir() {
         return Err(ApiError::bad_request(
             "invalid_path",
-            "path must remain inside the volume",
+            "path must remain inside the inbound area",
         ));
     }
     let entries = tokio::task::spawn_blocking(move || {
@@ -708,4 +720,47 @@ pub async fn browse_inbound(
     .map_err(|error| ApiError::internal(error.to_string()))?
     .map_err(|error| ApiError::internal(error.to_string()))?;
     Ok(Json(entries))
+}
+
+/// `GET /api/v1/admin/storage/assets/{asset_id}`
+pub async fn asset_detail(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(asset_id): Path<String>,
+) -> Result<Json<AssetInventoryDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let asset = path_id::<kind::MediaAsset>(&asset_id, "asset")?;
+    let item = storage_store::asset_detail(api.pool(), asset)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("asset"))?;
+    Ok(Json(asset_inventory_dto(item)))
+}
+
+fn asset_inventory_dto(item: storage_store::AssetInventoryItem) -> AssetInventoryDto {
+    let available = item.location_state.as_deref() == Some("verified");
+    AssetInventoryDto {
+        id: item.public_id.to_hyphenated(),
+        track_id: item.track.to_hyphenated(),
+        media_format: item.media_format,
+        digest_algorithm: item.digest_algorithm,
+        content_digest: item.content_digest,
+        storage_volume_id: item.volume.map(PublicId::to_hyphenated),
+        relative_path: item.relative_path,
+        byte_size: item.byte_size,
+        duration_ms: item.duration_ms,
+        sample_rate_hz: item.sample_rate_hz,
+        channel_count: item.channel_count,
+        bitrate_kbps: item.bitrate_kbps,
+        lifecycle_state: item.lifecycle_state,
+        location_state: item.location_state,
+        preferred: item.preferred,
+        quarantined: item.quarantined,
+        locked: item.locked,
+        available,
+        created_at_ms: item.created_at_ms,
+        location_created_at_ms: item.location_created_at_ms,
+        verified_at_ms: item.verified_at_ms,
+        quarantined_at_ms: item.quarantined_at_ms,
+    }
 }

@@ -1,14 +1,14 @@
 # Coding-agent handoff
 
 > **Current state (2026-12-01):** the native contract is re-pinned to the
-> `melodee-api` **1.0.1** remediation candidate at commit `0267c458…` (no tag
-> yet; the previous `v1.0.0` baseline was never published). It has 159 paths /
-> 183 operations / 76 administrative / 214 schemas; SHA-256
-> `9241a9ab…5281`. C0–C7 are implemented in the CLI:
+> `melodee-api` **1.0.1** remediation candidate from the consolidated tree (no
+> release tag; the previous `v1.0.0` baseline was never published). It has 174 paths /
+> 199 operations / 89 administrative / 245 schemas; SHA-256
+> `ac886a26…a8b`. C0–C7 are implemented in the CLI:
 > catalog/favorites/artwork, device automation login with encrypted storage, a
 > separate native magic-link interactive session with rotation, MQL, playlists,
 > listener state, history, user-state portability, sharing, notifications, account
-> security, all 76 administrative operations, and deterministic CalVer Linux
+> security, all 89 administrative operations, and deterministic CalVer Linux
 > packaging. C5/C6 were exercised by the disposable live suite against the
 > `v1.0.0` baseline; `1.0.1` differs only in public-share cursors, the bounded
 > playback window and a playlist `discNumber` field, so re-qualification against
@@ -23,12 +23,12 @@ touch production.
 
 ## Ground truth
 
-- **API baseline:** `1.0.1` remediation candidate at commit
-  `0267c458207082337d9baf1130deeb65f43c9d4a` (no release tag yet); artifact
+- **API baseline:** `1.0.1` remediation candidate from the consolidated tree
+  (no release tag yet); artifact
   `openapi/v1/openapi.json`, SHA-256
-  `9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281`.
-  Acquire it with `git show 0267c458…:openapi/v1/openapi.json`, never from a
-  dirty working tree. The previous baseline was tag `v1.0.0` = commit
+  `ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b`.
+  Re-vendor it with `python3 scripts/contracts.py` after the contract change
+  lands; `scripts/contracts.py check` verifies byte equality. The previous baseline was tag `v1.0.0` = commit
   `f77dba9e…`, SHA-256 `98abbf13…2f34`; it was prepared but never published.
 - **Versioning:** CLI CalVer `YYYY.M.PATCH` (`VERSION` /
   `release/metadata.json`), independent of API contract `1.0.1`. No Downgrade

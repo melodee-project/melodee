@@ -120,6 +120,43 @@ impl From<StoreError> for MagicLinkError {
     }
 }
 
+/// Contact-retirement failure.
+#[derive(Debug)]
+pub enum RetireError {
+    /// Database failure.
+    Store(StoreError),
+    /// Not an active contact owned by the caller (unknown or another account).
+    NotFound,
+    /// Retiring this verified contact would leave no usable sign-in path.
+    LastUsablePath,
+}
+
+impl core::fmt::Display for RetireError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Store(error) => write!(formatter, "{error}"),
+            Self::NotFound => formatter.write_str("contact not found"),
+            Self::LastUsablePath => {
+                formatter.write_str("retiring would remove the last usable sign-in path")
+            }
+        }
+    }
+}
+
+impl core::error::Error for RetireError {}
+
+impl From<StoreError> for RetireError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<sqlx::Error> for RetireError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Store(StoreError::Database(error))
+    }
+}
+
 impl From<sqlx::Error> for MagicLinkError {
     fn from(error: sqlx::Error) -> Self {
         Self::Store(StoreError::Database(error))
@@ -239,7 +276,8 @@ async fn verified_contact(
     let row: Option<(Uuid, i64, String)> = sqlx::query_as(
         "SELECT a.public_id, c.id, c.address \
          FROM auth_contact c JOIN account a ON a.id = c.account_id \
-         WHERE c.kind = 'email' AND c.address = $1 AND c.verified_at IS NOT NULL",
+         WHERE c.kind = 'email' AND c.address = $1 AND c.verified_at IS NOT NULL \
+           AND c.retired_at IS NULL AND a.status = 'active'",
     )
     .bind(address)
     .fetch_optional(pool)
@@ -295,18 +333,36 @@ pub async fn ensure_contact(
         .fetch_optional(pool)
         .await?;
     let (account_key,) = account_key.ok_or(MagicLinkError::Unauthorized)?;
-    let existing: Option<(i64, Uuid, i64, bool)> = sqlx::query_as(
-        "SELECT c.id, c.public_id, c.account_id, c.verified_at IS NOT NULL \
+    let existing: Option<(i64, Uuid, i64, bool, bool)> = sqlx::query_as(
+        "SELECT c.id, c.public_id, c.account_id, c.verified_at IS NOT NULL, \
+                c.retired_at IS NOT NULL \
          FROM auth_contact c WHERE c.kind = 'email' AND c.address = $1",
     )
     .bind(&address)
     .fetch_optional(pool)
     .await?;
-    if let Some((contact_id, public_id, owner, verified)) = existing {
+    if let Some((contact_id, public_id, owner, verified, retired)) = existing {
         if owner != account_key {
             return Err(MagicLinkError::Invalid(
                 "email is already registered to another account".to_owned(),
             ));
+        }
+        if retired {
+            // Re-enrolling a retired address revives the same owning row, so the
+            // global address uniqueness prevents another account from taking an
+            // address the owner may later re-add. A fresh verification is required.
+            sqlx::query(
+                "UPDATE auth_contact SET retired_at = NULL, verified_at = NULL WHERE id = $1",
+            )
+            .bind(contact_id)
+            .execute(pool)
+            .await?;
+            return Ok(ContactInfo {
+                public_id: PublicId::from_uuid(public_id),
+                contact_id,
+                email: address,
+                verified: false,
+            });
         }
         return Ok(ContactInfo {
             public_id: PublicId::from_uuid(public_id),
@@ -355,7 +411,8 @@ pub async fn contacts(
     let rows: Vec<(Uuid, i64, String, bool)> = sqlx::query_as(
         "SELECT c.public_id, c.id, c.address, c.verified_at IS NOT NULL \
          FROM auth_contact c JOIN account a ON a.id = c.account_id \
-         WHERE a.public_id = $1 ORDER BY c.created_at, c.id",
+         WHERE a.public_id = $1 AND c.retired_at IS NULL \
+         ORDER BY c.created_at, c.id",
     )
     .bind(account.public_id().as_uuid())
     .fetch_all(pool)
@@ -369,6 +426,95 @@ pub async fn contacts(
             verified,
         })
         .collect())
+}
+
+/// Retire one active contact owned by the account.
+///
+/// Retired contacts receive no new sign-in, recovery or verification links, and
+/// every pending one-time link for the contact is consumed in the same
+/// transaction. A verified contact is protected by the last-usable-path rule:
+/// retiring it is refused when no other verified contact, linked identity or
+/// active passkey would remain. A per-account advisory lock serializes
+/// concurrent retirements so two simultaneous requests cannot both consume the
+/// final path.
+///
+/// # Errors
+/// Returns [`RetireError::NotFound`] for an unknown or other-account contact,
+/// [`RetireError::LastUsablePath`] for the final usable path or a database
+/// failure.
+pub async fn retire_contact(
+    pool: &PgPool,
+    account: AccountId,
+    contact: PublicId<kind::Account>,
+    now: Timestamp,
+) -> Result<(), RetireError> {
+    let at = millis(now);
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1))")
+        .bind(account.public_id().to_hyphenated())
+        .execute(&mut *tx)
+        .await?;
+    let row: Option<(i64, bool)> = sqlx::query_as(
+        "SELECT c.id, c.verified_at IS NOT NULL \
+         FROM auth_contact c JOIN account a ON a.id = c.account_id \
+         WHERE c.public_id = $1 AND a.public_id = $2 AND c.retired_at IS NULL",
+    )
+    .bind(contact.as_uuid())
+    .bind(account.public_id().as_uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((contact_id, verified)) = row else {
+        return Err(RetireError::NotFound);
+    };
+    if verified {
+        let remaining: (i64,) = sqlx::query_as(
+            "SELECT \
+               (SELECT count(*) FROM auth_contact c JOIN account a ON a.id = c.account_id \
+                WHERE a.public_id = $1 AND c.verified_at IS NOT NULL \
+                  AND c.retired_at IS NULL AND c.id <> $2) \
+             + (SELECT count(*) FROM auth_external_identity i \
+                JOIN account a ON a.id = i.account_id \
+                WHERE a.public_id = $1 AND i.unlinked_at IS NULL) \
+             + (SELECT count(*) FROM auth_passkey_credential c \
+                JOIN account a ON a.id = c.account_id \
+                WHERE a.public_id = $1 AND c.revoked_at IS NULL)",
+        )
+        .bind(account.public_id().as_uuid())
+        .bind(contact_id)
+        .fetch_one(&mut *tx)
+        .await?;
+        if remaining.0 == 0 {
+            return Err(RetireError::LastUsablePath);
+        }
+    }
+    sqlx::query(
+        "UPDATE auth_contact SET retired_at = to_timestamp($2::bigint / 1000.0) \
+         WHERE id = $1 AND retired_at IS NULL",
+    )
+    .bind(contact_id)
+    .bind(at)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE auth_magic_link SET consumed_at = to_timestamp($2::bigint / 1000.0) \
+         WHERE contact_id = $1 AND consumed_at IS NULL",
+    )
+    .bind(contact_id)
+    .bind(at)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    super::management::record_event(
+        pool,
+        Some(account),
+        &account.public_id().to_hyphenated(),
+        "auth.contact.retire",
+        Some(&contact.to_hyphenated()),
+        "success",
+        None,
+    )
+    .await?;
+    Ok(())
 }
 
 /// Request a contact-verification link.
@@ -441,6 +587,7 @@ pub async fn confirm_contact_verification(
          JOIN auth_contact c ON c.id = l.contact_id \
          WHERE l.token_digest = $1 AND l.purpose = 'verify_contact' \
            AND l.consumed_at IS NULL AND c.verified_at IS NULL \
+           AND c.retired_at IS NULL \
            AND l.expires_at > to_timestamp($2::bigint / 1000.0) \
          FOR UPDATE OF l",
     )
@@ -597,13 +744,37 @@ pub async fn confirm_recovery(
     binding: Option<&str>,
     now: Timestamp,
 ) -> Result<AccountId, MagicLinkError> {
+    let mut tx = pool.begin().await?;
+    let account = consume_recovery_in_tx(&mut tx, token, binding, now).await?;
+    tx.commit().await?;
+    Ok(account)
+}
+
+/// Consume a recovery link inside an existing transaction.
+///
+/// The row is locked and validated against an active account, so a caller can
+/// consume the link, revoke prior families and issue the replacement session in
+/// one transaction. No restoration is needed: any later failure rolls the
+/// consumption back.
+///
+/// # Errors
+/// Returns [`MagicLinkError::Unauthorized`] for unknown/expired/consumed,
+/// wrong-purpose or binding-mismatched links and [`MagicLinkError`] for database
+/// failure.
+pub async fn consume_recovery_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    token: &str,
+    binding: Option<&str>,
+    now: Timestamp,
+) -> Result<AccountId, MagicLinkError> {
     let digest = TokenDigest::of(token).to_hex();
     let binding_digest = binding.map(|value| sha256_hex(value.as_bytes()));
-    let mut tx = pool.begin().await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "SELECT a.public_id FROM auth_magic_link l \
          JOIN account a ON a.id = l.account_id \
+         JOIN auth_contact c ON c.id = l.contact_id \
          WHERE l.token_digest = $1 AND l.purpose = 'recovery' AND l.consumed_at IS NULL \
+           AND c.retired_at IS NULL AND a.status = 'active' \
            AND l.expires_at > to_timestamp($2::bigint / 1000.0) \
            AND ((l.binding_digest IS NULL AND $3::text IS NULL) \
                 OR l.binding_digest = $3) \
@@ -612,20 +783,19 @@ pub async fn confirm_recovery(
     .bind(&digest)
     .bind(millis(now))
     .bind(&binding_digest)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((account,)) = row else {
         return Err(MagicLinkError::Unauthorized);
     };
     sqlx::query(
         "UPDATE auth_magic_link SET consumed_at = to_timestamp($2::bigint / 1000.0) \
-         WHERE token_digest = $1",
+         WHERE token_digest = $1 AND consumed_at IS NULL",
     )
     .bind(&digest)
     .bind(millis(now))
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(AccountId::from_public(PublicId::from_uuid(account)))
 }
 
@@ -640,13 +810,32 @@ pub async fn confirm_sign_in(
     binding: Option<&str>,
     now: Timestamp,
 ) -> Result<AccountId, MagicLinkError> {
+    let mut tx = pool.begin().await?;
+    let account = consume_sign_in_in_tx(&mut tx, token, binding, now).await?;
+    tx.commit().await?;
+    Ok(account)
+}
+
+/// Consume a sign-in link inside an existing transaction.
+///
+/// # Errors
+/// Returns [`MagicLinkError::Unauthorized`] for unknown/expired/consumed,
+/// wrong-purpose, retired-contact or binding-mismatched links, and
+/// [`MagicLinkError`] for database failure.
+pub async fn consume_sign_in_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    token: &str,
+    binding: Option<&str>,
+    now: Timestamp,
+) -> Result<AccountId, MagicLinkError> {
     let digest = TokenDigest::of(token).to_hex();
     let binding_digest = binding.map(|value| sha256_hex(value.as_bytes()));
-    let mut tx = pool.begin().await?;
     let row: Option<(Uuid,)> = sqlx::query_as(
         "SELECT a.public_id FROM auth_magic_link l \
          JOIN account a ON a.id = l.account_id \
-         WHERE l.token_digest = $1 AND l.consumed_at IS NULL \
+         JOIN auth_contact c ON c.id = l.contact_id \
+         WHERE l.token_digest = $1 AND l.purpose = 'sign_in' AND l.consumed_at IS NULL \
+           AND c.retired_at IS NULL AND a.status = 'active' \
            AND l.expires_at > to_timestamp($2::bigint / 1000.0) \
            AND ((l.binding_digest IS NULL AND $3::text IS NULL) \
                 OR l.binding_digest = $3) \
@@ -655,19 +844,18 @@ pub async fn confirm_sign_in(
     .bind(&digest)
     .bind(millis(now))
     .bind(&binding_digest)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((account,)) = row else {
         return Err(MagicLinkError::Unauthorized);
     };
     sqlx::query(
         "UPDATE auth_magic_link SET consumed_at = to_timestamp($2::bigint / 1000.0) \
-         WHERE token_digest = $1",
+         WHERE token_digest = $1 AND consumed_at IS NULL",
     )
     .bind(&digest)
     .bind(millis(now))
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await?;
-    tx.commit().await?;
     Ok(AccountId::from_public(PublicId::from_uuid(account)))
 }

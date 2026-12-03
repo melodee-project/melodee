@@ -1,0 +1,444 @@
+{
+  "schema": "melodee-data11-reimport-activity/1",
+  "generatedAt": "2026-12-03T04:04:21.947228+00:00",
+  "candidate": "84690a1154720a4cad191d92c74baaba72d834ab",
+  "disposableDatabase": "melodee_test_reimport",
+  "fixture": "synthetic sine-tone MP3 generated inside the disposable test",
+  "environment": {
+    "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+    "ffprobe": "ffprobe version 9.0.2 Copyright (c) 2007-2026 the FFmpeg developers",
+    "fpcalc": "fpcalc version 1.6.1 (FFmpeg Lavc63.1.101 Lavf63.1.101 SwR7.1.101)",
+    "testElapsedSeconds": 5.1
+  },
+  "assertions": {
+    "failures": [],
+    "result": "PASS"
+  },
+  "trackCount": 2,
+  "assetRows": 4,
+  "sharedObject": {
+    "relativePath": "objects/sha256/a1/f9/a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9.mp3",
+    "trackOwners": 2
+  },
+  "verifiedObjects": [
+    {
+      "byteSize": 25835,
+      "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+      "publicId": "01a23a13-1328-7279-b414-9a1611aa1f6d",
+      "relativePath": "objects/sha256/a1/f9/a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9.mp3"
+    },
+    {
+      "byteSize": 25835,
+      "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+      "publicId": "01a23a13-178a-7251-8f73-85a4511cebf2",
+      "relativePath": "objects/sha256/a1/f9/a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9.mp3"
+    },
+    {
+      "byteSize": 25863,
+      "digest": "424d5d53983758ef794a909fba7c5cd239da0c664347216b7c36be1fbd68460b",
+      "publicId": "01a23a13-1ce1-73f6-b7cc-d0e26ab7b773",
+      "relativePath": "objects/sha256/42/4d/424d5d53983758ef794a909fba7c5cd239da0c664347216b7c36be1fbd68460b.mp3"
+    },
+    {
+      "byteSize": 25835,
+      "digest": "fcef4469d2f52423bb7205a19c5e79defdb809f29e056189a97e29c03b8923ec",
+      "publicId": "01a23a13-205a-70a5-a708-8bc3dd47fa0b",
+      "relativePath": "objects/sha256/fc/ef/fcef4469d2f52423bb7205a19c5e79defdb809f29e056189a97e29c03b8923ec.mp3"
+    }
+  ],
+  "scenarios": [
+    {
+      "effects": {
+        "assetsCreated": 1,
+        "assetsReused": 0,
+        "membershipsAdded": 1,
+        "tracksCreated": 1,
+        "tracksReused": 0
+      },
+      "elapsedMs": 740,
+      "reviewReasons": [],
+      "reviews": 0,
+      "scenario": "initial_ingestion",
+      "sourceByteSize": 25835,
+      "tracks": [
+        {
+          "action": "published",
+          "asset": 1,
+          "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+          "track": "01a23a13-1326-773c-bc2a-b0db19949eee"
+        }
+      ],
+      "work": {
+        "bytesHashed": 25835,
+        "conflictReviews": 0,
+        "decodeSkips": 0,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 0,
+        "existingObjectChecks": 0,
+        "fingerprintOperations": 1,
+        "fullDecodes": 1,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 1,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "audio_decode": 1,
+        "fingerprint_capture": 1,
+        "fingerprint_version": 1,
+        "metadata_probe": 1
+      }
+    },
+    {
+      "effects": {
+        "assetsCreated": 0,
+        "assetsReused": 1,
+        "membershipsAdded": 0,
+        "tracksCreated": 0,
+        "tracksReused": 1
+      },
+      "elapsedMs": 221,
+      "reviewReasons": [],
+      "reviews": 0,
+      "scenario": "equivalent_exact_byte_reimport",
+      "sourceByteSize": 25835,
+      "tracks": [
+        {
+          "action": "reused",
+          "asset": 1,
+          "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+          "track": "01a23a13-1326-773c-bc2a-b0db19949eee"
+        }
+      ],
+      "work": {
+        "bytesHashed": 25835,
+        "conflictReviews": 0,
+        "decodeSkips": 1,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 1,
+        "existingObjectChecks": 0,
+        "fingerprintOperations": 0,
+        "fullDecodes": 0,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 0,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "metadata_probe": 1
+      }
+    },
+    {
+      "effects": {
+        "assetsCreated": 0,
+        "assetsReused": 0,
+        "membershipsAdded": 0,
+        "tracksCreated": 0,
+        "tracksReused": 0
+      },
+      "elapsedMs": 307,
+      "reviewReasons": [
+        "ingest.identity_conflict"
+      ],
+      "reviews": 1,
+      "scenario": "shared_byte_conflict",
+      "sourceByteSize": 25835,
+      "tracks": [
+        {
+          "action": "review",
+          "asset": null,
+          "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+          "track": null
+        }
+      ],
+      "work": {
+        "bytesHashed": 25835,
+        "conflictReviews": 1,
+        "decodeSkips": 1,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 0,
+        "existingObjectChecks": 0,
+        "fingerprintOperations": 0,
+        "fullDecodes": 0,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 0,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "metadata_probe": 1
+      }
+    },
+    {
+      "effects": {
+        "assetsCreated": 1,
+        "assetsReused": 0,
+        "membershipsAdded": 1,
+        "tracksCreated": 1,
+        "tracksReused": 0
+      },
+      "elapsedMs": 485,
+      "reviewReasons": [],
+      "reviews": 0,
+      "scenario": "approved_conflict_resolution",
+      "sourceByteSize": 25835,
+      "tracks": [
+        {
+          "action": "published",
+          "asset": 2,
+          "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+          "track": "01a23a13-1789-7221-a3da-c62fc1fa1144"
+        }
+      ],
+      "work": {
+        "bytesHashed": 25835,
+        "conflictReviews": 0,
+        "decodeSkips": 1,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 0,
+        "existingObjectChecks": 1,
+        "fingerprintOperations": 1,
+        "fullDecodes": 0,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 0,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "fingerprint_capture": 1,
+        "metadata_probe": 1
+      }
+    },
+    {
+      "effects": {
+        "assetsCreated": 0,
+        "assetsReused": 1,
+        "membershipsAdded": 0,
+        "tracksCreated": 0,
+        "tracksReused": 1
+      },
+      "elapsedMs": 321,
+      "reviewReasons": [],
+      "reviews": 0,
+      "scenario": "subsequent_equivalent_reimport",
+      "sourceByteSize": 25835,
+      "tracks": [
+        {
+          "action": "reused",
+          "asset": 2,
+          "digest": "a1f9ad3c1af7ea199280ef1701b001b4b0e6685d007aec5984a3b24d33a0dbd9",
+          "track": "01a23a13-1789-7221-a3da-c62fc1fa1144"
+        }
+      ],
+      "work": {
+        "bytesHashed": 25835,
+        "conflictReviews": 0,
+        "decodeSkips": 1,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 1,
+        "existingObjectChecks": 0,
+        "fingerprintOperations": 0,
+        "fullDecodes": 0,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 0,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "metadata_probe": 1
+      }
+    },
+    {
+      "effects": {
+        "assetsCreated": 1,
+        "assetsReused": 0,
+        "membershipsAdded": 0,
+        "tracksCreated": 0,
+        "tracksReused": 1
+      },
+      "elapsedMs": 665,
+      "reviewReasons": [],
+      "reviews": 0,
+      "scenario": "retagged_media",
+      "sourceByteSize": 25863,
+      "tracks": [
+        {
+          "action": "published",
+          "asset": 3,
+          "digest": "424d5d53983758ef794a909fba7c5cd239da0c664347216b7c36be1fbd68460b",
+          "track": "01a23a13-1326-773c-bc2a-b0db19949eee"
+        }
+      ],
+      "work": {
+        "bytesHashed": 25863,
+        "conflictReviews": 0,
+        "decodeSkips": 0,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 0,
+        "existingObjectChecks": 0,
+        "fingerprintOperations": 1,
+        "fullDecodes": 1,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 1,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "audio_decode": 1,
+        "fingerprint_capture": 1,
+        "metadata_probe": 1
+      }
+    },
+    {
+      "effects": {
+        "assetsCreated": 1,
+        "assetsReused": 0,
+        "membershipsAdded": 0,
+        "tracksCreated": 0,
+        "tracksReused": 1
+      },
+      "elapsedMs": 635,
+      "reviewReasons": [],
+      "reviews": 0,
+      "scenario": "modified_media",
+      "sourceByteSize": 25835,
+      "tracks": [
+        {
+          "action": "published",
+          "asset": 4,
+          "digest": "fcef4469d2f52423bb7205a19c5e79defdb809f29e056189a97e29c03b8923ec",
+          "track": "01a23a13-1326-773c-bc2a-b0db19949eee"
+        }
+      ],
+      "work": {
+        "bytesHashed": 25835,
+        "conflictReviews": 0,
+        "decodeSkips": 0,
+        "discoveryOperations": 0,
+        "exactReuseDecisions": 0,
+        "existingObjectChecks": 0,
+        "fingerprintOperations": 1,
+        "fullDecodes": 1,
+        "hashOperations": 1,
+        "mediaProbes": 1,
+        "publications": 1,
+        "tagProbes": 0
+      },
+      "childProcesses": {
+        "audio_decode": 1,
+        "fingerprint_capture": 1,
+        "metadata_probe": 1
+      }
+    }
+  ],
+  "childProcessProof": [
+    {
+      "scenario": "setup",
+      "tool": "ffmpeg",
+      "class": "normalization",
+      "argv": "-v error -y -f lavfi -i sine=frequency=440:duration=1:sample_rate=44100 -ac 2 -c:a libmp3lame -b:a 192k -metadata title=Shared Recording -metadata artist=Probe Artist One -metadata album=Probe Activity Album /tmp/melodee-ingest-reimport-activity-1143639-01a23a13-103a-7211-9434-f06d9a987fdf/activity.mp3"
+    },
+    {
+      "scenario": "initial_ingestion",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/13"
+    },
+    {
+      "scenario": "initial_ingestion",
+      "tool": "ffmpeg",
+      "class": "audio_decode",
+      "argv": "-nostdin -v error -xerror -i /proc/1143639/fd/13 -f null -"
+    },
+    {
+      "scenario": "initial_ingestion",
+      "tool": "fpcalc",
+      "class": "fingerprint_version",
+      "argv": "-version"
+    },
+    {
+      "scenario": "initial_ingestion",
+      "tool": "fpcalc",
+      "class": "fingerprint_capture",
+      "argv": "-json -length 120 /proc/1143639/fd/13"
+    },
+    {
+      "scenario": "equivalent_exact_byte_reimport",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/14"
+    },
+    {
+      "scenario": "shared_byte_conflict",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/14"
+    },
+    {
+      "scenario": "approved_conflict_resolution",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/15"
+    },
+    {
+      "scenario": "approved_conflict_resolution",
+      "tool": "fpcalc",
+      "class": "fingerprint_capture",
+      "argv": "-json -length 120 /proc/1143639/fd/15"
+    },
+    {
+      "scenario": "subsequent_equivalent_reimport",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/15"
+    },
+    {
+      "scenario": "retag_generation",
+      "tool": "ffmpeg",
+      "class": "normalization",
+      "argv": "-v error -y -f lavfi -i sine=frequency=440:duration=1:sample_rate=44100 -ac 2 -c:a libmp3lame -b:a 192k -metadata title=Shared Recording -metadata artist=Probe Artist One -metadata album=Probe Activity Album -metadata comment=retagged /tmp/melodee-ingest-reimport-activity-1143639-01a23a13-103a-7211-9434-f06d9a987fdf/activity.mp3"
+    },
+    {
+      "scenario": "retagged_media",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/15"
+    },
+    {
+      "scenario": "retagged_media",
+      "tool": "ffmpeg",
+      "class": "audio_decode",
+      "argv": "-nostdin -v error -xerror -i /proc/1143639/fd/15 -f null -"
+    },
+    {
+      "scenario": "retagged_media",
+      "tool": "fpcalc",
+      "class": "fingerprint_capture",
+      "argv": "-json -length 120 /proc/1143639/fd/15"
+    },
+    {
+      "scenario": "modified_generation",
+      "tool": "ffmpeg",
+      "class": "normalization",
+      "argv": "-v error -y -f lavfi -i sine=frequency=660:duration=1:sample_rate=44100 -ac 2 -c:a libmp3lame -b:a 192k -metadata title=Shared Recording -metadata artist=Probe Artist One -metadata album=Probe Activity Album /tmp/melodee-ingest-reimport-activity-1143639-01a23a13-103a-7211-9434-f06d9a987fdf/activity.mp3"
+    },
+    {
+      "scenario": "modified_media",
+      "tool": "ffprobe",
+      "class": "metadata_probe",
+      "argv": "-v error -print_format json -show_format -show_streams /proc/1143639/fd/15"
+    },
+    {
+      "scenario": "modified_media",
+      "tool": "ffmpeg",
+      "class": "audio_decode",
+      "argv": "-nostdin -v error -xerror -i /proc/1143639/fd/15 -f null -"
+    },
+    {
+      "scenario": "modified_media",
+      "tool": "fpcalc",
+      "class": "fingerprint_capture",
+      "argv": "-json -length 120 /proc/1143639/fd/15"
+    }
+  ]
+}

@@ -2,15 +2,19 @@
 
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use melodee_domain::public_id::kind;
 use melodee_domain::text::search_key;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 
 use super::{
     ApiError, Authenticated, ListResponse, MAX_PAGE_SIZE, MAX_SEARCH_CHARS, PageQuery, path_id,
 };
 use crate::http::AppState;
 use crate::store::query;
+use crate::store::query::TrackSort;
 
 /// Artist summary DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -156,11 +160,96 @@ pub struct TrackDetailDto {
     /// Summary fields.
     #[serde(flatten)]
     pub track: TrackDto,
+    /// Optimistic revision for conditional editorial updates.
+    pub revision: i64,
     /// Selected asset, when one is assigned.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preferred_asset: Option<PreferredAssetDto>,
     /// Canonical genres in registry order.
     pub genres: Vec<String>,
+    /// Canonical Artist credits, bounded.
+    pub credits: Vec<TrackCreditDto>,
+    /// Release memberships for this canonical Track, bounded.
+    pub memberships: Vec<TrackMembershipDto>,
+    /// Total Release memberships, even when the page is bounded.
+    pub membership_total: i64,
+    /// Whether the membership list was truncated by the bound.
+    pub memberships_truncated: bool,
+}
+
+/// One canonical Track credit.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackCreditDto {
+    /// Credited Artist public id.
+    pub artist_id: String,
+    /// Credited Artist display name.
+    pub artist_name: String,
+    /// Credit role.
+    pub role: String,
+    /// Position within the role.
+    pub position: i16,
+    /// Retained source billing text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub billing_text: Option<String>,
+}
+
+/// One Release membership reference for a Track.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackMembershipDto {
+    /// Membership public id.
+    pub id: String,
+    /// Release public id.
+    pub release_id: String,
+    /// Release title.
+    pub release_title: String,
+    /// Release kind.
+    pub release_kind: String,
+    /// Disc number.
+    pub disc_number: i16,
+    /// Position within the disc.
+    pub position: i16,
+    /// Whether this is an accepted addition.
+    pub is_addition: bool,
+    /// Contextual display-title override.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_title: Option<String>,
+}
+
+/// One Artist alias.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistAliasDto {
+    /// Alias display text.
+    pub name: String,
+    /// Alias scope.
+    pub scope: String,
+}
+
+/// Self-contained Artist detail with a bounded Release page.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistDetailDto {
+    /// Stable public id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Artist kind.
+    pub kind: String,
+    /// Optional sort name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_name: Option<String>,
+    /// Optimistic revision for conditional editorial updates.
+    pub revision: i64,
+    /// Active aliases, bounded.
+    pub aliases: Vec<ArtistAliasDto>,
+    /// Releases where the Artist is main or credited (bounded page).
+    pub releases: ListResponse<ReleaseDto>,
+    /// Total Release count for this Artist.
+    pub release_count: i64,
+    /// Total Track credit count for this Artist.
+    pub track_credit_count: i64,
 }
 
 /// Search result groups.
@@ -173,6 +262,8 @@ pub struct SearchResponse {
     pub releases: Vec<ReleaseDto>,
     /// Track matches.
     pub tracks: Vec<TrackDto>,
+    /// Per-type continuation cursors, when more matches exist.
+    pub next_cursors: SearchCursorsDto,
 }
 
 /// `GET /api/v1/artists`
@@ -238,26 +329,248 @@ pub async fn release_detail(
     }))
 }
 
+/// Track browse query with server-side filtering and stable sort.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackListQuery {
+    /// Page size (1-100, default 25).
+    pub limit: Option<u32>,
+    /// Opaque sort/filter cursor.
+    pub cursor: Option<String>,
+    /// Canonical title substring.
+    pub q: Option<String>,
+    /// Credited Artist substring.
+    pub artist: Option<String>,
+    /// Release title substring.
+    pub release: Option<String>,
+    /// Canonical genre substring.
+    pub genre: Option<String>,
+    /// Release original year.
+    pub year: Option<i16>,
+    /// `title`, `artist`, `release` or `year` (default `title`).
+    pub sort: Option<String>,
+    /// `asc` or `desc` (default `asc`).
+    pub direction: Option<String>,
+}
+
+/// Opaque Track cursor payload.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct TrackCursorPayload {
+    v: u8,
+    sort: String,
+    direction: String,
+    fingerprint: String,
+    key: String,
+    id: String,
+}
+
+fn cursor_fingerprint(
+    title: Option<&str>,
+    artist: Option<&str>,
+    release: Option<&str>,
+    genre: Option<&str>,
+    year: Option<i16>,
+    sort: &str,
+    direction: &str,
+) -> String {
+    let joined = format!(
+        "q={}\u{1f}artist={}\u{1f}release={}\u{1f}genre={}\u{1f}year={}\u{1f}sort={sort}\u{1f}dir={direction}",
+        title.unwrap_or_default(),
+        artist.unwrap_or_default(),
+        release.unwrap_or_default(),
+        genre.unwrap_or_default(),
+        year.map_or_else(String::new, |value| value.to_string()),
+    );
+    let digest = Sha256::digest(joined.as_bytes());
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        use std::fmt::Write as _;
+        let _ = write!(hex, "{byte:02x}");
+    }
+    hex
+}
+
+fn encode_track_cursor(payload: &TrackCursorPayload) -> Result<String, ApiError> {
+    let json = serde_json::to_vec(payload)
+        .map_err(|_| ApiError::internal("track cursor could not be encoded"))?;
+    Ok(URL_SAFE_NO_PAD.encode(json))
+}
+
+fn decode_track_cursor(value: &str) -> Result<TrackCursorPayload, ApiError> {
+    let bytes = URL_SAFE_NO_PAD
+        .decode(value.as_bytes())
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if bytes.len() > 4_096 {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is too large",
+        ));
+    }
+    let payload: TrackCursorPayload = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if payload.v != 1 || payload.key.chars().count() > 4_000 {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is not valid",
+        ));
+    }
+    Ok(payload)
+}
+
 /// `GET /api/v1/tracks`
+#[allow(clippy::too_many_lines)] // bounded filter validation + stable cursor assembly
 pub async fn list_tracks(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
-    Query(page): Query<PageQuery>,
+    Query(query): Query<TrackListQuery>,
 ) -> Result<Json<ListResponse<TrackDto>>, ApiError> {
     let api = api(&state)?;
-    let page = page.parse()?;
-    let rows = query::list_tracks(
+    let limit = query.limit.unwrap_or(super::DEFAULT_PAGE_SIZE);
+    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        return Err(ApiError::bad_request(
+            "invalid_page",
+            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+        ));
+    }
+    for (name, value) in [
+        ("q", query.q.as_deref()),
+        ("artist", query.artist.as_deref()),
+        ("release", query.release.as_deref()),
+        ("genre", query.genre.as_deref()),
+    ] {
+        if let Some(value) = value
+            && (value.trim().is_empty() || value.chars().count() > MAX_SEARCH_CHARS)
+        {
+            return Err(ApiError::bad_request(
+                "invalid_filter",
+                format!("{name} must be 1-{MAX_SEARCH_CHARS} characters"),
+            ));
+        }
+    }
+    if let Some(year) = query.year
+        && !(1877..=2200).contains(&year)
+    {
+        return Err(ApiError::bad_request(
+            "invalid_filter",
+            "year must be between 1877 and 2200",
+        ));
+    }
+    let sort_token = query.sort.as_deref().unwrap_or("title");
+    let sort = TrackSort::parse(sort_token).ok_or_else(|| {
+        ApiError::bad_request(
+            "invalid_sort",
+            "sort must be title, artist, release or year",
+        )
+    })?;
+    let direction = query.direction.as_deref().unwrap_or("asc");
+    if !matches!(direction, "asc" | "desc") {
+        return Err(ApiError::bad_request(
+            "invalid_direction",
+            "direction must be asc or desc",
+        ));
+    }
+    let descending = direction == "desc";
+    let fingerprint = cursor_fingerprint(
+        query.q.as_deref(),
+        query.artist.as_deref(),
+        query.release.as_deref(),
+        query.genre.as_deref(),
+        query.year,
+        sort.as_str(),
+        direction,
+    );
+    let mut after_key = None;
+    let mut after_id = None;
+    if let Some(cursor) = query.cursor.as_deref() {
+        // Accept both the current opaque payload and the 1.0.x bare Track UUID.
+        // A legacy cursor is upgraded to the keyset tuple under the request's
+        // current sort, so baseline clients can continue paginating.
+        let legacy = decode_track_cursor(cursor).is_err();
+        if legacy {
+            let public_id = kind_uuid(cursor)
+                .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+            let track = query::track_key(api.pool(), public_id)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Track is not available")
+                })?;
+            let key = query::track_sort_key(api.pool(), track.raw(), sort)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Track is not available")
+                })?;
+            after_key = Some(key);
+            after_id = Some(track.raw());
+        } else {
+            let payload = decode_track_cursor(cursor)?;
+            if payload.sort != sort.as_str()
+                || payload.direction != direction
+                || payload.fingerprint != fingerprint
+            {
+                return Err(ApiError::bad_request(
+                    "invalid_cursor",
+                    "cursor does not match the current filters or sort; start a new page",
+                ));
+            }
+            let public_id = kind_uuid(&payload.id)?;
+            let track = query::track_key(api.pool(), public_id)
+                .await
+                .map_err(ApiError::from_store)?
+                .ok_or_else(|| {
+                    ApiError::bad_request("invalid_cursor", "cursor Track is not available")
+                })?;
+            after_key = Some(payload.key);
+            after_id = Some(track.raw());
+        }
+    }
+    let rows = query::list_tracks_filtered(
         api.pool(),
         authenticated.account_key,
-        page.after,
-        page.limit,
+        &query::TrackBrowse {
+            title: query.q.as_deref(),
+            artist: query.artist.as_deref(),
+            release: query.release.as_deref(),
+            genre: query.genre.as_deref(),
+            year: query.year,
+            sort,
+            descending,
+            after_key,
+            after_id,
+            limit: i64::from(limit) + 1,
+        },
     )
     .await
     .map_err(ApiError::from_store)?;
-    let items: Vec<TrackDto> = rows.into_iter().map(TrackDto::from).collect();
-    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
-        row.id.clone()
-    })))
+    let mut rows = rows;
+    let next_cursor = if u32::try_from(rows.len()).unwrap_or(0) > limit {
+        rows.truncate(limit as usize);
+        rows.last()
+            .map(|row| {
+                encode_track_cursor(&TrackCursorPayload {
+                    v: 1,
+                    sort: sort.as_str().to_owned(),
+                    direction: direction.to_owned(),
+                    fingerprint: fingerprint.clone(),
+                    key: row.sort_key.clone(),
+                    id: row.track.public_id.to_hyphenated(),
+                })
+            })
+            .transpose()?
+    } else {
+        None
+    };
+    let items: Vec<TrackDto> = rows
+        .into_iter()
+        .map(|row| TrackDto::from(row.track))
+        .collect();
+    Ok(Json(ListResponse { items, next_cursor }))
+}
+
+fn kind_uuid(value: &str) -> Result<sqlx::types::Uuid, ApiError> {
+    sqlx::types::Uuid::parse_str(value)
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor Track is not valid"))
 }
 
 /// `GET /api/v1/tracks/{track_id}`
@@ -297,10 +610,91 @@ pub async fn track_detail(
     let genres = crate::store::listener::track_genres(api.pool(), track_key)
         .await
         .map_err(ApiError::from_store)?;
+    let credits = query::track_credits(api.pool(), id.as_uuid(), 100)
+        .await
+        .map_err(ApiError::from_store)?;
+    let memberships = query::track_memberships(api.pool(), id.as_uuid(), 50)
+        .await
+        .map_err(ApiError::from_store)?;
+    let membership_total = query::track_membership_count(api.pool(), id.as_uuid())
+        .await
+        .map_err(ApiError::from_store)?;
+    let memberships_truncated =
+        i64::try_from(memberships.len()).unwrap_or(i64::MAX) < membership_total;
     Ok(Json(TrackDetailDto {
         track: TrackDto::from(detail.track),
+        revision: detail.revision,
         preferred_asset,
         genres,
+        credits: credits
+            .into_iter()
+            .map(|credit| TrackCreditDto {
+                artist_id: credit.artist_id.to_hyphenated(),
+                artist_name: credit.artist_name,
+                role: credit.role,
+                position: credit.position,
+                billing_text: credit.billing_text,
+            })
+            .collect(),
+        memberships: memberships
+            .into_iter()
+            .map(|membership| TrackMembershipDto {
+                id: membership.public_id.to_hyphenated(),
+                release_id: membership.release_id.to_hyphenated(),
+                release_title: membership.release_title,
+                release_kind: membership.release_kind,
+                disc_number: membership.disc_number,
+                position: membership.position,
+                is_addition: membership.is_addition,
+                display_title: membership.display_title,
+            })
+            .collect(),
+        membership_total,
+        memberships_truncated,
+    }))
+}
+
+/// `GET /api/v1/artists/{artist_id}`
+pub async fn artist_detail(
+    State(state): State<AppState>,
+    Path(artist_id): Path<String>,
+    Query(page): Query<super::PageQuery>,
+) -> Result<Json<ArtistDetailDto>, ApiError> {
+    let api = api(&state)?;
+    let id = path_id::<kind::Artist>(&artist_id, "artist")?;
+    let page = page.parse()?;
+    let detail = query::artist_detail(api.pool(), id.as_uuid())
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("artist"))?;
+    let releases = query::artist_releases(api.pool(), id.as_uuid(), page.after, page.limit + 1)
+        .await
+        .map_err(ApiError::from_store)?;
+    let mut releases = releases;
+    let next_cursor = if i64::try_from(releases.len()).unwrap_or(i64::MAX) > page.limit {
+        releases.truncate(usize::try_from(page.limit).unwrap_or(0));
+        releases.last().map(|row| row.public_id.to_hyphenated())
+    } else {
+        None
+    };
+    let items: Vec<ReleaseDto> = releases.into_iter().map(ReleaseDto::from).collect();
+    Ok(Json(ArtistDetailDto {
+        id: detail.public_id.to_hyphenated(),
+        name: detail.display_name,
+        kind: detail.kind,
+        sort_name: detail.sort_name,
+        revision: detail.revision,
+        aliases: detail
+            .aliases
+            .into_iter()
+            .map(|alias| ArtistAliasDto {
+                name: alias.name,
+                scope: alias.scope,
+            })
+            .collect(),
+        releases: ListResponse { items, next_cursor },
+        release_count: detail.release_count,
+        track_credit_count: detail.track_credit_count,
     }))
 }
 
@@ -314,9 +708,70 @@ pub struct SearchQuery {
     pub kind: Option<String>,
     /// Bounded result count per type.
     pub limit: Option<u32>,
+    /// Opaque continuation cursor for one result type.
+    pub cursor: Option<String>,
+}
+
+/// Opaque search cursor payload.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SearchCursorPayload {
+    v: u8,
+    query: String,
+    #[serde(rename = "type")]
+    kind: String,
+    rank: i32,
+    key: String,
+    id: String,
+}
+
+/// Per-type continuation cursors.
+#[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchCursorsDto {
+    /// Artist continuation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artists: Option<String>,
+    /// Release continuation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub releases: Option<String>,
+    /// Track continuation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tracks: Option<String>,
+}
+
+fn encode_search_cursor(payload: &SearchCursorPayload) -> Result<String, ApiError> {
+    let json = serde_json::to_vec(payload)
+        .map_err(|_| ApiError::internal("search cursor could not be encoded"))?;
+    Ok(URL_SAFE_NO_PAD.encode(json))
+}
+
+fn decode_search_cursor(value: &str) -> Result<SearchCursorPayload, ApiError> {
+    let bytes = URL_SAFE_NO_PAD
+        .decode(value.as_bytes())
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if bytes.len() > 4_096 {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is too large",
+        ));
+    }
+    let payload: SearchCursorPayload = serde_json::from_slice(&bytes)
+        .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor is not valid"))?;
+    if payload.v != 1
+        || !(0..=2).contains(&payload.rank)
+        || payload.key.chars().count() > 4_000
+        || !matches!(payload.kind.as_str(), "artists" | "releases" | "tracks")
+    {
+        return Err(ApiError::bad_request(
+            "invalid_cursor",
+            "cursor is not valid",
+        ));
+    }
+    Ok(payload)
 }
 
 /// `GET /api/v1/search`
+#[allow(clippy::too_many_lines)] // stable per-type continuation and validation
 pub async fn search(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
@@ -347,37 +802,92 @@ pub async fn search(
         ));
     }
     let filter = query.kind.as_deref().unwrap_or("all");
-    let include = |kind: &str| matches!(filter, "all") || filter == kind;
     if !matches!(filter, "all" | "artists" | "releases" | "tracks") {
         return Err(ApiError::bad_request(
             "invalid_type",
             "type must be artists, releases or tracks",
         ));
     }
-    let rows = query::search(
+    let mut artists_cursor = None;
+    let mut releases_cursor = None;
+    let mut tracks_cursor = None;
+    if let Some(cursor) = query.cursor.as_deref() {
+        let payload = decode_search_cursor(cursor)?;
+        if payload.query != key.as_str() {
+            return Err(ApiError::bad_request(
+                "invalid_cursor",
+                "cursor does not match the current query",
+            ));
+        }
+        if filter == "all" || payload.kind != filter {
+            return Err(ApiError::bad_request(
+                "invalid_cursor",
+                "a continuation cursor requires its matching type",
+            ));
+        }
+        let id = kind_uuid(&payload.id)?;
+        let cursor = query::SearchCursor {
+            rank: payload.rank,
+            key: payload.key,
+            id,
+        };
+        match payload.kind.as_str() {
+            "artists" => artists_cursor = Some(cursor),
+            "releases" => releases_cursor = Some(cursor),
+            _ => tracks_cursor = Some(cursor),
+        }
+    }
+    let include = |kind: &str| filter == kind;
+    let page = query::search_page(
         api.pool(),
         authenticated.account_key,
         key.as_str(),
         i64::from(limit),
+        include("artists") || filter == "all",
+        include("releases") || filter == "all",
+        include("tracks") || filter == "all",
+        artists_cursor.as_ref(),
+        releases_cursor.as_ref(),
+        tracks_cursor.as_ref(),
     )
     .await
     .map_err(ApiError::from_store)?;
+    let encode = |kind: &str, cursor: Option<query::SearchCursor>| {
+        cursor
+            .map(|cursor| {
+                encode_search_cursor(&SearchCursorPayload {
+                    v: 1,
+                    query: key.as_str().to_owned(),
+                    kind: kind.to_owned(),
+                    rank: cursor.rank,
+                    key: cursor.key,
+                    id: cursor.id.hyphenated().to_string(),
+                })
+            })
+            .transpose()
+    };
+    let next_cursors = SearchCursorsDto {
+        artists: encode("artists", page.next_artists)?,
+        releases: encode("releases", page.next_releases)?,
+        tracks: encode("tracks", page.next_tracks)?,
+    };
     Ok(Json(SearchResponse {
-        artists: if include("artists") {
-            rows.artists.into_iter().map(ArtistDto::from).collect()
+        artists: if include("artists") || filter == "all" {
+            page.artists.into_iter().map(ArtistDto::from).collect()
         } else {
             Vec::new()
         },
-        releases: if include("releases") {
-            rows.releases.into_iter().map(ReleaseDto::from).collect()
+        releases: if include("releases") || filter == "all" {
+            page.releases.into_iter().map(ReleaseDto::from).collect()
         } else {
             Vec::new()
         },
-        tracks: if include("tracks") {
-            rows.tracks.into_iter().map(TrackDto::from).collect()
+        tracks: if include("tracks") || filter == "all" {
+            page.tracks.into_iter().map(TrackDto::from).collect()
         } else {
             Vec::new()
         },
+        next_cursors,
     }))
 }
 

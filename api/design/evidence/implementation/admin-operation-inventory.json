@@ -1,12 +1,15 @@
 {
-  "contractVersion": "1.0.0",
-  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
-  "totalAdminOperations": 76,
+  "contractVersion": "1.1.0",
+  "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
+  "totalAdminOperations": 90,
   "byScope": {
-    "catalog.admin.read": 9,
-    "catalog.admin.write": 25,
-    "operations.read": 13,
-    "operations.write": 21,
+    "catalog.admin.read": 14,
+    "catalog.admin.write": 28,
+    "interactive-only": 20,
+    "operations.read": 7,
+    "operations.write": 11,
+    "providers.read": 1,
+    "providers.write": 1,
     "reporting.read": 8
   },
   "operations": [
@@ -14,7 +17,37 @@
       "operationId": "listAdminAccounts",
       "method": "GET",
       "path": "/api/v1/admin/accounts",
-      "scope": "operations.read",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "listAdminAccountInvitations",
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/invitations",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "createAdminAccountInvitation",
+      "method": "POST",
+      "path": "/api/v1/admin/accounts/invitations",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "cancelAdminAccountInvitation",
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/invitations/{invitation_id}",
+      "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [
         "admin"
@@ -24,7 +57,7 @@
       "operationId": "getAdminAccount",
       "method": "GET",
       "path": "/api/v1/admin/accounts/{account_id}",
-      "scope": "operations.read",
+      "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [
         "admin"
@@ -34,7 +67,7 @@
       "operationId": "revokeAdminAccountCapability",
       "method": "DELETE",
       "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [
         "admin"
@@ -44,7 +77,7 @@
       "operationId": "grantAdminAccountCapability",
       "method": "PUT",
       "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [
         "admin"
@@ -54,7 +87,7 @@
       "operationId": "revokeAdminAccountSessions",
       "method": "DELETE",
       "path": "/api/v1/admin/accounts/{account_id}/sessions",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [
         "admin"
@@ -64,8 +97,18 @@
       "operationId": "setAdminAccountStatus",
       "method": "PUT",
       "path": "/api/v1/admin/accounts/{account_id}/status",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateArtist",
+      "method": "PUT",
+      "path": "/api/v1/admin/artists/{artist_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]
@@ -111,6 +154,16 @@
       ]
     },
     {
+      "operationId": "adminListOwnerArtworks",
+      "method": "GET",
+      "path": "/api/v1/admin/artworks",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminPruneArtwork",
       "method": "POST",
       "path": "/api/v1/admin/artworks/prune",
@@ -125,6 +178,16 @@
       "method": "POST",
       "path": "/api/v1/admin/artworks/prune-cache",
       "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetOwnerArtwork",
+      "method": "GET",
+      "path": "/api/v1/admin/artworks/{artwork_id}",
+      "scope": "catalog.admin.read",
       "capability": "admin_catalog",
       "tags": [
         "admin"
@@ -151,6 +214,16 @@
       ]
     },
     {
+      "operationId": "getAuthMailDiagnostics",
+      "method": "GET",
+      "path": "/api/v1/admin/auth/mail-diagnostics",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminExportCorrections",
       "method": "GET",
       "path": "/api/v1/admin/corrections/export",
@@ -165,6 +238,16 @@
       "method": "POST",
       "path": "/api/v1/admin/corrections/import",
       "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "getAdminEditingVocabulary",
+      "method": "GET",
+      "path": "/api/v1/admin/editing/vocabulary",
+      "scope": "catalog.admin.read",
       "capability": "admin_catalog",
       "tags": [
         "admin"
@@ -361,6 +444,26 @@
       ]
     },
     {
+      "operationId": "adminListMerges",
+      "method": "GET",
+      "path": "/api/v1/admin/merges",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetMerge",
+      "method": "GET",
+      "path": "/api/v1/admin/merges/{merge_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminSplitMerge",
       "method": "POST",
       "path": "/api/v1/admin/merges/{merge_id}/split",
@@ -394,8 +497,8 @@
       "operationId": "adminTestNotification",
       "method": "POST",
       "path": "/api/v1/admin/notifications/test",
-      "scope": "catalog.admin.write",
-      "capability": "admin_catalog",
+      "scope": "operations.write",
+      "capability": "admin_jobs",
       "tags": [
         "admin"
       ]
@@ -404,8 +507,8 @@
       "operationId": "adminListProviderCircuits",
       "method": "GET",
       "path": "/api/v1/admin/providers/circuits",
-      "scope": "operations.read",
-      "capability": "admin_catalog",
+      "scope": "providers.read",
+      "capability": "admin_providers",
       "tags": [
         "admin"
       ]
@@ -414,8 +517,8 @@
       "operationId": "adminResetProviderCircuit",
       "method": "DELETE",
       "path": "/api/v1/admin/providers/circuits/{host}",
-      "scope": "operations.write",
-      "capability": "admin_catalog",
+      "scope": "providers.write",
+      "capability": "admin_providers",
       "tags": [
         "admin"
       ]
@@ -434,6 +537,16 @@
       "operationId": "adminReassessQuality",
       "method": "POST",
       "path": "/api/v1/admin/quality/reassess",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateRelease",
+      "method": "PUT",
+      "path": "/api/v1/admin/releases/{release_id}",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
@@ -544,7 +657,7 @@
       "operationId": "adminCaptureReportSnapshot",
       "method": "POST",
       "path": "/api/v1/admin/reports/snapshots",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_reports",
       "tags": [
         "admin"
@@ -604,7 +717,17 @@
       "operationId": "adminListStorageAssets",
       "method": "GET",
       "path": "/api/v1/admin/storage/assets",
-      "scope": "operations.read",
+      "scope": "interactive-only",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetStorageAsset",
+      "method": "GET",
+      "path": "/api/v1/admin/storage/assets/{asset_id}",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -614,7 +737,7 @@
       "operationId": "adminMoveAsset",
       "method": "POST",
       "path": "/api/v1/admin/storage/assets/{asset_id}/move",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -624,7 +747,7 @@
       "operationId": "adminEnqueueStorageMove",
       "method": "POST",
       "path": "/api/v1/admin/storage/assets/{asset_id}/move-jobs",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -634,7 +757,7 @@
       "operationId": "adminQuarantineAsset",
       "method": "POST",
       "path": "/api/v1/admin/storage/assets/{asset_id}/quarantine",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -644,7 +767,7 @@
       "operationId": "adminReleaseAssetQuarantine",
       "method": "POST",
       "path": "/api/v1/admin/storage/assets/{asset_id}/release-quarantine",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -654,7 +777,7 @@
       "operationId": "adminBrowseInbound",
       "method": "GET",
       "path": "/api/v1/admin/storage/inbound",
-      "scope": "operations.read",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -664,7 +787,7 @@
       "operationId": "adminListStorageVolumes",
       "method": "GET",
       "path": "/api/v1/admin/storage/volumes",
-      "scope": "operations.read",
+      "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [
         "admin"
@@ -674,8 +797,18 @@
       "operationId": "adminUpdateStorageVolume",
       "method": "PUT",
       "path": "/api/v1/admin/storage/volumes/{volume_id}",
-      "scope": "operations.write",
+      "scope": "interactive-only",
       "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateTrack",
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]
@@ -694,6 +827,16 @@
       "operationId": "adminLockTrackAsset",
       "method": "PUT",
       "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminReplaceTrackCredits",
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/credits",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [

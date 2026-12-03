@@ -4,7 +4,11 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../test/render";
 import { DataTable } from "./DataTable";
 import { StatusPill } from "./layout";
-import { AsyncBoundary, EmptyState, ForbiddenState } from "./AsyncBoundary";
+import { AsyncBoundary, EmptyState, ErrorState, ForbiddenState } from "./AsyncBoundary";
+import {
+  clearRecordedDiagnostics,
+  expectNoUnexpectedDiagnostics,
+} from "../test/diagnostics";
 import { MetricGrid } from "./MetricGrid";
 import { ApiError } from "../api/errors";
 
@@ -118,6 +122,43 @@ describe("shared components", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/last successful read/i);
   });
 
+  it("renders block error content without invalid nesting", () => {
+    renderWithProviders(
+      <ErrorState
+        error={
+          new ApiError({
+            kind: "http",
+            status: 429,
+            code: "rate_limited",
+            requestId: "req-123",
+          })
+        }
+        onRetry={() => undefined}
+        stale
+      />,
+    );
+    expect(screen.getByText(/Too many requests/)).toBeInTheDocument();
+    expect(screen.getByText(/Request id: req-123/)).toBeInTheDocument();
+    expect(screen.getByText(/retained and labeled stale/i)).toBeInTheDocument();
+    expectNoUnexpectedDiagnostics();
+  });
+
+  it("fails a deliberately introduced invalid nesting diagnostic", () => {
+    function InvalidNesting() {
+      return (
+        <p>
+          <div data-testid="block-child">block</div>
+        </p>
+      );
+    }
+    renderWithProviders(<InvalidNesting />);
+    expect(screen.getByTestId("block-child")).toBeInTheDocument();
+    expect(() => expectNoUnexpectedDiagnostics()).toThrow(
+      /cannot be a descendant of <p>/,
+    );
+    clearRecordedDiagnostics();
+  });
+
   it("labels a rate-limited read as a cooldown without automatic retry", () => {
     renderWithProviders(
       <AsyncBoundary
@@ -133,6 +174,7 @@ describe("shared components", () => {
     expect(
       screen.queryByRole("button", { name: /Retry read/ }),
     ).not.toBeInTheDocument();
+    expectNoUnexpectedDiagnostics();
   });
 
   it("renders an explicit empty state component", () => {

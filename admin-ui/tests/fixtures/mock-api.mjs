@@ -93,31 +93,55 @@ function isAdminPath(pathname) {
   return pathname.startsWith("/api/v1/admin/");
 }
 
-// The exact bounded reads used by the application authorization boundary.
-function isAuthorizationProbe(pathname, method) {
-  if (method !== "GET") return false;
-  return (
-    pathname === "/api/v1/admin/job-controls" ||
-    pathname === "/api/v1/admin/reviews" ||
-    pathname === "/api/v1/admin/storage/volumes" ||
-    pathname === "/api/v1/admin/reports/snapshots" ||
-    pathname === "/api/v1/admin/accounts"
-  );
+// Effective administrative capabilities reported by GET /api/v1/auth/principal
+// for each fixture scenario. The application derives navigation and route
+// admission from this one response; it makes no administrative probe reads.
+const ALL_CAPABILITIES = [
+  "admin_jobs",
+  "admin_catalog",
+  "admin_storage",
+  "admin_providers",
+  "admin_reports",
+  "admin_accounts",
+];
+
+const SCENARIO_CAPABILITIES = {
+  ready: ALL_CAPABILITIES,
+  partial: ["admin_catalog"],
+  "reports-only": ["admin_reports"],
+  "jobs-only": ["admin_jobs"],
+  "providers-only": ["admin_providers"],
+  "storage-only": ["admin_storage"],
+  "accounts-only": ["admin_accounts"],
+  denied: [],
+  forbidden: [],
+  ordinary: [],
+};
+
+// The capability the API actually enforces for an administrative read.
+function adminPathCapability(pathname) {
+  if (pathname.startsWith("/api/v1/admin/providers/")) return "admin_providers";
+  if (pathname.startsWith("/api/v1/admin/storage/")) return "admin_storage";
+  if (pathname.startsWith("/api/v1/admin/reports/")) return "admin_reports";
+  if (pathname.startsWith("/api/v1/admin/accounts")) return "admin_accounts";
+  if (pathname === "/api/v1/admin/auth/mail-diagnostics") return "admin_accounts";
+  if (
+    pathname === "/api/v1/admin/jobs" ||
+    pathname.startsWith("/api/v1/admin/jobs/") ||
+    pathname.startsWith("/api/v1/admin/job-controls") ||
+    pathname.startsWith("/api/v1/admin/job-schedules") ||
+    pathname.startsWith("/api/v1/admin/notifications") ||
+    pathname === "/api/v1/admin/metrics"
+  ) {
+    return "admin_jobs";
+  }
+  return "admin_catalog";
 }
 
-function isCatalogAdminPath(pathname) {
-  return (
-    pathname.startsWith("/api/v1/admin/reviews") ||
-    pathname.startsWith("/api/v1/admin/tracks") ||
-    pathname.startsWith("/api/v1/admin/releases") ||
-    pathname.startsWith("/api/v1/admin/artists") ||
-    pathname.startsWith("/api/v1/admin/match-decisions") ||
-    pathname.startsWith("/api/v1/admin/merges") ||
-    pathname.startsWith("/api/v1/admin/legacy") ||
-    pathname.startsWith("/api/v1/admin/quality") ||
-    pathname.startsWith("/api/v1/admin/corrections") ||
-    pathname.startsWith("/api/v1/admin/artworks")
-  );
+function scenarioAllowsAdminPath(scenario, pathname) {
+  const capabilities = SCENARIO_CAPABILITIES[scenario];
+  if (!capabilities) return true;
+  return capabilities.includes(adminPathCapability(pathname));
 }
 
 async function readJson(request) {
@@ -251,42 +275,30 @@ const server = createServer(async (request, response) => {
     send(response, 401, errorBody("unauthenticated", "authentication required"));
     return;
   }
-  // `denied` models an authenticated account with no administrative
-  // capability: every administrative read is forbidden, so the boundary must
-  // render a standalone Access Denied page and never the shell.
-  if (scenario === "denied" && isAdminPath(pathname)) {
-    send(response, 403, errorBody("forbidden", "admin capability is required"));
-    return;
-  }
-  // `forbidden` is retained as an alias for older fixtures.
-  if (scenario === "forbidden" && isAdminPath(pathname)) {
-    send(response, 403, errorBody("forbidden", "admin capability is required"));
-    return;
-  }
-  // `partial` grants catalog administration only. The boundary can authorize,
-  // but storage/jobs/reports/account pages still receive 403.
+  // A scenario with an explicit capability set models a real account: an
+  // administrative read outside its granted capability is forbidden, exactly
+  // as the API enforces it. `denied`/`ordinary` hold none, so every
+  // administrative read fails closed.
   if (
-    scenario === "partial" &&
+    SCENARIO_CAPABILITIES[scenario] !== undefined &&
     isAdminPath(pathname) &&
-    !isCatalogAdminPath(pathname) &&
-    pathname !== "/api/v1/admin/metrics"
+    !scenarioAllowsAdminPath(scenario, pathname)
   ) {
     send(response, 403, errorBody("forbidden", "admin capability is required"));
     return;
   }
   // `page-error` keeps the boundary probes healthy and fails other
   // administrative reads so a page-level recoverable error can be exercised.
-  if (
-    scenario === "page-error" &&
-    isAdminPath(pathname) &&
-    !isAuthorizationProbe(pathname, method)
-  ) {
+  if (scenario === "page-error" && isAdminPath(pathname)) {
     send(response, 500, errorBody("internal_error", "fixture failure"));
     return;
   }
   // `error` models a complete administrative outage: authorization probes also
   // fail, which must produce the standalone service-unavailable state.
-  if (scenario === "error" && isAdminPath(pathname)) {
+  if (
+    scenario === "error" &&
+    (isAdminPath(pathname) || pathname === "/api/v1/auth/principal")
+  ) {
     send(response, 500, errorBody("internal_error", "fixture failure"));
     return;
   }
@@ -384,6 +396,18 @@ const server = createServer(async (request, response) => {
       });
       return;
     }
+    if (method === "GET" && pathname === "/api/v1/auth/principal") {
+      const capabilities = SCENARIO_CAPABILITIES[scenario] ?? ALL_CAPABILITIES;
+      respond(200, {
+        accountId: data.accounts[0].id,
+        displayName: data.accounts[0].displayName,
+        status: scenario === "disabled-account" ? "disabled" : "active",
+        capabilities: [...capabilities],
+        automationScopes: scenario === "automation" ? ["reporting.read"] : null,
+        authenticatedAtMillis: Date.UTC(2026, 10, 30, 12),
+      });
+      return;
+    }
     if (method === "POST" && pathname === "/api/v1/auth/refresh") {
       respond(204, null);
       return;
@@ -457,6 +481,7 @@ const server = createServer(async (request, response) => {
         tracks: empty
           ? []
           : data.tracks.filter((track) => q && matches(track.title)).slice(0, limit),
+        nextCursors: {},
       });
       return;
     }
@@ -1063,6 +1088,10 @@ const server = createServer(async (request, response) => {
     }
 
     // --------------------------------------------------------------- account
+    if (method === "GET" && pathname === "/api/v1/admin/auth/mail-diagnostics") {
+      respond(200, data.mailDiagnostics);
+      return;
+    }
     if (method === "GET" && pathname === "/api/v1/admin/accounts") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       let items = state.accounts;

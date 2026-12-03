@@ -21,7 +21,7 @@ use crate::store::StoreError;
 /// Reporting/operations/catalog-admin scopes are separate from mutating
 /// administrative permissions. Every admin route additionally requires the
 /// account capability; a token can never exceed the account's grants.
-pub const SCOPES: [&str; 8] = [
+pub const SCOPES: [&str; 12] = [
     "catalog.read",
     "catalog.favorite.write",
     "playback.report",
@@ -30,6 +30,10 @@ pub const SCOPES: [&str; 8] = [
     "operations.write",
     "catalog.admin.read",
     "catalog.admin.write",
+    "providers.read",
+    "providers.write",
+    "listener.read",
+    "listener.write",
 ];
 /// Maximum credential lifetime accepted by this iteration (366 days).
 pub const MAX_LIFETIME_MS: u64 = 366 * 24 * 60 * 60 * 1_000;
@@ -43,6 +47,8 @@ pub enum AutomationError {
     Invalid(String),
     /// The credential is unknown, revoked or expired.
     Unauthorized,
+    /// The account may not delegate the requested scope.
+    Forbidden(String),
 }
 
 impl AutomationError {
@@ -53,6 +59,7 @@ impl AutomationError {
             Self::Store(error) => error.reason_code(),
             Self::Invalid(_) => "auth.automation.invalid",
             Self::Unauthorized => "auth.automation.unauthorized",
+            Self::Forbidden(_) => "auth.automation.forbidden",
         }
     }
 }
@@ -63,6 +70,9 @@ impl core::fmt::Display for AutomationError {
             Self::Store(error) => write!(formatter, "{error}"),
             Self::Invalid(detail) => write!(formatter, "invalid automation credential: {detail}"),
             Self::Unauthorized => formatter.write_str("automation credential is not valid"),
+            Self::Forbidden(detail) => {
+                write!(formatter, "automation scope is not delegable: {detail}")
+            }
         }
     }
 }
@@ -132,6 +142,53 @@ fn validate_scope(scope: &str) -> Result<(), AutomationError> {
     }
 }
 
+/// Administrative capability an automation scope depends on.
+///
+/// Delegation policy: a credential's scopes are a ceiling granted when it is
+/// issued or when a device grant is approved. A scope that depends on an
+/// administrative capability may only be delegated while the account holds that
+/// capability. Effective authority at request time is the intersection of the
+/// credential's scopes and the account's current capabilities, so a later
+/// capability revocation takes effect immediately while a later grant can never
+/// exceed the scopes already issued.
+#[must_use]
+pub fn required_capability(scope: &str) -> Option<&'static str> {
+    match scope {
+        "operations.read" | "operations.write" => Some("admin_jobs"),
+        "reporting.read" => Some("admin_reports"),
+        "catalog.admin.read" | "catalog.admin.write" => Some("admin_catalog"),
+        "providers.read" | "providers.write" => Some("admin_providers"),
+        _ => None,
+    }
+}
+
+/// Reject scopes the account cannot currently delegate.
+///
+/// # Errors
+/// Returns [`AutomationError::Forbidden`] naming the first undelegable scope and
+/// [`AutomationError`] for database failure.
+pub async fn ensure_delegable(
+    pool: &PgPool,
+    account_key: i64,
+    scopes: &[String],
+) -> Result<(), AutomationError> {
+    for scope in scopes {
+        let Some(capability) = required_capability(scope) else {
+            continue;
+        };
+        match crate::store::operations::has_capability(pool, account_key, capability).await {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(AutomationError::Forbidden(format!(
+                    "scope {scope} requires the {capability} capability"
+                )));
+            }
+            Err(error) => return Err(AutomationError::from(error)),
+        }
+    }
+    Ok(())
+}
+
 fn millis(at: Timestamp) -> i64 {
     i64::try_from(at.as_millis()).unwrap_or(i64::MAX)
 }
@@ -144,6 +201,35 @@ fn millis(at: Timestamp) -> i64 {
 #[allow(clippy::too_many_arguments)] // explicit credential policy inputs
 pub async fn issue(
     pool: &PgPool,
+    account: AccountId,
+    name: &str,
+    purpose: &str,
+    scopes: &[String],
+    expires_at: Timestamp,
+    created_by: &str,
+    now: Timestamp,
+) -> Result<IssuedAutomationToken, AutomationError> {
+    let mut tx = pool.begin().await?;
+    let issued = issue_in_tx(
+        &mut tx, account, name, purpose, scopes, expires_at, created_by, now,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(issued)
+}
+
+/// Issue a scoped credential inside an existing transaction.
+///
+/// Account eligibility, capability delegation, the token row and its scopes are
+/// all written through `tx`. A caller that consumes a device approval in the same
+/// transaction rolls the approval back if issuance fails instead of restoring a
+/// credential whose grant may already have committed.
+///
+/// # Errors
+/// Same as [`issue`].
+#[allow(clippy::too_many_arguments)] // explicit credential policy inputs
+pub async fn issue_in_tx(
+    tx: &mut sqlx::PgConnection,
     account: AccountId,
     name: &str,
     purpose: &str,
@@ -184,15 +270,19 @@ pub async fn issue(
             "expiry exceeds the accepted lifetime".to_owned(),
         ));
     }
-    let account_key: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
-        .bind(account.public_id().as_uuid())
-        .fetch_optional(pool)
-        .await?;
-    let (account_key,) = account_key.ok_or(AutomationError::Unauthorized)?;
+    let account_row: Option<(i64, String)> =
+        sqlx::query_as("SELECT id, status FROM account WHERE public_id = $1")
+            .bind(account.public_id().as_uuid())
+            .fetch_optional(&mut *tx)
+            .await?;
+    let (account_key, status) = account_row.ok_or(AutomationError::Unauthorized)?;
+    if status != "active" {
+        return Err(AutomationError::Unauthorized);
+    }
+    ensure_delegable_in_tx(tx, account_key, &unique).await?;
     let token =
         SessionToken::generate().map_err(|error| AutomationError::Invalid(error.to_string()))?;
     let public_id = PublicId::<kind::Session>::generate();
-    let mut tx = pool.begin().await?;
     let (id,): (i64,) = sqlx::query_as(
         "INSERT INTO auth_automation_token \
          (public_id, account_id, name, purpose, token_digest, created_by, created_at, expires_at) \
@@ -216,12 +306,39 @@ pub async fn issue(
             .execute(&mut *tx)
             .await?;
     }
-    tx.commit().await?;
     Ok(IssuedAutomationToken {
         public_id,
         token,
         scopes: unique,
     })
+}
+
+/// Delegation check inside an existing transaction.
+async fn ensure_delegable_in_tx(
+    tx: &mut sqlx::PgConnection,
+    account_key: i64,
+    scopes: &[String],
+) -> Result<(), AutomationError> {
+    for scope in scopes {
+        let Some(capability) = required_capability(scope) else {
+            continue;
+        };
+        let row: Option<(i32,)> = sqlx::query_as(
+            "SELECT 1 FROM account_capability \
+             WHERE account_id = $1 AND capability = $2 AND revoked_at IS NULL",
+        )
+        .bind(account_key)
+        .bind(capability)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|error| AutomationError::from(StoreError::Database(error)))?;
+        if row.is_none() {
+            return Err(AutomationError::Forbidden(format!(
+                "scope {scope} requires the {capability} capability"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Authenticate a scoped token and update its last-use instant.
@@ -462,6 +579,7 @@ pub async fn issue_fixed(
 ///
 /// # Errors
 /// Returns [`AutomationError`] for an invalid account UUID or database failure.
+#[cfg(debug_assertions)]
 pub async fn seed_test_credential(
     pool: &PgPool,
     account: &str,

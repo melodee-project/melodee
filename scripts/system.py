@@ -13,6 +13,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -30,13 +31,48 @@ KEYS = {
 }
 SETTINGS = {'COMPOSE_PROJECT_NAME', 'MELODEE_HOSTNAME', 'MELODEE_BIND_IP', 'MELODEE_DB_PASSWORD',
             'MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH', 'MELODEE_CLI_PATH'}
-ENV_KEYS = SETTINGS | {v[1] for v in KEYS.values()}
+# Added after the first installations existed: optional in an existing private
+# .env, written by `configure`, and never interpolated from the caller's
+# environment. It is the numeric group the non-root API joins to reach storage.
+OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD'}
+ENV_KEYS = SETTINGS | OPTIONAL_SETTINGS | {v[1] for v in KEYS.values()}
+# Provider configuration is read from the private `config/api.env` file that
+# Compose mounts as the API service environment. Every key is allowlisted and
+# value-checked here; core runtime settings and the disposable test credential
+# are never accepted from that file.
+PROVIDER_VALIDATORS = {
+    'MELODEE_SMTP_HOST': 'host',
+    'MELODEE_SMTP_PORT': 'port',
+    'MELODEE_SMTP_USERNAME': 'text',
+    'MELODEE_SMTP_PASSWORD': 'text',
+    'MELODEE_SMTP_FROM': 'address',
+    'MELODEE_SMTP_TLS': 'smtp_tls',
+    'MELODEE_GOOGLE_CLIENT_ID': 'text',
+    'MELODEE_GOOGLE_CLIENT_SECRET': 'text',
+    'MELODEE_GOOGLE_REDIRECT_URI': 'url',
+    'MELODEE_TELEGRAM_BOT_TOKEN': 'telegram_token',
+    'MELODEE_TELEGRAM_CHAT_ID': 'telegram_chat',
+    'MELODEE_TELEGRAM_MIN_SEVERITY': 'severity',
+    'MELODEE_TELEGRAM_EVENTS': 'events',
+    'MELODEE_TELEGRAM_MAX_PER_MINUTE': 'rate',
+    'MELODEE_TELEGRAM_API_BASE': 'https_url',
+    'MELODEE_AUTH_BROWSER_RETURN_URL': 'browser_return',
+    'MELODEE_ARTWORK_PROVIDER_HOSTS': 'host_list',
+    'MELODEE_WEBAUTHN_ALLOWED_AAGUIDS': 'aaguid_list',
+}
+HOSTNAME_RE = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
 HOST_RE = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
 PATH_RE = re.compile(r'[A-Za-z0-9_./-]+\Z')
+# Optional private-CA trust for the bundled CLI. The host bundle is mounted
+# read-only at this container path and named through the CLI's existing
+# additional-roots setting; certificate and hostname verification stay enabled.
+CA_HOST_KEYS = ('MELODEE_CA_FILE', 'MELODEE_CA_BUNDLE')
+CA_CONTAINER_PATH = '/run/melodee-ca/ca.pem'
+CA_MAX_BYTES = 1024 * 1024
 # Diagnostics and shutdown must keep working when the release lock, pins, TLS or
 # storage checks are broken; only actions that create or change a deployment
 # require the full qualification gate.
-CONFIG_ONLY_ACTIONS = {'status', 'stop', 'smoke', 'db-backup'}
+CONFIG_ONLY_ACTIONS = {'status', 'stop', 'smoke', 'db-backup', 'storage-check', 'ready'}
 STOP_ORDER = {'proxy': 0, 'admin-ui': 1, 'auth-ui': 2, 'api': 3,
               'schema-check': 4, 'cli': 5, 'postgres': 9}
 
@@ -84,8 +120,10 @@ def read_env(path: Path = ENV) -> dict[str, str]:
         if not sep or key not in ENV_KEYS or key in values or not re.fullmatch(r'[A-Za-z0-9_./:@-]*', value):
             raise Failure(f'Invalid/duplicate .env entry on line {i}; use plain literal values.')
         values[key] = value
-    if set(values) != ENV_KEYS:
-        raise Failure('Missing or unexpected .env keys; compare .env.example.')
+    required = ENV_KEYS - OPTIONAL_SETTINGS
+    if not required.issubset(values):
+        raise Failure('Missing .env keys; compare .env.example.')
+    values.setdefault('MELODEE_STORAGE_GID', str(os.getgid()))
     validate_settings(values)
     return values
 
@@ -104,8 +142,27 @@ def validate_settings(values: dict[str, str]) -> None:
         raise Failure('Starter supports an explicit IPv4 bind address only.') from exc
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,47}', values['COMPOSE_PROJECT_NAME']):
         raise Failure('Invalid Compose project name.')
-    if not re.fullmatch(r'[a-f0-9]{64}', values['MELODEE_DB_PASSWORD']):
-        raise Failure('DB password must be 64 lowercase hex characters (URL-safe generated secret).')
+    for key, label in (('MELODEE_DB_PASSWORD', 'bootstrap database'),
+                       ('MELODEE_APP_DB_PASSWORD', 'application database')):
+        value = values.get(key, '')
+        # Pre-transition installations may not have the application credential
+        # yet; status/stop/backup must still work. preflight enforces it before
+        # any deployment or runtime action.
+        if key == 'MELODEE_APP_DB_PASSWORD' and not value:
+            continue
+        if not re.fullmatch(r'[a-f0-9]{64}', value):
+            raise Failure(f'{label} password must be 64 lowercase hex characters '
+                          '(URL-safe generated secret).')
+    if values.get('MELODEE_APP_DB_PASSWORD') and (
+            values['MELODEE_DB_PASSWORD'] == values['MELODEE_APP_DB_PASSWORD']):
+        raise Failure('Bootstrap and application database passwords must be independently '
+                      'generated; reusing one credential defeats least privilege.')
+    try:
+        storage_gid = int(values['MELODEE_STORAGE_GID'])
+    except (KeyError, ValueError) as exc:
+        raise Failure('MELODEE_STORAGE_GID must be a numeric host group id.') from exc
+    if not 1 <= storage_gid <= 2**31 - 1:
+        raise Failure('MELODEE_STORAGE_GID must be a non-root numeric group id.')
     for key in ('MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH', 'MELODEE_CLI_PATH'):
         if not PATH_RE.fullmatch(values[key]) or values[key] in {'.', '/', '..'}:
             raise Failure(f'{key}: use a simple, dedicated path without spaces or shell syntax.')
@@ -146,28 +203,115 @@ def validate_paths(values: dict[str, str]) -> None:
         raise Failure('MELODEE_TLS_PATH: directory is not readable by the current operator.')
     if stat.S_IMODE(paths[3].stat().st_mode) & 0o077:
         raise Failure('CLI workspace must be private (chmod 700).')
+    storage_gid = int(values['MELODEE_STORAGE_GID'])
     for key, path in (('MELODEE_LIBRARY_PATH', paths[0]), ('MELODEE_INBOUND_PATH', paths[1]),
                       ('MELODEE_CLI_PATH', paths[3])):
         if not os.access(path, os.W_OK | os.X_OK):
             raise Failure(f'{key}: directory is not writable by the current operator; '
                           'verify ownership, mount identity and permissions.')
-    optional = ROOT / 'config/api.env'
-    if optional.exists() and (optional.is_symlink() or not optional.is_file() or stat.S_IMODE(optional.stat().st_mode) & 0o077):
+    for key, path in (('MELODEE_LIBRARY_PATH', paths[0]), ('MELODEE_INBOUND_PATH', paths[1])):
+        info = path.stat()
+        mode = stat.S_IMODE(info.st_mode)
+        if mode & 0o002:
+            raise Failure(f'{key}: world-writable storage is refused; use group ownership '
+                          '(mode 2770), never chmod 777.')
+        if mode & 0o020 != 0o020 or mode & 0o2000 != 0o2000:
+            raise Failure(f'{key}: storage must be group-writable with the setgid bit '
+                          '(mode 2770) so the non-root API can create the volume marker, '
+                          'objects and staging directories.')
+        if info.st_gid != storage_gid:
+            raise Failure(f'{key}: directory group {info.st_gid} does not match '
+                          f'MELODEE_STORAGE_GID {storage_gid}; chgrp the mount to that group '
+                          'or correct .env. Ownership is never changed automatically.')
+    validate_provider_file(ROOT / 'config/api.env', values)
+
+
+def _plain_url(value: str) -> bool:
+    """A literal http(s) URL without credentials, whitespace or fragments."""
+    if any(ch in value for ch in ' \t\r\n') or '@' in value.split('/', 3)[-1]:
+        return False
+    return bool(re.fullmatch(r'https?://[A-Za-z0-9._~:/?#\[\]-]+', value))
+
+
+def _validate_provider_value(key: str, value: str, values: dict[str, str], kind: str) -> None:
+    if kind == 'text':
+        if not value or len(value) > 2048 or any(ch in value for ch in '\r\n\0'):
+            raise Failure(f'config/api.env: {key} is empty or malformed.')
+    elif kind == 'host':
+        if not HOSTNAME_RE.fullmatch(value.lower()):
+            raise Failure(f'config/api.env: {key} must be a bare lowercase hostname.')
+    elif kind == 'host_list':
+        hosts = [item.strip().lower() for item in value.split(',') if item.strip()]
+        if not hosts or len(hosts) > 32 or any(not HOSTNAME_RE.fullmatch(h) for h in hosts):
+            raise Failure(f'config/api.env: {key} must be 1..32 comma-separated bare hostnames.')
+    elif kind == 'aaguid_list':
+        items = [item.strip().lower() for item in value.split(',') if item.strip()]
+        if not items or len(items) > 64 or any(not re.fullmatch(r'[a-f0-9]{32}', i) for i in items):
+            raise Failure(f'config/api.env: {key} must be comma-separated 32-hex AAGUIDs.')
+    elif kind == 'port':
+        if not value.isdigit() or not 1 <= int(value) <= 65535:
+            raise Failure(f'config/api.env: {key} must be a TCP port 1..65535.')
+    elif kind == 'severity':
+        if value not in {'info', 'warning', 'critical'}:
+            raise Failure(f'config/api.env: {key} must be info, warning or critical.')
+    elif kind == 'events':
+        if not re.fullmatch(r'[a-z0-9_,]{1,512}', value):
+            raise Failure(f'config/api.env: {key} must be lowercase event names.')
+    elif kind == 'rate':
+        if not value.isdigit() or not 1 <= int(value) <= 60:
+            raise Failure(f'config/api.env: {key} must be an integer 1..60.')
+    elif kind == 'telegram_token':
+        if not re.fullmatch(r'[0-9]{5,15}:[A-Za-z0-9_-]{20,80}', value):
+            raise Failure(f'config/api.env: {key} is not a Telegram bot token shape.')
+    elif kind == 'telegram_chat':
+        if not re.fullmatch(r'-?[0-9]{1,20}', value):
+            raise Failure(f'config/api.env: {key} must be a numeric Telegram chat id.')
+    elif kind == 'address':
+        local, _, domain = value.partition('@')
+        if not local or not HOSTNAME_RE.fullmatch(domain.lower()):
+            raise Failure(f'config/api.env: {key} must be a bare email address.')
+    elif kind == 'smtp_tls':
+        if value not in {'starttls', 'tls', 'none'}:
+            raise Failure(f'config/api.env: {key} must be starttls, tls or none.')
+    elif kind == 'https_url':
+        if not _plain_url(value) or not value.startswith('https://'):
+            raise Failure(f'config/api.env: {key} must be an https URL.')
+    elif kind == 'url':
+        if not _plain_url(value):
+            raise Failure(f'config/api.env: {key} must be an http(s) URL.')
+    elif kind == 'browser_return':
+        host = values['MELODEE_HOSTNAME']
+        expected = f'https://{host}'
+        if not _plain_url(value) or not (value == expected or value.startswith(expected + '/')):
+            raise Failure(f'config/api.env: {key} must stay on the configured HTTPS origin '
+                          f'({expected}); redirects to other origins are refused.')
+    else:  # pragma: no cover - a validator table bug must fail closed
+        raise Failure(f'config/api.env: no validator for {key}.')
+
+
+def validate_provider_file(path: Path, values: dict[str, str], *, probe: dict[str, str] | None = None) -> None:
+    """Validate the optional provider environment without printing secret values."""
+    if probe is not None:
+        # Test/support hook: validate a caller-supplied mapping with the same rules.
+        for key, value in probe.items():
+            if key not in PROVIDER_VALIDATORS:
+                raise Failure(f'config/api.env: unapproved variable {key}.')
+            _validate_provider_value(key, value, values, PROVIDER_VALIDATORS[key])
+        return
+    if path.exists() and (path.is_symlink() or not path.is_file() or stat.S_IMODE(path.stat().st_mode) & 0o077):
         raise Failure('Optional config/api.env must be a private regular file.')
-    if optional.exists():
-        # Provider inputs are explicitly allowlisted. Never enable test credentials
-        # or allow an alternate DB, session origin, bind or runtime setting.
-        allowed = {'MELODEE_SMTP_HOST', 'MELODEE_SMTP_PORT', 'MELODEE_SMTP_USERNAME',
-                   'MELODEE_SMTP_PASSWORD', 'MELODEE_SMTP_FROM', 'MELODEE_SMTP_TLS',
-                   'MELODEE_GOOGLE_CLIENT_ID', 'MELODEE_GOOGLE_CLIENT_SECRET', 'MELODEE_GOOGLE_REDIRECT_URI'}
-        seen = set()
-        for line in optional.read_text().splitlines():
-            if not line.strip() or line.lstrip().startswith('#'):
-                continue
-            key, sep, _ = line.partition('=')
-            if not sep or key not in allowed or key in seen:
-                raise Failure('config/api.env contains an unapproved or duplicate variable.')
-            seen.add(key)
+    if not path.exists():
+        return
+    seen = set()
+    for line_no, line in enumerate(path.read_text().splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+        key, sep, value = line.partition('=')
+        if not sep or key not in PROVIDER_VALIDATORS or key in seen:
+            raise Failure(f'config/api.env line {line_no}: unapproved or duplicate variable; '
+                          'core runtime and test-credential overrides are never accepted.')
+        seen.add(key)
+        _validate_provider_value(key, value, values, PROVIDER_VALIDATORS[key])
 
 
 def private_write(path: Path, content: str) -> None:
@@ -180,6 +324,8 @@ def configure(hostname: str, bind: str, project: str) -> None:
     lock = read_lock()
     values = {'COMPOSE_PROJECT_NAME': project, 'MELODEE_HOSTNAME': hostname,
               'MELODEE_BIND_IP': bind, 'MELODEE_DB_PASSWORD': secrets.token_hex(32),
+              'MELODEE_APP_DB_PASSWORD': secrets.token_hex(32),
+              'MELODEE_STORAGE_GID': str(os.getgid()),
               'MELODEE_LIBRARY_PATH': './data/library', 'MELODEE_INBOUND_PATH': './data/inbound',
               'MELODEE_TLS_PATH': './secrets/tls', 'MELODEE_CLI_PATH': './cli-work'}
     for item in lock['components'].values():
@@ -187,19 +333,29 @@ def configure(hostname: str, bind: str, project: str) -> None:
     validate_settings(values)
     if ENV.exists() or ENV.is_symlink():
         raise Failure('.env already exists. Refusing to overwrite secrets/settings.')
-    for key in ('MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH', 'MELODEE_CLI_PATH'):
+    for key, mode in (('MELODEE_LIBRARY_PATH', 0o2770), ('MELODEE_INBOUND_PATH', 0o2770),
+                      ('MELODEE_TLS_PATH', 0o700), ('MELODEE_CLI_PATH', 0o700)):
         path = resolved(values[key])
-        path.mkdir(parents=True, mode=0o700, exist_ok=True)
+        path.mkdir(parents=True, mode=mode, exist_ok=True)
+        path.chmod(mode)
     private_write(ENV, '# Local private settings. Do not commit.\n' + ''.join(f'{k}={v}\n' for k, v in values.items()))
     print('Created private .env and local directory scaffolding. No containers started.')
+    print(f'Storage directories are mode 2770 and group {values["MELODEE_STORAGE_GID"]} so the '
+          'non-root API joins that group without world-writable permissions.')
     print('Local default paths were created under ./data, ./secrets and ./cli-work.')
     print('If you will use a NAS or another host path, edit .env and mount it on the host '
           'before preflight. Preflight refuses a missing path; it cannot detect a mount '
-          'that disappeared behind an existing directory.')
+          'that disappeared behind an existing directory. chgrp the mount to '
+          'MELODEE_STORAGE_GID (or change that value) instead of using chmod 777.')
     warn_non_loopback_bind(values)
     if lock['status'] == 'starter':
         print('BLOCKED: release lock has no qualified image pins. See design/STATUS.md.')
-    print('Install a trusted TLS certificate, prepare storage ownership, review .env.')
+    print('Next: install a trusted TLS certificate, then run:')
+    print('  python3 scripts/system.py preflight')
+    print('  python3 scripts/system.py install            # migrate + register storage + start')
+    print('  python3 scripts/system.py bootstrap --name "Administrator"')
+    print('The install step registers /media/library as the initial Storage Volume and then '
+          'restarts the API; no raw SQL or manual Compose work is required.')
 
 
 def check_pins(values: dict[str, str], lock: dict, candidate: bool) -> None:
@@ -208,6 +364,10 @@ def check_pins(values: dict[str, str], lock: dict, candidate: bool) -> None:
     for name, item in lock['components'].items():
         if not item['image'] or values[item['env']] != item['image']:
             raise Failure(f'{name}: local pin differs from versions.lock.json; review before changing it.')
+
+
+def admin_database_url(values: dict[str, str]) -> str:
+    return f'postgres://melodee:{values["MELODEE_DB_PASSWORD"]}@postgres:5432/melodee'
 
 
 def compose_cmd(values: dict[str, str], *args: str) -> list[str]:
@@ -231,6 +391,10 @@ def docker_output(args: list[str]) -> str:
 
 def preflight(candidate: bool = False, docker: bool = True) -> dict[str, str]:
     lock, values = read_lock(), read_env()
+    if not values.get('MELODEE_APP_DB_PASSWORD'):
+        raise Failure('MELODEE_APP_DB_PASSWORD is missing. Existing installations must run '
+                      '`python3 scripts/system.py db-credential-transition` before installing '
+                      'or starting the restricted runtime role.')
     check_pins(values, lock, candidate)
     validate_paths(values)
     if docker:
@@ -263,7 +427,66 @@ def other_installations(project: str) -> list[str]:
                   if name.endswith(suffix) and name != project + suffix)
 
 
-def install(values: dict[str, str], resume: bool = False) -> None:
+def storage_probe(values: dict[str, str]) -> None:
+    """Prove the non-root API identity can write the real mounts before migrating.
+
+    Runs inside the configured API image with the same mounts and supplementary
+    storage group as the API service. It never changes ownership and never uses a
+    world-writable fallback; a failure names the operator remedy.
+    """
+    script = (
+        'set -eu; '
+        'for path in /media/library /media/library/inbound /var/lib/melodee; do '
+        '  if [ ! -d "$path" ]; then echo "not a directory: $path"; exit 11; fi; '
+        '  if [ ! -w "$path" ]; then echo "not writable by the container identity: $path"; exit 12; fi; '
+        'done; '
+        'probe=/media/library/.melodee-write-probe-$$; '
+        '( umask 077; : > "$probe" ) && rm -f "$probe" || { echo "cannot create a file in /media/library"; exit 13; }; '
+        'echo "storage write probe ok for the non-root API identity"'
+    )
+    result = compose(values, 'run', '--rm', '--no-deps', '-T', '--entrypoint', 'sh', 'api', '-c', script,
+                     check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        detail = ((result.stdout or '') + (result.stderr or '')).strip().splitlines()
+        raise Failure('Storage write probe failed for the non-root API identity. '
+                      f'{detail[-1] if detail else "no detail"}. '
+                      'Set the storage directory group to MELODEE_STORAGE_GID with mode 2770 '
+                      '(setgid); never use chmod 777. See docs/installation.md.')
+    print((result.stdout or '').strip())
+
+
+def register_volume(values: dict[str, str], name: str = 'Library', kind: str = 'local') -> None:
+    """Idempotently initialise and register the initial Storage Volume."""
+    result = compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
+                     f'MELODEE_DATABASE_URL={admin_database_url(values)}',
+                     'api', 'storage', 'init',
+                     '--name', name, '--kind', kind, '--mount', '/media/library',
+                     check=False, capture_output=True, text=True)
+    output = ((result.stdout or '') + (result.stderr or '')).strip()
+    if result.returncode != 0:
+        raise Failure('Initial Storage Volume registration failed: '
+                      f'{output.splitlines()[-1] if output else "no detail"}. '
+                      'Verify the mounted library and the volume marker; see docs/installation.md.')
+    print(output)
+
+
+def wait_ready(values: dict[str, str], timeout: int = 180) -> None:
+    """Wait for /readyz, which requires the database and writable registered storage."""
+    deadline = dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=timeout)
+    while dt.datetime.now(dt.timezone.utc) < deadline:
+        result = compose(values, 'exec', '-T', 'api', 'curl', '-fsS',
+                         'http://127.0.0.1:8080/readyz', check=False, capture_output=True, text=True)
+        if result.returncode == 0:
+            print(f'Readiness: {result.stdout.strip()}')
+            return
+        time.sleep(2)
+    raise Failure('The API did not become ready within '
+                  f'{timeout}s. Check `docker compose logs api`; /readyz requires the '
+                  'database and a writable registered Storage Volume.')
+
+
+def install(values: dict[str, str], resume: bool = False, storage_name: str = 'Library',
+            storage_kind: str = 'local') -> None:
     """First install or explicit resume. Never silently adopts another project's data."""
     resources = project_resources(values['COMPOSE_PROJECT_NAME'])
     present = any(resources.values())
@@ -280,14 +503,123 @@ def install(values: dict[str, str], resume: bool = False) -> None:
                   file=sys.stderr)
     compose(values, '--profile', 'tools', 'pull')
     compose(values, 'up', '-d', '--wait', 'postgres')
+    # Prove the non-root API identity can reach storage before any schema work.
+    storage_probe(values)
     # migrate applies pending migrations and is expected to be idempotent for a
     # partial install; --check --require-current proves the result before serve.
-    compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate')
-    compose(values, 'run', '--rm', '--no-deps', '-T', 'api', 'migrate', '--check', '--require-current')
+    admin_url = admin_database_url(values)
+    compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
+            f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate')
+    compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
+            f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate', '--check', '--require-current')
+    # Register the first volume before the API is expected to report readiness.
+    # This is idempotent; the on-disk marker wins over a generated identity.
+    register_volume(values, storage_name, storage_kind)
     compose(values, 'up', '-d')
-    print('Services requested. Register/verify Storage Volumes; then bootstrap and qualify readiness.')
+    wait_ready(values)
+    print('')
+    print('Install complete: schema current, initial Storage Volume registered, stack ready.')
+    print('Complete first-administrator setup in a private interactive terminal:')
+    print('  python3 scripts/system.py bootstrap --name "Administrator"')
+    print('Then open https://<MELODEE_HOSTNAME>/auth/bootstrap and enrol a sign-in method.')
     if resume:
-        print('Resumed an existing project. Interrupted install behavior still requires real-stack qualification.')
+        print('Resumed an existing project. Partial registrations are reported rather than replaced.')
+
+
+def _replace_env_value(path: Path, key: str, value: str) -> None:
+    """Atomically replace one private setting without printing or losing others."""
+    lines = path.read_text(encoding='utf-8').splitlines()
+    found = False
+    updated = []
+    for line in lines:
+        if line.startswith(key + '='):
+            updated.append(f'{key}={value}')
+            found = True
+        else:
+            updated.append(line)
+    if not found:
+        updated.append(f'{key}={value}')
+    temporary = path.with_name(path.name + '.transition')
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w') as file:
+        file.write('\n'.join(updated) + '\n')
+    os.replace(temporary, path)
+
+
+def db_credential_transition() -> None:
+    """Give an existing installation an independent restricted application role.
+
+    Idempotent: rerunning after an interruption changes the application password
+    again, re-grants the same least-privilege set and rewrites the private env
+    atomically. The database, volumes and catalog are never deleted or recreated.
+    """
+    values = read_env()
+    if values.get('MELODEE_APP_DB_PASSWORD'):
+        print('An application credential is already configured; rotating it to a new '
+              'independent value.')
+    project = values['COMPOSE_PROJECT_NAME']
+    resources = project_resources(project)
+    if not resources['containers']:
+        raise Failure(f'No Compose containers were found for project {project}. Start the '
+                      'installation first; transition never creates or recreates a database.')
+    password = secrets.token_hex(32)
+    while password == values['MELODEE_DB_PASSWORD']:
+        password = secrets.token_hex(32)
+    database = 'melodee'
+    sql = f"""
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'melodee_app') THEN
+    CREATE ROLE melodee_app LOGIN;
+  END IF;
+END
+$$;
+ALTER ROLE melodee_app WITH LOGIN PASSWORD '{password}'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE ALL ON DATABASE "{database}" FROM melodee_app;
+GRANT CONNECT, TEMPORARY ON DATABASE "{database}" TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO melodee_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO melodee_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO melodee_app;
+"""
+    compose(values, 'exec', '-T', 'postgres', 'psql', '-U', 'melodee', '-d', database,
+            '-v', 'ON_ERROR_STOP=1', '-c', sql, stdout=subprocess.DEVNULL)
+    # Verify the new credential over TCP, never printing it.
+    verify = ("SELECT rolsuper::text || '|' || rolcreatedb::text || '|' || "
+              "rolcreaterole::text || '|' || rolreplication::text || '|' || "
+              "rolbypassrls::text FROM pg_roles WHERE rolname = current_user")
+    environment = clean_environment()
+    environment['PGPASSWORD'] = password
+    result = subprocess.run(
+        compose_cmd(values, 'exec', '-T', '-e', 'PGPASSWORD', 'postgres', 'psql',
+                    '-h', '127.0.0.1', '-U', 'melodee_app', '-d', database,
+                    '-tAc', verify),
+        cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
+    if result.returncode != 0 or result.stdout.strip() != 'false|false|false|false|false':
+        raise Failure('The application credential could not authenticate with the expected '
+                      'restricted role attributes; no env change was written. Fix the database '
+                      'role and rerun this command.')
+    for statement in ('CREATE ROLE transition_must_fail', 'CREATE DATABASE transition_must_fail'):
+        denied = subprocess.run(
+            compose_cmd(values, 'exec', '-T', '-e', 'PGPASSWORD', 'postgres', 'psql',
+                        '-h', '127.0.0.1', '-U', 'melodee_app', '-d', database,
+                        '-v', 'ON_ERROR_STOP=1', '-c', statement),
+            cwd=ROOT, env=environment, capture_output=True, text=True, check=False)
+        if denied.returncode == 0:
+            raise Failure('The application role unexpectedly executed a privileged statement; '
+                          'the database role is not least-privilege. No env change was written.')
+    _replace_env_value(ENV, 'MELODEE_APP_DB_PASSWORD', password)
+    print('Application database credential transitioned. The bootstrap credential is unchanged '
+          'and remains unused by the long-running API.')
+    compose(values, 'up', '-d', 'api')
+    print('API container recreated with the restricted application credential.')
 
 
 def status(values: dict[str, str]) -> None:
@@ -329,6 +661,54 @@ def terminal_args() -> list[str]:
     return [] if sys.stdin.isatty() and sys.stdout.isatty() else ['-T']
 
 
+def cli_ca_bundle(environ=None) -> Path | None:
+    """Validate an optional host CA bundle for the CLI container.
+
+    Returns ``None`` when neither accepted variable is set. A supplied bundle
+    must be an absolute, regular, non-symlink PEM certificate file without
+    private-key material. It is mounted read-only; verification is never
+    disabled and the bundle is never copied into the workspace or image.
+    """
+    source = os.environ if environ is None else environ
+    provided = [(key, source.get(key, '')) for key in CA_HOST_KEYS if source.get(key)]
+    if not provided:
+        return None
+    if len(provided) > 1:
+        raise Failure('Set only one of MELODEE_CA_FILE or MELODEE_CA_BUNDLE for the CLI.')
+    key, value = provided[0]
+    path = Path(value)
+    if not path.is_absolute():
+        raise Failure(f'{key}: use an absolute host path to a PEM certificate bundle.')
+    if path.is_symlink():
+        raise Failure(f'{key}: refusing a symlink; provide the certificate file itself.')
+    if not path.is_file():
+        raise Failure(f'{key}: bundle is not a regular file.')
+    size = path.stat().st_size
+    if size == 0 or size > CA_MAX_BYTES:
+        raise Failure(f'{key}: bundle must be 1 byte..{CA_MAX_BYTES} bytes.')
+    if stat.S_IMODE(path.stat().st_mode) & 0o022:
+        raise Failure(f'{key}: bundle must not be group/world writable.')
+    if not os.access(path, os.R_OK):
+        raise Failure(f'{key}: bundle is not readable by the current operator.')
+    content = path.read_text(encoding='utf-8', errors='replace')
+    if 'PRIVATE KEY' in content:
+        raise Failure(f'{key}: bundle must contain certificates only, not private keys.')
+    if 'BEGIN CERTIFICATE' not in content:
+        raise Failure(f'{key}: bundle contains no PEM certificate.')
+    return path
+
+
+def cli_compose_args(values: dict[str, str], args: list[str], ca_bundle: Path | None) -> list[str]:
+    """Build the `docker compose run` argument vector for the CLI service."""
+    extra: list[str] = []
+    if ca_bundle is not None:
+        extra = ['--env', f'MELODEE_CA_FILE={CA_CONTAINER_PATH}',
+                 '--volume', f'{ca_bundle}:{CA_CONTAINER_PATH}:ro']
+    return ['--profile', 'tools', 'run', '--rm', '--no-deps',
+            *terminal_args(), *extra, '--user', f'{os.getuid()}:{os.getgid()}', 'cli',
+            '--server', 'https://' + values['MELODEE_HOSTNAME'], *args]
+
+
 def cli(args: list[str]) -> int:
     candidate = bool(args and args[0] == '--system-candidate')
     if candidate:
@@ -336,12 +716,11 @@ def cli(args: list[str]) -> int:
     values = preflight(candidate)
     if not args:
         args = ['--help']
-    origin = 'https://' + values['MELODEE_HOSTNAME']
     # No host secrets automatically propagated; token-file in workspace only if
     # explicitly requested by the operator. No privileged keyring integration.
-    cmd = compose_cmd(values, '--profile', 'tools', 'run', '--rm', '--no-deps',
-                      *terminal_args(), '--user', f'{os.getuid()}:{os.getgid()}', 'cli',
-                      '--server', origin, *args)
+    # An optional public CA bundle is the only additional host input.
+    ca_bundle = cli_ca_bundle()
+    cmd = compose_cmd(values, *cli_compose_args(values, args, ca_bundle))
     return subprocess.run(cmd, env=clean_environment(), cwd=ROOT).returncode
 
 
@@ -387,7 +766,8 @@ def main() -> int:
     conf.add_argument('--hostname', required=True)
     conf.add_argument('--bind-ip', default='127.0.0.1')
     conf.add_argument('--project', default='melodee')
-    for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup', 'smoke'):
+    for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup',
+                   'smoke', 'storage-check', 'storage-init', 'ready', 'db-credential-transition'):
         sub = subs.add_parser(action)
         sub.add_argument('--candidate', action='store_true',
                          help='Allow a fully pinned candidate lock (deploy actions only)')
@@ -396,9 +776,18 @@ def main() -> int:
         if action == 'install':
             sub.add_argument('--resume', action='store_true',
                              help='Continue a partially created project instead of refusing existing resources')
+            sub.add_argument('--storage-name', default='Library')
+            sub.add_argument('--storage-kind', default='local',
+                             choices=['local', 'nas', 'nfs', 'other'])
+        if action == 'storage-init':
+            sub.add_argument('--name', default='Library')
+            sub.add_argument('--kind', default='local', choices=['local', 'nas', 'nfs', 'other'])
     args = parser.parse_args()
     if args.action == 'configure':
         configure(args.hostname, args.bind_ip, args.project)
+        return 0
+    if args.action == 'db-credential-transition':
+        db_credential_transition()
         return 0
     if args.action in CONFIG_ONLY_ACTIONS:
         values = read_env()
@@ -410,9 +799,15 @@ def main() -> int:
     elif args.action == 'pull':
         compose(values, '--profile', 'tools', 'pull')
     elif args.action == 'install':
-        install(values, resume=args.resume)
+        install(values, resume=args.resume, storage_name=args.storage_name, storage_kind=args.storage_kind)
     elif args.action == 'start':
         compose(values, 'up', '-d')
+    elif args.action == 'storage-check':
+        storage_probe(values)
+    elif args.action == 'storage-init':
+        register_volume(values, args.name, args.kind)
+    elif args.action == 'ready':
+        wait_ready(values)
     elif args.action == 'status':
         status(values)
     elif args.action == 'stop':
@@ -420,7 +815,9 @@ def main() -> int:
     elif args.action == 'bootstrap':
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             raise Failure('Bootstrap prints a one-time secret; run from a private interactive terminal.')
-        compose(values, 'run', '--rm', '--no-deps', 'api', 'bootstrap', '--name', args.name)
+        compose(values, 'run', '--rm', '--no-deps', '-e',
+                f'MELODEE_DATABASE_URL={admin_database_url(values)}',
+                'api', 'bootstrap', '--name', args.name)
     elif args.action == 'db-backup':
         db_backup(values)
     elif args.action == 'smoke':

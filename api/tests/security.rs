@@ -398,10 +398,12 @@ async fn automation_admin_scopes_are_granular_and_intersect_account_capabilities
         .call("GET", "/api/v1/admin/job-controls", Some(&read))
         .await;
     assert_eq!(status, StatusCode::OK);
+    // Storage administration is interactive-only: an operations scope never
+    // delegates the admin_storage capability.
     let (status, _, _) = harness
         .call("GET", "/api/v1/admin/storage/volumes", Some(&read))
         .await;
-    assert_eq!(status, StatusCode::OK);
+    assert_eq!(status, StatusCode::FORBIDDEN);
 
     let write = issue_scoped_token(
         &harness.db.pool,
@@ -451,21 +453,319 @@ async fn automation_admin_scopes_are_granular_and_intersect_account_capabilities
         .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
-    // The same write scope without the account capability is denied.
+    // A scope that depends on an administrative capability cannot be delegated
+    // by an account that does not hold it.
     let other = PublicId::<kind::Account>::generate();
     favorites::ensure_account(&harness.db.pool, other, "No Capabilities")
         .await
         .expect("other account");
-    let no_cap = issue_scoped_token(&harness.db.pool, other, &["operations.write"], now).await;
+    let other_scopes = vec!["operations.write".to_owned()];
+    assert!(matches!(
+        automation::issue(
+            &harness.db.pool,
+            melodee_api::auth::AccountId::from_public(other),
+            "undelegable",
+            "must be refused",
+            &other_scopes,
+            Timestamp::from_millis(now.as_millis().saturating_add(3_600_000)),
+            "security-test",
+            now,
+        )
+        .await,
+        Err(automation::AutomationError::Forbidden(_))
+    ));
+
+    // A credential issued while the account was authorized loses access as soon
+    // as the capability is revoked, even though its own scopes are unchanged.
+    let revocable = issue_scoped_token(
+        &harness.db.pool,
+        harness.account,
+        &["operations.write"],
+        now,
+    )
+    .await;
+    operations::revoke_capability(&harness.db.pool, harness.account, "admin_jobs", "test")
+        .await
+        .expect("revoke");
     let status = harness
         .call_json(
             "POST",
             "/api/v1/admin/job-schedules",
-            Some(&no_cap),
+            Some(&revocable),
             schedule,
         )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn limited_capability_accounts_only_reach_their_administration() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create().await;
+    operations::grant_capability(&harness.db.pool, harness.account, "admin_reports", "test")
+        .await
+        .expect("grant");
+    let surfaces = [
+        ("/api/v1/admin/reports/catalog", StatusCode::OK),
+        ("/api/v1/admin/jobs", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/storage/volumes", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/accounts", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/providers/circuits", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/reviews", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/metrics", StatusCode::FORBIDDEN),
+        ("/api/v1/admin/job-schedules", StatusCode::FORBIDDEN),
+    ];
+    for (path, expected) in surfaces {
+        let (status, _, body) = harness.call("GET", path, Some(&harness.token)).await;
+        assert_eq!(
+            status,
+            expected,
+            "{path} returned {} ({})",
+            status.as_u16(),
+            String::from_utf8_lossy(&body)
+        );
+    }
+
+    // Revoking the capability takes effect on the next request.
+    operations::revoke_capability(&harness.db.pool, harness.account, "admin_reports", "test")
+        .await
+        .expect("revoke");
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/admin/reports/catalog", Some(&harness.token))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Disabling the account invalidates the session entirely.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(harness.account.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable");
+    let (status, _, _) = harness
+        .call("GET", "/api/v1/admin/jobs", Some(&harness.token))
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    harness.cleanup().await;
+}
+
+fn operation_uri(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let Some(end) = rest[start..].find('}') else {
+            break;
+        };
+        out.push_str(&PublicId::<kind::Track>::generate().to_hyphenated());
+        rest = &rest[start + end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn error_code(body: &[u8]) -> Option<String> {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| value["error"]["code"].as_str().map(str::to_owned))
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit inventory/matrix test
+async fn every_published_admin_operation_is_behaviorally_authorized() {
+    use melodee_api::http::api::{
+        admin_capability_for, automation_scope_for, interactive_only_admin,
+    };
+    use melodee_api::store::operations;
+
+    let document: serde_json::Value =
+        serde_json::from_str(include_str!("../openapi/v1/openapi.json")).expect("openapi");
+    let mut operations: Vec<(String, String)> = Vec::new();
+    for (path, item) in document["paths"].as_object().expect("paths") {
+        if !path.starts_with("/api/v1/admin/") {
+            continue;
+        }
+        for method in ["get", "post", "put", "delete", "patch"] {
+            if item.get(method).is_some() {
+                operations.push((method.to_ascii_uppercase(), path.clone()));
+            }
+        }
+    }
+    assert!(
+        operations.len() >= 60,
+        "admin inventory is unexpectedly small: {}",
+        operations.len()
+    );
+
+    // Negative control: every published operation must be explicitly classified
+    // either by a runtime automation scope or as interactive-only. Adding an
+    // administrative route without an authorization classification fails here.
+    for (method, path) in &operations {
+        assert!(
+            automation_scope_for(method, path).is_some() || interactive_only_admin(method, path),
+            "unclassified administrative operation: {method} {path}"
+        );
+        assert!(
+            admin_capability_for(path).is_some(),
+            "administrative operation has no capability gate: {method} {path}"
+        );
+    }
+
+    let harness = Harness::create().await;
+    for capability in operations::CAPABILITIES {
+        operations::grant_capability(&harness.db.pool, harness.account, capability, "test")
+            .await
+            .expect("grant");
+    }
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    // An ordinary authenticated account with no administrative grants.
+    let ordinary = PublicId::<kind::Account>::generate();
+    favorites::ensure_account(&harness.db.pool, ordinary, "Ordinary Tester")
+        .await
+        .expect("ordinary account");
+    let ordinary_token = NativeApi::new(harness.db.pool.clone(), VolumeRegistry::new())
+        .issue_session(ordinary, "test", 3_600_000, 86_400_000)
+        .await
+        .expect("ordinary session")
+        .token
+        .expose()
+        .to_owned();
+    // A fully scoped automation credential issued by the privileged account.
+    let all_scopes: Vec<String> = automation::SCOPES
+        .iter()
+        .map(|scope| (*scope).to_owned())
+        .collect();
+    let scoped_token = automation::issue(
+        &harness.db.pool,
+        melodee_api::auth::AccountId::from_public(harness.account),
+        "inventory",
+        "authorization inventory",
+        &all_scopes,
+        Timestamp::from_millis(now.as_millis().saturating_add(3_600_000)),
+        "security-test",
+        now,
+    )
+    .await
+    .expect("scoped token")
+    .token
+    .expose()
+    .to_owned();
+
+    for (method, path) in &operations {
+        let uri = operation_uri(path);
+        let (status, _, _) = harness.call(method, &uri, None).await;
+        assert_eq!(
+            status,
+            StatusCode::UNAUTHORIZED,
+            "anonymous {method} {uri} must be unauthenticated"
+        );
+        let (status, _, _) = harness.call(method, &uri, Some(&ordinary_token)).await;
+        assert_eq!(
+            status,
+            StatusCode::FORBIDDEN,
+            "ordinary account {method} {uri} must be forbidden"
+        );
+        let (status, _, body) = harness.call(method, &uri, Some(&harness.token)).await;
+        assert!(
+            status != StatusCode::UNAUTHORIZED && status != StatusCode::FORBIDDEN,
+            "authorized administrator {method} {uri} was rejected with {status}: {}",
+            String::from_utf8_lossy(&body)
+        );
+        let (status, _, body) = harness.call(method, &uri, Some(&scoped_token)).await;
+        if interactive_only_admin(method, path) {
+            assert_eq!(
+                status,
+                StatusCode::FORBIDDEN,
+                "interactive-only {method} {uri} is not delegable to automation"
+            );
+        } else {
+            assert!(
+                status != StatusCode::UNAUTHORIZED,
+                "scoped automation {method} {uri} was unauthenticated"
+            );
+            if status == StatusCode::FORBIDDEN {
+                assert_eq!(
+                    error_code(&body).as_deref(),
+                    Some("reauthentication_required"),
+                    "scoped automation {method} {uri} was forbidden for a scope/capability reason"
+                );
+            }
+        }
+    }
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn sensitive_admin_mutations_require_recent_interactive_proof() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create().await;
+    for capability in ["admin_catalog", "admin_accounts"] {
+        operations::grant_capability(&harness.db.pool, harness.account, capability, "test")
+            .await
+            .expect("grant");
+    }
+    let track = PublicId::<kind::Track>::generate().to_hyphenated();
+    let merge = format!("/api/v1/admin/tracks/{track}/merge");
+    let body = serde_json::json!({ "targetTrackId": PublicId::<kind::Track>::generate().to_hyphenated(), "reason": "test" });
+
+    // A fresh interactive session passes the freshness gate (the operation may
+    // still fail on a missing object, which is not an authorization failure).
+    let status = harness
+        .call_json("POST", &merge, Some(&harness.token), body.clone())
+        .await;
+    assert_ne!(status, StatusCode::FORBIDDEN, "{status}");
+
+    // The same operation is refused when the session proof is older than the
+    // five-minute window, even though the capability is still granted.
+    sqlx::query(
+        "UPDATE auth_session_family SET created_at = now() - interval '10 minutes', \
+                reauthenticated_at = now() - interval '10 minutes' \
+         WHERE account_id = (SELECT id FROM account WHERE public_id = $1)",
+    )
+    .bind(harness.account.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("age session");
+    let (status, _, body_bytes) = harness.call("POST", &merge, Some(&harness.token)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        error_code(&body_bytes).as_deref(),
+        Some("reauthentication_required")
+    );
+
+    // An automation credential cannot satisfy step-up regardless of its scopes.
+    let now = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let scoped = issue_scoped_token(
+        &harness.db.pool,
+        harness.account,
+        &["catalog.admin.write"],
+        now,
+    )
+    .await;
+    let (status, _, body_bytes) = harness.call("POST", &merge, Some(&scoped)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        error_code(&body_bytes).as_deref(),
+        Some("reauthentication_required")
+    );
 
     harness.cleanup().await;
 }

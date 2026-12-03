@@ -7,7 +7,7 @@ use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, path_id, system_now_ms};
+use super::{ApiError, Authenticated, path_id, require_recent, system_now_ms};
 use crate::http::AppState;
 use crate::store::compat;
 
@@ -110,6 +110,7 @@ pub async fn create(
     Json(body): Json<CreateBody>,
 ) -> Result<(StatusCode, Json<CreatedDto>), ApiError> {
     require_interactive(&authenticated)?;
+    require_recent(&authenticated)?;
     let api = api(&state)?;
     let created = compat::create(
         api.pool(),
@@ -172,6 +173,9 @@ pub async fn list(
 }
 
 /// `DELETE /api/v1/auth/compatibility-credentials/{credential_id}`
+///
+/// Revocation deliberately does not require step-up: a user must be able to
+/// withdraw a leaked long-lived credential with any valid session.
 pub async fn revoke(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,

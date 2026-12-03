@@ -1,9 +1,9 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.0.1",
-    "artifactSha256": "9241a9ab0606c30518d4d904d4dae1d1ea968414daf2d313c9eb9aaedf8d5281",
-    "upstreamCommit": "0267c458207082337d9baf1130deeb65f43c9d4a"
+    "contractVersion": "1.1.0",
+    "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
+    "upstreamCommit": null
   },
   "capabilityRegistry": [
     "admin_jobs",
@@ -1002,11 +1002,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -1036,12 +1058,37 @@
                       "items": {
                         "$ref": "Track"
                       }
+                    },
+                    "nextCursors": {
+                      "$ref": "SearchCursors",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releases": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tracks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -1111,13 +1158,41 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "credits": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackCredit"
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackMembershipRef"
+                      }
+                    },
+                    "membershipTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "membershipsTruncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "title",
                     "favorite",
-                    "genres"
+                    "credits",
+                    "genres",
+                    "membershipTotal",
+                    "memberships",
+                    "membershipsTruncated",
+                    "revision"
                   ]
                 }
               }
@@ -1241,7 +1316,7 @@
               "in": "query",
               "required": false,
               "schema": {
-                "type": "string"
+                "type": "integer"
               }
             },
             {
@@ -1249,8 +1324,73 @@
               "in": "query",
               "required": false,
               "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "q",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "artist",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "release",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "genre",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "year",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "sort",
+              "in": "query",
+              "required": false,
+              "schema": {
                 "type": "string",
-                "format": "uuid"
+                "enum": [
+                  "title",
+                  "artist",
+                  "release",
+                  "year"
+                ]
+              }
+            },
+            {
+              "name": "direction",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "asc",
+                  "desc"
+                ]
               }
             }
           ],
@@ -1311,11 +1451,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -1345,12 +1507,37 @@
                       "items": {
                         "$ref": "Track"
                       }
+                    },
+                    "nextCursors": {
+                      "$ref": "SearchCursors",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releases": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tracks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -1420,13 +1607,41 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "credits": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackCredit"
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackMembershipRef"
+                      }
+                    },
+                    "membershipTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "membershipsTruncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "title",
                     "favorite",
-                    "genres"
+                    "credits",
+                    "genres",
+                    "membershipTotal",
+                    "memberships",
+                    "membershipsTruncated",
+                    "revision"
                   ]
                 }
               }
@@ -1598,13 +1813,41 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "credits": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackCredit"
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackMembershipRef"
+                      }
+                    },
+                    "membershipTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "membershipsTruncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "title",
                     "favorite",
-                    "genres"
+                    "credits",
+                    "genres",
+                    "membershipTotal",
+                    "memberships",
+                    "membershipsTruncated",
+                    "revision"
                   ]
                 }
               }
@@ -2263,11 +2506,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -2297,12 +2562,37 @@
                       "items": {
                         "$ref": "Track"
                       }
+                    },
+                    "nextCursors": {
+                      "$ref": "SearchCursors",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releases": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tracks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -2627,11 +2917,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -2661,12 +2973,37 @@
                       "items": {
                         "$ref": "Track"
                       }
+                    },
+                    "nextCursors": {
+                      "$ref": "SearchCursors",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releases": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tracks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -3106,11 +3443,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -3140,12 +3499,37 @@
                       "items": {
                         "$ref": "Track"
                       }
+                    },
+                    "nextCursors": {
+                      "$ref": "SearchCursors",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releases": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tracks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -3950,11 +4334,33 @@
               }
             },
             {
-              "name": "limit",
+              "name": "type",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "all",
+                  "artists",
+                  "releases",
+                  "tracks"
+                ]
+              }
+            },
+            {
+              "name": "cursor",
               "in": "query",
               "required": false,
               "schema": {
                 "type": "string"
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
               }
             }
           ],
@@ -3984,12 +4390,37 @@
                       "items": {
                         "$ref": "Track"
                       }
+                    },
+                    "nextCursors": {
+                      "$ref": "SearchCursors",
+                      "type": "object",
+                      "properties": {
+                        "artists": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "releases": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "tracks": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
                     }
                   },
                   "required": [
                     "artists",
                     "releases",
-                    "tracks"
+                    "tracks",
+                    "nextCursors"
                   ]
                 }
               }
@@ -5626,13 +6057,41 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "credits": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackCredit"
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackMembershipRef"
+                      }
+                    },
+                    "membershipTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "membershipsTruncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "title",
                     "favorite",
-                    "genres"
+                    "credits",
+                    "genres",
+                    "membershipTotal",
+                    "memberships",
+                    "membershipsTruncated",
+                    "revision"
                   ]
                 }
               }
@@ -6026,12 +6485,17 @@
               "cookieAuth": []
             }
           ],
-          "parameters": [],
-          "requestBody": {
-            "application/json": {
-              "type": "object"
+          "parameters": [
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
             }
-          },
+          ],
+          "requestBody": null,
           "responses": [
             {
               "code": "200",
@@ -6151,13 +6615,41 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "credits": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackCredit"
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackMembershipRef"
+                      }
+                    },
+                    "membershipTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "membershipsTruncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "title",
                     "favorite",
-                    "genres"
+                    "credits",
+                    "genres",
+                    "membershipTotal",
+                    "memberships",
+                    "membershipsTruncated",
+                    "revision"
                   ]
                 }
               }
@@ -6267,7 +6759,16 @@
               "cookieAuth": []
             }
           ],
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "dryRun",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean"
+              }
+            }
+          ],
           "requestBody": {
             "application/json": {
               "$ref": "CorrectionDocument",
@@ -10113,13 +10614,41 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "credits": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackCredit"
+                      }
+                    },
+                    "memberships": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "TrackMembershipRef"
+                      }
+                    },
+                    "membershipTotal": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "membershipsTruncated": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "id",
                     "title",
                     "favorite",
-                    "genres"
+                    "credits",
+                    "genres",
+                    "membershipTotal",
+                    "memberships",
+                    "membershipsTruncated",
+                    "revision"
                   ]
                 }
               }
@@ -11391,16 +11920,45 @@
           "parameters": [],
           "requestBody": {
             "application/json": {
-              "type": "object"
+              "$ref": "ArtworkPruneRequest",
+              "type": "object",
+              "properties": {
+                "keepRevisions": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkPruneResult",
+                  "type": "object",
+                  "properties": {
+                    "keepRevisions": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "filesRemoved": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "keepRevisions",
+                    "removed",
+                    "filesRemoved"
+                  ]
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         },
         {
           "operationId": "adminPruneArtworkCache",
@@ -11423,16 +11981,60 @@
           "parameters": [],
           "requestBody": {
             "application/json": {
-              "type": "object"
+              "$ref": "ArtworkCachePruneRequest",
+              "type": "object",
+              "properties": {
+                "maxBytes": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "maxBytes"
+              ]
             }
           },
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkCachePruneResult",
+                  "type": "object",
+                  "properties": {
+                    "maxBytes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "beforeBytes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "afterBytes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "removedVariants": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "filesRemoved": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "maxBytes",
+                    "beforeBytes",
+                    "afterBytes",
+                    "removedVariants",
+                    "filesRemoved"
+                  ]
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         }
       ]
     },
@@ -11464,16 +12066,45 @@
           "parameters": [],
           "requestBody": {
             "application/json": {
-              "type": "object"
+              "$ref": "ArtworkPruneRequest",
+              "type": "object",
+              "properties": {
+                "keepRevisions": {
+                  "type": "integer"
+                }
+              }
             }
           },
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkPruneResult",
+                  "type": "object",
+                  "properties": {
+                    "keepRevisions": {
+                      "type": "integer"
+                    },
+                    "removed": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "filesRemoved": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "keepRevisions",
+                    "removed",
+                    "filesRemoved"
+                  ]
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         },
         {
           "operationId": "adminPruneArtworkCache",
@@ -11496,16 +12127,60 @@
           "parameters": [],
           "requestBody": {
             "application/json": {
-              "type": "object"
+              "$ref": "ArtworkCachePruneRequest",
+              "type": "object",
+              "properties": {
+                "maxBytes": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "maxBytes"
+              ]
             }
           },
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "$ref": "ArtworkCachePruneResult",
+                  "type": "object",
+                  "properties": {
+                    "maxBytes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "beforeBytes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "afterBytes": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "removedVariants": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "filesRemoved": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "maxBytes",
+                    "beforeBytes",
+                    "afterBytes",
+                    "removedVariants",
+                    "filesRemoved"
+                  ]
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         }
       ]
     },
@@ -13955,10 +14630,57 @@
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "SessionDto",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "method": {
+                        "type": "string"
+                      },
+                      "issuedAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "rotateAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "absoluteExpiryMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "awaiting_refresh"
+                        ]
+                      },
+                      "current": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "method",
+                      "issuedAtMillis",
+                      "rotateAtMillis",
+                      "absoluteExpiryMillis",
+                      "state",
+                      "current"
+                    ]
+                  }
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         },
         {
           "operationId": "revokeOtherSessions",
@@ -14336,10 +15058,57 @@
           "responses": [
             {
               "code": "200",
-              "content": {}
+              "content": {
+                "application/json": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "SessionDto",
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "method": {
+                        "type": "string"
+                      },
+                      "issuedAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "rotateAtMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "absoluteExpiryMillis": {
+                        "type": "integer",
+                        "format": "int64"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "active",
+                          "awaiting_refresh"
+                        ]
+                      },
+                      "current": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "method",
+                      "issuedAtMillis",
+                      "rotateAtMillis",
+                      "absoluteExpiryMillis",
+                      "state",
+                      "current"
+                    ]
+                  }
+                }
+              }
             }
           ],
-          "documentedSuccessBody": false
+          "documentedSuccessBody": true
         }
       ]
     },
