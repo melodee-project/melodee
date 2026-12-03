@@ -849,3 +849,30 @@ export const inbound = [
     modifiedAtMs: Date.UTC(2026, 10, 29, 18),
   },
 ];
+
+export const invitations = [
+  {
+    id: "6d0f0af0-0000-4000-8000-000000001000",
+    accountId: "8ac1c2c0-0000-4000-8000-000000001001",
+    displayName: "Listening room",
+    accountStatus: "active",
+    capabilities: [],
+    invitedBy: "Library administrator",
+    createdAtMillis: Date.UTC(2026, 10, 30, 10, 12),
+    expiresAtMillis: Date.UTC(2026, 11, 7, 10, 12),
+    status: "pending",
+    signInReady: false,
+  },
+  {
+    id: "6d0f0af0-0000-4000-8000-000000001002",
+    accountId: "8ac1c2c0-0000-4000-8000-000000001003",
+    displayName: "Metadata reviewer",
+    accountStatus: "active",
+    capabilities: ["admin_catalog"],
+    invitedBy: "Library administrator",
+    createdAtMillis: Date.UTC(2026, 10, 28, 9, 4),
+    expiresAtMillis: Date.UTC(2026, 11, 5, 9, 4),
+    status: "consumed",
+    signInReady: true,
+  },
+];

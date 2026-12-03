@@ -1,0 +1,20 @@
+# GOAL — Implement melodee-admin-ui against Melodee Operations design system v1.0.0
+
+Implement the approved Melodee administration UI end to end within the current `melodee-admin-ui` repository, using this design kit as the visual and interaction authority. The objective is a maintainable, secure, accessible, high-density administrator application using TypeScript, React, Vite, React Router v7 and Mantine, integrated with the current authoritative `melodee-api` and separately served `melodee-auth-ui`. Complete all independently executable work; report real external blockers rather than inventing functionality or declaring success prematurely.
+
+## Mandatory inputs
+
+Read README, DESIGN-SYSTEM.md, SCREEN-SPEC.md, IMPLEMENTATION.md, ACCEPTANCE.md, screen-inventory.json, contracts/CONTRACT-BASELINE.md, styles/tokens.css, tokens.json, operations.css, and matching PNG/HTML references. Retain original brand assets. The preview files are design artifacts, not a production framework. Use `design/` for development/design artifacts and `docs/` for user-facing help.
+
+## Execution requirements
+
+1. Inspect repository state, existing code and current authoritative committed upstream contract. Preserve owner edits and other work; do not modify sibling worktrees. Resolve the recorded API-version discrepancy. Pin exact commit/hash/schema, generate types, establish contract drift check, document each route's operation and scope/capability requirements. Keep any unsupported action gated, with exact evidence. Do not guess API behavior.
+2. Implement shared theme and reusable components; follow approved shell, palette, typography, spacing, table/inspector layouts, responsiveness and status semantics. Provide system/light/dark, keyboard accessibility and correct focus. Do not replace the approved design with library defaults or a new style. Do not embed screenshots as the app. Preview-only controls/fixtures are excluded from production.
+3. Implement all applicable inventory routes/action states in the D1–D4 phase sequence, with typed actual transport, proper query/cursor behavior, error/empty/loading/stale/permission handling, and secure mutation workflows. Maintain canonical Track identity; no binary blobs, fabricated fields, invented metrics, unsupported bulk operations, or direct filesystem access. Auth UI is responsible for interactive sign-in and device consent. Use same-origin cookies/CSRF; no bearer storage. Guard one-time secrets and destructive operations.
+4. Reconcile fixture fields with actual API response and permission contracts. For any unresolved conflict, document the exact operation/field/constraint and a safe disabled/unavailable design state. Do not make a backend change or broaden product scope without owner authorization. Preserve consistent visual patterns where data differs.
+5. Establish deterministic fixtures and test coverage for shared components, real routes, both themes, small viewports, states, browser session, permission, mutation outcomes, and scale. Run disposable real-stack integration without real production media, NAS or credentials. Verify contracts, imports, SSE, schedules, storage moves, editorial actions and access controls. Capture screenshots and acceptance evidence. Test actual data and controls, not just fixture pages.
+6. Complete required user docs, operational notes and readiness audit. Report exact commands/results, coverage inventory, unresolved external blockers, risks, and deliverables. Do not commit, push, publish, deploy or touch production without separate owner authorization.
+
+## Completion standard
+
+Meet every gate in ACCEPTANCE.md and account for every screen in screen-inventory.json. A blocked screen/action must carry precise reason and evidence, not an unmarked stub. Independently executable implementation and verification are done before stopping. Outcome classification is COMPLETE only for the actually authorized and verified scope; otherwise PARTIALLY COMPLETE — EXTERNAL BLOCKERS, with reproducible proof and next steps.

@@ -7,7 +7,11 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import type { ApiError } from "../api/errors";
-import { describeApiError, isRateLimited } from "../api/errors";
+import {
+  describeApiError,
+  isRateLimited,
+  isReauthenticationRequired,
+} from "../api/errors";
 import type { ResourceStatus } from "../shared/useApiResource";
 import { Button, LinkButton } from "./Button";
 import { Notice } from "./layout";
@@ -279,14 +283,26 @@ export function AsyncBoundary({
 export function MutationError({
   error,
   onReRead,
+  onReauthenticate,
   title,
 }: {
   error: ApiError | null;
   onReRead?: () => void;
+  /** Hand off to the Auth UI for a recent-auth step-up, preserving caller state. */
+  onReauthenticate?: () => void;
   title?: string;
 }) {
   if (!error) return null;
-  const described = describeApiError(error);
+  const reauthenticationRequired = isReauthenticationRequired(error);
+  const described = reauthenticationRequired
+    ? {
+        title: "Confirm your identity to continue",
+        detail:
+          "This is a sensitive action and the server requires a recent sign-in. " +
+          "Confirm with a passkey or an email link in the Melodee Auth UI, then " +
+          "return here to finish the action. Nothing was changed.",
+      }
+    : describeApiError(error);
   const unknown = error.kind === "network" && error.code === "outcome_unknown";
   return (
     <Notice
@@ -294,7 +310,11 @@ export function MutationError({
       icon={<IconAlertTriangle size={16} />}
       title={title ?? described.title}
       actions={
-        onReRead ? (
+        reauthenticationRequired && onReauthenticate ? (
+          <Button icon={<IconRefresh size={14} />} onClick={onReauthenticate}>
+            Confirm it&apos;s you
+          </Button>
+        ) : onReRead ? (
           <Button icon={<IconRefresh size={14} />} onClick={onReRead}>
             Re-read current values
           </Button>

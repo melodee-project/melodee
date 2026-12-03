@@ -278,12 +278,63 @@ test.describe("data states and permissions", () => {
     await go(page, "/library/tracks");
     const trackRow = page.getByRole("row", { name: /Tidal Forms 3:00/ });
     await trackRow.getByRole("cell").nth(1).click();
-    await expect(page.getByRole("heading", { name: "Track inspector" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Selected Track" })).toBeVisible();
     await expect(page.getByText("Preferred media")).toBeVisible();
     await page.getByRole("link", { name: "Open", exact: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`/admin/library/tracks/${T}`));
     await expect(
       page.getByRole("heading", { level: 1, name: "Tidal Forms" }),
+    ).toBeVisible();
+  });
+
+  test("Track detail exposes an editor audio preview with explicit controls", async ({
+    page,
+  }) => {
+    await go(page, `/library/tracks/${T}`);
+    const preview = page.getByRole("group", {
+      name: "Audio preview for Tidal Forms",
+    });
+    await expect(preview).toBeVisible();
+    await expect(
+      preview.getByRole("button", { name: "Preview Tidal Forms" }),
+    ).toBeEnabled();
+    await expect(preview.locator("audio")).toHaveAttribute(
+      "src",
+      `/api/v1/tracks/${T}/stream`,
+    );
+    await expect(preview.locator("audio")).not.toHaveAttribute("autoplay", /.*/);
+  });
+
+  test("account provisioning hands off for recent auth and restores the draft", async ({
+    context,
+    page,
+  }) => {
+    await setScenario(context, "reauth");
+    await go(page, "/access/accounts/invite");
+    await page.getByLabel("Display name").fill("MeloAmp listener");
+    await page
+      .getByRole("button", { name: /Create account and one-time token/ })
+      .click();
+    await expect(page.getByText("Confirm your identity to continue")).toBeVisible();
+    const confirm = page.getByRole("button", { name: "Confirm it's you" });
+    await expect(confirm).toBeVisible();
+    await page.route("**/auth/login**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<html></html>" }),
+    );
+    await confirm.click();
+    await page.waitForURL(/\/auth\/login\?/);
+    const draft = await page.evaluate(() =>
+      sessionStorage.getItem("melodee.admin.account-invite.draft"),
+    );
+    expect(JSON.parse(draft ?? "null")).toMatchObject({
+      displayName: "MeloAmp listener",
+      handoff: true,
+    });
+    await resetScenario(context);
+    await go(page, "/access/accounts/invite");
+    await expect(page.getByLabel("Display name")).toHaveValue("MeloAmp listener");
+    await expect(
+      page.getByText("Draft restored after identity confirmation"),
     ).toBeVisible();
   });
 });

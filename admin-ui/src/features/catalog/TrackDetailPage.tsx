@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { MultiSelect, Select, TextInput } from "@mantine/core";
 import {
   IconAlertTriangle,
@@ -34,7 +34,6 @@ import {
   StatusPill,
   KeyValueList,
   Notice,
-  SectionHeader,
 } from "../../design-system/layout";
 import {
   AsyncBoundary,
@@ -43,6 +42,7 @@ import {
   MutationError,
 } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
+import { TrackPreview } from "../../design-system/TrackPreview";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { formatBytes, formatDuration, humanizeToken } from "../../shared/format";
@@ -423,11 +423,33 @@ function CreditsEditor({
   );
 }
 
+const TRACK_TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "curation", label: "Curation" },
+  { key: "quality", label: "Quality" },
+  { key: "locks", label: "Locks" },
+  { key: "assets", label: "Assets" },
+] as const;
+
+type TrackTab = (typeof TRACK_TABS)[number]["key"];
+
 function TrackDetailView({ trackId }: { trackId: string }) {
   const { notify } = useToast();
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const storageDenied = capabilities.check("admin_storage") === "denied";
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab: TrackTab = TRACK_TABS.some((item) => item.key === requestedTab)
+    ? (requestedTab as TrackTab)
+    : "overview";
+
+  const setTab = (next: TrackTab) => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "overview") params.delete("tab");
+    else params.set("tab", next);
+    setSearchParams(params, { replace: true });
+  };
 
   const track = useApiResource(
     (signal) => getTrack(trackId, signal),
@@ -451,22 +473,182 @@ function TrackDetailView({ trackId }: { trackId: string }) {
   );
 
   const preferredAssetDetail = track.data?.preferredAsset ?? null;
+  const preferredFormat = preferredAssetDetail?.format;
+  const previewable =
+    Boolean(preferredAssetDetail?.streamUrl) &&
+    preferredAssetDetail?.playable !== false;
+
+  const qualityPanel = (
+    <Panel title="Quality assessment" icon={<IconAlertTriangle size={17} />}>
+      {catalogDenied ? (
+        <ForbiddenState capability="admin_catalog" retry={quality.reload} />
+      ) : (
+        <AsyncBoundary
+          status={quality.status}
+          error={quality.error}
+          data={quality.data}
+          onRetry={quality.reload}
+          forbiddenCapability="admin_catalog"
+        >
+          {quality.data ? (
+            <KeyValueList
+              items={[
+                {
+                  term: "Coverage",
+                  value: (
+                    <StatusPill
+                      tone={quality.data.coverage === "current" ? "success" : "neutral"}
+                      label={humanizeToken(quality.data.coverage)}
+                    />
+                  ),
+                },
+                {
+                  term: "Metadata",
+                  value: quality.data.metadataScore ?? "—",
+                },
+                { term: "Audio", value: quality.data.audioScore ?? "—" },
+                { term: "Combined", value: quality.data.combinedScore ?? "—" },
+                {
+                  term: "Eligible",
+                  value:
+                    quality.data.eligible === null
+                      ? "Unknown"
+                      : quality.data.eligible
+                        ? "Eligible"
+                        : "Not eligible",
+                },
+                {
+                  term: "Policy revision",
+                  value: quality.data.policyRevision ?? "—",
+                },
+              ]}
+            />
+          ) : null}
+        </AsyncBoundary>
+      )}
+      <div className="inspector-actions">
+        <LinkButton to={`/library/tracks/${trackId}/quality`}>
+          Full assessment
+        </LinkButton>
+      </div>
+    </Panel>
+  );
+
+  const locksPanel = (
+    <Panel
+      title="Active locks"
+      icon={<IconLock size={17} />}
+      actions={
+        <LinkButton to={`/corrections/locks/track/${trackId}`}>Manage</LinkButton>
+      }
+    >
+      {catalogDenied ? (
+        <ForbiddenState capability="admin_catalog" retry={locks.reload} />
+      ) : (
+        <AsyncBoundary
+          status={locks.status}
+          error={locks.error}
+          data={locks.data}
+          onRetry={locks.reload}
+          forbiddenCapability="admin_catalog"
+        >
+          {locks.data ? (
+            locks.data.fields.length === 0 && !locks.data.assetLocked ? (
+              <p className="muted-block">No active field or asset lock was returned.</p>
+            ) : (
+              <KeyValueList
+                items={[
+                  ...locks.data.fields.map((lock) => ({
+                    term: humanizeToken(lock.field),
+                    value: `${lock.value} — ${lock.reason}`,
+                  })),
+                  {
+                    term: "Asset lock",
+                    value: locks.data.assetLocked ? "Active" : "Not active",
+                  },
+                ]}
+              />
+            )
+          ) : null}
+        </AsyncBoundary>
+      )}
+    </Panel>
+  );
+
+  const assetsTable = (
+    <DataTable
+      rows={assets.data?.items ?? []}
+      columns={ASSET_COLUMNS}
+      rowKey={(asset) => asset.id}
+      caption="Physical media assets for the selected Track"
+      minWidth={860}
+      empty={<EmptyState title="No storage assets" />}
+    />
+  );
+
+  const assetsPanel = (
+    <Panel
+      title="Media assets"
+      icon={<IconDisc size={17} />}
+      actions={
+        <LinkButton to={`/storage/assets?track=${trackId}`}>Open in Assets</LinkButton>
+      }
+      flush
+    >
+      {storageDenied ? (
+        <div className="panel-body">
+          <ForbiddenState capability="admin_storage" retry={assets.reload} />
+        </div>
+      ) : (
+        <AsyncBoundary
+          status={assets.status}
+          error={assets.error}
+          data={assets.data}
+          onRetry={assets.reload}
+          isEmpty={assets.data?.items.length === 0}
+          emptyTitle="No storage assets"
+          emptyBody="The asset inventory returned no physical media for this Track."
+          forbiddenCapability="admin_storage"
+          stale={assets.stale}
+          updatedAt={assets.updatedAt}
+        >
+          {assetsTable}
+        </AsyncBoundary>
+      )}
+    </Panel>
+  );
 
   return (
     <>
       <PageHeader
         title={track.data?.title ?? "Track"}
         eyebrow="Canonical Track"
-        description={<span className="mono">{trackId}</span>}
+        description={
+          <span>
+            Inspect canonical identity, Release memberships, preferred media and
+            editorial controls. <span className="mono">{trackId}</span>
+          </span>
+        }
         actions={
           <>
             <Button
               icon={<IconRefresh size={15} />}
-              onClick={track.reload}
+              onClick={() => {
+                track.reload();
+                assets.reload();
+                locks.reload();
+                quality.reload();
+              }}
               pending={track.refreshing}
             >
               Refresh
             </Button>
+            <InputPreviewAction
+              streamUrl={preferredAssetDetail?.streamUrl}
+              title={track.data?.title ?? "Track"}
+              format={preferredFormat}
+              playable={preferredAssetDetail?.playable !== false}
+            />
             <LinkButton
               to={`/library/tracks/${trackId}/quality`}
               icon={<IconDisc size={15} />}
@@ -479,7 +661,6 @@ function TrackDetailView({ trackId }: { trackId: string }) {
             >
               Locks
             </LinkButton>
-            <LinkButton to={`/corrections/merge?source=${trackId}`}>Merge</LinkButton>
           </>
         }
       />
@@ -494,335 +675,341 @@ function TrackDetailView({ trackId }: { trackId: string }) {
         updatedAt={track.updatedAt}
       >
         {track.data ? (
-          <div className="split">
-            <div className="stack">
-              <Panel title="Identity & metadata" icon={<IconMusic size={17} />}>
-                <KeyValueList
-                  items={[
-                    { term: "Title", value: <strong>{track.data.title}</strong> },
-                    {
-                      term: "Canonical Track id",
-                      value: <span className="mono-block">{track.data.id}</span>,
-                    },
-                    { term: "Duration", value: formatDuration(track.data.durationMs) },
-                    {
-                      term: "Favorite",
-                      value: track.data.favorite ? (
-                        <StatusPill tone="primary" label="Favorite" />
-                      ) : (
-                        "Not a favorite"
-                      ),
-                    },
-                    {
-                      term: "Genres",
-                      value:
-                        track.data.genres.length > 0
-                          ? track.data.genres.join(", ")
-                          : "None returned",
-                    },
-                    {
-                      term: "Preferred media",
-                      value: preferredAssetDetail ? (
-                        <span>
-                          {humanizeToken(preferredAssetDetail.format)} ·{" "}
-                          {preferredAssetDetail.playable ? "Playable" : "Not playable"}
-                        </span>
-                      ) : (
-                        "No preferred asset returned"
-                      ),
-                    },
-                  ]}
-                />
-                <p className="muted-block" style={{ marginTop: 10 }}>
-                  Favorites, memberships and listening history follow this canonical
-                  identity. This application offers no generic metadata PATCH, Track
-                  delete or playback.
-                </p>
-              </Panel>
-
-              <Panel title="Correct canonical title" icon={<IconCheck size={17} />}>
-                <TrackTitleEditor
-                  key={`${track.data.revision}:${track.data.title}`}
-                  track={track.data}
-                  disabledReason={
-                    catalogDenied
-                      ? "The server reports that this account lacks admin_catalog."
-                      : undefined
-                  }
-                  onSaved={track.reload}
-                />
-              </Panel>
-
-              <Panel title="Structured credits" icon={<IconUser size={17} />}>
-                <CreditsEditor
-                  key={`${track.data.revision}:credits`}
-                  track={track.data}
-                  credits={track.data.credits ?? []}
-                  disabledReason={
-                    catalogDenied
-                      ? "The server reports that this account lacks admin_catalog."
-                      : undefined
-                  }
-                  onSaved={track.reload}
-                />
-              </Panel>
-
-              <Panel title="Release memberships" icon={<IconDisc size={17} />} flush>
-                <DataTable
-                  rows={track.data.memberships ?? []}
-                  columns={[
-                    {
-                      key: "release",
-                      header: "Release",
-                      render: (membership) => (
-                        <LinkButton
-                          to={`/library/releases/${membership.releaseId}`}
-                          variant="ghost"
-                        >
-                          {membership.releaseTitle}
-                        </LinkButton>
-                      ),
-                    },
-                    {
-                      key: "position",
-                      header: "Disc · position",
-                      render: (membership) =>
-                        `${membership.discNumber} · ${membership.position}`,
-                    },
-                    {
-                      key: "addition",
-                      header: "Addition",
-                      render: (membership) => (membership.isAddition ? "Yes" : "No"),
-                    },
-                  ]}
-                  rowKey={(membership) => membership.id}
-                  caption="Release memberships for this canonical Track"
-                  minWidth={560}
-                  empty={<EmptyState title="No Release membership" />}
-                />
-                {track.data.membershipsTruncated ? (
-                  <p className="form-note" style={{ padding: 12 }}>
-                    Showing {(track.data.memberships ?? []).length} of{" "}
-                    {track.data.membershipTotal ?? 0} memberships. The list is bounded
-                    by the API.
-                  </p>
-                ) : null}
-              </Panel>
-
-              <Panel title="Genres" icon={<IconMusic size={17} />}>
-                <GenresEditor
-                  key={track.data.genres.join("|")}
-                  trackId={trackId}
-                  initial={track.data.genres}
-                  disabledReason={
-                    catalogDenied
-                      ? "The server reports that this account lacks admin_catalog. Saving is disabled; the server remains authoritative."
-                      : undefined
-                  }
-                  onSaved={track.reload}
-                />
-              </Panel>
-
-              <Panel
-                title="Storage assets for this Track"
-                icon={<IconDisc size={17} />}
-                actions={
-                  <LinkButton to={`/storage/assets?track=${trackId}`}>
-                    Open in Assets
-                  </LinkButton>
-                }
-                flush
-              >
-                {storageDenied ? (
-                  <div className="panel-body">
-                    <ForbiddenState capability="admin_storage" retry={assets.reload} />
-                  </div>
-                ) : (
-                  <AsyncBoundary
-                    status={assets.status}
-                    error={assets.error}
-                    data={assets.data}
-                    onRetry={assets.reload}
-                    isEmpty={assets.data?.items.length === 0}
-                    emptyTitle="No storage assets"
-                    emptyBody="The asset inventory returned no physical media for this Track."
-                    forbiddenCapability="admin_storage"
-                    stale={assets.stale}
-                    updatedAt={assets.updatedAt}
-                  >
-                    <DataTable
-                      rows={assets.data?.items ?? []}
-                      columns={ASSET_COLUMNS}
-                      rowKey={(asset) => asset.id}
-                      caption="Physical media assets for the selected Track"
-                      minWidth={860}
-                      empty={<EmptyState title="No storage assets" />}
-                    />
-                  </AsyncBoundary>
-                )}
-                <div
-                  className="panel-body"
-                  style={{ borderTop: "1px solid var(--border)" }}
+          <>
+            <div className="tabs" role="tablist" aria-label="Track sections">
+              {TRACK_TABS.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="tab"
+                  id={`track-tab-${item.key}`}
+                  aria-selected={tab === item.key}
+                  aria-controls={`track-panel-${item.key}`}
+                  tabIndex={tab === item.key ? 0 : -1}
+                  className={`tab${tab === item.key ? " active" : ""}`}
+                  onClick={() => setTab(item.key)}
                 >
-                  <SectionHeader
-                    title="Explicit preferred media"
-                    hint="Editorial acceptance only; the server never auto-upgrades preferred media."
-                  />
-                  {assets.data && assets.data.items.length > 0 ? (
-                    <div className="stack-sm">
-                      <Select
-                        label="Asset"
-                        placeholder="Select an available asset"
-                        data={assets.data.items
-                          .filter((asset) => asset.available)
-                          .map((asset) => ({
-                            value: asset.id,
-                            label: `${asset.mediaFormat} · ${formatBytes(asset.byteSize)} · ${asset.id.slice(0, 8)}`,
-                          }))}
-                        value={preferredAsset}
-                        onChange={setPreferred}
-                        disabled={catalogDenied || preferredMutation.pending}
-                        nothingFoundMessage="No available asset"
-                      />
-                      <div className="button-row">
-                        <Button
-                          variant="primary"
-                          disabled={
-                            !preferredAsset ||
-                            catalogDenied ||
-                            preferredAsset === preferredAssetDetail?.id
-                          }
-                          onClick={() => setPreferred(preferredAsset)}
-                        >
-                          Review preferred-media change
-                        </Button>
-                      </div>
-                      {catalogDenied ? (
-                        <Notice tone="warning" title="Preferred media is read-only">
-                          The account lacks the admin_catalog capability reported by the
-                          server.
-                        </Notice>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <p className="muted-block">
-                      No selectable asset was returned for this Track.
-                    </p>
-                  )}
-                </div>
-              </Panel>
+                  {item.label}
+                </button>
+              ))}
             </div>
 
-            <div className="stack">
-              <Panel title="Editorial actions" icon={<IconExternalLink size={17} />}>
-                <div className="stack-sm">
-                  <LinkButton to={`/library/tracks/${trackId}/quality`}>
-                    Quality assessment
-                  </LinkButton>
-                  <LinkButton to={`/corrections/locks/track/${trackId}`}>
-                    Metadata & asset locks
-                  </LinkButton>
-                  <LinkButton to={`/corrections/merge?source=${trackId}`}>
-                    Merge this Track into another
-                  </LinkButton>
-                  <LinkButton to={`/library/artwork/track/${trackId}`}>
-                    Artwork management
-                  </LinkButton>
-                </div>
-              </Panel>
-
-              <Panel title="Quality coverage" icon={<IconAlertTriangle size={17} />}>
-                {catalogDenied ? (
-                  <ForbiddenState capability="admin_catalog" retry={quality.reload} />
-                ) : (
-                  <AsyncBoundary
-                    status={quality.status}
-                    error={quality.error}
-                    data={quality.data}
-                    onRetry={quality.reload}
-                    forbiddenCapability="admin_catalog"
-                  >
-                    {quality.data ? (
+            <div className="split">
+              <div
+                className="stack"
+                role="tabpanel"
+                id={`track-panel-${tab}`}
+                aria-labelledby={`track-tab-${tab}`}
+                tabIndex={0}
+              >
+                {tab === "overview" ? (
+                  <>
+                    <Panel title="Canonical Track" icon={<IconMusic size={17} />}>
+                      <div className="detail-hero track-hero">
+                        <div className="cover-placeholder large" aria-hidden="true">
+                          <IconMusic size={34} />
+                        </div>
+                        <div className="grow">
+                          <h2>{track.data.title}</h2>
+                          <div className="hero-meta">
+                            <StatusPill
+                              tone={
+                                preferredAssetDetail
+                                  ? preferredAssetDetail.playable
+                                    ? "success"
+                                    : "warning"
+                                  : "neutral"
+                              }
+                              label={
+                                preferredAssetDetail
+                                  ? preferredAssetDetail.playable
+                                    ? "Available"
+                                    : "Not playable"
+                                  : "No preferred media"
+                              }
+                            />
+                            {preferredFormat ? (
+                              <span className="chip">
+                                {humanizeToken(preferredFormat)}
+                              </span>
+                            ) : null}
+                            {track.data.favorite ? (
+                              <StatusPill tone="primary" label="Favorite" />
+                            ) : null}
+                          </div>
+                          <TrackPreview
+                            key={preferredAssetDetail?.streamUrl ?? "none"}
+                            streamUrl={preferredAssetDetail?.streamUrl}
+                            title={track.data.title}
+                            format={preferredFormat}
+                            playable={previewable}
+                          />
+                        </div>
+                      </div>
                       <KeyValueList
                         items={[
-                          { term: "Coverage", value: quality.data.coverage },
                           {
-                            term: "Metadata score",
-                            value: quality.data.metadataScore ?? "—",
+                            term: "Track ID",
+                            value: <span className="mono-block">{track.data.id}</span>,
                           },
                           {
-                            term: "Audio score",
-                            value: quality.data.audioScore ?? "—",
+                            term: "Duration",
+                            value: formatDuration(track.data.durationMs),
                           },
                           {
-                            term: "Combined",
-                            value: quality.data.combinedScore ?? "—",
+                            term: "Preferred media",
+                            value: preferredAssetDetail ? (
+                              <span>
+                                {humanizeToken(preferredAssetDetail.format)} ·{" "}
+                                {preferredAssetDetail.playable
+                                  ? "Playable"
+                                  : "Not playable"}
+                              </span>
+                            ) : (
+                              "No preferred asset returned"
+                            ),
                           },
                           {
-                            term: "Eligible",
+                            term: "Genres",
                             value:
-                              quality.data.eligible === null
-                                ? "Unknown"
-                                : quality.data.eligible
-                                  ? "Eligible"
-                                  : "Not eligible",
+                              track.data.genres.length > 0
+                                ? track.data.genres.join(", ")
+                                : "None returned",
+                          },
+                          {
+                            term: "Favorite",
+                            value: track.data.favorite ? "Yes" : "No",
                           },
                         ]}
                       />
-                    ) : null}
-                  </AsyncBoundary>
-                )}
-              </Panel>
+                      <p className="muted-block" style={{ marginTop: 10 }}>
+                        The preview is an editorial aid. It streams only the
+                        server-reported preferred asset, never records a play and never
+                        changes catalog or preferred-media state.
+                      </p>
+                    </Panel>
 
-              <Panel
-                title="Active locks"
-                icon={<IconLock size={17} />}
-                actions={
-                  <LinkButton to={`/corrections/locks/track/${trackId}`}>
-                    Manage
-                  </LinkButton>
-                }
-              >
-                {catalogDenied ? (
-                  <ForbiddenState capability="admin_catalog" retry={locks.reload} />
-                ) : (
-                  <AsyncBoundary
-                    status={locks.status}
-                    error={locks.error}
-                    data={locks.data}
-                    onRetry={locks.reload}
-                    forbiddenCapability="admin_catalog"
-                  >
-                    {locks.data ? (
-                      locks.data.fields.length === 0 && !locks.data.assetLocked ? (
-                        <p className="muted-block">
-                          No active field or asset lock was returned.
+                    <Panel
+                      title="Release memberships"
+                      icon={<IconDisc size={17} />}
+                      flush
+                    >
+                      <DataTable
+                        rows={track.data.memberships ?? []}
+                        columns={[
+                          {
+                            key: "release",
+                            header: "Release",
+                            render: (membership) => (
+                              <LinkButton
+                                to={`/library/releases/${membership.releaseId}`}
+                                variant="ghost"
+                              >
+                                {membership.releaseTitle}
+                              </LinkButton>
+                            ),
+                          },
+                          {
+                            key: "kind",
+                            header: "Kind",
+                            render: (membership) =>
+                              humanizeToken(membership.releaseKind ?? "—"),
+                          },
+                          {
+                            key: "position",
+                            header: "Disc · position",
+                            render: (membership) =>
+                              `${membership.discNumber} · ${membership.position}`,
+                          },
+                          {
+                            key: "addition",
+                            header: "Addition",
+                            render: (membership) =>
+                              membership.isAddition ? "Yes" : "No",
+                          },
+                        ]}
+                        rowKey={(membership) => membership.id}
+                        caption="Release memberships for this canonical Track"
+                        minWidth={560}
+                        empty={<EmptyState title="No Release membership" />}
+                      />
+                      {track.data.membershipsTruncated ? (
+                        <p className="form-note" style={{ padding: 12 }}>
+                          Showing {(track.data.memberships ?? []).length} of{" "}
+                          {track.data.membershipTotal ?? 0} memberships. The list is
+                          bounded by the API.
                         </p>
-                      ) : (
-                        <KeyValueList
-                          items={[
-                            ...locks.data.fields.map((lock) => ({
-                              term: humanizeToken(lock.field),
-                              value: `${lock.value} — ${lock.reason}`,
-                            })),
-                            {
-                              term: "Asset lock",
-                              value: locks.data.assetLocked ? "Active" : "Not active",
-                            },
-                          ]}
-                        />
-                      )
-                    ) : null}
-                  </AsyncBoundary>
-                )}
-              </Panel>
+                      ) : null}
+                    </Panel>
 
-              <p className="subtle tiny">
-                Canonical identity is preserved across Release memberships. This page
-                never merges recordings by title and never fabricates metadata.
-              </p>
+                    {assetsPanel}
+                  </>
+                ) : null}
+
+                {tab === "curation" ? (
+                  <>
+                    <Panel
+                      title="Correct canonical title"
+                      icon={<IconCheck size={17} />}
+                    >
+                      <TrackTitleEditor
+                        key={`${track.data.revision}:${track.data.title}`}
+                        track={track.data}
+                        disabledReason={
+                          catalogDenied
+                            ? "The server reports that this account lacks admin_catalog."
+                            : undefined
+                        }
+                        onSaved={track.reload}
+                      />
+                    </Panel>
+
+                    <Panel title="Structured credits" icon={<IconUser size={17} />}>
+                      <CreditsEditor
+                        key={`${track.data.revision}:credits`}
+                        track={track.data}
+                        credits={track.data.credits ?? []}
+                        disabledReason={
+                          catalogDenied
+                            ? "The server reports that this account lacks admin_catalog."
+                            : undefined
+                        }
+                        onSaved={track.reload}
+                      />
+                    </Panel>
+
+                    <Panel title="Genres" icon={<IconMusic size={17} />}>
+                      <GenresEditor
+                        key={track.data.genres.join("|")}
+                        trackId={trackId}
+                        initial={track.data.genres}
+                        disabledReason={
+                          catalogDenied
+                            ? "The server reports that this account lacks admin_catalog. Saving is disabled; the server remains authoritative."
+                            : undefined
+                        }
+                        onSaved={track.reload}
+                      />
+                    </Panel>
+                  </>
+                ) : null}
+
+                {tab === "quality" ? (
+                  <>
+                    <PageSectionIntro
+                      title="Quality assessment"
+                      detail="Scores and eligibility are returned by the server. Missing coverage is shown as unavailable, never as zero."
+                    />
+                    {qualityPanel}
+                  </>
+                ) : null}
+
+                {tab === "locks" ? (
+                  <>
+                    <PageSectionIntro
+                      title="Metadata and asset locks"
+                      detail="Locks preserve curated values and the accepted physical asset against later automated reconciliation."
+                    />
+                    {locksPanel}
+                  </>
+                ) : null}
+
+                {tab === "assets" ? (
+                  <>
+                    <Panel title="Preferred media" icon={<IconDisc size={17} />}>
+                      {assets.data && assets.data.items.length > 0 ? (
+                        <div className="stack-sm">
+                          <Select
+                            label="Asset"
+                            placeholder="Select an available asset"
+                            data={assets.data.items
+                              .filter((asset) => asset.available)
+                              .map((asset) => ({
+                                value: asset.id,
+                                label: `${asset.mediaFormat} · ${formatBytes(asset.byteSize)} · ${asset.id.slice(0, 8)}`,
+                              }))}
+                            value={preferredAsset}
+                            onChange={setPreferred}
+                            disabled={catalogDenied || preferredMutation.pending}
+                            nothingFoundMessage="No available asset"
+                          />
+                          <div className="button-row">
+                            <Button
+                              variant="primary"
+                              disabled={
+                                !preferredAsset ||
+                                catalogDenied ||
+                                preferredAsset === preferredAssetDetail?.id
+                              }
+                              onClick={() => setPreferred(preferredAsset)}
+                            >
+                              Review preferred-media change
+                            </Button>
+                          </div>
+                          {catalogDenied ? (
+                            <Notice tone="warning" title="Preferred media is read-only">
+                              The account lacks the admin_catalog capability reported by
+                              the server.
+                            </Notice>
+                          ) : null}
+                          <p className="form-note">
+                            Editorial acceptance only; the server never auto-upgrades
+                            preferred media. Existing media is not deleted.
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="muted-block">
+                          No selectable asset was returned for this Track.
+                        </p>
+                      )}
+                    </Panel>
+                    {assetsPanel}
+                  </>
+                ) : null}
+              </div>
+
+              <div className="stack">
+                <Panel title="Editorial actions" icon={<IconExternalLink size={17} />}>
+                  <div className="stack-sm">
+                    <LinkButton to={`/library/tracks/${trackId}/quality`}>
+                      Quality assessment
+                    </LinkButton>
+                    <LinkButton to={`/corrections/locks/track/${trackId}`}>
+                      Metadata &amp; asset locks
+                    </LinkButton>
+                    <LinkButton to={`/corrections/merge?source=${trackId}`}>
+                      Merge this Track into another
+                    </LinkButton>
+                    <LinkButton to={`/library/artwork/track/${trackId}`}>
+                      Artwork management
+                    </LinkButton>
+                  </div>
+                </Panel>
+
+                {tab === "quality" ? null : qualityPanel}
+
+                <Panel title="Artwork" icon={<IconDisc size={17} />}>
+                  <div className="stack-sm">
+                    <div className="cover-placeholder" aria-hidden="true">
+                      <IconMusic size={22} />
+                    </div>
+                    <p className="muted-block">
+                      Registered artwork is managed separately from audio. Open the
+                      artwork manager to inspect or revise the current revision.
+                    </p>
+                    <LinkButton to={`/library/artwork/track/${trackId}`}>
+                      Manage artwork
+                    </LinkButton>
+                  </div>
+                </Panel>
+
+                <p className="subtle tiny">
+                  Canonical identity is preserved across Release memberships. This page
+                  never merges recordings by title and never fabricates metadata.
+                </p>
+              </div>
             </div>
-          </div>
+          </>
         ) : null}
       </AsyncBoundary>
 
@@ -859,6 +1046,58 @@ function TrackDetailView({ trackId }: { trackId: string }) {
         }}
       />
     </>
+  );
+}
+
+function PageSectionIntro({ title, detail }: { title: string; detail: string }) {
+  return (
+    <div className="section-intro">
+      <h2>{title}</h2>
+      <p>{detail}</p>
+    </div>
+  );
+}
+
+function InputPreviewAction({
+  streamUrl,
+  title,
+  format,
+  playable,
+}: {
+  streamUrl: string | null | undefined;
+  title: string;
+  format?: string | null;
+  playable: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="head-preview">
+      <Button
+        icon={<IconMusic size={15} />}
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="track-head-preview"
+        disabled={!streamUrl || !playable}
+        title={
+          playable && streamUrl
+            ? "Preview the preferred media asset"
+            : "No playable preferred asset is available"
+        }
+      >
+        Preview
+      </Button>
+      {open ? (
+        <div id="track-head-preview" className="head-preview-popover">
+          <TrackPreview
+            key={streamUrl ?? "none"}
+            streamUrl={streamUrl}
+            title={title}
+            format={format}
+            playable={playable}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

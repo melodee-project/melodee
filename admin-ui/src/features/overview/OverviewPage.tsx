@@ -42,7 +42,7 @@ import {
 } from "../../design-system/AsyncBoundary";
 import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { DataTable, type Column } from "../../design-system/DataTable";
-import { BarChart } from "../../design-system/Charts";
+import { LineChart } from "../../design-system/Charts";
 import {
   formatBytes,
   formatCount,
@@ -59,6 +59,8 @@ import type {
   ProviderCircuit,
 } from "../../api/types";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { useAutoRefresh } from "../../shared/useAutoRefresh";
+import { DASHBOARD_REFRESH_SECONDS } from "../../shared/runtime-config";
 
 const JOB_COLUMNS: ReadonlyArray<Column<JobInventoryItem>> = [
   {
@@ -158,7 +160,7 @@ export function OverviewPage() {
   usePageTitle("Dashboard Overview");
   const session = useSession();
   const capabilities = useCapabilities();
-  const [now] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now());
   const [refreshedAt, setRefreshedAt] = useState<number | null>(null);
 
   const health = useApiResource((signal) => getHealth(signal), "overview-health");
@@ -220,6 +222,7 @@ export function OverviewPage() {
     ) || null;
 
   const reloadAll = useCallback(() => {
+    setNow(Date.now());
     health.reload();
     catalog.reload();
     jobsReport.reload();
@@ -241,6 +244,29 @@ export function OverviewPage() {
     deliveries,
     circuits,
   ]);
+
+  const anyRefreshing = [
+    health,
+    catalog,
+    jobsReport,
+    storage,
+    quality,
+    ingestion,
+    jobs,
+    deliveries,
+    circuits,
+  ].some((resource) => resource.refreshing);
+
+  useAutoRefresh({
+    intervalSeconds: DASHBOARD_REFRESH_SECONDS,
+    onRefresh: reloadAll,
+    paused: anyRefreshing,
+  });
+
+  const autoRefreshLabel =
+    DASHBOARD_REFRESH_SECONDS > 0
+      ? `Auto-refresh ${DASHBOARD_REFRESH_SECONDS}s`
+      : "Auto-refresh off";
 
   const reportsDenied =
     catalog.status === "forbidden" &&
@@ -371,6 +397,9 @@ export function OverviewPage() {
         description="System health, ingest activity, and catalog status at a glance. Every value below is returned by the API; unavailable metrics are shown as unavailable."
         actions={
           <>
+            <span className="stamp muted" title="Dashboard autorefresh interval">
+              {autoRefreshLabel}
+            </span>
             <span className="stamp muted">
               {refreshedAt
                 ? `Updated ${formatTime(refreshedAt)}`
@@ -381,13 +410,6 @@ export function OverviewPage() {
             <Button icon={<IconRefresh size={15} />} onClick={reloadAll}>
               Refresh
             </Button>
-            <LinkButton
-              to="/ingest/inbound"
-              variant="primary"
-              icon={<IconUpload size={15} />}
-            >
-              Import music
-            </LinkButton>
           </>
         }
       />
@@ -458,7 +480,7 @@ export function OverviewPage() {
                 emptyTitle="No ingestion days returned"
                 emptyBody="The report returned no day buckets for the requested range."
               >
-                <BarChart
+                <LineChart
                   data={ingestionSeries}
                   unit="attempts"
                   ariaLabel="Ingestion attempts per reporting day"
@@ -584,12 +606,34 @@ export function OverviewPage() {
             </PanelState>
           </Panel>
 
-          <Panel title="Quick actions" icon={<IconFileText size={17} />}>
-            <div className="stack-sm">
-              <LinkButton to="/corrections/reviews">Review open corrections</LinkButton>
-              <LinkButton to="/ingest/inbound">Browse inbound storage</LinkButton>
-              <LinkButton to="/system/status">Check API capabilities</LinkButton>
-            </div>
+          <Panel title="Quick actions" icon={<IconFileText size={17} />} flush>
+            <NavLink className="listrow quick-row" to="/corrections/reviews">
+              <span className="muted" aria-hidden="true">
+                <IconFileText size={17} />
+              </span>
+              <div className="grow">
+                <strong>Review open corrections</strong>
+                <p>Resolve catalog decisions and quality issues</p>
+              </div>
+            </NavLink>
+            <NavLink className="listrow quick-row" to="/ingest/inbound">
+              <span className="muted" aria-hidden="true">
+                <IconDatabase size={17} />
+              </span>
+              <div className="grow">
+                <strong>Browse inbound</strong>
+                <p>Choose a configured inbound volume</p>
+              </div>
+            </NavLink>
+            <NavLink className="listrow quick-row" to="/system/status">
+              <span className="muted" aria-hidden="true">
+                <IconActivity size={17} />
+              </span>
+              <div className="grow">
+                <strong>Check API capabilities</strong>
+                <p>Read API and auth availability</p>
+              </div>
+            </NavLink>
           </Panel>
 
           <Panel

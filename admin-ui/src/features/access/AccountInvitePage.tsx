@@ -14,11 +14,7 @@ import {
   createAccountInvitation,
   listAccountInvitations,
 } from "../../api/endpoints";
-import type {
-  AccountCapability,
-  AdminInvitation,
-  AdminInvitationCreated,
-} from "../../api/types";
+import type { AccountCapability, AdminInvitationCreated } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
@@ -33,15 +29,15 @@ import {
 } from "../../design-system/layout";
 import {
   AsyncBoundary,
-  EmptyState,
   ForbiddenState,
   MutationError,
 } from "../../design-system/AsyncBoundary";
-import { DataTable, type Column } from "../../design-system/DataTable";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { formatDateTime } from "../../shared/format";
 import { CAPABILITY_LABELS } from "../../shared/status";
+import { adminContinuation } from "../../shared/return-to";
+import { authReauthUrl } from "../../app/auth-ui";
 
 const CAPABILITIES: AccountCapability[] = [
   "admin_catalog",
@@ -53,10 +49,80 @@ const CAPABILITIES: AccountCapability[] = [
 ];
 
 const DAYS = [
-  { value: "1", label: "1 day" },
-  { value: "7", label: "7 days" },
-  { value: "30", label: "30 days" },
-];
+  { value: "24", label: "1 day" },
+  { value: "168", label: "7 days" },
+  { value: "720", label: "30 days" },
+] as const;
+
+const DEFAULT_EXPIRES_IN_HOURS = "168";
+
+/**
+ * A draft is remembered only when this page hands the operator to the Auth UI
+ * for a recent-auth step-up. It contains no credential or token: just the
+ * non-secret form values needed to finish the provisioning action afterwards.
+ */
+const INVITE_DRAFT_KEY = "melodee.admin.account-invite.draft";
+
+type InviteDraft = {
+  displayName: string;
+  capabilities: AccountCapability[];
+  expiresInHours: string;
+};
+
+function isDraftExpiry(value: string): boolean {
+  return DAYS.some((option) => option.value === value);
+}
+
+/** Read and consume a reauthentication draft. Invalid or stale drafts are discarded. */
+function takeInviteDraft(): InviteDraft | null {
+  try {
+    const raw = window.sessionStorage.getItem(INVITE_DRAFT_KEY);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(INVITE_DRAFT_KEY);
+    const parsed = JSON.parse(raw) as Partial<InviteDraft> & { handoff?: unknown };
+    if (parsed.handoff !== true) return null;
+    if (typeof parsed.displayName !== "string") return null;
+    if (parsed.displayName.length > 200) return null;
+    if (
+      typeof parsed.expiresInHours !== "string" ||
+      !isDraftExpiry(parsed.expiresInHours)
+    ) {
+      return null;
+    }
+    const capabilities = Array.isArray(parsed.capabilities)
+      ? parsed.capabilities.filter((value): value is AccountCapability =>
+          CAPABILITIES.includes(value as AccountCapability),
+        )
+      : [];
+    return {
+      displayName: parsed.displayName,
+      capabilities,
+      expiresInHours: parsed.expiresInHours,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function saveInviteDraft(draft: InviteDraft): void {
+  try {
+    window.sessionStorage.setItem(
+      INVITE_DRAFT_KEY,
+      JSON.stringify({ ...draft, handoff: true }),
+    );
+  } catch {
+    // A blocked session store still allows the Auth UI handoff; only the draft
+    // convenience is lost, never a credential.
+  }
+}
+
+function clearInviteDraft(): void {
+  try {
+    window.sessionStorage.removeItem(INVITE_DRAFT_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
 
 function invitationStatusTone(status: string) {
   switch (status) {
@@ -76,9 +142,15 @@ export function AccountInvitePage() {
   const capabilities = useCapabilities();
   const accountsDenied = capabilities.check("admin_accounts") === "denied";
   const { notify } = useToast();
-  const [displayName, setDisplayName] = useState("");
-  const [expiresInHours, setExpires] = useState("168");
-  const [grant, setGrant] = useState<AccountCapability[]>([]);
+  const [restoredDraft] = useState<InviteDraft | null>(() => takeInviteDraft());
+  const [displayName, setDisplayName] = useState(restoredDraft?.displayName ?? "");
+  const [expiresInHours, setExpires] = useState(
+    restoredDraft?.expiresInHours ?? DEFAULT_EXPIRES_IN_HOURS,
+  );
+  const [grant, setGrant] = useState<AccountCapability[]>(
+    restoredDraft?.capabilities ?? [],
+  );
+  const [draftRestored, setDraftRestored] = useState(restoredDraft !== null);
   const [created, setCreated] = useState<AdminInvitationCreated | null>(null);
   const [cancelTarget, setCancelTarget] = useState<string | null>(null);
 
@@ -98,64 +170,14 @@ export function AccountInvitePage() {
     cancelAccountInvitation(invitationId),
   );
 
-  const columns: ReadonlyArray<Column<AdminInvitation>> = [
-    {
-      key: "displayName",
-      header: "Account",
-      render: (invitation) => (
-        <span className="row-strong">{invitation.displayName}</span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (invitation) => {
-        const status = invitationStatusTone(invitation.status);
-        return <StatusPill tone={status.tone} label={status.label} />;
-      },
-    },
-    {
-      key: "capabilities",
-      header: "Initial capabilities",
-      render: (invitation) =>
-        invitation.capabilities.length > 0
-          ? invitation.capabilities
-              .map((capability) => CAPABILITY_LABELS[capability] ?? capability)
-              .join(", ")
-          : "Listener (no administrative capability)",
-    },
-    {
-      key: "expires",
-      header: "Expires",
-      render: (invitation) => formatDateTime(invitation.expiresAtMillis),
-    },
-    {
-      key: "signIn",
-      header: "Sign-in method",
-      render: (invitation) =>
-        invitation.signInReady ? (
-          <StatusPill tone="success" label="Enrolled" />
-        ) : (
-          <StatusPill tone="warning" label="Not enrolled" />
-        ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (invitation) =>
-        invitation.status === "pending" ? (
-          <Button
-            variant="danger"
-            icon={<IconX size={14} />}
-            onClick={() => setCancelTarget(invitation.id)}
-          >
-            Cancel
-          </Button>
-        ) : (
-          <span className="subtle">—</span>
-        ),
-    },
-  ];
+  const beginReauthentication = () => {
+    saveInviteDraft({
+      displayName: displayName.trim(),
+      capabilities: grant,
+      expiresInHours,
+    });
+    window.location.assign(authReauthUrl(adminContinuation("/access/accounts/invite")));
+  };
 
   const invitationRows = invitations.data?.items ?? [];
 
@@ -186,6 +208,16 @@ export function AccountInvitePage() {
           <div className="stack">
             <Panel title="New account" icon={<IconPlus size={17} />}>
               <div className="stack-sm">
+                {draftRestored ? (
+                  <Notice
+                    tone="info"
+                    title="Draft restored after identity confirmation"
+                  >
+                    Your display name, capability selection and invitation lifetime were
+                    preserved across the recent-auth step-up. Review them, then create
+                    the account. Nothing was submitted automatically.
+                  </Notice>
+                ) : null}
                 <div className="field">
                   <label htmlFor="invite-name">
                     Display name <span className="field-required">*</span>
@@ -241,7 +273,11 @@ export function AccountInvitePage() {
                   </select>
                 </div>
                 {create.error ? (
-                  <MutationError error={create.error} onReRead={invitations.reload} />
+                  <MutationError
+                    error={create.error}
+                    onReRead={invitations.reload}
+                    onReauthenticate={beginReauthentication}
+                  />
                 ) : null}
                 <div className="button-row">
                   <Button
@@ -259,6 +295,8 @@ export function AccountInvitePage() {
                         setCreated(result);
                         setDisplayName("");
                         setGrant([]);
+                        setDraftRestored(false);
+                        clearInviteDraft();
                         notify({
                           tone: "success",
                           title: "Account provisioned",
@@ -272,8 +310,9 @@ export function AccountInvitePage() {
                     Create account and one-time token
                   </Button>
                   <span className="form-note">
-                    The request is capability-gated and requires a recent
-                    authentication.
+                    The request is capability-gated and requires a recent authentication
+                    (within five minutes). If the server asks you to confirm your
+                    identity, your draft is preserved and you return here.
                   </span>
                 </div>
                 {created ? (
@@ -341,14 +380,44 @@ export function AccountInvitePage() {
                 stale={invitations.stale}
                 updatedAt={invitations.updatedAt}
               >
-                <DataTable
-                  rows={invitationRows}
-                  columns={columns}
-                  rowKey={(invitation) => invitation.id}
-                  caption="Account invitations and their lifecycle state"
-                  minWidth={900}
-                  empty={<EmptyState title="No invitations" />}
-                />
+                <div className="stack-sm" style={{ padding: 12 }}>
+                  {invitationRows.map((invitation) => {
+                    const status = invitationStatusTone(invitation.status);
+                    return (
+                      <div className="listrow" key={invitation.id}>
+                        <div className="grow">
+                          <strong>{invitation.displayName}</strong>
+                          <p>
+                            {invitation.capabilities.length > 0
+                              ? invitation.capabilities
+                                  .map(
+                                    (capability) =>
+                                      CAPABILITY_LABELS[capability] ?? capability,
+                                  )
+                                  .join(", ")
+                              : "Listener (no administrative capability)"}
+                          </p>
+                          <p>
+                            Expires {formatDateTime(invitation.expiresAtMillis)} ·{" "}
+                            {invitation.signInReady ? "Enrolled" : "Not enrolled"}
+                          </p>
+                        </div>
+                        <div className="tail">
+                          <StatusPill tone={status.tone} label={status.label} />
+                          {invitation.status === "pending" ? (
+                            <Button
+                              variant="danger"
+                              icon={<IconX size={14} />}
+                              onClick={() => setCancelTarget(invitation.id)}
+                            >
+                              Cancel
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </AsyncBoundary>
             </Panel>
             <Panel title="Lifecycle guarantees">

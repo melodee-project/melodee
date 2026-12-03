@@ -8,6 +8,7 @@ import { useApiResource } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { PageHeader, Panel } from "../../design-system/layout";
+import { CatalogTabs } from "./CatalogTabs";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
@@ -83,6 +84,7 @@ export function ArtistsPage() {
           </>
         }
       />
+      <CatalogTabs />
       <div className="toolbar">
         <label className="local-filter">
           <IconSearch size={15} aria-hidden="true" />

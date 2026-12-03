@@ -2,12 +2,12 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { Select } from "@mantine/core";
 import { IconMusic, IconRefresh, IconSearch } from "@tabler/icons-react";
-import { getTrack, listTracksFiltered } from "../../api/endpoints";
+import { getReportCatalog, getTrack, listTracksFiltered } from "../../api/endpoints";
 import type { Track, TrackDetail } from "../../api/types";
 import { useApiResource, type ResourceStatus } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
-import { formatDuration, humanizeToken } from "../../shared/format";
+import { formatCount, formatDuration, humanizeToken } from "../../shared/format";
 import {
   PageHeader,
   Panel,
@@ -22,6 +22,9 @@ import {
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
+import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
+import { TrackPreview } from "../../design-system/TrackPreview";
+import { CatalogTabs } from "./CatalogTabs";
 
 const COLUMNS: ReadonlyArray<Column<Track>> = [
   {
@@ -78,7 +81,7 @@ function TrackInspector({
 }) {
   if (!track) {
     return (
-      <Panel title="Track inspector" className="panel inspector">
+      <Panel title="Selected Track" className="panel inspector">
         <div className="inspector-empty">
           Select a Track row to inspect its returned detail. Detail is read only for the
           selected row.
@@ -88,7 +91,7 @@ function TrackInspector({
   }
   return (
     <Panel
-      title="Track inspector"
+      title="Selected Track"
       className="panel inspector"
       actions={
         <LinkButton to={`/library/tracks/${track.id}`} variant="ghost">
@@ -97,7 +100,10 @@ function TrackInspector({
       }
     >
       <div className="detail-hero">
-        <div>
+        <div className="cover-placeholder" aria-hidden="true">
+          <IconMusic size={22} />
+        </div>
+        <div className="grow">
           <h2>{track.title}</h2>
           <div className="hero-meta">
             <span className="mono">{track.id}</span>
@@ -115,50 +121,59 @@ function TrackInspector({
           onRetry={onRetry}
         >
           {detail ? (
-            <KeyValueList
-              items={[
-                { term: "Duration", value: formatDuration(detail.durationMs) },
-                {
-                  term: "Genres",
-                  value:
-                    detail.genres.length > 0
-                      ? detail.genres.join(", ")
-                      : "None returned",
-                },
-                {
-                  term: "Credits",
-                  value:
-                    (detail.credits ?? []).length > 0
-                      ? (detail.credits ?? [])
-                          .map((credit) => `${credit.artistName} (${credit.role})`)
-                          .join(" · ")
-                      : "No structured credits",
-                },
-                {
-                  term: "Releases",
-                  value:
-                    (detail.memberships ?? []).length > 0
-                      ? (detail.memberships ?? [])
-                          .map(
-                            (membership) =>
-                              `${membership.releaseTitle} · disc ${membership.discNumber} · ${membership.position}`,
-                          )
-                          .join(" · ")
-                      : "No Release membership",
-                },
-                {
-                  term: "Preferred media",
-                  value: detail.preferredAsset ? (
-                    <span>
-                      {humanizeToken(detail.preferredAsset.format)} ·{" "}
-                      {detail.preferredAsset.playable ? "Playable" : "Not playable"}
-                    </span>
-                  ) : (
-                    "No preferred asset"
-                  ),
-                },
-              ]}
-            />
+            <div className="stack-sm">
+              <TrackPreview
+                key={detail.preferredAsset?.streamUrl ?? "none"}
+                streamUrl={detail.preferredAsset?.streamUrl}
+                title={detail.title}
+                format={detail.preferredAsset?.format}
+                playable={detail.preferredAsset?.playable !== false}
+              />
+              <KeyValueList
+                items={[
+                  { term: "Duration", value: formatDuration(detail.durationMs) },
+                  {
+                    term: "Genres",
+                    value:
+                      detail.genres.length > 0
+                        ? detail.genres.join(", ")
+                        : "None returned",
+                  },
+                  {
+                    term: "Credits",
+                    value:
+                      (detail.credits ?? []).length > 0
+                        ? (detail.credits ?? [])
+                            .map((credit) => `${credit.artistName} (${credit.role})`)
+                            .join(" · ")
+                        : "No structured credits",
+                  },
+                  {
+                    term: "Releases",
+                    value:
+                      (detail.memberships ?? []).length > 0
+                        ? (detail.memberships ?? [])
+                            .map(
+                              (membership) =>
+                                `${membership.releaseTitle} · disc ${membership.discNumber} · ${membership.position}`,
+                            )
+                            .join(" · ")
+                        : "No Release membership",
+                  },
+                  {
+                    term: "Preferred media",
+                    value: detail.preferredAsset ? (
+                      <span>
+                        {humanizeToken(detail.preferredAsset.format)} ·{" "}
+                        {detail.preferredAsset.playable ? "Playable" : "Not playable"}
+                      </span>
+                    ) : (
+                      "No preferred asset"
+                    ),
+                  },
+                ]}
+              />
+            </div>
           ) : null}
         </AsyncBoundary>
       )}
@@ -177,6 +192,7 @@ export function TracksPage() {
   const navigate = useNavigate();
   const navigation = useListNavigation(50);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showFilters, setShowFilters] = useState(false);
   const [draft, setDraft] = useState({
     q: navigation.params.get("q") ?? "",
     artist: navigation.params.get("artist") ?? "",
@@ -214,16 +230,50 @@ export function TracksPage() {
     `tracks:${navigation.limit}:${navigation.cursor ?? ""}:${filterKey}`,
   );
 
+  const catalog = useApiResource(
+    (signal) => getReportCatalog(signal),
+    "tracks-catalog-report",
+  );
+
   const rows = tracks.data?.items ?? [];
-  const selected = rows.find((track) => track.id === selectedId) ?? null;
+  // Match the approved list/inspector layout: the first returned row is
+  // selected until the operator chooses another one.
+  const effectiveSelectedId = selectedId ?? rows[0]?.id ?? null;
+  const selected = rows.find((track) => track.id === effectiveSelectedId) ?? null;
   const detail = useApiResource(
-    (signal) => getTrack(selectedId ?? "", signal),
-    `track-detail:${selectedId ?? "none"}`,
-    { enabled: Boolean(selectedId) },
+    (signal) => getTrack(effectiveSelectedId ?? "", signal),
+    `track-detail:${effectiveSelectedId ?? "none"}`,
+    { enabled: Boolean(effectiveSelectedId) },
   );
   const hasFilters = Boolean(
     filters.q || filters.artist || filters.release || filters.genre || filters.year,
   );
+
+  const metrics: Metric[] = [
+    {
+      label: "Canonical Tracks",
+      value: catalog.data ? formatCount(catalog.data.tracks) : "—",
+      note: "Unique identities",
+      unknown: !catalog.data,
+      tone: "success",
+      icon: <IconMusic size={22} />,
+    },
+    {
+      label: "Playable",
+      value: catalog.data ? formatCount(catalog.data.playableTracks) : "—",
+      note: "Catalog report",
+      unknown: !catalog.data,
+      icon: <IconMusic size={22} />,
+    },
+    {
+      label: "Unknown duration",
+      value: catalog.data ? formatCount(catalog.data.unknownDurationTracks) : "—",
+      note: "Catalog report",
+      unknown: !catalog.data,
+      tone: "warning",
+      icon: <IconMusic size={22} />,
+    },
+  ];
 
   const applyFilters = () => {
     navigation.setFilter("q", draft.q.trim() || null);
@@ -242,7 +292,7 @@ export function TracksPage() {
     <>
       <PageHeader
         title="Library · Tracks"
-        description="Filters and sorting apply to the whole catalog; paging stays consistent while you browse."
+        description="Canonical Tracks are the primary catalog records. Release membership is context, not a second copy of the recording."
         actions={
           <>
             <Button
@@ -258,131 +308,202 @@ export function TracksPage() {
           </>
         }
       />
-      <Panel title="Filters and sort" icon={<IconSearch size={17} />}>
+      <CatalogTabs />
+
+      <MetricGrid metrics={metrics} />
+
+      <div className="toolbar catalog-toolbar">
         <form
-          className="form-grid"
+          className="search"
+          role="search"
           onSubmit={(event) => {
             event.preventDefault();
-            applyFilters();
+            navigation.setFilter("q", draft.q.trim() || null);
           }}
         >
-          <div className="field">
-            <label htmlFor="track-q">Track title</label>
-            <input
-              id="track-q"
-              value={draft.q}
-              maxLength={200}
-              onChange={(event) => setDraft({ ...draft, q: event.currentTarget.value })}
-              placeholder="Substring of the canonical title"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-artist">Artist</label>
-            <input
-              id="track-artist"
-              value={draft.artist}
-              maxLength={200}
-              onChange={(event) =>
-                setDraft({ ...draft, artist: event.currentTarget.value })
-              }
-              placeholder="Credited Artist"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-release">Release</label>
-            <input
-              id="track-release"
-              value={draft.release}
-              maxLength={200}
-              onChange={(event) =>
-                setDraft({ ...draft, release: event.currentTarget.value })
-              }
-              placeholder="Release title"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-genre">Genre</label>
-            <input
-              id="track-genre"
-              value={draft.genre}
-              maxLength={200}
-              onChange={(event) =>
-                setDraft({ ...draft, genre: event.currentTarget.value })
-              }
-              placeholder="Canonical genre"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-year">Release year</label>
-            <input
-              id="track-year"
-              value={draft.year}
-              inputMode="numeric"
-              onChange={(event) =>
-                setDraft({ ...draft, year: event.currentTarget.value })
-              }
-              placeholder="1877–2200"
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-sort">Sort</label>
-            <Select
-              id="track-sort"
-              data={SORTS}
-              value={draft.sort}
-              onChange={(value) => setDraft({ ...draft, sort: value ?? "title" })}
-              allowDeselect={false}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="track-direction">Direction</label>
-            <Select
-              id="track-direction"
-              data={[
-                { value: "asc", label: "Ascending" },
-                { value: "desc", label: "Descending" },
-              ]}
-              value={draft.direction}
-              onChange={(value) => setDraft({ ...draft, direction: value ?? "asc" })}
-              allowDeselect={false}
-            />
-          </div>
-          <div className="button-row" style={{ alignSelf: "end" }}>
-            <Button variant="primary" type="submit">
-              Apply
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setDraft({
-                  q: "",
-                  artist: "",
-                  release: "",
-                  genre: "",
-                  year: "",
-                  sort: "title",
-                  direction: "asc",
-                });
-                navigation.reset([
-                  "q",
-                  "artist",
-                  "release",
-                  "genre",
-                  "year",
-                  "sort",
-                  "direction",
-                ]);
-              }}
-            >
-              Reset
-            </Button>
-          </div>
+          <IconSearch size={16} aria-hidden="true" />
+          <span className="visually-hidden">Search Tracks by title</span>
+          <input
+            value={draft.q}
+            maxLength={200}
+            onChange={(event) => setDraft({ ...draft, q: event.currentTarget.value })}
+            placeholder="Search Tracks by title…"
+            aria-label="Search Tracks by title"
+          />
+          <Button type="submit">Search</Button>
         </form>
-        <p className="form-note">
-          Filters apply to the whole catalog. Changing a filter starts again from the
-          first page.
-        </p>
-      </Panel>
+        <Button
+          onClick={() => setShowFilters((value) => !value)}
+          aria-expanded={showFilters}
+          aria-controls="track-filters"
+        >
+          Filters and sort
+        </Button>
+        {hasFilters ? (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setDraft({
+                q: "",
+                artist: "",
+                release: "",
+                genre: "",
+                year: "",
+                sort: "title",
+                direction: "asc",
+              });
+              navigation.reset([
+                "q",
+                "artist",
+                "release",
+                "genre",
+                "year",
+                "sort",
+                "direction",
+              ]);
+            }}
+          >
+            Reset filters
+          </Button>
+        ) : null}
+        <span className="filter-count">
+          {hasFilters ? "Server-filtered catalog" : "Whole catalog"}
+        </span>
+      </div>
+
+      {showFilters || hasFilters ? (
+        <Panel
+          title="Filters and sort"
+          icon={<IconSearch size={17} />}
+          id="track-filters"
+        >
+          <form
+            className="form-grid"
+            onSubmit={(event) => {
+              event.preventDefault();
+              applyFilters();
+            }}
+          >
+            <div className="field">
+              <label htmlFor="track-q">Track title</label>
+              <input
+                id="track-q"
+                value={draft.q}
+                maxLength={200}
+                onChange={(event) =>
+                  setDraft({ ...draft, q: event.currentTarget.value })
+                }
+                placeholder="Substring of the canonical title"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="track-artist">Artist</label>
+              <input
+                id="track-artist"
+                value={draft.artist}
+                maxLength={200}
+                onChange={(event) =>
+                  setDraft({ ...draft, artist: event.currentTarget.value })
+                }
+                placeholder="Credited Artist"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="track-release">Release</label>
+              <input
+                id="track-release"
+                value={draft.release}
+                maxLength={200}
+                onChange={(event) =>
+                  setDraft({ ...draft, release: event.currentTarget.value })
+                }
+                placeholder="Release title"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="track-genre">Genre</label>
+              <input
+                id="track-genre"
+                value={draft.genre}
+                maxLength={200}
+                onChange={(event) =>
+                  setDraft({ ...draft, genre: event.currentTarget.value })
+                }
+                placeholder="Canonical genre"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="track-year">Release year</label>
+              <input
+                id="track-year"
+                value={draft.year}
+                inputMode="numeric"
+                onChange={(event) =>
+                  setDraft({ ...draft, year: event.currentTarget.value })
+                }
+                placeholder="1877–2200"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="track-sort">Sort</label>
+              <Select
+                id="track-sort"
+                data={SORTS}
+                value={draft.sort}
+                onChange={(value) => setDraft({ ...draft, sort: value ?? "title" })}
+                allowDeselect={false}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="track-direction">Direction</label>
+              <Select
+                id="track-direction"
+                data={[
+                  { value: "asc", label: "Ascending" },
+                  { value: "desc", label: "Descending" },
+                ]}
+                value={draft.direction}
+                onChange={(value) => setDraft({ ...draft, direction: value ?? "asc" })}
+                allowDeselect={false}
+              />
+            </div>
+            <div className="button-row" style={{ alignSelf: "end" }}>
+              <Button variant="primary" type="submit">
+                Apply
+              </Button>
+              <Button
+                type="button"
+                onClick={() => {
+                  setDraft({
+                    q: "",
+                    artist: "",
+                    release: "",
+                    genre: "",
+                    year: "",
+                    sort: "title",
+                    direction: "asc",
+                  });
+                  navigation.reset([
+                    "q",
+                    "artist",
+                    "release",
+                    "genre",
+                    "year",
+                    "sort",
+                    "direction",
+                  ]);
+                }}
+              >
+                Reset
+              </Button>
+            </div>
+          </form>
+          <p className="form-note">
+            Filters apply to the whole catalog. Changing a filter starts again from the
+            first page.
+          </p>
+        </Panel>
+      ) : null}
 
       <div className="split">
         <Panel
@@ -416,7 +537,7 @@ export function TracksPage() {
               columns={COLUMNS}
               rowKey={(track) => track.id}
               caption="Server-filtered Tracks"
-              selectedKey={selectedId}
+              selectedKey={effectiveSelectedId}
               onSelect={(track) => setSelectedId(track.id)}
               onOpen={(track) => navigate(`/library/tracks/${track.id}`)}
               minWidth={820}

@@ -1,7 +1,18 @@
 import type { ReactNode } from "react";
-import { IconCheck, IconDeviceLaptop, IconMoon, IconSun } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconDeviceLaptop,
+  IconLayoutList,
+  IconMoon,
+  IconSun,
+  IconTable,
+} from "@tabler/icons-react";
 import { PageHeader, Panel } from "../../design-system/layout";
-import { useAppearance, type AppearanceMode } from "../../app/AppearanceProvider";
+import {
+  useAppearance,
+  type AppearanceMode,
+  type TableDensity,
+} from "../../app/AppearanceProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { LinkButton } from "../../design-system/Button";
 import { authUi } from "../../app/auth-ui";
@@ -32,8 +43,28 @@ const OPTIONS: ReadonlyArray<{
   },
 ];
 
+const DENSITY_OPTIONS: ReadonlyArray<{
+  value: TableDensity;
+  label: string;
+  description: string;
+  icon: ReactNode;
+}> = [
+  {
+    value: "comfortable",
+    label: "Comfortable",
+    description: "44 px table rows. The default for editorial review and reading.",
+    icon: <IconTable size={18} />,
+  },
+  {
+    value: "compact",
+    label: "Compact",
+    description: "36 px table rows for scanning dense operational lists.",
+    icon: <IconLayoutList size={18} />,
+  },
+];
+
 export function AppearancePage() {
-  const { mode, resolved, setMode } = useAppearance();
+  const { mode, resolved, setMode, density, setDensity } = useAppearance();
   usePageTitle("Appearance & Preferences");
   return (
     <>
@@ -42,51 +73,98 @@ export function AppearancePage() {
         description="Choose how the administration interface is displayed. This preference is stored locally in this browser only."
       />
       <div className="split">
-        <Panel title="Theme mode" icon={<IconSun size={17} />}>
-          <fieldset className="fieldset">
-            <legend className="visually-hidden">Theme mode</legend>
-            <div className="stack-sm">
-              {OPTIONS.map((option) => (
-                <label
-                  key={option.value}
-                  className="listrow"
-                  style={{
-                    border: `1px solid ${mode === option.value ? "var(--primary)" : "var(--border)"}`,
-                    borderRadius: 8,
-                    cursor: "pointer",
-                    background:
-                      mode === option.value ? "var(--selected)" : "var(--surface)",
-                  }}
-                >
-                  <input
-                    type="radio"
-                    name="appearance-mode"
-                    value={option.value}
-                    checked={mode === option.value}
-                    onChange={() => setMode(option.value)}
-                    style={{ marginTop: 4, accentColor: "var(--primary)" }}
-                  />
-                  <span className="grow">
-                    <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      {option.icon} {option.label}
-                      {mode === option.value ? (
-                        <span className="status primary">
-                          <IconCheck size={12} aria-hidden="true" /> Selected
-                        </span>
-                      ) : null}
-                    </strong>
-                    <p>{option.description}</p>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <p className="form-note" style={{ marginTop: 14 }}>
-            Current resolved theme: <strong>{resolved}</strong>. The preference is
-            applied before first paint to avoid a flash. No server request is made and
-            no credential is stored.
-          </p>
-        </Panel>
+        <div className="stack">
+          <Panel title="Theme mode" icon={<IconSun size={17} />}>
+            <fieldset className="fieldset">
+              <legend className="visually-hidden">Theme mode</legend>
+              <div className="stack-sm">
+                {OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className="listrow"
+                    style={{
+                      border: `1px solid ${mode === option.value ? "var(--primary)" : "var(--border)"}`,
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      background:
+                        mode === option.value ? "var(--selected)" : "var(--surface)",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="appearance-mode"
+                      value={option.value}
+                      checked={mode === option.value}
+                      onChange={() => setMode(option.value)}
+                      style={{ marginTop: 4, accentColor: "var(--primary)" }}
+                    />
+                    <span className="grow">
+                      <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        {option.icon} {option.label}
+                        {mode === option.value ? (
+                          <span className="status primary">
+                            <IconCheck size={12} aria-hidden="true" /> Selected
+                          </span>
+                        ) : null}
+                      </strong>
+                      <p>{option.description}</p>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="form-note" style={{ marginTop: 14 }}>
+              Current resolved theme: <strong>{resolved}</strong>. The preference is
+              applied before first paint to avoid a flash. No server request is made and
+              no credential is stored.
+            </p>
+          </Panel>
+
+          <Panel title="Table density" icon={<IconTable size={17} />}>
+            <fieldset className="fieldset">
+              <legend className="visually-hidden">Table density</legend>
+              <div className="stack-sm">
+                {DENSITY_OPTIONS.map((option) => (
+                  <label
+                    key={option.value}
+                    className="listrow"
+                    style={{
+                      border: `1px solid ${density === option.value ? "var(--primary)" : "var(--border)"}`,
+                      borderRadius: 8,
+                      cursor: "pointer",
+                      background:
+                        density === option.value ? "var(--selected)" : "var(--surface)",
+                    }}
+                  >
+                    <input
+                      type="radio"
+                      name="table-density"
+                      value={option.value}
+                      checked={density === option.value}
+                      onChange={() => setDensity(option.value)}
+                      style={{ marginTop: 4, accentColor: "var(--primary)" }}
+                    />
+                    <span className="grow">
+                      <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                        {option.icon} {option.label}
+                        {density === option.value ? (
+                          <span className="status primary">
+                            <IconCheck size={12} aria-hidden="true" /> Selected
+                          </span>
+                        ) : null}
+                      </strong>
+                      <p>{option.description}</p>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="form-note" style={{ marginTop: 14 }}>
+              Table density changes row height only. It never hides a column, changes a
+              status or alters data retrieval.
+            </p>
+          </Panel>
+        </div>
         <div className="stack">
           <Panel title="Preview" icon={<IconSun size={17} />}>
             <div className="stack-sm">

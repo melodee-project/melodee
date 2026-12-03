@@ -26,6 +26,10 @@ const state = {
     ...account,
     capabilities: [...account.capabilities],
   })),
+  invitations: data.invitations.map((invitation) => ({
+    ...invitation,
+    capabilities: [...invitation.capabilities],
+  })),
   reviews: data.reviews.map((review) => ({ ...review })),
   tokens: data.tokens.map((token) => ({ ...token })),
   compatibility: data.compatibility.map((credential) => ({ ...credential })),
@@ -300,6 +304,21 @@ const server = createServer(async (request, response) => {
     (isAdminPath(pathname) || pathname === "/api/v1/auth/principal")
   ) {
     send(response, 500, errorBody("internal_error", "fixture failure"));
+    return;
+  }
+  if (
+    scenario === "reauth" &&
+    method !== "GET" &&
+    pathname.startsWith("/api/v1/admin/")
+  ) {
+    send(
+      response,
+      403,
+      errorBody(
+        "reauthentication_required",
+        "a recent interactive authentication is required",
+      ),
+    );
     return;
   }
   if (scenario === "conflict" && method !== "GET" && pathname.startsWith("/api/v1/")) {
@@ -1090,6 +1109,42 @@ const server = createServer(async (request, response) => {
     // --------------------------------------------------------------- account
     if (method === "GET" && pathname === "/api/v1/admin/auth/mail-diagnostics") {
       respond(200, data.mailDiagnostics);
+      return;
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/accounts/invitations") {
+      respond(200, empty ? { items: [] } : pageOf(state.invitations));
+      return;
+    }
+    if (method === "POST" && pathname === "/api/v1/admin/accounts/invitations") {
+      const created = {
+        id: "6d0f0af0-0000-4000-8000-000000001010",
+        accountId: "8ac1c2c0-0000-4000-8000-000000001011",
+        displayName: body.displayName,
+        accountStatus: "active",
+        capabilities: body.capabilities ?? [],
+        invitedBy: "Library administrator",
+        createdAtMillis: Date.now(),
+        expiresAtMillis: Date.now() + (body.expiresInHours ?? 168) * 3_600_000,
+        status: "pending",
+        signInReady: false,
+        enrollmentToken: "fixture-one-time-enrollment-token",
+        enrollmentPath: "/auth/invite?token=fixture-one-time-enrollment-token",
+      };
+      state.invitations.unshift(created);
+      respond(201, created);
+      return;
+    }
+    if (
+      method === "DELETE" &&
+      /^\/api\/v1\/admin\/accounts\/invitations\/[^/]+$/.test(pathname)
+    ) {
+      const id = pathname.split("/")[6];
+      const invitation = state.invitations.find((item) => item.id === id);
+      if (!invitation) notFound();
+      else {
+        invitation.status = "cancelled";
+        respond(204, null);
+      }
       return;
     }
     if (method === "GET" && pathname === "/api/v1/admin/accounts") {

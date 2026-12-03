@@ -28,17 +28,34 @@ describe("navigation", () => {
     expect(activeGroup("/libraryx")).toBeNull();
   });
 
-  it("has one top tab per declared group family", () => {
+  it("matches the seven approved header tabs", () => {
     expect(TOP_TABS.map((tab) => tab.key)).toEqual([
       "dashboard",
       "library",
       "ingest",
       "devices",
       "access-api",
-      "storage",
       "reports",
       "system",
     ]);
+    expect(TOP_TABS.map((tab) => tab.label)).toEqual([
+      "Dashboard",
+      "Library",
+      "Ingest",
+      "Devices",
+      "API",
+      "Reports",
+      "Settings",
+    ]);
+  });
+
+  it("maps secondary sidebar groups to one owning header tab", () => {
+    expect(NAV_GROUPS.find((group) => group.key === "access")?.top).toBe("devices");
+    expect(NAV_GROUPS.find((group) => group.key === "integrations")?.top).toBe(
+      "access-api",
+    );
+    expect(NAV_GROUPS.find((group) => group.key === "storage")?.top).toBe("system");
+    expect(NAV_GROUPS.find((group) => group.key === "system")?.top).toBe("system");
   });
 });
 

@@ -232,6 +232,34 @@ fn pipeline_prepares_and_publishes_audio_in_one_step() {
 }
 
 #[test]
+fn audio_fingerprint_survives_a_trailing_mp3_decode_warning() {
+    // Some fpcalc/FFmpeg combinations exit non-zero after a trailing end-of-file
+    // decode warning while still emitting a complete JSON fingerprint. Rejecting
+    // that output would silently discard duplicate-detection evidence for every
+    // ordinary MP3 in the library.
+    let fixtures = Fixtures::create("fingerprint-mp3");
+    let source = fixtures.wav_seconds("fingerprint-mp3-source.wav", 10);
+    let target = fixtures.path("fingerprint-mp3.mp3");
+    Fixtures::ffmpeg(&[
+        "-i",
+        &source.to_string_lossy(),
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "192k",
+        &target.to_string_lossy(),
+    ]);
+    let evidence =
+        fingerprint::capture(&target).expect("fpcalc must yield evidence for a valid MP3");
+    assert!(!evidence.payload.is_empty());
+    assert!(
+        evidence.duration_ms.abs_diff(10_000) <= 1_000,
+        "analysed duration ~10s, got {}",
+        evidence.duration_ms
+    );
+}
+
+#[test]
 fn audio_fingerprint_is_captured_and_published_as_file_evidence() {
     let fixtures = Fixtures::create("fingerprint");
     // Chromaprint needs several seconds of audio to emit any fingerprint; a short

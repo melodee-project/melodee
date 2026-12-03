@@ -9,6 +9,7 @@ import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { formatCount, humanizeToken } from "../../shared/format";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
+import { CatalogTabs } from "./CatalogTabs";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
@@ -111,6 +112,7 @@ export function ReleasesPage() {
           </>
         }
       />
+      <CatalogTabs />
       <div className="toolbar">
         <label className="local-filter">
           <IconSearch size={15} aria-hidden="true" />

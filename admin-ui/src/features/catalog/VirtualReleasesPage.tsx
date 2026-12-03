@@ -8,6 +8,7 @@ import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { humanizeToken } from "../../shared/format";
 import { PageHeader, Panel, Notice } from "../../design-system/layout";
+import { CatalogTabs } from "./CatalogTabs";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
@@ -81,6 +82,7 @@ export function VirtualReleasesPage() {
           </>
         }
       />
+      <CatalogTabs />
       <Notice tone="info" title="Bounded local view">
         The pinned API publishes no separate Virtual Release endpoint or filter. This
         page reads one bounded Release page (up to 100) and filters{" "}

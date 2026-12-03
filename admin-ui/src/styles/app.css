@@ -45,6 +45,16 @@ body {
 .mobile-search {
   display: none;
 }
+@media (max-width: 1500px) {
+  /* The approved 1440 px reference keeps its compact header: the global search
+     stays available as the keyboard-accessible icon and on page toolbars. */
+  .header-search {
+    display: none;
+  }
+  .mobile-search {
+    display: inline-flex;
+  }
+}
 @media (max-width: 600px) {
   .mobile-search {
     display: inline-flex;
@@ -1249,4 +1259,183 @@ p a,
 .field-label {
   font-weight: 650;
   font-size: 13px;
+}
+
+/* Administrator-only audio preview. It uses explicit controls so the same
+   interaction works in both themes and never relies on the browser chrome. */
+.preview-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+}
+.preview-player.compact {
+  padding: 4px 6px;
+  background: transparent;
+  border-color: transparent;
+}
+.preview-player.disabled {
+  opacity: 0.7;
+}
+.preview-toggle,
+.preview-mute {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text);
+}
+.preview-toggle:not(:disabled):hover,
+.preview-mute:not(:disabled):hover {
+  background: var(--hover);
+}
+.preview-toggle:disabled,
+.preview-mute:disabled {
+  cursor: not-allowed;
+  color: var(--subtle);
+}
+.preview-time {
+  flex: none;
+  min-width: 86px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+}
+.preview-seek {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--primary);
+}
+.preview-format {
+  flex: none;
+}
+.preview-error {
+  flex: none;
+  color: var(--danger);
+  font-size: 11px;
+  font-weight: 650;
+}
+.preview-player audio {
+  display: none;
+}
+
+/* Compact icon control used in tables and inspectors. */
+.preview-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Track detail hero, tabs and header preview. */
+.cover-placeholder {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  color: var(--subtle);
+}
+.cover-placeholder.large {
+  width: 92px;
+  height: 92px;
+  border-radius: var(--radius-lg);
+}
+.track-hero {
+  align-items: flex-start;
+}
+.track-hero .grow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.track-hero h2 {
+  margin: 0;
+}
+.track-hero .preview-player {
+  max-width: 560px;
+}
+.tabs .tab {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  font: inherit;
+}
+.tabs .tab:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+.tabs .tab.active {
+  border-bottom-color: var(--primary);
+}
+.head-preview {
+  position: relative;
+}
+.head-preview-popover {
+  position: absolute;
+  z-index: 8;
+  top: calc(100% + 6px);
+  right: 0;
+  width: min(430px, 86vw);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
+}
+.section-intro {
+  margin-bottom: 4px;
+}
+.section-intro h2 {
+  font-size: var(--text-xl);
+  margin: 0 0 4px;
+}
+.section-intro p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.quick-row {
+  color: var(--text);
+  text-decoration: none;
+}
+.quick-row:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+
+/* Table density is a display preference only; it never changes data or
+   information hierarchy. */
+:root[data-density="compact"] {
+  --row-h: var(--row-compact-h);
+}
+
+/* The design-system `.field input` rule is written for text controls. Mantine
+   renders a real checkbox/radio input and a styled visual box; applying the
+   text-control border to that hidden input produced a spurious outlined block
+   around every capability group. Keep native selection controls native. */
+.field .mantine-Checkbox-input,
+.field .mantine-Radio-input,
+.field input[type="checkbox"],
+.field input[type="radio"] {
+  width: 18px;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }

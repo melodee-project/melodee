@@ -28,6 +28,19 @@ export function authLoginUrl(continuation: string, notice?: string): string {
   return `${authUi.login}?${params.toString()}`;
 }
 
+/** Sign-in entry that also asks the Auth UI for a recent-auth step-up.
+ *
+ * The Auth UI is the only place that handles credentials. A sensitive admin
+ * action that the API rejects with `reauthentication_required` sends the
+ * operator there with the exact same-origin admin continuation, then the
+ * browser returns to that page with a fresh session. */
+export function authReauthUrl(continuation: string): string {
+  const params = new URLSearchParams();
+  params.set("continue", continuation);
+  params.set("reauth", "1");
+  return `${authUi.login}?${params.toString()}`;
+}
+
 /** Bootstrap entry that returns to the intended admin page after setup. */
 export function authBootstrapUrl(continuation: string): string {
   const params = new URLSearchParams();

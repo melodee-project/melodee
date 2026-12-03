@@ -1,0 +1,836 @@
+{
+  "source": "https://github.com/melodee-project/melodee-api/blob/main/openapi/v1/openapi.json",
+  "blobSha": "83f7ea2bbf113a10ab1d6c9bba334416aaed7017",
+  "retrievedVersion": "1.0.0",
+  "operations": {
+    "healthz": {
+      "method": "GET",
+      "path": "/healthz",
+      "screens": [
+        "overview",
+        "system"
+      ]
+    },
+    "getOpenApi": {
+      "method": "GET",
+      "path": "/api/v1/openapi.json",
+      "screens": [
+        "system"
+      ]
+    },
+    "getCapabilities": {
+      "method": "GET",
+      "path": "/api/v1/capabilities",
+      "screens": [
+        "overview",
+        "system"
+      ]
+    },
+    "listArtists": {
+      "method": "GET",
+      "path": "/api/v1/artists",
+      "screens": [
+        "artists",
+        "artist-detail"
+      ]
+    },
+    "listReleases": {
+      "method": "GET",
+      "path": "/api/v1/releases",
+      "screens": [
+        "releases",
+        "virtual-releases"
+      ]
+    },
+    "getRelease": {
+      "method": "GET",
+      "path": "/api/v1/releases/{release_id}",
+      "screens": [
+        "search",
+        "releases",
+        "release-detail",
+        "virtual-releases"
+      ]
+    },
+    "listTracks": {
+      "method": "GET",
+      "path": "/api/v1/tracks",
+      "screens": [
+        "tracks"
+      ]
+    },
+    "getTrack": {
+      "method": "GET",
+      "path": "/api/v1/tracks/{track_id}",
+      "screens": [
+        "search",
+        "tracks",
+        "track-detail",
+        "merge-track",
+        "track-quality",
+        "storage-assets"
+      ]
+    },
+    "search": {
+      "method": "GET",
+      "path": "/api/v1/search",
+      "screens": [
+        "search",
+        "tracks",
+        "artists",
+        "artist-detail",
+        "releases",
+        "virtual-releases"
+      ]
+    },
+    "listAutomationTokens": {
+      "method": "GET",
+      "path": "/api/v1/auth/automation-tokens",
+      "screens": [
+        "automation-credentials",
+        "automation-issue"
+      ]
+    },
+    "issueAutomationToken": {
+      "method": "POST",
+      "path": "/api/v1/auth/automation-tokens",
+      "screens": [
+        "automation-credentials",
+        "automation-issue",
+        "credential-issued"
+      ]
+    },
+    "revokeAutomationToken": {
+      "method": "DELETE",
+      "path": "/api/v1/auth/automation-tokens/{token_id}",
+      "screens": [
+        "automation-credentials",
+        "credential-revoke"
+      ]
+    },
+    "adminListJobControls": {
+      "method": "GET",
+      "path": "/api/v1/admin/job-controls",
+      "screens": [
+        "job-controls"
+      ]
+    },
+    "adminUpdateJobControl": {
+      "method": "PUT",
+      "path": "/api/v1/admin/job-controls/{kind}",
+      "screens": [
+        "job-controls"
+      ]
+    },
+    "adminListJobSchedules": {
+      "method": "GET",
+      "path": "/api/v1/admin/job-schedules",
+      "screens": [
+        "schedules",
+        "schedule-editor",
+        "retire-schedule"
+      ]
+    },
+    "adminCreateJobSchedule": {
+      "method": "POST",
+      "path": "/api/v1/admin/job-schedules",
+      "screens": [
+        "schedules",
+        "schedule-editor"
+      ]
+    },
+    "adminRunDueJobSchedules": {
+      "method": "POST",
+      "path": "/api/v1/admin/job-schedules/run-due",
+      "screens": [
+        "schedules"
+      ]
+    },
+    "adminUpdateJobSchedule": {
+      "method": "PUT",
+      "path": "/api/v1/admin/job-schedules/{schedule_id}",
+      "screens": [
+        "schedules",
+        "schedule-editor"
+      ]
+    },
+    "adminDeleteJobSchedule": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/job-schedules/{schedule_id}",
+      "screens": [
+        "schedules",
+        "retire-schedule"
+      ]
+    },
+    "adminGetJob": {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs/{job_id}",
+      "screens": [
+        "jobs",
+        "job-detail",
+        "cancel-job"
+      ]
+    },
+    "adminCancelJob": {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{job_id}/cancel",
+      "screens": [
+        "jobs",
+        "job-detail",
+        "cancel-job"
+      ]
+    },
+    "adminRetryJob": {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/{job_id}/retry",
+      "screens": [
+        "jobs",
+        "job-detail",
+        "cancel-job"
+      ]
+    },
+    "adminJobEvents": {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs/{job_id}/events",
+      "screens": [
+        "jobs",
+        "job-detail"
+      ]
+    },
+    "adminListReviews": {
+      "method": "GET",
+      "path": "/api/v1/admin/reviews",
+      "screens": [
+        "reviews"
+      ]
+    },
+    "adminResolveReview": {
+      "method": "POST",
+      "path": "/api/v1/admin/reviews/{review_id}/resolve",
+      "screens": [
+        "review-detail"
+      ]
+    },
+    "adminTrackLocks": {
+      "method": "GET",
+      "path": "/api/v1/admin/tracks/{track_id}/locks",
+      "screens": [
+        "track-detail",
+        "review-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminSetTrackLock": {
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+      "screens": [
+        "metadata-locks"
+      ]
+    },
+    "adminReleaseTrackLock": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/tracks/{track_id}/locks/{field}",
+      "screens": [
+        "metadata-locks"
+      ]
+    },
+    "adminLockTrackAsset": {
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+      "screens": [
+        "metadata-locks"
+      ]
+    },
+    "adminReleaseTrackAsset": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/tracks/{track_id}/asset-lock",
+      "screens": [
+        "metadata-locks"
+      ]
+    },
+    "adminReleaseLocks": {
+      "method": "GET",
+      "path": "/api/v1/admin/releases/{release_id}/locks",
+      "screens": [
+        "release-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminSetReleaseLock": {
+      "method": "PUT",
+      "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+      "screens": [
+        "release-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminReleaseReleaseLock": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+      "screens": [
+        "release-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminArtistLocks": {
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/locks",
+      "screens": [
+        "artists",
+        "artist-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminSetArtistLock": {
+      "method": "PUT",
+      "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+      "screens": [
+        "artist-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminReleaseArtistLock": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+      "screens": [
+        "artist-detail",
+        "metadata-locks"
+      ]
+    },
+    "adminCreateArtistAlias": {
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/aliases",
+      "screens": [
+        "artists",
+        "artist-detail"
+      ]
+    },
+    "adminRecordMatchDecision": {
+      "method": "POST",
+      "path": "/api/v1/admin/match-decisions",
+      "screens": [
+        "artist-detail",
+        "review-detail"
+      ]
+    },
+    "adminMergeTrack": {
+      "method": "POST",
+      "path": "/api/v1/admin/tracks/{track_id}/merge",
+      "screens": [
+        "track-detail",
+        "merge-track"
+      ]
+    },
+    "adminSplitMerge": {
+      "method": "POST",
+      "path": "/api/v1/admin/merges/{merge_id}/split",
+      "screens": [
+        "split-merge"
+      ]
+    },
+    "adminSetReleaseClassification": {
+      "method": "PUT",
+      "path": "/api/v1/admin/releases/{release_id}/classification",
+      "screens": [
+        "release-detail"
+      ]
+    },
+    "adminListStorageVolumes": {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/volumes",
+      "screens": [
+        "inbound",
+        "enqueue-ingest",
+        "enqueue-normalize",
+        "storage-volumes",
+        "volume-editor",
+        "move-asset"
+      ]
+    },
+    "adminUpdateStorageVolume": {
+      "method": "PUT",
+      "path": "/api/v1/admin/storage/volumes/{volume_id}",
+      "screens": [
+        "storage-volumes",
+        "volume-editor"
+      ]
+    },
+    "adminMoveAsset": {
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/move",
+      "screens": [
+        "asset-detail"
+      ]
+    },
+    "adminTrackQuality": {
+      "method": "GET",
+      "path": "/api/v1/admin/tracks/{track_id}/quality",
+      "screens": [
+        "track-detail",
+        "track-quality"
+      ]
+    },
+    "adminReassessQuality": {
+      "method": "POST",
+      "path": "/api/v1/admin/quality/reassess",
+      "screens": [
+        "track-quality"
+      ]
+    },
+    "adminQualityCalibration": {
+      "method": "GET",
+      "path": "/api/v1/admin/quality/calibration",
+      "screens": [
+        "track-quality",
+        "report-quality"
+      ]
+    },
+    "adminLegacyTrackFields": {
+      "method": "GET",
+      "path": "/api/v1/admin/legacy/track-fields",
+      "screens": [
+        "legacy"
+      ]
+    },
+    "adminLegacyPreview": {
+      "method": "POST",
+      "path": "/api/v1/admin/legacy/preview",
+      "screens": [
+        "legacy",
+        "legacy-reconcile"
+      ]
+    },
+    "adminLegacyReconcile": {
+      "method": "POST",
+      "path": "/api/v1/admin/legacy/reconcile",
+      "screens": [
+        "legacy",
+        "legacy-reconcile"
+      ]
+    },
+    "adminReportCatalog": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/catalog",
+      "screens": [
+        "overview",
+        "tracks",
+        "artists",
+        "releases",
+        "report-catalog"
+      ]
+    },
+    "adminReportStorage": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/storage",
+      "screens": [
+        "overview",
+        "storage-volumes",
+        "report-storage"
+      ]
+    },
+    "adminReportProviders": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/providers",
+      "screens": [
+        "report-providers",
+        "provider-circuits"
+      ]
+    },
+    "adminReportJobs": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/jobs",
+      "screens": [
+        "overview",
+        "jobs",
+        "report-jobs"
+      ]
+    },
+    "adminReportQuality": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/quality",
+      "screens": [
+        "overview",
+        "reviews",
+        "report-quality"
+      ]
+    },
+    "adminListReportSnapshots": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/snapshots",
+      "screens": [
+        "report-snapshots",
+        "report-snapshot-detail"
+      ]
+    },
+    "adminCaptureReportSnapshot": {
+      "method": "POST",
+      "path": "/api/v1/admin/reports/snapshots",
+      "screens": [
+        "report-catalog",
+        "report-storage",
+        "report-quality",
+        "report-providers",
+        "report-jobs",
+        "report-snapshots"
+      ]
+    },
+    "adminGetReportSnapshot": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/snapshots/{snapshot_id}",
+      "screens": [
+        "report-snapshots",
+        "report-snapshot-detail"
+      ]
+    },
+    "adminReportIngestion": {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/ingestion",
+      "screens": [
+        "overview",
+        "report-ingestion"
+      ]
+    },
+    "adminPruneArtwork": {
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/prune",
+      "screens": [
+        "artwork",
+        "artwork-prune"
+      ]
+    },
+    "adminPruneArtworkCache": {
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/prune-cache",
+      "screens": [
+        "artwork",
+        "artwork-prune"
+      ]
+    },
+    "adminUploadArtwork": {
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}",
+      "screens": [
+        "release-detail",
+        "artwork"
+      ]
+    },
+    "adminFetchProviderArtwork": {
+      "method": "POST",
+      "path": "/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch",
+      "screens": [
+        "artwork"
+      ]
+    },
+    "adminExportCorrections": {
+      "method": "GET",
+      "path": "/api/v1/admin/corrections/export",
+      "screens": [
+        "split-merge",
+        "correction-transfer"
+      ]
+    },
+    "adminImportCorrections": {
+      "method": "POST",
+      "path": "/api/v1/admin/corrections/import",
+      "screens": [
+        "correction-transfer"
+      ]
+    },
+    "getArtworkVariant": {
+      "method": "GET",
+      "path": "/api/v1/artworks/{artwork_id}/{revision}/{size}",
+      "screens": [
+        "artwork"
+      ]
+    },
+    "listSessions": {
+      "method": "GET",
+      "path": "/api/v1/auth/sessions",
+      "screens": [
+        "devices",
+        "session-revoke"
+      ]
+    },
+    "revokeOtherSessions": {
+      "method": "DELETE",
+      "path": "/api/v1/auth/sessions",
+      "screens": [
+        "devices",
+        "session-revoke"
+      ]
+    },
+    "revokeSession": {
+      "method": "DELETE",
+      "path": "/api/v1/auth/sessions/{session_id}",
+      "screens": [
+        "devices",
+        "session-revoke"
+      ]
+    },
+    "adminSetPreferredAsset": {
+      "method": "POST",
+      "path": "/api/v1/admin/tracks/{track_id}/preferred",
+      "screens": [
+        "track-detail",
+        "asset-detail"
+      ]
+    },
+    "adminEnqueueStorageMove": {
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/move-jobs",
+      "screens": [
+        "asset-detail",
+        "move-asset"
+      ]
+    },
+    "adminListProviderCircuits": {
+      "method": "GET",
+      "path": "/api/v1/admin/providers/circuits",
+      "screens": [
+        "overview",
+        "provider-circuits"
+      ]
+    },
+    "adminResetProviderCircuit": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/providers/circuits/{host}",
+      "screens": [
+        "provider-circuits"
+      ]
+    },
+    "adminQuarantineAsset": {
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/quarantine",
+      "screens": [
+        "asset-detail",
+        "quarantine-asset"
+      ]
+    },
+    "adminReleaseAssetQuarantine": {
+      "method": "POST",
+      "path": "/api/v1/admin/storage/assets/{asset_id}/release-quarantine",
+      "screens": [
+        "asset-detail",
+        "quarantine-asset"
+      ]
+    },
+    "describeDeviceAuthorization": {
+      "method": "GET",
+      "path": "/api/v1/auth/device/approval",
+      "screens": [
+        "devices",
+        "auth-handoff"
+      ]
+    },
+    "logoutSession": {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "screens": [
+        "auth-handoff"
+      ]
+    },
+    "enqueueIngest": {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/ingest",
+      "screens": [
+        "inbound",
+        "jobs",
+        "enqueue-ingest"
+      ]
+    },
+    "enqueueNormalize": {
+      "method": "POST",
+      "path": "/api/v1/admin/jobs/normalize",
+      "screens": [
+        "jobs",
+        "enqueue-normalize"
+      ]
+    },
+    "adminListJobs": {
+      "method": "GET",
+      "path": "/api/v1/admin/jobs",
+      "screens": [
+        "overview",
+        "jobs",
+        "job-detail"
+      ]
+    },
+    "adminListStorageAssets": {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/assets",
+      "screens": [
+        "track-detail",
+        "storage-assets",
+        "asset-detail",
+        "move-asset",
+        "quarantine-asset"
+      ]
+    },
+    "adminGetReview": {
+      "method": "GET",
+      "path": "/api/v1/admin/reviews/{review_id}",
+      "screens": [
+        "reviews",
+        "review-detail",
+        "merge-track"
+      ]
+    },
+    "adminListNotifications": {
+      "method": "GET",
+      "path": "/api/v1/admin/notifications",
+      "screens": [
+        "overview",
+        "notifications"
+      ]
+    },
+    "adminTestNotification": {
+      "method": "POST",
+      "path": "/api/v1/admin/notifications/test",
+      "screens": [
+        "notifications",
+        "notification-test"
+      ]
+    },
+    "adminBrowseInbound": {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/inbound",
+      "screens": [
+        "inbound",
+        "enqueue-ingest",
+        "enqueue-normalize"
+      ]
+    },
+    "getAuthCapabilities": {
+      "method": "GET",
+      "path": "/api/v1/auth/capabilities",
+      "screens": [
+        "devices",
+        "automation-issue",
+        "system",
+        "auth-handoff"
+      ]
+    },
+    "listAdminAccounts": {
+      "method": "GET",
+      "path": "/api/v1/admin/accounts",
+      "screens": [
+        "accounts"
+      ]
+    },
+    "getAdminAccount": {
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/{account_id}",
+      "screens": [
+        "accounts",
+        "account-detail"
+      ]
+    },
+    "setAdminAccountStatus": {
+      "method": "PUT",
+      "path": "/api/v1/admin/accounts/{account_id}/status",
+      "screens": [
+        "accounts",
+        "account-detail",
+        "account-action"
+      ]
+    },
+    "grantAdminAccountCapability": {
+      "method": "PUT",
+      "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+      "screens": [
+        "accounts",
+        "account-detail",
+        "account-action"
+      ]
+    },
+    "revokeAdminAccountCapability": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+      "screens": [
+        "accounts",
+        "account-detail",
+        "account-action"
+      ]
+    },
+    "revokeAdminAccountSessions": {
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/{account_id}/sessions",
+      "screens": [
+        "accounts",
+        "account-detail",
+        "account-action"
+      ]
+    },
+    "setTrackGenres": {
+      "method": "PUT",
+      "path": "/api/v1/admin/tracks/{track_id}/genres",
+      "screens": [
+        "track-detail"
+      ]
+    },
+    "getMetrics": {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics",
+      "screens": [
+        "system"
+      ]
+    },
+    "listInboxNotifications": {
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "screens": [
+        "notification-preferences"
+      ]
+    },
+    "markNotificationRead": {
+      "method": "PUT",
+      "path": "/api/v1/notifications/{notification_id}/read",
+      "screens": [
+        "notification-preferences"
+      ]
+    },
+    "markAllNotificationsRead": {
+      "method": "PUT",
+      "path": "/api/v1/notifications/read-all",
+      "screens": [
+        "notification-preferences"
+      ]
+    },
+    "getNotificationSubscriptions": {
+      "method": "GET",
+      "path": "/api/v1/auth/notification-subscriptions",
+      "screens": [
+        "notification-preferences"
+      ]
+    },
+    "setNotificationSubscriptions": {
+      "method": "PUT",
+      "path": "/api/v1/auth/notification-subscriptions",
+      "screens": [
+        "notification-preferences"
+      ]
+    },
+    "listCompatibilityCredentials": {
+      "method": "GET",
+      "path": "/api/v1/auth/compatibility-credentials",
+      "screens": [
+        "compat-credentials"
+      ]
+    },
+    "createCompatibilityCredential": {
+      "method": "POST",
+      "path": "/api/v1/auth/compatibility-credentials",
+      "screens": [
+        "compat-credentials"
+      ]
+    },
+    "revokeCompatibilityCredential": {
+      "method": "DELETE",
+      "path": "/api/v1/auth/compatibility-credentials/{credential_id}",
+      "screens": [
+        "credential-revoke",
+        "compat-credentials"
+      ]
+    }
+  }
+}

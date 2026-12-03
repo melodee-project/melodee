@@ -18,6 +18,7 @@ import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
+import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { accountStatus, CAPABILITY_LABELS } from "../../shared/status";
 
 const COLUMNS: ReadonlyArray<Column<AdminAccount>> = [
@@ -68,11 +69,6 @@ const COLUMNS: ReadonlyArray<Column<AdminAccount>> = [
             .join(", ")
         : "None",
   },
-  {
-    key: "id",
-    header: "Account id",
-    render: (account) => <span className="id-cell">{account.id}</span>,
-  },
 ];
 
 export function AccountsPage() {
@@ -86,13 +82,60 @@ export function AccountsPage() {
     (signal) => listAdminAccounts(navigation.limit, navigation.cursor, q, signal),
     `accounts:${navigation.limit}:${navigation.cursor ?? ""}:${q}`,
   );
+  const pageAccounts = accounts.data?.items ?? [];
+  const effectiveSelectedId = selectedId ?? pageAccounts[0]?.id ?? null;
   const selected =
-    (accounts.data?.items ?? []).find((account) => account.id === selectedId) ?? null;
+    pageAccounts.find((account) => account.id === effectiveSelectedId) ?? null;
   const detail = useApiResource(
-    (signal) => getAdminAccount(selectedId ?? "", signal),
-    `account-detail:${selectedId ?? "none"}`,
-    { enabled: Boolean(selectedId) },
+    (signal) => getAdminAccount(effectiveSelectedId ?? "", signal),
+    `account-detail:${effectiveSelectedId ?? "none"}`,
+    { enabled: Boolean(effectiveSelectedId) },
   );
+
+  const metrics: Metric[] = [
+    {
+      label: "Accounts",
+      value: accounts.data ? formatCount(pageAccounts.length) : "—",
+      note: "Returned page",
+      unknown: !accounts.data,
+      icon: <IconUsers size={22} />,
+    },
+    {
+      label: "Active",
+      value: accounts.data
+        ? formatCount(
+            pageAccounts.filter((account) => account.status === "active").length,
+          )
+        : "—",
+      note: "Returned page",
+      unknown: !accounts.data,
+      tone: "success",
+      icon: <IconUsers size={22} />,
+    },
+    {
+      label: "Disabled",
+      value: accounts.data
+        ? formatCount(
+            pageAccounts.filter((account) => account.status === "disabled").length,
+          )
+        : "—",
+      note: "Returned page",
+      unknown: !accounts.data,
+      icon: <IconUsers size={22} />,
+    },
+    {
+      label: "Sessions",
+      value: accounts.data
+        ? formatCount(
+            pageAccounts.reduce((total, account) => total + account.activeSessions, 0),
+          )
+        : "—",
+      note: "Returned page sum",
+      unknown: !accounts.data,
+      tone: "info",
+      icon: <IconUsers size={22} />,
+    },
+  ];
 
   return (
     <>
@@ -111,17 +154,11 @@ export function AccountsPage() {
             <LinkButton to="/access/accounts/invite" icon={<IconPlus size={15} />}>
               Provision account
             </LinkButton>
-            <LinkButton to="/access/compatibility">
-              Compatibility credentials
-            </LinkButton>
-            <LinkButton to="/access/devices">My sessions</LinkButton>
           </>
         }
       />
-      <Notice tone="info" title="Capabilities are not roles">
-        Capability grants are the server's administrative vocabulary. This inventory
-        does not invent role labels, and no blanket “make administrator” control exists.
-      </Notice>
+      <MetricGrid metrics={metrics} />
+
       <div className="toolbar">
         <form
           className="local-filter"
@@ -155,6 +192,12 @@ export function AccountsPage() {
         <span className="filter-count">Server query: {q || "none"}</span>
       </div>
 
+      <Notice tone="info" title="Capabilities are not roles">
+        Capability grants are the server's administrative vocabulary. This inventory
+        does not invent role labels, and no blanket “make administrator” control exists.
+        A listener account is provisioned with no capability selected.
+      </Notice>
+
       <div className="split">
         <Panel title="Accounts" icon={<IconUsers size={17} />} flush>
           <AsyncBoundary
@@ -176,10 +219,10 @@ export function AccountsPage() {
               columns={COLUMNS}
               rowKey={(account) => account.id}
               caption="Administrative account lifecycle inventory"
-              selectedKey={selectedId}
+              selectedKey={effectiveSelectedId}
               onSelect={(account) => setSelectedId(account.id)}
               onOpen={(account) => navigate(`/access/accounts/${account.id}`)}
-              minWidth={1000}
+              minWidth={860}
               empty={<EmptyState title="No accounts" />}
               footer={
                 <CursorFooter
@@ -221,6 +264,10 @@ export function AccountsPage() {
                 {detail.data ? (
                   <KeyValueList
                     items={[
+                      {
+                        term: "Account id",
+                        value: <span className="mono-block">{detail.data.id}</span>,
+                      },
                       {
                         term: "Created",
                         value: formatDateTime(detail.data.createdAtMillis),
@@ -268,8 +315,9 @@ export function AccountsPage() {
       </div>
       <p className="subtle tiny">
         Responses intentionally exclude contact addresses, token digests, protected
-        object paths and listener state. Account creation is not offered because no such
-        operation is published.
+        object paths and listener state. Provision a listener account from “Provision
+        account”; it receives a one-time enrollment token and no administrative
+        capability.
       </p>
     </>
   );

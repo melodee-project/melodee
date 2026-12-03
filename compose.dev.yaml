@@ -156,6 +156,7 @@ services:
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}
         API_CONTRACT: ">=1.0.0 <2.0.0"
         VITE_BASE_PATH: "/admin/"
+        VITE_DASHBOARD_REFRESH_SECONDS: "${VITE_DASHBOARD_REFRESH_SECONDS:-60}"
     image: ${MELODEE_DEV_IMAGE_PREFIX:-melodee-dev}/admin-ui:local
     restart: unless-stopped
     init: true

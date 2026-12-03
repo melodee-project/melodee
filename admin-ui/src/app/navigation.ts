@@ -63,15 +63,25 @@ export type TopKey =
   | "reports"
   | "system";
 
-export const TOP_TABS: ReadonlyArray<{ key: TopKey; label: string; to: string }> = [
-  { key: "dashboard", label: "Dashboard", to: "/" },
-  { key: "library", label: "Library", to: "/library/tracks" },
-  { key: "ingest", label: "Ingest", to: "/operations/jobs" },
-  { key: "devices", label: "Devices", to: "/access/devices" },
-  { key: "access-api", label: "Access", to: "/access/accounts" },
-  { key: "storage", label: "Storage", to: "/storage/volumes" },
-  { key: "reports", label: "Reports", to: "/reports/catalog" },
-  { key: "system", label: "System", to: "/system/status" },
+/**
+ * Header tabs mirror the approved Operations design: seven high-level areas.
+ * Secondary groups (Users & Access, API & Integrations, Storage, System) stay in
+ * the sidebar and map to the tab that owns them, so the header and sidebar
+ * never present two competing navigation states.
+ */
+export const TOP_TABS: ReadonlyArray<{
+  key: TopKey;
+  label: string;
+  to: string;
+  icon: ComponentType<{ size?: number | string; "aria-hidden"?: boolean }>;
+}> = [
+  { key: "dashboard", label: "Dashboard", to: "/", icon: IconLayoutDashboard },
+  { key: "library", label: "Library", to: "/library/tracks", icon: IconMusic },
+  { key: "ingest", label: "Ingest", to: "/operations/jobs", icon: IconUpload },
+  { key: "devices", label: "Devices", to: "/access/devices", icon: IconDeviceDesktop },
+  { key: "access-api", label: "API", to: "/integrations/automation", icon: IconApi },
+  { key: "reports", label: "Reports", to: "/reports/catalog", icon: IconChartBar },
+  { key: "system", label: "Settings", to: "/system/status", icon: IconSettings },
 ];
 
 export const NAV_GROUPS: readonly NavGroup[] = [
@@ -176,10 +186,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Users & Access",
     icon: IconUsers,
     to: "/access/accounts",
-    top: "access-api",
+    top: "devices",
     match: ["/access/accounts", "/access/compatibility", "/access/mail-diagnostics"],
     requires: ["admin_accounts"],
-    topLabel: "Access",
     leaves: [
       { label: "Accounts", to: "/access/accounts", match: ["/access/accounts"] },
       {
@@ -201,7 +210,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     to: "/integrations/automation",
     top: "access-api",
     match: ["/integrations"],
-    topLabel: "Integrations",
     leaves: [
       {
         label: "Automation Credentials",
@@ -221,7 +229,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: "Storage",
     icon: IconDatabase,
     to: "/storage/volumes",
-    top: "storage",
+    top: "system",
     match: ["/storage"],
     requires: ["admin_storage"],
     leaves: [
@@ -344,7 +352,12 @@ export const NAV_ICONS = {
 };
 
 export interface VisibleNavigation {
-  tops: ReadonlyArray<{ key: TopKey; label: string; to: string }>;
+  tops: ReadonlyArray<{
+    key: TopKey;
+    label: string;
+    to: string;
+    icon: ComponentType<{ size?: number | string; "aria-hidden"?: boolean }>;
+  }>;
   groups: ReadonlyArray<NavGroup>;
 }
 
@@ -378,12 +391,22 @@ export function buildNavigation(
     const leaves = group.leaves.filter((leaf) => hasAll(capabilities, leaf.requires));
     groups.push({ ...group, leaves });
   }
-  const tops: Array<{ key: TopKey; label: string; to: string }> = [];
+  const tops: Array<{
+    key: TopKey;
+    label: string;
+    to: string;
+    icon: ComponentType<{ size?: number | string; "aria-hidden"?: boolean }>;
+  }> = [];
   for (const tab of TOP_TABS) {
     const candidates = groups.filter((group) => group.top === tab.key);
     if (candidates.length === 0) continue;
     const primary = candidates.find((group) => group.to === tab.to) ?? candidates[0]!;
-    tops.push({ key: tab.key, label: primary.topLabel ?? tab.label, to: primary.to });
+    tops.push({
+      key: tab.key,
+      label: primary.topLabel ?? tab.label,
+      to: primary.to,
+      icon: tab.icon,
+    });
   }
   return { tops, groups };
 }

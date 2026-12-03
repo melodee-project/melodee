@@ -7,9 +7,12 @@ import {
   IconDeviceLaptop,
   IconExternalLink,
   IconLogout,
+  IconActivity,
   IconMenu2,
   IconMoon,
+  IconPlus,
   IconSearch,
+  IconShieldCheck,
   IconSun,
   IconUserCircle,
 } from "@tabler/icons-react";
@@ -212,18 +215,22 @@ function QuickActions() {
           aria-disabled="true"
           title="Requires admin_storage and admin_jobs"
         >
+          <IconPlus size={15} aria-hidden="true" />
           Import Music
         </span>
       ) : (
         <NavLink className="btn primary" to="/ingest/inbound">
+          <IconPlus size={15} aria-hidden="true" />
           Import Music
         </NavLink>
       )}
       <a className="btn" href={authUi.device}>
-        Approve a device
+        <IconShieldCheck size={15} aria-hidden="true" />
+        Device Consent
       </a>
       <NavLink className="btn" to="/system/status">
-        System status
+        <IconActivity size={15} aria-hidden="true" />
+        Check API Health
       </NavLink>
     </div>
   );
@@ -355,22 +362,26 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
             height={37}
           />
           <div>
-            <strong>Melodee</strong>
+            <strong>melodee-admin-ui</strong>
             <small>Music Server Administration</small>
           </div>
         </NavLink>
         <nav className="topnav" aria-label="Primary">
-          {navigation.tops.map((tab) => (
-            <NavLink
-              key={tab.key}
-              to={tab.to}
-              end={tab.to === "/"}
-              className={topKey === tab.key ? "active" : ""}
-              aria-current={topKey === tab.key ? "page" : undefined}
-            >
-              {tab.label}
-            </NavLink>
-          ))}
+          {navigation.tops.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <NavLink
+                key={tab.key}
+                to={tab.to}
+                end={tab.to === "/"}
+                className={topKey === tab.key ? "active" : ""}
+                aria-current={topKey === tab.key ? "page" : undefined}
+              >
+                <Icon size={16} aria-hidden />
+                {tab.label}
+              </NavLink>
+            );
+          })}
         </nav>
         <div className="header-search">
           <button

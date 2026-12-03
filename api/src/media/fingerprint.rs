@@ -125,21 +125,45 @@ where
         .args(["-json", "-length", &ANALYSIS_LENGTH_SECONDS.to_string()])
         .arg(path);
     let output = run_fpcalc(command, "fpcalc", 60, cancelled)?;
-    if !output.status.success() {
-        return Err(MediaError::Unsupported {
-            detail: format!("fpcalc rejected the input: {}", stderr_tail(&output.stderr)),
-        });
-    }
-    let document: Value =
-        serde_json::from_slice(&output.stdout).map_err(|error| MediaError::FingerprintInvalid {
-            detail: format!("fpcalc output is not JSON: {error}"),
-        })?;
+    // Some Chromaprint/FFmpeg combinations report a non-zero exit after a
+    // benign trailing decode error at the end of an otherwise valid file, while
+    // still writing a complete JSON fingerprint to stdout. Treat the JSON as the
+    // evidence and only reject a non-zero exit when it produced no usable
+    // fingerprint. A genuinely unsupported input has no valid fingerprint.
+    let document: Value = match serde_json::from_slice(&output.stdout) {
+        Ok(document) => document,
+        Err(error) => {
+            return Err(if output.status.success() {
+                MediaError::FingerprintInvalid {
+                    detail: format!("fpcalc output is not JSON: {error}"),
+                }
+            } else {
+                MediaError::Unsupported {
+                    detail: format!(
+                        "fpcalc rejected the input: {}",
+                        stderr_tail(&output.stderr)
+                    ),
+                }
+            });
+        }
+    };
     let payload = document["fingerprint"]
         .as_str()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| MediaError::FingerprintInvalid {
-            detail: "no fingerprint payload in tool output".to_owned(),
+        .ok_or_else(|| {
+            if output.status.success() {
+                MediaError::FingerprintInvalid {
+                    detail: "no fingerprint payload in tool output".to_owned(),
+                }
+            } else {
+                MediaError::Unsupported {
+                    detail: format!(
+                        "fpcalc produced no fingerprint: {}",
+                        stderr_tail(&output.stderr)
+                    ),
+                }
+            }
         })?
         .to_owned();
     validate_payload(&payload)?;
@@ -147,8 +171,19 @@ where
     let seconds = document["duration"]
         .as_f64()
         .filter(|value| value.is_finite() && *value > 0.0)
-        .ok_or_else(|| MediaError::FingerprintInvalid {
-            detail: "missing or non-positive analysed duration".to_owned(),
+        .ok_or_else(|| {
+            if output.status.success() {
+                MediaError::FingerprintInvalid {
+                    detail: "missing or non-positive analysed duration".to_owned(),
+                }
+            } else {
+                MediaError::Unsupported {
+                    detail: format!(
+                        "fpcalc produced no duration: {}",
+                        stderr_tail(&output.stderr)
+                    ),
+                }
+            }
         })?;
     let duration = std::time::Duration::try_from_secs_f64(seconds).map_err(|error| {
         MediaError::FingerprintInvalid {

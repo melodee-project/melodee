@@ -1,0 +1,512 @@
+# Screen inventory and API operation mapping
+
+Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTML. `Core` means planned UI scope, not production qualification. `Core / gated` means keep the relevant mutation disabled until contract evidence is obtained. `Design-only` is a pattern, not a route. All operation IDs are from fetched OpenAPI 1.0.0; reconcile to the current pinned contract before coding.
+
+| ID | Route / state | Scope | Operation IDs |
+|---|---|---|---|
+| [overview](../preview/overview.html) | `/` | Core | `healthz`, `getCapabilities`, `adminReportCatalog`, `adminReportJobs`, `adminReportStorage`, `adminReportQuality`, `adminReportIngestion`, `adminListJobs`, `adminListNotifications`, `adminListProviderCircuits` |
+| [search](../preview/search.html) | `/search?q=tidal+forms` | Core | `search`, `getTrack`, `getRelease` |
+| [tracks](../preview/tracks.html) | `/library/tracks` | Core | `listTracks`, `search`, `getTrack`, `adminReportCatalog` |
+| [track-detail](../preview/track-detail.html) | `/library/tracks/:trackId` | Core | `getTrack`, `adminListStorageAssets`, `adminTrackQuality`, `adminTrackLocks`, `adminSetPreferredAsset`, `setTrackGenres`, `adminMergeTrack` |
+| [artists](../preview/artists.html) | `/library/artists` | Core | `listArtists`, `search`, `adminArtistLocks`, `adminCreateArtistAlias`, `adminReportCatalog` |
+| [artist-detail](../preview/artist-detail.html) | `/library/artists/:artistId` | Core | `listArtists`, `search`, `adminArtistLocks`, `adminSetArtistLock`, `adminReleaseArtistLock`, `adminCreateArtistAlias`, `adminRecordMatchDecision` |
+| [releases](../preview/releases.html) | `/library/releases` | Core | `listReleases`, `search`, `getRelease`, `adminReportCatalog` |
+| [release-detail](../preview/release-detail.html) | `/library/releases/:releaseId` | Core | `getRelease`, `adminSetReleaseClassification`, `adminReleaseLocks`, `adminSetReleaseLock`, `adminReleaseReleaseLock`, `adminUploadArtwork` |
+| [virtual-releases](../preview/virtual-releases.html) | `/library/releases/virtual` | Core / limited | `listReleases`, `getRelease`, `search` |
+| [reviews](../preview/reviews.html) | `/corrections/reviews` | Core | `adminListReviews`, `adminGetReview`, `adminReportQuality` |
+| [review-detail](../preview/review-detail.html) | `/corrections/reviews/:reviewId` | Core | `adminGetReview`, `adminRecordMatchDecision`, `adminResolveReview`, `adminTrackLocks` |
+| [metadata-locks](../preview/metadata-locks.html) | `/corrections/locks/:entityKind/:entityId` | Core | `adminTrackLocks`, `adminSetTrackLock`, `adminReleaseTrackLock`, `adminLockTrackAsset`, `adminReleaseTrackAsset`, `adminReleaseLocks`, `adminSetReleaseLock`, `adminReleaseReleaseLock`, `adminArtistLocks`, `adminSetArtistLock`, `adminReleaseArtistLock` |
+| [merge-track](../preview/merge-track.html) | `/corrections/merge?source=:trackId` | Core | `adminGetReview`, `getTrack`, `adminMergeTrack` |
+| [split-merge](../preview/split-merge.html) | `/corrections/split?mergeId=:mergeId` | Core | `adminSplitMerge`, `adminExportCorrections` |
+| [track-quality](../preview/track-quality.html) | `/library/tracks/:trackId/quality` | Core | `adminTrackQuality`, `adminReassessQuality`, `adminQualityCalibration`, `getTrack` |
+| [correction-transfer](../preview/correction-transfer.html) | `/corrections/transfer` | Core / gated | `adminExportCorrections`, `adminImportCorrections` |
+| [inbound](../preview/inbound.html) | `/ingest/inbound` | Core | `adminBrowseInbound`, `adminListStorageVolumes`, `enqueueIngest` |
+| [jobs](../preview/jobs.html) | `/operations/jobs` | Core | `adminListJobs`, `adminGetJob`, `adminJobEvents`, `adminCancelJob`, `adminRetryJob`, `enqueueIngest`, `enqueueNormalize`, `adminReportJobs` |
+| [job-detail](../preview/job-detail.html) | `/operations/jobs/:jobId` | Core | `adminListJobs`, `adminGetJob`, `adminJobEvents`, `adminCancelJob`, `adminRetryJob` |
+| [enqueue-ingest](../preview/enqueue-ingest.html) | `/ingest/new` | Core | `adminBrowseInbound`, `adminListStorageVolumes`, `enqueueIngest` |
+| [enqueue-normalize](../preview/enqueue-normalize.html) | `/ingest/normalize` | Core | `enqueueNormalize`, `adminBrowseInbound`, `adminListStorageVolumes` |
+| [cancel-job](../preview/cancel-job.html) | `/operations/jobs/:jobId?action=cancel` | Core | `adminCancelJob`, `adminRetryJob`, `adminGetJob` |
+| [job-controls](../preview/job-controls.html) | `/operations/job-controls` | Core | `adminListJobControls`, `adminUpdateJobControl` |
+| [schedules](../preview/schedules.html) | `/operations/schedules` | Core | `adminListJobSchedules`, `adminCreateJobSchedule`, `adminUpdateJobSchedule`, `adminDeleteJobSchedule`, `adminRunDueJobSchedules` |
+| [schedule-editor](../preview/schedule-editor.html) | `/operations/schedules/new` | Core | `adminCreateJobSchedule`, `adminUpdateJobSchedule`, `adminListJobSchedules` |
+| [retire-schedule](../preview/retire-schedule.html) | `/operations/schedules/:scheduleId?action=retire` | Core / gated | `adminDeleteJobSchedule`, `adminListJobSchedules` |
+| [storage-volumes](../preview/storage-volumes.html) | `/storage/volumes` | Core | `adminListStorageVolumes`, `adminUpdateStorageVolume`, `adminReportStorage` |
+| [volume-editor](../preview/volume-editor.html) | `/storage/volumes/:volumeId` | Core | `adminListStorageVolumes`, `adminUpdateStorageVolume` |
+| [storage-assets](../preview/storage-assets.html) | `/storage/assets` | Core | `adminListStorageAssets`, `getTrack` |
+| [asset-detail](../preview/asset-detail.html) | `/storage/assets/:assetId` | Core | `adminListStorageAssets`, `adminEnqueueStorageMove`, `adminMoveAsset`, `adminQuarantineAsset`, `adminReleaseAssetQuarantine`, `adminSetPreferredAsset` |
+| [move-asset](../preview/move-asset.html) | `/storage/assets/:assetId?action=move` | Core | `adminEnqueueStorageMove`, `adminListStorageVolumes`, `adminListStorageAssets` |
+| [quarantine-asset](../preview/quarantine-asset.html) | `/storage/assets/:assetId?action=quarantine` | Core | `adminQuarantineAsset`, `adminReleaseAssetQuarantine`, `adminListStorageAssets` |
+| [artwork](../preview/artwork.html) | `/library/artwork/:ownerKind/:ownerId` | Core | `adminUploadArtwork`, `adminFetchProviderArtwork`, `getArtworkVariant`, `adminPruneArtwork`, `adminPruneArtworkCache` |
+| [artwork-prune](../preview/artwork-prune.html) | `/library/artwork/maintenance` | Gated | `adminPruneArtwork`, `adminPruneArtworkCache` |
+| [report-catalog](../preview/report-catalog.html) | `/reports/catalog` | Core | `adminReportCatalog`, `adminCaptureReportSnapshot` |
+| [report-ingestion](../preview/report-ingestion.html) | `/reports/ingestion` | Core | `adminReportIngestion` |
+| [report-storage](../preview/report-storage.html) | `/reports/storage` | Core | `adminReportStorage`, `adminCaptureReportSnapshot` |
+| [report-quality](../preview/report-quality.html) | `/reports/quality` | Core | `adminReportQuality`, `adminQualityCalibration`, `adminCaptureReportSnapshot` |
+| [report-providers](../preview/report-providers.html) | `/reports/providers` | Core | `adminReportProviders`, `adminCaptureReportSnapshot` |
+| [report-jobs](../preview/report-jobs.html) | `/reports/jobs` | Core | `adminReportJobs`, `adminCaptureReportSnapshot` |
+| [report-snapshots](../preview/report-snapshots.html) | `/reports/snapshots` | Core | `adminListReportSnapshots`, `adminCaptureReportSnapshot`, `adminGetReportSnapshot` |
+| [report-snapshot-detail](../preview/report-snapshot-detail.html) | `/reports/snapshots/:snapshotId` | Core | `adminGetReportSnapshot`, `adminListReportSnapshots` |
+| [accounts](../preview/accounts.html) | `/access/accounts` | Core | `listAdminAccounts`, `getAdminAccount`, `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions` |
+| [account-detail](../preview/account-detail.html) | `/access/accounts/:accountId` | Core | `getAdminAccount`, `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions` |
+| [account-action](../preview/account-action.html) | `/access/accounts/:accountId?action=disable` | Core | `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions` |
+| [devices](../preview/devices.html) | `/access/devices` | Core / limited | `listSessions`, `revokeOtherSessions`, `revokeSession`, `logoutSession`, `getAuthCapabilities`, `describeDeviceAuthorization` |
+| [session-revoke](../preview/session-revoke.html) | `/access/devices?action=revoke` | Core | `revokeOtherSessions`, `revokeSession`, `listSessions` |
+| [automation-credentials](../preview/automation-credentials.html) | `/integrations/automation` | Core | `listAutomationTokens`, `issueAutomationToken`, `revokeAutomationToken` |
+| [automation-issue](../preview/automation-issue.html) | `/integrations/automation/new` | Core | `issueAutomationToken`, `listAutomationTokens`, `getAuthCapabilities` |
+| [credential-issued](../preview/credential-issued.html) | `/integrations/automation?state=issued` | Core | `issueAutomationToken` |
+| [credential-revoke](../preview/credential-revoke.html) | `/integrations/credentials/:credentialId?action=revoke` | Core | `revokeAutomationToken`, `revokeCompatibilityCredential` |
+| [compat-credentials](../preview/compat-credentials.html) | `/access/compatibility` | Core | `listCompatibilityCredentials`, `createCompatibilityCredential`, `revokeCompatibilityCredential` |
+| [provider-circuits](../preview/provider-circuits.html) | `/integrations/providers` | Core | `adminListProviderCircuits`, `adminResetProviderCircuit`, `adminReportProviders` |
+| [notifications](../preview/notifications.html) | `/system/notifications` | Core | `adminListNotifications`, `adminTestNotification` |
+| [notification-test](../preview/notification-test.html) | `/system/notifications?action=test` | Core | `adminTestNotification` |
+| [notification-preferences](../preview/notification-preferences.html) | `/settings/notifications` | Core / personal | `getNotificationSubscriptions`, `setNotificationSubscriptions`, `listInboxNotifications`, `markNotificationRead`, `markAllNotificationsRead` |
+| [legacy](../preview/legacy.html) | `/system/legacy` | Core | `adminLegacyTrackFields`, `adminLegacyPreview`, `adminLegacyReconcile` |
+| [legacy-reconcile](../preview/legacy-reconcile.html) | `/system/legacy/reconcile` | Core | `adminLegacyReconcile`, `adminLegacyPreview` |
+| [system](../preview/system.html) | `/system/status` | Core | `healthz`, `getCapabilities`, `getAuthCapabilities`, `getMetrics`, `getOpenApi` |
+| [appearance](../preview/appearance.html) | `/settings/appearance` | Local | None |
+| [auth-handoff](../preview/auth-handoff.html) | `—` | Superseded | None |
+| [states](../preview/states.html) | `—` | Design-only | None |
+| [components](../preview/components.html) | `—` | Design-only | None |
+
+## Per-screen mandatory behavior
+
+### overview — Dashboard Overview
+- Route: `/` · scope: **Core**
+- Purpose: System health, ingest activity, and catalog status at a glance.
+- Visual references: [light](../mockups/light/overview.png) · [dark](../mockups/dark/overview.png) · [HTML](../preview/overview.html).
+- Contract and interaction rule: Do not synthesize uptime, latency, storage utilization, alerts or audit feed. Separate permission failures from zero; chart is ingestion rollup, not a fabricated historical library count.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### search — Search results
+- Route: `/search?q=tidal+forms` · scope: **Core**
+- Purpose: Search across canonical Tracks, Artists and Releases.
+- Visual references: [light](../mockups/light/search.png) · [dark](../mockups/dark/search.png) · [HTML](../preview/search.html).
+- Contract and interaction rule: Query and limit only; facets must not silently filter beyond returned scope. Context columns require detail enrichment; otherwise show —.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### tracks — Library · Tracks
+- Route: `/library/tracks` · scope: **Core**
+- Purpose: Canonical Tracks are the primary catalog records. Release membership is context.
+- Visual references: [light](../mockups/light/tracks.png) · [dark](../mockups/dark/tracks.png) · [HTML](../preview/tracks.html).
+- Contract and interaction rule: Native list only limit/cursor; use search for title/artist. Detail-derived columns not guaranteed; use unavailable, not fabricated join. No full-list arbitrary sort/filter until contract supports it.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### track-detail — Track · Tidal Forms
+- Route: `/library/tracks/:trackId` · scope: **Core**
+- Purpose: Inspect canonical identity, Release memberships, preferred media and editorial controls.
+- Visual references: [light](../mockups/light/track-detail.png) · [dark](../mockups/dark/track-detail.png) · [HTML](../preview/track-detail.html).
+- Contract and interaction rule: Use actual TrackDetail schema and supported associations; no generic PATCH metadata or delete Track. Playback only if approved as admin audio preview; no qualified play fabricated.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### artists — Library · Artists
+- Route: `/library/artists` · scope: **Core**
+- Purpose: Browse canonical Artist identities and curated aliases.
+- Visual references: [light](../mockups/light/artists.png) · [dark](../mockups/dark/artists.png) · [HTML](../preview/artists.html).
+- Contract and interaction rule: No dedicated Artist GET or artist release endpoint verified. Pass selected list/search object, rehydrate by supported search, do not invent relationship counts.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### artist-detail — Artist · Blue District
+- Route: `/library/artists/:artistId` · scope: **Core**
+- Purpose: Manage canonical Artist name evidence, aliases and locks.
+- Visual references: [light](../mockups/light/artist-detail.png) · [dark](../mockups/dark/artist-detail.png) · [HTML](../preview/artist-detail.html).
+- Contract and interaction rule: Do not expose a complete alias inventory if not returned; create is supported, list/delete not verified.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### releases — Library · Releases
+- Route: `/library/releases` · scope: **Core**
+- Purpose: Browse canonical Releases and inspect their Track memberships.
+- Visual references: [light](../mockups/light/releases.png) · [dark](../mockups/dark/releases.png) · [HTML](../preview/releases.html).
+- Contract and interaction rule: Original year stays stable; no codec at Release level unless derived from actual assets.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### release-detail — Release · Tidal Forms
+- Route: `/library/releases/:releaseId` · scope: **Core**
+- Purpose: Canonical Release metadata, Track membership and classification.
+- Visual references: [light](../mockups/light/release-detail.png) · [dark](../mockups/dark/release-detail.png) · [HTML](../preview/release-detail.html).
+- Contract and interaction rule: Classification enum and revision from current generated contract/domain; display labels mapped, not raw guessed values.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### virtual-releases — Library · Virtual Releases
+- Route: `/library/releases/virtual` · scope: **Core / limited**
+- Purpose: Inspect release references without duplicating audio files.
+- Visual references: [light](../mockups/light/virtual-releases.png) · [dark](../mockups/dark/virtual-releases.png) · [HTML](../preview/virtual-releases.html).
+- Contract and interaction rule: No separate Virtual Release endpoint verified; filter on returned results only. No direct arbitrary create/membership editor unless API adds operation.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### reviews — Catalog Corrections
+- Route: `/corrections/reviews` · scope: **Core**
+- Purpose: Review ingest decisions and resolve catalog quality issues.
+- Visual references: [light](../mockups/light/reviews.png) · [dark](../mockups/dark/reviews.png) · [HTML](../preview/reviews.html).
+- Contract and interaction rule: List endpoint has no published filter parameters; local filters labeled current page. Do not invent priorities or blanket bulk resolution.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### review-detail — Review · R-1842
+- Route: `/corrections/reviews/:reviewId` · scope: **Core**
+- Purpose: Inspect immutable evidence and record a deliberate editorial decision.
+- Visual references: [light](../mockups/light/review-detail.png) · [dark](../mockups/dark/review-detail.png) · [HTML](../preview/review-detail.html).
+- Contract and interaction rule: Only show actions in availableActions; no AI acceptance without operator confirmation. Validate exact scope namespace/value and subject ID.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### metadata-locks — Metadata & asset locks
+- Route: `/corrections/locks/:entityKind/:entityId` · scope: **Core**
+- Purpose: Protect curated values against subsequent automated reconciliation.
+- Visual references: [light](../mockups/light/metadata-locks.png) · [dark](../mockups/dark/metadata-locks.png) · [HTML](../preview/metadata-locks.html).
+- Contract and interaction rule: Use only supported field names and values; do not offer arbitrary field list from fixture.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### merge-track — Merge canonical Tracks
+- Route: `/corrections/merge?source=:trackId` · scope: **Core**
+- Purpose: Explicitly consolidate one duplicate into a retained Track.
+- Visual references: [light](../mockups/light/merge-track.png) · [dark](../mockups/dark/merge-track.png) · [HTML](../preview/merge-track.html).
+- Contract and interaction rule: Require explicit reason, distinct source/target, current target identity, typed confirmation. No blind batch merge; server returns merge journal ID.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### split-merge — Reverse a Track merge
+- Route: `/corrections/split?mergeId=:mergeId` · scope: **Core**
+- Purpose: Use an existing audited merge journal to request a split.
+- Visual references: [light](../mockups/light/split-merge.png) · [dark](../mockups/dark/split-merge.png) · [HTML](../preview/split-merge.html).
+- Contract and interaction rule: No merge journal list endpoint verified; navigate from known ID/export evidence. Handle conflicts without claiming reversal.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### track-quality — Track Quality · MQS
+- Route: `/library/tracks/:trackId/quality` · scope: **Core**
+- Purpose: Inspect revisioned metadata and audio assessments and admission evidence.
+- Visual references: [light](../mockups/light/track-quality.png) · [dark](../mockups/dark/track-quality.png) · [HTML](../preview/track-quality.html).
+- Contract and interaction rule: Scores absent when missing coverage; do not convert missing to zero. Reassess body from verified schema/implementation; if under-specified, block action pending contract correction.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### correction-transfer — Correction Import / Export
+- Route: `/corrections/transfer` · scope: **Core / gated**
+- Purpose: Transfer portable correction records without replaying merge journals.
+- Visual references: [light](../mockups/light/correction-transfer.png) · [dark](../mockups/dark/correction-transfer.png) · [HTML](../preview/correction-transfer.html).
+- Contract and interaction rule: Verified request schema does not establish dry-run input mechanism. Keep apply disabled until current OpenAPI documents explicit preview semantics; never fake dry-run.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### inbound — Inbound storage browser
+- Route: `/ingest/inbound` · scope: **Core**
+- Purpose: Browse server-side inbound paths before enqueuing an ingestion.
+- Visual references: [light](../mockups/light/inbound.png) · [dark](../mockups/dark/inbound.png) · [HTML](../preview/inbound.html).
+- Contract and interaction rule: Use volume/path/limit only; reject traversal and absolute paths on server; directory selection never causes ingest automatically.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### jobs — Ingest Operations
+- Route: `/operations/jobs` · scope: **Core**
+- Purpose: Monitor the durable job queue, ingest activity and operational history.
+- Visual references: [light](../mockups/light/jobs.png) · [dark](../mockups/dark/jobs.png) · [HTML](../preview/jobs.html).
+- Contract and interaction rule: Job kind/state/time/volume/schedule/active are server filters; text search only loaded page. Do not expose worker progress update endpoint as human control. SSE per job only.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### job-detail — Job · J-48291
+- Route: `/operations/jobs/:jobId` · scope: **Core**
+- Purpose: Inspect current state, progress and eligible controls for one durable job.
+- Visual references: [light](../mockups/light/job-detail.png) · [dark](../mockups/dark/job-detail.png) · [HTML](../preview/job-detail.html).
+- Contract and interaction rule: Respect cancelEligible/retryEligible; SSE reconnect or polling fallback only on read. Redact sensitive failure details; no worker controls or invented ETA.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### enqueue-ingest — Queue inbound ingestion
+- Route: `/ingest/new` · scope: **Core**
+- Purpose: Choose an inbound source and provide the required ingestion parameters.
+- Visual references: [light](../mockups/light/enqueue-ingest.png) · [dark](../mockups/dark/enqueue-ingest.png) · [HTML](../preview/enqueue-ingest.html).
+- Contract and interaction rule: Exact required keys: volume, sourcePath, generation, currentYear, mainArtistKind, creditKind. Validate using current authoritative definitions. No browser drag/drop upload.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### enqueue-normalize — Queue audio normalization
+- Route: `/ingest/normalize` · scope: **Core**
+- Purpose: Normalize a staged audio source using the server media policy.
+- Visual references: [light](../mockups/light/enqueue-normalize.png) · [dark](../mockups/dark/enqueue-normalize.png) · [HTML](../preview/enqueue-normalize.html).
+- Contract and interaction rule: Exact required fields volume/sourcePath/outputPath. No arbitrary encoding options or direct file write.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### cancel-job — Cancel or retry a job
+- Route: `/operations/jobs/:jobId?action=cancel` · scope: **Core**
+- Purpose: Require an explicit operator reason and server eligibility.
+- Visual references: [light](../mockups/light/cancel-job.png) · [dark](../mockups/dark/cancel-job.png) · [HTML](../preview/cancel-job.html).
+- Contract and interaction rule: Retry uses same reason dialog with action-specific copy. No cancel/retry bulk unless explicit individual consent and implemented safe semantics; no local optimistic terminal state.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### job-controls — Job Controls
+- Route: `/operations/job-controls` · scope: **Core**
+- Purpose: Configure bounded concurrency, retry policy and pause state by job kind.
+- Visual references: [light](../mockups/light/job-controls.png) · [dark](../mockups/dark/job-controls.png) · [HTML](../preview/job-controls.html).
+- Contract and interaction rule: Use expectedRevision for optimistic concurrency; 409 displays conflict, reload server values; pause semantics from server.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### schedules — Job Schedules
+- Route: `/operations/schedules` · scope: **Core**
+- Purpose: Inspect interval schedules, overlap policy and durable job creation.
+- Visual references: [light](../mockups/light/schedules.png) · [dark](../mockups/dark/schedules.png) · [HTML](../preview/schedules.html).
+- Contract and interaction rule: Retirement semantics reconcile to current API; no arbitrary run-now selected schedule. User confirms global run-due effect.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### schedule-editor — Schedule editor
+- Route: `/operations/schedules/new` · scope: **Core**
+- Purpose: Create a schedule or edit only fields supported by its published contract.
+- Visual references: [light](../mockups/light/schedule-editor.png) · [dark](../mockups/dark/schedule-editor.png) · [HTML](../preview/schedule-editor.html).
+- Contract and interaction rule: Create and edit are distinct modes; screenshot comparison shows both. Convert local date to ms using displayed zone; never guess DST ambiguity.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### retire-schedule — Retire schedule
+- Route: `/operations/schedules/:scheduleId?action=retire` · scope: **Core / gated**
+- Purpose: Confirm schedule removal from future execution while preserving history.
+- Visual references: [light](../mockups/light/retire-schedule.png) · [dark](../mockups/dark/retire-schedule.png) · [HTML](../preview/retire-schedule.html).
+- Contract and interaction rule: Earlier 1.6.x work reported retirement; fetched contract version 1.0.0 does not prove semantics. Verify implementation before enable.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### storage-volumes — Storage Locations
+- Route: `/storage/volumes` · scope: **Core**
+- Purpose: Inspect configured physical volumes, placement policy and available storage.
+- Visual references: [light](../mockups/light/storage-volumes.png) · [dark](../mockups/dark/storage-volumes.png) · [HTML](../preview/storage-volumes.html).
+- Contract and interaction rule: No create/delete volume endpoint verified; configure out-of-band. Use expectedOwnerEpoch and exact raw status enum.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### volume-editor — Volume · music-primary
+- Route: `/storage/volumes/:volumeId` · scope: **Core**
+- Purpose: Change placement status, priority and minimum-free-space policy.
+- Visual references: [light](../mockups/light/volume-editor.png) · [dark](../mockups/dark/volume-editor.png) · [HTML](../preview/volume-editor.html).
+- Contract and interaction rule: No mount-path change from UI. Conflict handling uses owner epoch. Display exact supported status values.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### storage-assets — Storage Assets
+- Route: `/storage/assets` · scope: **Core**
+- Purpose: Find preferred, quarantined, locked and unavailable physical media assets.
+- Visual references: [light](../mockups/light/storage-assets.png) · [dark](../mockups/dark/storage-assets.png) · [HTML](../preview/storage-assets.html).
+- Contract and interaction rule: Use exact supported query parameters incl. track, volume, format, availability, integrity, preferred, quarantined, locked, range. No arbitrary file delete.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### asset-detail — Asset · A-8162
+- Route: `/storage/assets/:assetId` · scope: **Core**
+- Purpose: Inspect immutable media attributes, location, verification and lifecycle.
+- Visual references: [light](../mockups/light/asset-detail.png) · [dark](../mockups/dark/asset-detail.png) · [HTML](../preview/asset-detail.html).
+- Contract and interaction rule: No separate GET asset detail verified; selected inventory result or track filter/rehydration; do not invent endpoint. Prefer durable move job; direct move remains API-only unless authorized.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### move-asset — Move storage asset
+- Route: `/storage/assets/:assetId?action=move` · scope: **Core**
+- Purpose: Queue a verified cross-volume move.
+- Visual references: [light](../mockups/light/move-asset.png) · [dark](../mockups/dark/move-asset.png) · [HTML](../preview/move-asset.html).
+- Contract and interaction rule: Require compatible target volume distinct from source; display job ID returned and navigate. No optimistic move.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### quarantine-asset — Quarantine storage asset
+- Route: `/storage/assets/:assetId?action=quarantine` · scope: **Core**
+- Purpose: Explicitly restrict a media asset and surface availability consequences.
+- Visual references: [light](../mockups/light/quarantine-asset.png) · [dark](../mockups/dark/quarantine-asset.png) · [HTML](../preview/quarantine-asset.html).
+- Contract and interaction rule: Release quarantine uses separate confirm dialog with availability not guaranteed. No extra reason sent if absent in contract.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### artwork — Artwork Management
+- Route: `/library/artwork/:ownerKind/:ownerId` · scope: **Core**
+- Purpose: Manage revisioned artwork through documented upload, fetch and prune operations.
+- Visual references: [light](../mockups/light/artwork.png) · [dark](../mockups/dark/artwork.png) · [HTML](../preview/artwork.html).
+- Contract and interaction rule: No global artwork list endpoint; entry from selected owner; constrain kind to actual enum. Fetch endpoint only allowlisted provider URL.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### artwork-prune — Artwork maintenance
+- Route: `/library/artwork/maintenance` · scope: **Gated**
+- Purpose: Confirm scoped derivative maintenance without deleting catalog identity.
+- Visual references: [light](../mockups/light/artwork-prune.png) · [dark](../mockups/dark/artwork-prune.png) · [HTML](../preview/artwork-prune.html).
+- Contract and interaction rule: Do not implement mutations from opaque object schemas; require verified bounds and safe semantics.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-catalog — Reports · Catalog
+- Route: `/reports/catalog` · scope: **Core**
+- Purpose: Canonical identity counts, memberships and playable Track coverage.
+- Visual references: [light](../mockups/light/report-catalog.png) · [dark](../mockups/dark/report-catalog.png) · [HTML](../preview/report-catalog.html).
+- Contract and interaction rule: No historical growth chart from snapshot alone. JSON and CSV use format parameter; only ingestion report has date range in fetched contract.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-ingestion — Reports · Ingestion
+- Route: `/reports/ingestion` · scope: **Core**
+- Purpose: Measure replay-safe ingestion outcomes by local day and coverage.
+- Visual references: [light](../mockups/light/report-ingestion.png) · [dark](../mockups/dark/report-ingestion.png) · [HTML](../preview/report-ingestion.html).
+- Contract and interaction rule: Use fromMillis/toMillis/timezone; display returned fromDay/toDay and watermark, gaps not zero. Snapshot kind ingestion not verified; capture disabled here in implementation.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-storage — Reports · Storage
+- Route: `/reports/storage` · scope: **Core**
+- Purpose: Inspect lifecycle counts and physical byte accounting.
+- Visual references: [light](../mockups/light/report-storage.png) · [dark](../mockups/dark/report-storage.png) · [HTML](../preview/report-storage.html).
+- Contract and interaction rule: Do not equate availableBytes with free disk capacity; label exact metric. Group keys dynamic, no guessed lifecycle names in code.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-quality — Reports · Quality / MQS
+- Route: `/reports/quality` · scope: **Core**
+- Purpose: Review queue age, assessment coverage and reported outcomes.
+- Visual references: [light](../mockups/light/report-quality.png) · [dark](../mockups/dark/report-quality.png) · [HTML](../preview/report-quality.html).
+- Contract and interaction rule: Use server dictionary and coverage; no arbitrary average quality index or recalculated eligibility.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-providers — Reports · Providers
+- Route: `/reports/providers` · scope: **Core**
+- Purpose: Inspect provider snapshot/cache health, budgets and circuit status.
+- Visual references: [light](../mockups/light/report-providers.png) · [dark](../mockups/dark/report-providers.png) · [HTML](../preview/report-providers.html).
+- Contract and interaction rule: No API key editor; display actual provider names and budget windows returned; example hosts are fixtures.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-jobs — Reports · Jobs
+- Route: `/reports/jobs` · scope: **Core**
+- Purpose: Inspect durable job states, retrying work and recent attempt outcomes.
+- Visual references: [light](../mockups/light/report-jobs.png) · [dark](../mockups/dark/report-jobs.png) · [HTML](../preview/report-jobs.html).
+- Contract and interaction rule: Use counts returned; no latency percentiles or success rates unless exact denominator available.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-snapshots — Reports · Snapshots
+- Route: `/reports/snapshots` · scope: **Core**
+- Purpose: Capture and inspect immutable server-generated report snapshots.
+- Visual references: [light](../mockups/light/report-snapshots.png) · [dark](../mockups/dark/report-snapshots.png) · [HTML](../preview/report-snapshots.html).
+- Contract and interaction rule: Supported snapshot kinds are catalog/storage/quality/jobs/providers only; no delete/retention editor.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-snapshot-detail — Snapshot · SN-112
+- Route: `/reports/snapshots/:snapshotId` · scope: **Core**
+- Purpose: Inspect an immutable report and its original dictionary version.
+- Visual references: [light](../mockups/light/report-snapshot-detail.png) · [dark](../mockups/dark/report-snapshot-detail.png) · [HTML](../preview/report-snapshot-detail.html).
+- Contract and interaction rule: Snapshot payload generic object; display safe JSON fallback with size limit if unknown dictionary/version.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### accounts — Users & Access
+- Route: `/access/accounts` · scope: **Core**
+- Purpose: Manage account lifecycle and administrative capabilities.
+- Visual references: [light](../mockups/light/accounts.png) · [dark](../mockups/dark/accounts.png) · [HTML](../preview/accounts.html).
+- Contract and interaction rule: Account q/limit/cursor supported. No invite/create account endpoint verified; no fabricated role labels or blanket admin grants.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### account-detail — Account · Library administrator
+- Route: `/access/accounts/:accountId` · scope: **Core**
+- Purpose: Inspect account capability grants and session lifecycle.
+- Visual references: [light](../mockups/light/account-detail.png) · [dark](../mockups/dark/account-detail.png) · [HTML](../preview/account-detail.html).
+- Contract and interaction rule: Capability registry from current contract/domain, not display roles. No self-lockout prevention assumed server-side; explicit warning, reconcile 403/409.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### account-action — Account security action
+- Route: `/access/accounts/:accountId?action=disable` · scope: **Core**
+- Purpose: Require deliberate confirmation for a privilege or lifecycle change.
+- Visual references: [light](../mockups/light/account-action.png) · [dark](../mockups/dark/account-action.png) · [HTML](../preview/account-action.html).
+- Contract and interaction rule: Grant/revoke capability and all-session revocation use same pattern with action-specific target, typed confirmation for high-impact changes. Recent-auth challenge if server requires.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### devices — Devices & Sessions
+- Route: `/access/devices` · scope: **Core / limited**
+- Purpose: Manage your own sessions and navigate to the separate Auth UI for device consent.
+- Visual references: [light](../mockups/light/devices.png) · [dark](../mockups/dark/devices.png) · [HTML](../preview/devices.html).
+- Contract and interaction rule: My-session schema must be verified at implementation. Device approval never appears as admin-wide grant list; link/handoff to configured same-origin Auth UI.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### session-revoke — Revoke session
+- Route: `/access/devices?action=revoke` · scope: **Core**
+- Purpose: Invalidate a selected caller-owned session or all other sessions.
+- Visual references: [light](../mockups/light/session-revoke.png) · [dark](../mockups/dark/session-revoke.png) · [HTML](../preview/session-revoke.html).
+- Contract and interaction rule: Selected-session revoke identifies exact session ID. For current session revocation use documented logout; no token value shown.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### automation-credentials — Automation Credentials
+- Route: `/integrations/automation` · scope: **Core**
+- Purpose: Issue and revoke scoped credentials for the signed-in account.
+- Visual references: [light](../mockups/light/automation-credentials.png) · [dark](../mockups/dark/automation-credentials.png) · [HTML](../preview/automation-credentials.html).
+- Contract and interaction rule: Only caller-owned credentials. Scope values from authoritative enum; no blanket admin scope; elevated recent-auth handled via Auth UI.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### automation-issue — Issue automation credential
+- Route: `/integrations/automation/new` · scope: **Core**
+- Purpose: Create a named, expiring credential with explicit least-privilege scopes.
+- Visual references: [light](../mockups/light/automation-issue.png) · [dark](../mockups/dark/automation-issue.png) · [HTML](../preview/automation-issue.html).
+- Contract and interaction rule: Require exact scope enum and account permission, expiry conversion; never include secret in URL, storage or logs.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### credential-issued — Credential issued
+- Route: `/integrations/automation?state=issued` · scope: **Core**
+- Purpose: Show the issued secret once; use an inert fixture in previews.
+- Visual references: [light](../mockups/light/credential-issued.png) · [dark](../mockups/dark/credential-issued.png) · [HTML](../preview/credential-issued.html).
+- Contract and interaction rule: No real credentials in fixtures. Copy uses clipboard only on click; no auto-copy. Do not show again after close; no analytics/screenshot logging.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### credential-revoke — Revoke credential
+- Route: `/integrations/credentials/:credentialId?action=revoke` · scope: **Core**
+- Purpose: Confirm removal of the selected caller-owned credential.
+- Visual references: [light](../mockups/light/credential-revoke.png) · [dark](../mockups/dark/credential-revoke.png) · [HTML](../preview/credential-revoke.html).
+- Contract and interaction rule: Use exact credential type endpoint; confirmation does not send extra body if absent.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### compat-credentials — Compatibility Credentials
+- Route: `/access/compatibility` · scope: **Core**
+- Purpose: Manage per-device OpenSubsonic and Jellyfin credentials for your account.
+- Visual references: [light](../mockups/light/compat-credentials.png) · [dark](../mockups/dark/compat-credentials.png) · [HTML](../preview/compat-credentials.html).
+- Contract and interaction rule: Map OpenSubsonic label to subsonic enum; no protocol enable/disable setting assumed. One-time username/secret UI uses credential-issued pattern.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### provider-circuits — Provider Circuits
+- Route: `/integrations/providers` · scope: **Core**
+- Purpose: Inspect circuit-breaker state and explicitly reset a provider circuit.
+- Visual references: [light](../mockups/light/provider-circuits.png) · [dark](../mockups/dark/provider-circuits.png) · [HTML](../preview/provider-circuits.html).
+- Contract and interaction rule: Use actual host returned; do not add arbitrary host or provider credentials. Confirmation requires exact host.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### notifications — Notification Deliveries
+- Route: `/system/notifications` · scope: **Core**
+- Purpose: Monitor bounded delivery records and test the configured notification channel.
+- Visual references: [light](../mockups/light/notifications.png) · [dark](../mockups/dark/notifications.png) · [HTML](../preview/notifications.html).
+- Contract and interaction rule: Limit only verified server parameter. No retry/send arbitrary text or channel configuration endpoint verified; Telegram core; webhooks deferred.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### notification-test — Test notification delivery
+- Route: `/system/notifications?action=test` · scope: **Core**
+- Purpose: Confirm a bounded test against the configured channel.
+- Visual references: [light](../mockups/light/notification-test.png) · [dark](../mockups/dark/notification-test.png) · [HTML](../preview/notification-test.html).
+- Contract and interaction rule: No success until API response confirms result; display redacted failure class.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### notification-preferences — Notification Preferences
+- Route: `/settings/notifications` · scope: **Core / personal**
+- Purpose: Manage your own channel subscriptions and in-app notifications.
+- Visual references: [light](../mockups/light/notification-preferences.png) · [dark](../mockups/dark/notification-preferences.png) · [HTML](../preview/notification-preferences.html).
+- Contract and interaction rule: Only fields supported by actual subscription schema; no editing Telegram credentials. In-app mark read only for caller.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### legacy — Legacy Migration Preview
+- Route: `/system/legacy` · scope: **Core**
+- Purpose: Inspect legacy Track fields and reconcile exported data without writes.
+- Visual references: [light](../mockups/light/legacy.png) · [dark](../mockups/dark/legacy.png) · [HTML](../preview/legacy.html).
+- Contract and interaction rule: Bounded legacy export preview; no real media or account data in fixtures. Do not imply migration writes.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### legacy-reconcile — Legacy Reconciliation
+- Route: `/system/legacy/reconcile` · scope: **Core**
+- Purpose: Inspect matched, ambiguous and unmatched legacy references. No writes.
+- Visual references: [light](../mockups/light/legacy-reconcile.png) · [dark](../mockups/dark/legacy-reconcile.png) · [HTML](../preview/legacy-reconcile.html).
+- Contract and interaction rule: Download client serialization of returned report only; no invented export endpoint.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### system — System Status
+- Route: `/system/status` · scope: **Core**
+- Purpose: Inspect verified liveness, service capabilities and bounded metrics.
+- Visual references: [light](../mockups/light/system.png) · [dark](../mockups/dark/system.png) · [HTML](../preview/system.html).
+- Contract and interaction rule: Liveness ≠ readiness. No server restart, update, log tail, audit feed, backup/restore control, or config mutation verified; defer.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### appearance — Appearance & Preferences
+- Route: `/settings/appearance` · scope: **Local**
+- Purpose: Choose light, dark or system mode. Changes apply to every route.
+- Visual references: [light](../mockups/light/appearance.png) · [dark](../mockups/dark/appearance.png) · [HTML](../preview/appearance.html).
+- Contract and interaction rule: Only display preferences persist locally, never session credentials. System default; theme toggle immediate; no server settings assumed.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### auth-handoff — Authentication boundary (superseded handoff)
+- Route: `—` · scope: **Superseded**
+- Purpose: The administration layout stays closed until the API confirms the browser session and administrative authorization.
+- Visual references: [light](../mockups/light/auth-handoff.png) · [dark](../mockups/dark/auth-handoff.png) · [HTML](../preview/auth-handoff.html).
+- Contract and interaction rule: The implemented behavior is defined by design/design-kit/design/ACCEPTANCE.md and docs/authentication.md; this preview is retained only as historical context and is not a product route.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### states — Interaction States
+- Route: `—` · scope: **Design-only**
+- Purpose: Required states for every data surface and mutation.
+- Visual references: [light](../mockups/light/states.png) · [dark](../mockups/dark/states.png) · [HTML](../preview/states.html).
+- Contract and interaction rule: Required across routes; do not use a production /states route.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### components — Component Reference
+- Route: `—` · scope: **Design-only**
+- Purpose: Canonical components and visual hierarchy for implementation parity.
+- Visual references: [light](../mockups/light/components.png) · [dark](../mockups/dark/components.png) · [HTML](../preview/components.html).
+- Contract and interaction rule: Reference components, not product route.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
