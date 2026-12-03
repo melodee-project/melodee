@@ -210,6 +210,7 @@ def check() -> list[str]:
                         f"{component}: PROVENANCE {key} {recorded.get(key)} != {value}"
                     )
     problems.extend(_check_generated_manifest())
+    problems.extend(_check_generated_tracked())
     if problems:
         for problem in problems:
             print(f"FAIL: {problem}", file=sys.stderr)
@@ -232,6 +233,31 @@ def _check_generated_manifest() -> list[str]:
         elif sha256(path) != expected:
             problems.append(f"generated artifact is stale: {relative}")
     return problems
+
+
+def _check_generated_tracked() -> list[str]:
+    """Fail when a contract-generated artifact is not tracked in git.
+
+    A gitignored generated artifact passes a check in a local worktree that
+    already ran the generators, but is absent from every fresh CI checkout, so
+    the drift gate silently degrades to checking nothing there. Tracked
+    generated files keep the gate meaningful in every clone.
+    """
+    try:
+        listing = subprocess.run(
+            ["git", "ls-files", "-z", "--", *GENERATED_FILES],
+            cwd=ROOT,
+            capture_output=True,
+            check=True,
+        ).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError) as error:
+        return [f"cannot verify generated artifacts are tracked in git: {error}"]
+    tracked = set(filter(None, listing.split("\0")))
+    return [
+        f"generated artifact is not tracked in git (CI checkouts will not contain it): {relative}"
+        for relative in GENERATED_FILES
+        if relative not in tracked
+    ]
 
 
 def write_generated_manifest() -> None:

@@ -2,7 +2,9 @@ node_modules/
 .docusaurus/
 .cache-loader/
 build/
-src/generated/
+src/generated/*
+# Vendored OpenAPI reference is a contract consumer artifact and must be tracked.
+!src/generated/openapi-reference.json
 *.log
 .DS_Store
 .prechecks/

@@ -117,5 +117,52 @@ class GeneratedContractManifestTests(unittest.TestCase):
                 self.assertEqual(contracts._check_generated_manifest(), [])
 
 
+class GeneratedContractTrackingTests(unittest.TestCase):
+    def _git(self, root: Path, *args: str) -> None:
+        import subprocess
+
+        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+
+    def _seed_repo(self, root: Path) -> None:
+        self._git(root, "init", "-q")
+        self._git(root, "config", "user.email", "gate@example.invalid")
+        self._git(root, "config", "user.name", "Gate Tests")
+        (root / "seed.txt").write_text("seed\n")
+        self._git(root, "add", "seed.txt")
+        self._git(root, "commit", "-qm", "seed")
+
+    def test_untracked_generated_artifact_is_detected(self):
+        # A gitignored generated artifact passes local checks but is absent
+        # from CI checkouts; the tracking check must fail it.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._seed_repo(root)
+            (root / "generated.ts").write_text("built locally\n")
+            with mock.patch.object(contracts, "ROOT", root), mock.patch.object(
+                contracts, "GENERATED_FILES", ("generated.ts",)
+            ):
+                problems = contracts._check_generated_tracked()
+            self.assertEqual(len(problems), 1)
+            self.assertIn("not tracked in git", problems[0])
+            self.assertIn("generated.ts", problems[0])
+
+    def test_tracked_generated_artifact_passes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._seed_repo(root)
+            (root / "generated.ts").write_text("vendored\n")
+            self._git(root, "add", "generated.ts")
+            self._git(root, "commit", "-qm", "vendor generated artifact")
+            with mock.patch.object(contracts, "ROOT", root), mock.patch.object(
+                contracts, "GENERATED_FILES", ("generated.ts",)
+            ):
+                self.assertEqual(contracts._check_generated_tracked(), [])
+
+    def test_repository_generated_artifacts_are_tracked(self):
+        # Guards the real repository: every contract-generated consumer file
+        # must be committed so CI checkouts contain them.
+        self.assertEqual(contracts._check_generated_tracked(), [])
+
+
 if __name__ == "__main__":
     unittest.main()
