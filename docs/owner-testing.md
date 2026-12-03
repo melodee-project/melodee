@@ -18,9 +18,12 @@ twice (6/6 each). The composed data qualification in
 `design/evidence/independent-audit-remediation/REMEDIATION-103-DATA-QUALIFICATION.md`
 also covers synthetic ingestion, exact-byte reimport, shared-byte conflict,
 ranged playback, storage failure windows, export cancellation and a 30-minute
-mixed-load run. Follow the 100-file disposable-copy procedure below; do not use
-the owner's originals as storage, and stop on any identity, media or
-listener-state anomaly.
+mixed-load run. A fresh isolated worktree at the application revision was
+verified with `./scripts/dev configure`, `up`, `fixtures` and `verify`: **40/40
+checks passed**, including the browser bootstrap, synthetic ingestion, duplicate
+reimport, artwork, ranged streaming, CLI search and stop/start persistence.
+Follow the 100-file disposable-copy procedure below; do not use the owner's
+originals as storage, and stop on any identity, media or listener-state anomaly.
 
 ## Prerequisites
 
