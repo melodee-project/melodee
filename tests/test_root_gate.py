@@ -5,8 +5,10 @@ artifact produces a failing aggregate result instead of a silent pass. They do
 not run the full gate; they exercise the decision functions directly.
 """
 
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import sys
 import tempfile
@@ -84,6 +86,43 @@ class RootLintGateTests(unittest.TestCase):
                          "auth-ui/tests/integration/run.sh", "admin-ui/tests/integration/run.sh"):
             self.assertIn(expected, targets)
         self.assertEqual(len(targets), len(set(targets)))
+
+
+class UnitTestSuiteTests(unittest.TestCase):
+    """A passing suite must print one summary line, never the transcript.
+
+    Negative-path tests emit real "FAIL: ..." gate messages while passing;
+    streamed inline they read as a failing gate.
+    """
+
+    def setUp(self):
+        self.gate = load_root_gate()
+
+    @staticmethod
+    def _completed(returncode):
+        stderr = ("test_a (t) ... ok\n" if returncode == 0 else "test_a (t) ... FAIL\n") \
+            + f"Ran 2 tests in 0.1s\n\n{'OK' if returncode == 0 else 'FAILED (failures=1)'}\n"
+        return SimpleNamespace(returncode=returncode, stdout="", stderr=stderr)
+
+    def test_passing_suite_reports_only_a_summary(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(self.gate.subprocess, "run",
+                               return_value=self._completed(0)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(self.gate.unit_test_suite(), 0)
+        printed = out.getvalue() + err.getvalue()
+        self.assertIn("PASS: distribution unit tests (2 tests).", printed)
+        self.assertNotIn("FAIL", printed)
+
+    def test_failing_suite_dumps_the_transcript(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(self.gate.subprocess, "run",
+                               return_value=self._completed(1)), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(self.gate.unit_test_suite(), 1)
+        printed = out.getvalue() + err.getvalue()
+        self.assertIn("test_a (t) ... FAIL", printed)
+        self.assertIn("FAIL: distribution unit tests.", printed)
 
 
 class SecretScanTests(unittest.TestCase):

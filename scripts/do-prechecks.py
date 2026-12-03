@@ -147,10 +147,29 @@ def secret_scan() -> int:
     return 0
 
 
+def unit_test_suite() -> int:
+    """Run the distribution unit tests, then report one summary line.
+
+    Negative-path tests deliberately drive the gate's failure branches, so
+    they emit genuine-looking "FAIL: ..." gate messages while still passing
+    ("... ok"). Streamed inline those read as a failing gate; capture the
+    transcript and only dump it verbatim when the suite actually fails.
+    """
+    completed = subprocess.run(
+        [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"],
+        cwd=ROOT, capture_output=True, text=True)
+    if completed.returncode != 0:
+        sys.stdout.write(completed.stdout + completed.stderr)
+        print("FAIL: distribution unit tests.", file=sys.stderr)
+        return 1
+    match = re.search(r"^Ran (\d+) tests", completed.stderr, re.MULTILINE)
+    print(f"PASS: distribution unit tests ({match.group(1) if match else 'all'} tests).")
+    return 0
+
+
 def root_checks(args: argparse.Namespace) -> int:
     system.read_lock()
-    if subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"],
-                      cwd=ROOT).returncode != 0:
+    if unit_test_suite() != 0:
         return 1
     if lint_checks() != 0:
         return 1
@@ -286,6 +305,9 @@ def component_checks(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
+    # Line-buffer our own prints so they stay ordered against the child
+    # processes' direct writes even when this gate's output is piped (CI logs).
+    sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--require-compose', action='store_true')
     parser.add_argument('--require-nginx', action='store_true')
