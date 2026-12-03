@@ -183,7 +183,11 @@ def stage_http() -> None:
 
 def stage_bootstrap() -> str:
     print("\n==> Administrator bootstrap and browser authentication")
-    completed = compose("run", "--rm", "api", "bootstrap", "--reset", "--name", "Administrator",
+    values = read_env()
+    admin_url = (f"postgres://melodee:{values['MELODEE_DB_PASSWORD']}"
+                 "@postgres:5432/melodee")
+    completed = compose("run", "--rm", "-e", f"MELODEE_DATABASE_URL={admin_url}",
+                        "api", "bootstrap", "--reset", "--name", "Administrator",
                         check=False)
     output = completed.stdout + completed.stderr
     if completed.returncode != 0:
