@@ -4,8 +4,8 @@ This procedure is for isolated testing with a small, disposable copy of music
 files. It is **not** a production installation. Original music must stay outside
 Melodee's writable storage.
 
-Tested source revision: `99e3880cb6dbbb6d05aea01b3477f6417f67f9f5` on `work/audit-remediation-102`
-(OpenAPI 1.1.0, SHA-256
+Tested application revision: `99e3880cb6dbbb6d05aea01b3477f6417f67f9f5` on
+`work/audit-remediation-102` (OpenAPI 1.1.0, SHA-256
 `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`).
 The branch is not merged, pushed or released.
 
@@ -23,7 +23,7 @@ The branch is not merged, pushed or released.
 Use a separate Git worktree so an existing development stack is untouched:
 
 ```sh
-git -C /path/to/melodee worktree add ../melodee-owner-test 99e3880cb6dbbb6d05aea01b3477f6417f67f9f5
+git -C /path/to/melodee worktree add ../melodee-owner-test 325aa67efdb8773254b9c30d606879057c373d29
 cd ../melodee-owner-test
 ```
 
