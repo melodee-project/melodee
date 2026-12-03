@@ -48,9 +48,9 @@ class ScriptCompileSweep(unittest.TestCase):
         # dev_verify.py does `import dev`; the scripts directory must be importable.
         sys.path.insert(0, str(SCRIPTS))
         try:
-            import dev_verify  # noqa: F401
-
-            import dev  # noqa: F401
+            for name in ('dev', 'dev_verify'):
+                with mock.patch.object(sys, 'argv', [name]):
+                    importlib.import_module(name)
         finally:
             sys.path.remove(str(SCRIPTS))
 
