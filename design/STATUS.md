@@ -1,107 +1,91 @@
-# Status — owner-testing blockers corrective pass
+# Status — owner-testing remediation (branch `work/audit-remediation-102`)
 
-**Outcome: an uncommitted corrective working tree on top of the reviewed
-`04a0956` source. The two material owner-testing blockers identified by the second
-independent acceptance review are corrected and locally verified. Nothing is
-committed, published, released or production-qualified, and this pass is not an
-independent re-acceptance.** The distribution lock remains `starter`; every image
-pin in `versions.lock.json` is still `null`.
+**Outcome: a committed, locally verified remediation candidate. This is not an
+independent acceptance, a merge, a publication or a production qualification.**
+The distribution lock remains `starter`; every image pin in `versions.lock.json`
+is still `null`. Branch integration readiness and the remaining external
+qualification are recorded in the private execution evidence
+(`REMEDIATION-RESULTS.md`, `FINAL-CANDIDATE.md`, `REMAINING-WORK.md`).
 
-## Current source identity (2026-12-02)
+## Current source identity
 
-- Branch: `work/audit-remediation-102` (unchanged)
-- Reviewed base HEAD: `04a0956a6833a07be508c7db88e048b72da2ff79`
-- Working tree: **dirty and uncommitted** on top of that commit. The exact changed
-  file list, per-file SHA-256, diff digest, OpenAPI digest, lockfile hashes,
-  toolchain and tested candidate identity are recorded in
-  [`evidence/owner-testing-blockers/SOURCE-IDENTITY.json`](evidence/owner-testing-blockers/SOURCE-IDENTITY.json).
-- Product version `1.0.0`; API version `1.1.0`; OpenAPI 1.1.0, SHA-256
-  `f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`.
-- Migration set unchanged: 68 forward migrations through
-  `0075_shared_media_identity.sql`.
+- Branch: `work/audit-remediation-102` (not merged, not pushed).
+- Consolidated baseline: `main` = tag `v1.0.0` =
+  `6aec18c46a412a7ece6017c5ca7de8226b779757` (unchanged by this round).
+- Round started at `add7e2fc44a162947bd3c52f06ebf877f6dfef90` (tree
+  `71d8c853c6a84bbea5b2668b79fe392c92cd1c1e`, clean).
+- Product version `1.0.0`; API `1.1.0`; Admin UI/Auth UI `2026.11.0-rc.0`; CLI
+  `2026.11.0-rc.1`.
+- OpenAPI 3.1, version `1.1.0`, SHA-256
+  `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`
+  (176 paths / 201 operations / 247 schemas).
+- Migrations: 68 forward files, applied max version 75.
 
-## Second independent review and this corrective pass
+## What this round corrected
 
-The follow-up review
-(`kimi-followup-20261202T185857Z`, base `04a0956`) accepted 82 of 102 original
-actions, left 19 unaccepted and one externally blocked, and classified four fixes
-as incorrect. It identified two material blockers for importing a copied music
-collection:
+- **CONTRACT:** one root regeneration entry point (`make contracts-generate`)
+  regenerates every consumer; Admin UI validators and design evidence are current;
+  `Search.nextCursors` and TrackDetail response guarantees are required again
+  because the runtime always serializes them.
+- **REAL STACK:** the four failing browser scenarios are fixed; the suite is a
+  mandatory CI job; the three 500,000-Track scale scenarios execute and pass.
+- **DATABASE:** independently generated bootstrap and application secrets;
+  `melodee_app` is a restricted, non-owner runtime role; migrations and operator
+  initialisation use the bootstrap credential in one-shot containers; an
+  idempotent transition exists for existing installations.
+- **GATES:** Ruff and ShellCheck are mandatory in the root gate; generated consumer
+  drift fails without Node; advisory retrieval retries only transient failures.
+- **SESSION:** stale rotations that complete after invalidation are not recorded;
+  Admin and Auth share the byte-identical protocol; cross-tab sign-out is covered
+  in a real browser.
+- **DATA:** the 7,500-request 550,000-Track mixed workload completed with zero
+  failures and statistics matching persisted state; canonical identity, worker
+  fencing, storage and the explicit 550,000-row export pass their suites.
 
-1. **DATA-02 / DATA-11:** after an approved distinct Track shared verified bytes,
-   a third equivalent import returned `ingest.identity_ambiguous` with zero reuse
-   and zero membership.
-2. **DATA-08 / KF-02:** a stale `MoveHandler` committed quarantine and audit state
-   after its owner epoch was replaced, and a heartbeat/job-row lock self-deadlock
-   stalled a full-gate ingestion test for over nine minutes.
-
-This pass corrects those two areas only:
-
-- **Identity:** the resolver selects the unique semantically compatible digest
-  owner independently of unrelated owners, keeps conflict review when no
-  compatible owner exists, and keeps ambiguity only for multiple compatible
-  owners. Migration 0075 and the shared-object model are preserved. A resolved
-  conflict review can now be applied by re-running the originating succeeded
-  ingest job (the retry path also no longer collides with the original attempt
-  number).
-- **Worker safety:** a reusable attempt fence locks and verifies the job row inside
-  the transaction that commits each protected effect (catalog, membership,
-  quarantine + audit, move switch, committed effect, quality/genre/fingerprint/
-  milestones, progress, audit, reports, import batches, normalize output).
-  Lease renewal runs in a dedicated bounded task, so it cannot stop the handler
-  from being polled; same-claim terminal completion is distinguished from a real
-  retry. Grace-window success, cancellation, timeout, lease loss, recovery and
-  shutdown are preserved.
-- **Dependencies:** yanked `sha2 0.11.2` → `0.11.3` and
-  `pin-project-lite 0.2.18` → `0.2.19`; advisories pass without disabling checks or
-  adding exceptions.
-
-## Verification executed on this working tree
+## Verification executed on this candidate
 
 | Check | Actual result |
 |---|---|
-| Full API quality gate on disposable PostgreSQL | **PASS**, 35/35 checks, 0 failed, 0 skipped, 0 warnings |
-| `suite:ingest` | **36/36 passed** (includes the formerly deadlocked production handler) |
-| `suite:database` | **86 passed, 1 skipped** (includes grace-window, retry and lease fencing) |
-| Reviewer's DATA-02 harness on corrected source | **PASS**, `actualRequirementMet=true` |
-| Reviewer's DATA-08 stale-worker harness | **PASS**, lifecycle `available`, 0 audit rows |
-| Deterministic heartbeat/job-row lock regression | **PASS** |
-| Composed disposable first run | **PASS**, 40/40 checks on the corrected images |
-| Composed owner-testing rehearsal (`scripts/owner_testing_rehearsal.py`) | **PASS**, 79/79 checks |
-| Dependency advisory check | **PASS**, no known advisories |
+| API full gate on disposable PostgreSQL | **PASS 35/35**, 0 failed, 0 skipped |
+| API `ingest` suite | **36/36 passed** |
+| API `database` suite | **86 passed, 1 skipped**; explicit 550K-row export PASS 38.4 s |
+| API `security` / `api_v1` / `storage` / `media` / `jobs_flow` | 8/8, 92/92, 20/20, 6/6, 5/5 |
+| Admin UI full gate | **PASS** (12/12 checks; 113 unit, 36 fixture e2e) |
+| Admin UI real-stack browser suite | **17 passed, 0 failed** |
+| Admin UI 500,000-Track scale suite | **3/3 passed** |
+| Auth UI full gate | **PASS** |
+| Auth UI real-stack authentication suite | see `FINAL-CANDIDATE.md` |
+| CLI full gate | **PASS 17/17** |
+| Root distribution gate | **PASS** (Compose interpolation, lint, contracts, versions) |
+| Edge routing | **9/9 passed** in a disposable nginx 1.26.3/OpenSSL container |
+| Contract regeneration | exit 0; second run produces no tracked changes |
+| Composed first run (restricted role) | **40/40 checks** |
+| Backup → destroy → restore into fresh installation | **PASS**, media/artwork byte-identical, listener state exact |
+| Baseline-to-candidate upgrade / interrupted migration | **PASS** |
+| 7,500-request / 550,000-Track mixed probe | **7,500/7,500 HTTP 200**, 0 failures, statistics match persisted state |
+| Dependency advisories | API PASS, CLI PASS; no yanked crate remains |
 
-Evidence package:
-[`evidence/owner-testing-blockers/`](evidence/owner-testing-blockers/README.md).
+These are local deterministic and disposable-stack results. They are not
+independent acceptance, real-corpus or NAS qualification, live-provider
+qualification, off-host recovery or sustained endurance evidence.
 
-These are local deterministic gates and a disposable composed journey. They are
-not independent acceptance, a real-corpus run, NAS qualification, provider
-qualification, off-host recovery or sustained-scale evidence.
+## Still not qualified (external or owner-controlled)
 
-## Still not qualified
+- Independent re-acceptance of this round's implementation evidence.
+- Real owner-media performance, actual NAS/NFS behaviour and the 24-hour
+  endurance requirement (only a bounded local run is claimed).
+- Native ARM64 runtime, published immutable multi-architecture images and
+  genuinely off-host recovery.
+- Physical/synchronized WebAuthn and live Google credentials.
+- Human assistive-technology acceptance.
+- Explicit owner acceptance of any broader delegation policy than the recorded
+  conservative SEC-03 policy.
+- PROD-35 private vulnerability reporting if the repository setting remains
+  disabled (no GitHub setting was changed).
 
-- **Independent re-acceptance** of this corrective pass (the evidence is the
-  implementing agent's; the independent reviewer has not retested it).
-- **SEC-07:** delayed/lost cross-app refresh can still force reauthentication; the
-  replay/revocation defense is intact but product recovery is not fixed here.
-- **PROD-07 / NEW-02:** `AutomationScope` values rejected by the real baseline Auth
-  UI validator; the 1.1.0 compatibility claim remains unsupportable under the
-  repository policy.
-- **DATA-25:** large-state import remains capped (20,000 items) with per-item
-  resolution; no segmented large-import workflow.
-- **DATA-27/DATA-28/DATA-17:** representative real-media capacity, the nine
-  independent mixed-probe statistics failures, 24-hour endurance and NAS/NFS
-  profiles remain unqualified.
-- **PROD-13/PROD-14/PROD-19:** published multi-architecture digests, clean-host
-  artifact-only install, off-host protected recovery and representative RTO/RPO.
-- **SEC-32/PROD-15/PROD-10:** live Google OIDC/physical WebAuthn, live provider
-  smokes and human assistive-technology qualification.
-- **SEC-03:** the conservative interactive-only account/storage/diagnostics policy
-  still requires an explicit owner decision.
-- **Platform:** ARM64 was not executed.
-
-**Do not describe this branch as merge-ready or release-ready.** The milestone
-that this pass supports is narrowly scoped, isolated local testing with a small
-copied collection and disposable/synthetic fixtures first.
+**Do not describe this branch as merge-ready or release-ready without reading the
+private final-candidate and remaining-work records.** Isolated small-collection
+testing with synthetic fixtures and disposable copies is the supported milestone.
 
 ## Historical sections
 

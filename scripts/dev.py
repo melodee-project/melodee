@@ -448,10 +448,58 @@ def wait_for(url: str, *, timeout: int = 120, expect: int = 200) -> None:
     fail(f"{url} did not return HTTP {expect} within {timeout}s", "inspect `./scripts/dev logs api`")
 
 
+def ensure_app_credential() -> None:
+    """Make the developer stack use the same restricted role as the composed product.
+
+    An existing dev.env (or database) predates credential separation. Add an
+    independent application secret and, when PostgreSQL is already running,
+    create/update the role without deleting data or printing either secret.
+    """
+    values = read_env()
+    if not values:
+        return
+    password = values.get("MELODEE_APP_DB_PASSWORD")
+    if not password:
+        password = secrets.token_hex(32)
+        values["MELODEE_APP_DB_PASSWORD"] = password
+        write_private(ENV_FILE, "".join(f"{key}={value}\n" for key, value in values.items()))
+        out("added an independent application database credential to dev.env")
+    running = compose("ps", "--status", "running", "--services", capture=True,
+                      check=False).stdout
+    if "postgres" not in running.split():
+        return
+    sql = f"""
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'melodee_app') THEN
+    CREATE ROLE melodee_app LOGIN;
+  END IF;
+END
+$$;
+ALTER ROLE melodee_app WITH LOGIN PASSWORD '{password}'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+REVOKE ALL ON DATABASE melodee FROM melodee_app;
+GRANT CONNECT, TEMPORARY ON DATABASE melodee TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO melodee_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO melodee_app;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO melodee_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO melodee_app;
+"""
+    compose("exec", "-T", "postgres", "psql", "-U", "melodee", "-d", "melodee",
+            "-v", "ON_ERROR_STOP=1", "-c", sql, capture=True)
+
+
 def up(no_build: bool = False) -> None:
     require_ports()
     if not ENV_FILE.exists():
         configure()
+    ensure_app_credential()
     if not no_build:
         present = existing_images()
         missing = [component for component in SERVICES if component not in present]
@@ -526,6 +574,7 @@ def stop() -> None:
 
 
 def start() -> None:
+    ensure_app_credential()
     compose("start")
     status()
 

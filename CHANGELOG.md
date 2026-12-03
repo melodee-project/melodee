@@ -1,10 +1,51 @@
 # Changelog
 
+## Unreleased — independent-review closure and integrated acceptance (2026-12-02)
+
+Committed on `work/audit-remediation-102`; not merged, pushed, published or
+production-qualified. This round closes the third independent review's three
+defects and reconciles the preceding corrective pass.
+
+- **Contract:** add the advertised Admin UI `contract:generate:responses` and
+  `contract:generate:matrix` scripts and a single root regeneration entry point
+  (`make contracts-generate`) covering every consumer, including the website and
+  the API administrative operation inventory. Regenerate every tracked artifact.
+  Restore `Search.nextCursors` and the TrackDetail credits/memberships/revision
+  required guarantees because the runtime always serializes them. The candidate
+  contract remains OpenAPI 1.1.0, SHA-256
+  `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`.
+- **Real stack:** the four failing Admin UI browser scenarios are corrected; the
+  contract-version check verifies agreement with the served artifact instead of a
+  frozen literal. Real-stack browser and 500,000-Track scale suites are mandatory
+  CI jobs and pass locally (17/17 and 3/3).
+- **Database:** independent `MELODEE_DB_PASSWORD` and
+  `MELODEE_APP_DB_PASSWORD`; the API runs as a restricted `melodee_app` role with
+  no superuser, role/database creation, replication, bypass-RLS or schema
+  ownership. Migrations, storage registration and bootstrap use the bootstrap
+  credential in one-shot operator containers. An idempotent credential transition
+  covers existing installations.
+- **Gates:** Ruff and ShellCheck are mandatory in the root gate, generated
+  consumer drift fails the root contract gate, and advisory retrieval retries
+  only transient failures (three attempts maximum). The nine edge-routing tests
+  pass in a disposable nginx/OpenSSL container.
+- **Session:** a refresh that completes after logout/revocation/expiry is not
+  recorded as a fresh rotation; Admin and Auth share the same protocol; a
+  two-tab real-browser sign-out test passes.
+- **Data:** canonical identity, worker fencing, storage and export suites pass;
+  the explicit 550,000-row export completes in 38.4 s; the 7,500-request
+  550,000-Track mixed workload completes with zero failed requests and statistics
+  that match persisted state.
+- **Verification:** API gate 35/35, Admin UI gate PASS, Auth UI gate PASS, CLI
+  17/17, root distribution gate PASS, composed first run 40/40, backup/restore and
+  baseline-to-candidate upgrade PASS. Independent re-acceptance and the external
+  qualifications listed in `design/STATUS.md` remain outstanding.
+
 ## Unreleased — owner-testing blockers corrective pass (2026-12-02)
 
 Targeted correction of the two material defects in the second independent
-acceptance review (`kimi-followup-20261202T185857Z`, base `04a0956`). Uncommitted,
-unpublished and **not** merge- or release-ready.
+acceptance review (`kimi-followup-20261202T185857Z`, base `04a0956`). Committed on
+the remediation branch and superseded by the round above; unpublished and **not**
+merge- or release-ready.
 
 - **DATA-02 / DATA-11 — canonical identity:** select the unique semantically
   compatible digest owner independently of unrelated owners; keep conflict review

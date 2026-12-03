@@ -15095,10 +15095,10 @@ async fn published_contract_documents_search_and_session_shapes() {
         .expect("search required");
     assert!(search_required.iter().any(|value| value == "nextCursors"));
     // Track detail always returns credits, memberships, truncation and revision.
-    let track_detail_required = document["components"]["schemas"]["TrackDetail"]["allOf"][1]
-        ["required"]
-        .as_array()
-        .expect("TrackDetail required");
+    let track_detail_required =
+        document["components"]["schemas"]["TrackDetail"]["allOf"][1]["required"]
+            .as_array()
+            .expect("TrackDetail required");
     for field in [
         "credits",
         "genres",
