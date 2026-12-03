@@ -54,6 +54,7 @@ class Recorder:
         self.lock = threading.Lock()
         self.latencies: dict[str, list[float]] = defaultdict(list)
         self.failures: dict[str, int] = defaultdict(int)
+        self.admission_rejections: dict[str, int] = defaultdict(int)
         self.notes: list[str] = []
 
     def record(self, operation: str, ok: bool, milliseconds: float, note: str = '') -> None:
@@ -158,7 +159,13 @@ class Endurance:
                     '-metadata',
                     f'artist=Endurance Artist {round_number}',
                     '-metadata',
+                    f'album_artist=Endurance Artist {round_number}',
+                    '-metadata',
                     f'album=Endurance Album {round_number}',
+                    '-metadata',
+                    'date=2024',
+                    '-metadata',
+                    'genre=Test',
                     '-metadata',
                     f'track={index}',
                     '-c:a',
@@ -307,7 +314,7 @@ class Endurance:
         return False, f'HTTP {status}: {str(body)[:120]}'
 
     def worker(self) -> None:
-        operations = ['search', 'stats', 'principal', 'sessions', 'history', 'playlists', 'mql', 'stream', 'play']
+        operations = ['search', 'stats', 'history', 'playlists', 'mql', 'stream', 'play']
         client_local = random.Random()
         while not self.stop.is_set():
             for name in operations:
@@ -318,6 +325,27 @@ class Endurance:
             time.sleep(client_local.uniform(0.2, 0.5))
 
     # -- periodic tasks ----------------------------------------------------
+    def auth_loop(self) -> None:
+        """Exercise session authentication below the edge's 120 r/min ceiling."""
+        client = self.new_client()
+        names = ['principal', 'sessions']
+        index = 0
+        while not self.stop.wait(2.0):
+            name = names[index % len(names)]
+            index += 1
+            started = time.monotonic()
+            path = '/api/v1/auth/principal' if name == 'principal' else '/api/v1/auth/sessions'
+            try:
+                status, _ = client.json('GET', path)
+            except Exception as error:
+                self.recorder.record(name, False, (time.monotonic() - started) * 1000, str(error))
+                continue
+            if status == 429:
+                self.recorder.record_admission(name)
+            else:
+                self.recorder.record(name, status == 200, (time.monotonic() - started) * 1000)
+        client.close()
+
     def export_loop(self) -> None:
         while not self.stop.wait(120):
             started = time.monotonic()
@@ -376,9 +404,11 @@ class Endurance:
         export_thread = threading.Thread(target=self.export_loop, daemon=True)
         schedule_thread = threading.Thread(target=self.schedule_loop, daemon=True)
         ingest_thread = threading.Thread(target=self.ingest_loop, args=(1,), daemon=True)
+        auth_thread = threading.Thread(target=self.auth_loop, daemon=True)
         export_thread.start()
         schedule_thread.start()
         ingest_thread.start()
+        auth_thread.start()
         started = time.monotonic()
         deadline = started + self.duration
         while time.monotonic() < deadline:
@@ -398,6 +428,7 @@ class Endurance:
         export_thread.join(timeout=10)
         schedule_thread.join(timeout=10)
         ingest_thread.join(timeout=10)
+        auth_thread.join(timeout=10)
         loaded_seconds = round(time.monotonic() - started, 1)
         time.sleep(10)
         recovery_samples = []
@@ -465,8 +496,9 @@ def main() -> int:
     failed_exports = [item for item in report['exports'] if not item.get('verified')]
     failed_ingests = [item for item in report['ingests'] if item.get('state') not in {'completed', 'succeeded'}]
     summary = {
-        'requests': sum(item['requests'] for item in report['operations'].values()),
+        'requests': sum(item['requests'] for item in report['operations']['operations'].values()),
         'failures': report['failures'],
+        'admissionRejections': report.get('admissionRejections', 0),
         'exportFailures': len(failed_exports),
         'ingestFailures': len(failed_ingests),
         'recoveredAfterSeconds': report['recovery']['recoveredAfterSeconds'],

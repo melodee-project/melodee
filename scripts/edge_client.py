@@ -166,17 +166,17 @@ class EdgeClient:
         elif isinstance(body, bytes):
             payload = body
         last_error: Exception | None = None
-        for attempt in range(2):
+        for attempt in range(3):
             token = self.keeper.get()
             try:
                 status, data, response_headers, _ = self._request_once(token, method, path, payload, headers, timeout)
             except (http.client.RemoteDisconnected, ConnectionError, OSError) as error:
                 last_error = error
                 self.close()
-                if attempt == 0:
+                if attempt < 2:
                     continue
                 raise
-            if status == 401 and attempt == 0:
+            if status == 401 and attempt < 2:
                 self.close()
                 self.keeper.rotate(token)
                 continue
@@ -200,7 +200,7 @@ class EdgeClient:
 
     def stream(self, path: str, timeout: int = 120):
         """Open a fresh streaming response; the caller owns the returned pair."""
-        for attempt in range(2):
+        for attempt in range(3):
             token = self.keeper.get()
             connection = self._connect()
             connection.timeout = timeout
@@ -214,7 +214,7 @@ class EdgeClient:
                 },
             )
             response = connection.getresponse()
-            if response.status == 401 and attempt == 0:
+            if response.status == 401 and attempt < 2:
                 response.read()
                 connection.close()
                 self.keeper.rotate(token)

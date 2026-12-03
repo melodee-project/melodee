@@ -47,7 +47,7 @@ Manifest: `dev/qualification/q102-final103/candidate.json` on the host.
 | DATA-17/DATA-08 failure windows | **PASS 10/10 + recoveries** |
 | DATA-25 composed export cancellation | **PASS**; recovery 3.4 s of 60 s |
 | DATA-27 40K/150K/550K matrix | **PASS**; no failures |
-| DATA-28 30-minute composed endurance | see `REMEDIATION-103-RESULTS.md` |
+| DATA-28 30-minute composed endurance | **PASS**: 24,531 requests, 0 failures, 29 per-minute samples, recovery 3.5 s |
 
 ## Verdicts
 

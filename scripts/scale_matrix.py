@@ -281,6 +281,12 @@ def main() -> int:
                 text=True,
                 check=True,
             ).stdout.strip(),
+            'applicationSourceCommit': subprocess.run(
+                ['git', '-C', str(ROOT), 'log', '-1', '--format=%H', '--', 'api'],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip(),
             'scope': 'synthetic_catalog_only',
             'postgres': {
                 'image': POSTGRES_IMAGE,

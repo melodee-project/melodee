@@ -131,24 +131,22 @@ catalogs, not media.
 
 | Benchmark | Tracks | Database | API RSS peak | PostgreSQL memory peak | Max connections | No failures |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| listener | 40,000 | 55.5 MB | 34.4 MiB | 134.5 MiB | 14 | yes |
-| listener | 150,000 | 158.9 MB | 75.4 MiB | 210.0 MiB | 6 | yes |
-| listener | 550,000 | 539.0 MB | 107.5 MiB | 290.0 MiB | 19* | yes |
-| search | 40,000 | 48.7 MB | 14.2 MiB | 179.1 MiB | 5 | yes |
-| search | 150,000 | 111.9 MB | 13.6 MiB | 182.7 MiB | 5 | yes |
-| search | 550,000 | 342.5 MB | 13.4 MiB | 182.5 MiB | 5 | yes |
-
-\* The sampler connection is included; the benchmark pool is 16.
+| listener | 40,000 | 55.6 MB | 32.4 MiB | 143.3 MiB | 14 | yes |
+| listener | 150,000 | 158.8 MB | 78.1 MiB | 242.2 MiB | 13 | yes |
+| listener | 550,000 | 538.4 MB | 148.3 MiB | 364.4 MiB | 16 | yes |
+| search | 40,000 | 48.6 MB | 14.4 MiB | 241.9 MiB | 10 | yes |
+| search | 150,000 | 112.0 MB | 15.0 MiB | 230.0 MiB | 5 | yes |
+| search | 550,000 | 341.8 MB | 14.5 MiB | 238.5 MiB | 5 | yes |
 
 Representative listener p50/p95 latency (ms):
 
 | Operation | 40K | 150K | 550K |
 | --- | --- | --- | --- |
-| search (`subsonic_search3`) | 10.0 / 12.0 | 16.7 / 19.5 | 158.2 / 202.8 |
-| random playback | 13.0 / 16.1 | 33.3 / 42.0 | 101.1 / 108.5 |
-| charts 365d (reporting) | 192.4 / 201.7 | 671.3 / 704.9 | 1,721.8 / 1,865.8 |
-| whole-state export | 1.4 / 1.8 | 1.4 / 3.2 | 1.5 / 1.8 |
-| MQL favorite | 2.7 / 3.4 | 7.1 / 8.6 | 29.2 / 29.9 |
+| search (`subsonic_search3`) | 10.1 / 12.5 | 17.0 / 19.3 | 147.8 / 186.9 |
+| random playback | 12.9 / 14.6 | 33.3 / 42.7 | 102.3 / 116.2 |
+| charts 365d (reporting) | 186.8 / 198.2 | 629.9 / 695.7 | 2,392.4 / 2,496.4 |
+| whole-state export | 1.4 / 1.5 | 1.1 / 1.7 | 1.3 / 1.9 |
+| MQL favorite | 2.5 / 3.1 | 6.5 / 8.6 | 30.3 / 31.7 |
 
 All 80-request concurrent mixes returned zero failures; random-sample
 distribution checks reported zero duplicates. Evidence:
@@ -157,8 +155,31 @@ qualification are not claimed.
 
 ## DATA-28 — 30-minute composed mixed load
 
-**Pending final composed run; this section is filled from
-[`data28-composed-endurance.json`](../data28-composed-endurance.json).**
+Final composed run: 1,800.8 s, 29 resource samples (at least one per minute),
+**24,531 requests and zero request failures**. Six synthetic ingestions all
+succeeded (p50 2.31 s); 14 complete exports (30.5–31.3 MB, p50 482 ms, p95
+522 ms) all digest-verified; 29 scheduled-operation runs. Search p95 11.5 ms,
+history 8.5 ms, session principal 2.8 ms, sessions 2.7 ms, listening statistics
+378 ms, ranged playback 5.8 ms, play reporting 47 ms, MQL 53 ms, playlists
+5.4 ms. The deliberately separate authentication loop stayed below the edge's
+120 r/min ceiling (450 principal + 449 sessions requests, zero 429s).
+
+| Resource | Baseline | Sustained range | Post-load |
+| --- | ---: | ---: | ---: |
+| API RSS | 18.5 MiB | 18.5–19.6 MiB | 19.4 MiB |
+| API file descriptors | 17 | 15–20 | 14 |
+| API child processes | 1 | 1 | 1 |
+| API CPU | 0.06% | median 1.3%, max 25.4% | 0.0% |
+| PostgreSQL memory | 222.3 MiB | 203.2–236.6 MiB | 191.4 MiB |
+| PostgreSQL connections | 7 | 5–8 | 5 |
+| Idle-in-transaction | 0 | 0 | 0 |
+| Job queue depth | 0 | 0 | 0 |
+| Database size | 210.0 MB | 210.0–212.7 MB | 212.7 MB |
+
+Resources returned to the baseline range in **3.5 s** against a documented
+180 s bound. Evidence:
+[`data28-composed-endurance.json`](../data28-composed-endurance.json). This is a
+bounded local endurance run, **not** a 24-hour qualification.
 
 ## Remaining external qualification
 

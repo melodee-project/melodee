@@ -76,7 +76,8 @@ qualification are recorded in the private execution evidence
 | DATA-11 exact-byte activity | **PASS**: exact reimports hash/probe but do not decode, fingerprint or publish |
 | DATA-17/DATA-08 composed failure windows | **PASS 10/10 windows and recoveries**; two cleanup defects corrected |
 | DATA-25 composed export cancellation | **PASS**: 29.6 MB complete export, slow/abrupt clients, snapshot matched, recovery 3.4 s |
-| DATA-27 40K/150K/550K matrix | **PASS**: no failures; DB 55.5/158.9/539.0 MB (listener), API RSS 34/75/108 MiB |
+| DATA-27 40K/150K/550K matrix | **PASS**: no failures; DB 55.6/158.8/538.4 MB (listener), API RSS 32/78/148 MiB, PostgreSQL 143/242/364 MiB |
+| DATA-28 30-minute composed endurance | **PASS**: 24,531 requests, 0 failures, 0 admission rejections; 29 per-minute samples; recovery 3.5 s |
 | Root distribution gate | **PASS** (Compose interpolation, lint, contracts, versions) |
 | Edge routing | **9/9 passed** in a disposable nginx 1.26.3/OpenSSL container |
 | Contract regeneration | exit 0; second run produces no tracked changes |
