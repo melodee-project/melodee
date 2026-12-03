@@ -878,6 +878,53 @@ pub async fn mark_location_reclaimed(
     Ok(())
 }
 
+/// Every retired location of an asset whose object has not yet been removed.
+///
+/// A move commits the new reference before it removes the old object. If the
+/// removal is interrupted, the old generation stays `retired`/unreclaimed and a
+/// later move must be able to finish the cleanup safely. Returns
+/// `(generation, volume_id, relative_path)` in generation order.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn retired_locations(
+    pool: &PgPool,
+    asset: MediaAssetId,
+) -> Result<Vec<(i32, i64, String)>, StoreError> {
+    Ok(sqlx::query_as(
+        "SELECT generation, volume_id, relative_path FROM asset_location \
+         WHERE asset_id = $1 AND state = 'retired' AND reclaimed_at IS NULL \
+         ORDER BY generation",
+    )
+    .bind(asset.raw())
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Whether one of the asset's current (non-retired) generations still points at
+/// the same volume and relative path.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn current_location_matches(
+    pool: &PgPool,
+    asset: MediaAssetId,
+    volume_id: i64,
+    relative_path: &str,
+) -> Result<bool, StoreError> {
+    let row: (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM asset_location \
+         WHERE asset_id = $1 AND volume_id = $2 AND relative_path = $3 \
+           AND state IN ('published', 'verified'))",
+    )
+    .bind(asset.raw())
+    .bind(volume_id)
+    .bind(relative_path)
+    .fetch_one(pool)
+    .await?;
+    Ok(row.0)
+}
+
 /// Public identifier of a registered volume.
 ///
 /// # Errors

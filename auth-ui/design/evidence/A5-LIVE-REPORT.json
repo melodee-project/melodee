@@ -1,14 +1,14 @@
 {
   "schema": "melodee-auth-ui-google-integration/1",
-  "generatedAt": "2026-11-30T23:43:33.520Z",
-  "fixture": "disposable PostgreSQL 18, Mailpit, real API v1.0.0, real nginx HTTPS front door, Chromium 159",
-  "apiContract": "1.0.0",
-  "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
-  "upstreamApiCommit": "f77dba9ea1b85bece26cb72b19088f3f41087371",
+  "generatedAt": "2026-12-03T03:11:31.479Z",
+  "fixture": "disposable PostgreSQL 17.6, Mailpit, real API 1.1.0, real nginx HTTPS front door, Chromium 159",
+  "apiContract": "1.1.0",
+  "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
+  "upstreamApiCommit": "86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc",
   "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
   "upstreamCli": {
-    "commit": "aaaeb46",
-    "status": "CLI contract pin predates API 1.0.0 and rejects it; joint CLI test remains upstream work"
+    "commit": "86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc",
+    "status": "CLI vendors contract 1.1.0; joint CLI device-authorization verification remains separate work"
   },
   "node": "v22.23.1",
   "playwright": "Version 1.65.1",
@@ -16,7 +16,7 @@
   "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
   "provider": "controlled OpenID Connect fixture (not live Google)",
   "liveGoogleQualification": "NOT RUN",
-  "durationSeconds": 2.1,
+  "durationSeconds": 4.9,
   "checks": [
     {
       "id": "AC-35a",

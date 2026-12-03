@@ -3521,3 +3521,364 @@ async fn approved_conflict_review_allows_the_originating_ingest_job_to_be_re_run
 
     db.cleanup().await;
 }
+
+fn activity_scenario_marker(name: &str) {
+    if let Ok(path) = std::env::var("MELODEE_SCENARIO_FILE") {
+        std::fs::write(path, name).expect("scenario marker");
+    }
+}
+
+fn activity_work() -> serde_json::Value {
+    let work = melodee_api::metrics::WORK.snapshot();
+    serde_json::json!({
+        "discoveryOperations": work.discovery_operations,
+        "tagProbes": work.tag_probes,
+        "mediaProbes": work.media_probes,
+        "fullDecodes": work.full_decodes,
+        "decodeSkips": work.decode_skips,
+        "fingerprintOperations": work.fingerprint_operations,
+        "hashOperations": work.hash_operations,
+        "bytesHashed": work.bytes_hashed,
+        "existingObjectChecks": work.existing_object_checks,
+        "publications": work.publications,
+        "exactReuseDecisions": work.exact_reuse_decisions,
+        "conflictReviews": work.conflict_reviews,
+    })
+}
+
+fn activity_action(action: pipeline::TrackAction) -> &'static str {
+    match action {
+        pipeline::TrackAction::Published => "published",
+        pipeline::TrackAction::Reused => "reused",
+        pipeline::TrackAction::Review => "review",
+        pipeline::TrackAction::Rejected => "rejected",
+    }
+}
+
+async fn run_activity_scenario(
+    db: &TestDb,
+    space: &Space,
+    workspace: &WorkDir,
+    name: &str,
+    input: &pipeline::ReleaseInput,
+    now: Timestamp,
+    scenarios: &mut Vec<serde_json::Value>,
+) -> pipeline::ReleaseReport {
+    activity_scenario_marker(name);
+    melodee_api::metrics::WORK.reset();
+    let started = std::time::Instant::now();
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        input,
+        workspace,
+        now,
+    )
+    .await
+    .expect("activity scenario ingest");
+    let elapsed_ms = started.elapsed().as_millis();
+    let work = activity_work();
+    scenarios.push(serde_json::json!({
+        "scenario": name,
+        "elapsedMs": elapsed_ms,
+        "sourceByteSize": input.tracks.first().and_then(|track| std::fs::metadata(&track.source).ok()).map(|metadata| metadata.len()),
+        "reviews": report.reviews.len(),
+        "reviewReasons": report.reviews.iter().map(|review| review.reason.clone()).collect::<Vec<_>>(),
+        "effects": {
+            "tracksCreated": report.effects.tracks_created,
+            "tracksReused": report.effects.tracks_reused,
+            "assetsCreated": report.effects.assets_created,
+            "assetsReused": report.effects.assets_reused,
+            "membershipsAdded": report.effects.memberships_added,
+        },
+        "tracks": report.tracks.iter().map(|track| serde_json::json!({
+            "action": activity_action(track.action),
+            "track": track.track.as_ref().map(|track| track.public_id.to_hyphenated()),
+            "asset": track.asset_id.map(melodee_domain::MediaAssetId::raw),
+            "digest": track.digest,
+        })).collect::<Vec<_>>(),
+        "work": work,
+    }));
+    report
+}
+
+/// Emit one JSON record per DATA-11 scenario with the application's own work
+/// counters. Run through `scripts/reimport_probe.py`, which also prepends a
+/// logging `ffmpeg`/`ffprobe`/`fpcalc` PATH shim so the emitted counters can be
+/// cross-checked against real child-process activity.
+#[tokio::test]
+#[ignore = "single-process counter sampling; run via scripts/reimport_probe.py"]
+#[allow(clippy::too_many_lines)]
+async fn exact_byte_reimport_activity_report() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "reimport-activity").await;
+    let workspace = WorkDir::create("reimport-activity").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = Space::tagged_mp3(
+        &space.root,
+        "activity.mp3",
+        440,
+        &[
+            ("title", "Shared Recording"),
+            ("artist", "Probe Artist One"),
+            ("album", "Probe Activity Album"),
+        ],
+    );
+    let mut scenarios: Vec<serde_json::Value> = Vec::new();
+
+    // 1. Initial ingestion of preserved MP3 bytes.
+    let initial = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "initial_ingestion",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(initial.effects.tracks_created, 1);
+    assert_eq!(initial.effects.assets_created, 1);
+    let first_track = initial.tracks[0].track.clone().expect("first track");
+
+    // 2. Equivalent exact-byte reimport: the stored verified facts must let the
+    // pipeline probe without a decode and reuse the published object.
+    let reimport = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "equivalent_exact_byte_reimport",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(reimport.effects.tracks_reused, 1);
+    assert_eq!(reimport.effects.assets_reused, 1);
+    assert_eq!(reimport.effects.memberships_added, 0);
+    assert_eq!(
+        reimport.tracks[0].track.as_ref().expect("track").id,
+        first_track.id
+    );
+
+    // 3. Shared bytes under a different canonical identity: conflict review,
+    // never a silent second owner.
+    let conflict_operation = OperationId::generate();
+    let conflict = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "shared_byte_conflict",
+        &artist_release(
+            conflict_operation,
+            "Probe Conflict Album",
+            "Probe Artist Two",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(conflict.reviews.len(), 1);
+    assert_eq!(conflict.reviews[0].reason, "ingest.identity_conflict");
+
+    // 4. Approved conflict resolution creates a distinct Track that shares the
+    // verified physical object.
+    approve_distinct_review(&db, conflict_operation).await;
+    let approved = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "approved_conflict_resolution",
+        &artist_release(
+            conflict_operation,
+            "Probe Conflict Album",
+            "Probe Artist Two",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(approved.effects.tracks_created, 1);
+    // A distinct canonical Track gets its own asset row, but the physical object
+    // is shared: the publish boundary reuses the verified bytes.
+    assert_eq!(approved.effects.assets_created, 1);
+    assert_eq!(approved.effects.assets_reused, 0);
+    let second_track = approved.tracks[0].track.clone().expect("second track");
+    assert_ne!(first_track.id, second_track.id);
+
+    // 5. Subsequent equivalent reimport converges on the resolved Track.
+    let subsequent = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "subsequent_equivalent_reimport",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Conflict Album",
+            "Probe Artist Two",
+            &tone,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(subsequent.effects.tracks_reused, 1);
+    assert_eq!(subsequent.effects.memberships_added, 0);
+    assert_eq!(
+        subsequent.tracks[0].track.as_ref().expect("track").id,
+        second_track.id
+    );
+
+    // 6. Retagged media is different bytes: it must be fully re-inspected and
+    // published instead of being skipped on identity alone.
+    activity_scenario_marker("retag_generation");
+    let retagged = Space::tagged_mp3(
+        &space.root,
+        "activity.mp3",
+        440,
+        &[
+            ("title", "Shared Recording"),
+            ("artist", "Probe Artist One"),
+            ("album", "Probe Activity Album"),
+            ("comment", "retagged"),
+        ],
+    );
+    let retag = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "retagged_media",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &retagged,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(retag.effects.tracks_reused, 1);
+    assert_eq!(retag.effects.assets_created, 1);
+
+    // 7. Modified audio is different bytes and content: full verification again.
+    activity_scenario_marker("modified_generation");
+    let modified = Space::tagged_mp3(
+        &space.root,
+        "activity.mp3",
+        660,
+        &[
+            ("title", "Shared Recording"),
+            ("artist", "Probe Artist One"),
+            ("album", "Probe Activity Album"),
+        ],
+    );
+    let modify = run_activity_scenario(
+        &db,
+        &space,
+        &workspace,
+        "modified_media",
+        &artist_release(
+            OperationId::generate(),
+            "Probe Activity Album",
+            "Probe Artist One",
+            &modified,
+        ),
+        now,
+        &mut scenarios,
+    )
+    .await;
+    assert_eq!(modify.effects.tracks_reused, 1);
+    assert_eq!(modify.effects.assets_created, 1);
+
+    // Physical verification: every referenced object exists, its bytes match the
+    // recorded digest and size, and the shared-byte conflict has exactly one
+    // physical object referenced by both canonical Tracks.
+    let assets: Vec<(sqlx::types::Uuid, String, i64, String)> = sqlx::query_as(
+        "SELECT a.public_id, a.content_digest, a.byte_size, l.relative_path \
+         FROM media_asset a JOIN asset_location l ON l.asset_id = a.id \
+         WHERE a.lifecycle_state <> 'reclaimed' ORDER BY a.id",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("assets");
+    let mut verified = Vec::new();
+    for (public_id, digest, byte_size, relative) in &assets {
+        let path = space.root.join(relative);
+        let actual_digest = melodee_api::media::digest_of(&path).expect("object digest");
+        let actual_size = i64::try_from(std::fs::metadata(&path).expect("object metadata").len())
+            .unwrap_or(i64::MAX);
+        assert_eq!(
+            &actual_digest, digest,
+            "physical bytes must match the asset"
+        );
+        assert_eq!(
+            actual_size, *byte_size,
+            "physical size must match the asset"
+        );
+        verified.push(serde_json::json!({
+            "publicId": public_id.hyphenated().to_string(),
+            "digest": digest,
+            "byteSize": byte_size,
+            "relativePath": relative,
+        }));
+    }
+    let first_asset = initial.tracks[0].asset_id.expect("first asset");
+    let second_asset = approved.tracks[0].asset_id.expect("second asset");
+    let first_relative: String =
+        sqlx::query_scalar("SELECT relative_path FROM asset_location WHERE asset_id = $1")
+            .bind(first_asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("first location");
+    let second_relative: String =
+        sqlx::query_scalar("SELECT relative_path FROM asset_location WHERE asset_id = $1")
+            .bind(second_asset.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("second location");
+    assert_eq!(
+        first_relative, second_relative,
+        "shared bytes must be one physical object"
+    );
+    let track_count: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+
+    let report = serde_json::json!({
+        "schema": "melodee-data11-reimport-activity/1",
+        "trackCount": track_count,
+        "assetRows": assets.len(),
+        "distinctPhysicalObjects": {
+            "paths": assets.iter().map(|(_, _, _, relative)| relative.clone()).collect::<Vec<_>>(),
+        },
+        "sharedObject": {
+            "relativePath": first_relative,
+            "trackOwners": 2,
+        },
+        "verifiedObjects": verified,
+        "scenarios": scenarios,
+    });
+    println!("MELODEE_WORK_REPORT_BEGIN");
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&report).expect("report json")
+    );
+    println!("MELODEE_WORK_REPORT_END");
+    db.cleanup().await;
+}

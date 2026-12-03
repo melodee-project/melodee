@@ -6,12 +6,13 @@ compiled API.
 
 ## What it proves
 
-* Verifies the API revision `0267c458` (the `1.0.1` remediation candidate; no
-  `v1.0.1` tag exists) and exports that exact commit with `git archive`; it never
-  consumes a sibling dirty working tree.
+* Verifies the repository-local API contract digest (`1.1.0`) before building,
+  copies that exact tree into disposable state and never consumes a sibling
+  checkout or a dirty working tree.
 * Builds the API with `cargo build --release --locked`, starts disposable
-  PostgreSQL 17.6 and Mailpit, applies migrations and provisions the installation
-  through the API's own operator bootstrap command.
+  PostgreSQL 17.6 and Mailpit, applies migrations with the operator credential
+  and serves the API as the restricted `melodee_app` role. The installation is
+  provisioned through the API's own operator bootstrap command.
 * Creates two marked test accounts and a writable protected-object volume with
   the API's controlled-test helper. It never creates a session, cookie,
   credential or approval.
@@ -46,8 +47,10 @@ Linux host with:
   Node 22.23.1/npm 10.9.8;
 * Playwright Chromium installed (`npx playwright install chromium`).
 
-It is not a portable CI gate: Docker host networking, user NSS tooling and the
-disposable TLS fixture are host-specific.
+The same six suites run as the mandatory `integration` job in
+`.github/workflows/auth-ui.yml` on a stock Ubuntu runner with Docker. Local
+requirements are the pinned tools above; host networking and the disposable NSS
+trust store are recreated per run and never touch the host's real trust store.
 
 ## Run
 
@@ -96,6 +99,11 @@ re-verifying the upstream revision, digest and contract.
 * Google is a controlled OpenID Connect/GIS fixture, not live Google.
 * Passkey evidence is a Chromium virtual authenticator, not hardware or a
   synchronized provider.
+* Suites share one disposable account by design. The passkey suite isolates its
+  last-usable-path precondition by clearing every verified contact for the
+  account and restoring the exact prior timestamps in a `finally` block; the API
+  still enforces the real last-path invariant against database state. This is
+  fixture isolation, not a security-control bypass.
 * The bootstrap challenge is read from a `0600` state file and never printed or
   written to evidence.
 * Do not reuse this harness against real data, real accounts or a production

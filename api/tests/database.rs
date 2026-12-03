@@ -3325,6 +3325,44 @@ async fn cross_volume_move_copies_verifies_switches_and_reclaims_the_old_generat
     assert_eq!(locations[0], (1, "reclaimed".to_owned(), source_id));
     assert_eq!(locations[1], (2, "verified".to_owned(), target_id));
 
+    // Moving the asset again to the same volume reuses the content-addressed
+    // object. The old generation must be marked reclaimed without unlinking the
+    // path the new generation still references (an interrupted reclamation retry
+    // takes exactly this path).
+    let again = melodee_api::storage_lifecycle::move_asset(
+        &db.pool,
+        &target_volume,
+        target_id,
+        &target_volume,
+        asset,
+        target_volume.owner_epoch(),
+        0,
+        now,
+        None,
+    )
+    .await
+    .expect("same-volume move");
+    assert_eq!(again.generation, 3);
+    assert!(
+        !again.old_reclaimed,
+        "the object is retained because the new generation references it"
+    );
+    assert_eq!(
+        std::fs::read(&target_path).expect("retained target bytes"),
+        bytes
+    );
+    let locations: Vec<(i32, String)> = sqlx::query_as(
+        "SELECT generation, state FROM asset_location \
+         WHERE asset_id = $1 ORDER BY generation",
+    )
+    .bind(asset.raw())
+    .fetch_all(&db.pool)
+    .await
+    .expect("locations after same-volume move");
+    assert_eq!(locations.len(), 3);
+    assert_eq!(locations[1], (2, "reclaimed".to_owned()));
+    assert_eq!(locations[2], (3, "verified".to_owned()));
+
     let _ = std::fs::remove_dir_all(source_root);
     let _ = std::fs::remove_dir_all(target_root);
     db.cleanup().await;
@@ -4487,6 +4525,68 @@ async fn process_shutdown_cancels_the_in_flight_handler() {
         .expect("state");
     assert_eq!(state, "cancelled");
 
+    db.cleanup().await;
+}
+
+/// Regression for an idle-supervisor busy loop: when one attempt stays busy and
+/// the remaining slots repeatedly find no work, the worker must back off instead
+/// of spinning on claim/limit queries. Before the fix an idle API committed
+/// thousands of transactions per second and pinned a CPU core.
+#[tokio::test]
+async fn idle_supervisor_backs_off_while_one_slot_stays_busy() {
+    use std::sync::Arc;
+
+    use melodee_api::jobs_runtime::{HandlerOutcome, JobContext, JobHandler, WorkerSettings};
+
+    struct OneSlowHandler;
+    impl JobHandler for OneSlowHandler {
+        async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+            if context.kind == JobKind::Cleanup {
+                tokio::time::sleep(std::time::Duration::from_millis(1_500)).await;
+            }
+            HandlerOutcome::Succeeded
+        }
+    }
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    jobs_store::enqueue(&db.pool, JobId::generate(), JobKind::Cleanup, 0, &[], now)
+        .await
+        .expect("enqueue busy job");
+    let before: i64 = sqlx::query_scalar(
+        "SELECT xact_commit FROM pg_stat_database WHERE datname = current_database()",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("transactions before");
+    let shutdown = melodee_api::cancel::CancellationToken::new();
+    let worker = tokio::spawn(melodee_api::jobs_runtime::run_worker(
+        db.pool.clone(),
+        "idle-backoff-worker",
+        Arc::new(OneSlowHandler),
+        shutdown.clone(),
+        WorkerSettings {
+            lease_ms: 5_000,
+            idle_backoff: std::time::Duration::from_millis(25),
+            scheduler_interval: std::time::Duration::from_secs(3_600),
+            max_slots: 4,
+            shutdown_grace: std::time::Duration::from_secs(5),
+        },
+    ));
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    shutdown.cancel();
+    worker.await.expect("worker joins").expect("worker result");
+    let after: i64 = sqlx::query_scalar(
+        "SELECT xact_commit FROM pg_stat_database WHERE datname = current_database()",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("transactions after");
+    let delta = after.saturating_sub(before);
+    assert!(
+        delta < 1_500,
+        "an idle supervisor committed {delta} transactions in 500 ms; it is spinning"
+    );
     db.cleanup().await;
 }
 

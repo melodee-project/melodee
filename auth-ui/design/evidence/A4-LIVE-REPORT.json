@@ -1,13 +1,13 @@
 {
   "schema": "melodee-auth-ui-passkey-integration/2",
-  "generatedAt": "2026-12-03T01:47:57.534Z",
+  "generatedAt": "2026-12-03T03:11:37.453Z",
   "fixture": "disposable PostgreSQL 17.6, Mailpit, real API 1.1.0, real nginx HTTPS front door, Chromium 159",
   "apiContract": "1.1.0",
   "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
-  "upstreamApiCommit": "59d66cbf01bb3dbbfe1f78f45b238c48353ae498",
+  "upstreamApiCommit": "86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc",
   "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
   "upstreamCli": {
-    "commit": "59d66cbf01bb3dbbfe1f78f45b238c48353ae498",
+    "commit": "86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc",
     "status": "CLI vendors contract 1.1.0; joint CLI device-authorization verification remains separate work"
   },
   "node": "v22.23.1",
@@ -20,7 +20,7 @@
     "AC-33": "PASS (list, labels, metadata, revocation, isolation)",
     "AC-34": "NOT RUN (hardware, synchronized provider and protected-object recovery)"
   },
-  "durationSeconds": 5.8,
+  "durationSeconds": 5.9,
   "checks": [
     {
       "id": "A4-01",

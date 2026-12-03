@@ -729,9 +729,6 @@ where
 {
     let mut tasks: JoinSet<Result<Option<RunReport>, StoreError>> = JoinSet::new();
     let mut next_scheduler_tick = tokio::time::Instant::now();
-    // Whether the current batch of dispatched attempts found any work. An all-idle
-    // batch backs off instead of spinning on claim/limit queries.
-    let mut batch_had_work = true;
     loop {
         if shutdown.is_cancelled() {
             break;
@@ -767,8 +764,14 @@ where
                 .unwrap_or(settings.max_slots)
                 .min(settings.max_slots)
         };
+        // With no pending attempt there is nothing to join, so wait out the
+        // idle backoff before claiming again. This is the only place a fully
+        // idle worker probes for work.
         if tasks.is_empty() {
-            batch_had_work = false;
+            tokio::select! {
+                () = tokio::time::sleep(settings.idle_backoff) => {}
+                () = shutdown.cancelled() => {}
+            }
         }
         while tasks.len() < target && !shutdown.is_cancelled() {
             let pool = pool.clone();
@@ -788,18 +791,14 @@ where
                 .await
             });
         }
-        if tasks.is_empty() {
-            tokio::select! {
-                () = tokio::time::sleep(settings.idle_backoff) => {}
-                () = shutdown.cancelled() => {}
-            }
-        } else {
+        let mut found_work = false;
+        if !tasks.is_empty() {
             tokio::select! {
                 joined = tasks.join_next() => {
                     if let Some(joined) = joined {
                         match joined {
                             Ok(Ok(Some(report))) => {
-                                batch_had_work = true;
+                                found_work = true;
                                 tracing::info!(
                                     job = %report.job.public_id().to_hyphenated(),
                                     state = report.state,
@@ -818,11 +817,15 @@ where
                 }
                 () = shutdown.cancelled() => {}
             }
-            if tasks.is_empty() && !batch_had_work {
-                tokio::select! {
-                    () = tokio::time::sleep(settings.idle_backoff) => {}
-                    () = shutdown.cancelled() => {}
-                }
+        }
+        // An attempt that found no admissible job releases its slot. Wait out the
+        // backoff before refilling it: with a long-running attempt still in the
+        // set, immediately refilling empty slots would spin on claim/limit
+        // queries and burn a CPU core while the queue is empty.
+        if !found_work && !shutdown.is_cancelled() {
+            tokio::select! {
+                () = tokio::time::sleep(settings.idle_backoff) => {}
+                () = shutdown.cancelled() => {}
             }
         }
     }

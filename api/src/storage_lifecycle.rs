@@ -154,7 +154,7 @@ pub struct ReclaimOutcome {
 ///
 /// # Errors
 /// Returns [`LifecycleError`] for capacity, filesystem, format or database failure.
-#[allow(clippy::too_many_arguments)] // explicit storage inputs, no hidden registry
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // explicit storage inputs and copy/verify/switch/reclaim sequence
 pub async fn move_asset(
     pool: &PgPool,
     source: &Volume,
@@ -246,8 +246,12 @@ pub async fn move_asset(
     let shared =
         storage_store::location_shared_with(pool, facts.volume_id, &facts.relative_path, asset)
             .await?;
+    // A move to the same volume reuses the content-addressed object in place.
+    // The old generation must not unlink the path the new generation references.
+    let same_object =
+        target_volume_id == facts.volume_id && published.relative_path == facts.relative_path;
     let protection = storage_store::reclaimability(pool, asset, now).await?;
-    let old_reclaimed = if shared {
+    let old_reclaimed = if same_object || shared {
         storage_store::mark_location_reclaimed(pool, asset, facts.generation).await?;
         false
     } else {
@@ -275,6 +279,65 @@ pub async fn move_asset(
         target: published,
         old_reclaimed,
     })
+}
+
+/// Finish reclaiming retired generations left by an interrupted move.
+///
+/// Only objects that no current generation and no other asset reference are
+/// removed. Shared bytes are marked reclaimed in the database without unlinking
+/// them. Missing volume handles leave the retired row in place for a later
+/// attempt, so cleanup never guesses a path or deletes a referenced object.
+///
+/// # Errors
+/// Returns [`LifecycleError`] for filesystem or database failure.
+pub async fn reclaim_retired(
+    pool: &PgPool,
+    volumes: &[(i64, Volume)],
+    asset: MediaAssetId,
+    now: Timestamp,
+) -> Result<u64, LifecycleError> {
+    let locations = storage_store::retired_locations(pool, asset).await?;
+    let mut removed = 0_u64;
+    for (generation, volume_id, relative_path) in locations {
+        if storage_store::current_location_matches(pool, asset, volume_id, &relative_path).await? {
+            storage_store::mark_location_reclaimed(pool, asset, generation).await?;
+            continue;
+        }
+        if storage_store::location_shared_with(pool, volume_id, &relative_path, asset).await? {
+            storage_store::mark_location_reclaimed(pool, asset, generation).await?;
+            continue;
+        }
+        let Some(volume) = volumes
+            .iter()
+            .find(|(id, _)| *id == volume_id)
+            .map(|(_, volume)| volume)
+        else {
+            continue;
+        };
+        let protection = storage_store::reclaimability(pool, asset, now).await?;
+        if protection.pinned || protection.active_playback {
+            continue;
+        }
+        match volume.reclaim(
+            &relative_path,
+            &ReclaimAuthorization {
+                owner_epoch: volume.owner_epoch(),
+                pinned: false,
+                active_playback: false,
+            },
+        ) {
+            Ok(_)
+            | Err(StorageError::ReclaimRefused {
+                reason: ReclaimRefusal::NotFound,
+            }) => {
+                storage_store::mark_location_reclaimed(pool, asset, generation).await?;
+                removed = removed.saturating_add(1);
+            }
+            Err(StorageError::ReclaimRefused { .. }) => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(removed)
 }
 
 /// Atomically claim and remove every owned object of an unreferenced asset.

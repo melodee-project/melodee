@@ -407,6 +407,67 @@ impl JobHandler for MoveHandler {
                         ),
                     )
                     .await;
+                // A previous move may have committed its new reference but been
+                // interrupted before removing the old object. Finish that
+                // reference-aware reclaim so retired generations do not leak.
+                let mut handles: Vec<(i64, crate::storage::Volume)> =
+                    vec![(source_facts.volume_id, source.clone())];
+                if target_record.id != source_facts.volume_id {
+                    handles.push((target_record.id, target.clone()));
+                }
+                if let Ok(retired) =
+                    crate::store::storage::retired_locations(context.pool(), asset).await
+                {
+                    for (_, volume_id, _) in &retired {
+                        if handles.iter().any(|(id, _)| id == volume_id) {
+                            continue;
+                        }
+                        let Some(record) = volumes.iter().find(|record| record.id == *volume_id)
+                        else {
+                            continue;
+                        };
+                        let Some(status) = crate::storage::VolumeStatus::parse(&record.status)
+                        else {
+                            continue;
+                        };
+                        let mount = record.mount_path.clone();
+                        let public = record.public_id;
+                        let epoch = u64::try_from(record.owner_epoch).unwrap_or(0);
+                        if let Ok(Ok(volume)) = context
+                            .run_blocking(move || {
+                                crate::storage::Volume::open(&mount, public, epoch, status)
+                            })
+                            .await
+                        {
+                            handles.push((*volume_id, volume));
+                        }
+                    }
+                }
+                match crate::storage_lifecycle::reclaim_retired(
+                    context.pool(),
+                    &handles,
+                    asset,
+                    now,
+                )
+                .await
+                {
+                    Ok(removed) if removed > 0 => {
+                        let _ = context
+                            .audit(
+                                "storage.asset.retired_reclaim",
+                                asset_text,
+                                &format!("removed={removed}"),
+                            )
+                            .await;
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        tracing::warn!(
+                            reason = error.reason_code(),
+                            "retired location cleanup failed"
+                        );
+                    }
+                }
                 HandlerOutcome::Succeeded
             }
             Err(crate::storage_lifecycle::LifecycleError::Store(
