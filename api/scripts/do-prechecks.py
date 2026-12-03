@@ -110,6 +110,11 @@ EXPECTED_SUITES: tuple[tuple[str, str, str], ...] = (
     ("auth_failure_recovery", "configured", "transactional rollback and one-time recovery races"),
     ("object_ownership", "configured", "object-level ownership, CSRF and public-share revocation"),
     ("soak", "configured", "bounded soak regression (real endurance remains S6)"),
+    (
+        "auto_ingest",
+        "configured",
+        "auto-ingest watcher seeding and per-directory scan state",
+    ),
 )
 
 # Non-root workspace member suites: path that must exist and the cargo selection
@@ -132,6 +137,7 @@ SUITE_REQUIRED_ENV: dict[str, str] = {
     "auth_failure_recovery": "MELODEE_TEST_DATABASE_URL",
     "object_ownership": "MELODEE_TEST_DATABASE_URL",
     "soak": "MELODEE_TEST_DATABASE_URL",
+    "auto_ingest": "MELODEE_TEST_DATABASE_URL",
 }
 
 # Domain crates must stay free of transport, runtime and database dependencies.

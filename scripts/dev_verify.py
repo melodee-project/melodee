@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 # An isolated qualification stack can reuse this verifier by pointing the dev
@@ -395,6 +396,65 @@ def stage_ingest(token: str, admin: str) -> None:
            f"exit {result.returncode}")
 
 
+def stage_auto_ingest(token: str, admin: str) -> None:
+    print("\n==> Automatic ingestion (drop a folder, submit no job)")
+    volume_list = volumes(admin)
+    if not volume_list:
+        fail("no storage volume is registered")
+    status, body = http_json("/api/v1/admin/job-schedules", token=admin)
+    if status != 200:
+        fail(f"job schedule listing failed: HTTP {status} {body}")
+    schedules = body if isinstance(body, list) else body.get("items", body.get("schedules", []))
+    watcher = next((item for item in schedules if item.get("kind") == "auto_ingest"), None)
+    record(watcher is not None, "auto-ingest watcher is installed for the active volume",
+           f"schedules={len(schedules)}")
+    if watcher is None:
+        return
+
+    # Drop a genuinely new release (unique tags) under the reserved inbound drop
+    # directory. No job is submitted; the watcher must discover and ingest it.
+    stamp = int(time.time())
+    album = f"Auto Verify {stamp}"
+    artist = f"Drop Artist {stamp}"
+    source = next((path for path in fixtures_dir().iterdir()
+                   if path.is_dir() and path.name != "duplicates"), None)
+    if source is None:
+        fail("no fixture album available for the automatic ingestion drop")
+    drop = DEV / "data/library/inbound/incoming" / f"{artist} - {album}"
+    drop.mkdir(parents=True, exist_ok=True)
+    tracks = sorted(source.glob("*.mp3"))
+    if not tracks:
+        fail("fixture album has no audio to re-tag for the automatic ingestion drop")
+    for index, track in enumerate(tracks, start=1):
+        subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(track),
+             "-map", "0:a", "-metadata", f"album={album}", "-metadata", f"artist={artist}",
+             "-metadata", f"album_artist={artist}", "-metadata", f"track={index}",
+             "-c", "copy", str(drop / f"{index:02d} - {album}.mp3")],
+            check=True,
+        )
+
+    _, releases_before, _ = catalog_counts(token)
+    deadline = time.time() + 300
+    found = False
+    while time.time() < deadline:
+        status, body = http_json(f"/api/v1/search?q={quote(artist)}", token=admin)
+        found = status == 200 and artist in json.dumps(body)
+        if found:
+            break
+        time.sleep(5)
+    record(found, "dropped release ingested automatically without a submitted job",
+           f"album={album!r} watcher_interval=60s timeout=300s")
+    if found:
+        # Give the ingest fan-out a moment to settle, then confirm the catalog
+        # grew by exactly the dropped release.
+        time.sleep(10)
+        _, releases_after, _ = catalog_counts(token)
+        record(releases_after == releases_before + 1,
+               "automatic ingestion added exactly one release",
+               f"before={releases_before} after={releases_after}")
+
+
 def stage_mailpit() -> None:
     print("\n==> Development mail relay")
     completed = subprocess.run(
@@ -444,6 +504,7 @@ def main() -> int:
     token, session = stage_browser(code)
     stage_cli(token)
     stage_ingest(token, session)
+    stage_auto_ingest(token, session)
     stage_mailpit()
     stage_persistence(token)
     session_path = Path(os.environ.get("MELODEE_DEV_CLI_WORK") or DEV / "cli-work") / "session"

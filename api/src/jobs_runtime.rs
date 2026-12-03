@@ -692,7 +692,9 @@ impl Default for WorkerSettings {
 ///
 /// Idempotent for the same instant: occurrence identity and the schedule's
 /// durable `next_run_at` prevent duplicate work. Also installs the reviewed
-/// maintenance schedules once (a retired/deleted schedule is not recreated).
+/// maintenance schedules once (a retired/deleted schedule is not recreated) and
+/// installs one auto-ingest watcher per active storage volume, exactly once, so
+/// a volume registered after boot starts being watched without a restart.
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
@@ -702,6 +704,7 @@ pub async fn scheduler_tick(
     max_schedules: u32,
 ) -> Result<u64, StoreError> {
     operations::ensure_reference_schedules(pool, now).await?;
+    crate::store::auto_ingest::ensure_volume_watchers(pool, now).await?;
     operations::enqueue_due_schedules(pool, now, max_schedules).await
 }
 

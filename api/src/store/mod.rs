@@ -13,6 +13,7 @@
 
 pub mod accounts;
 pub mod artworks;
+pub mod auto_ingest;
 pub mod bootstrap;
 pub mod catalog;
 pub mod compat;

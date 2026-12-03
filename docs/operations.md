@@ -73,6 +73,33 @@ Storage is group-shared, not world-writable:
 5. Do not delete the database or volume to clear a failed job. Correct the source
    or mount and retry; failed jobs keep their diagnostics.
 
+## Automatic ingestion (drop folders in, watch them appear)
+
+Every active volume has an `auto_ingest` watcher — an ordinary scheduled job
+installed automatically once and listed in Admin UI → Operations → Schedules
+(kind `auto_ingest`, payload names the volume and the drop directory). Each
+scan looks inside the volume's inbound drop directory (by default
+`/media/library/inbound/incoming`, created on first scan) for release
+directories — folders containing audio files — and queues the normal ingest
+job for every new or changed folder. Nothing else is different: the same
+validation, exact-duplicate merging and job diagnostics apply, originals are
+never deleted, and manual ingestion stays available.
+
+- Control: the watcher honours the standard schedule surface. `paused` stops
+  automatic scans, rescheduling changes the cadence (default one minute),
+  `POST /api/v1/admin/job-schedules/run-due` scans immediately, and retiring
+  the watcher is a durable opt-out that is never silently recreated.
+- Drop discipline: copy whole album folders (files plus optional cover). A
+  folder is picked up once its files are visible; a partially copied folder
+  whose files are still growing will be re-detected on the next scan, but to
+  avoid ingesting a half-copy prefer `mv` of a completed folder into the drop
+  directory. Hidden folders and symlinks are ignored.
+- Troubleshooting: each scan writes an `ingest.auto.scan` audit entry
+  (`candidates/enqueued/skipped`). A folder that never appears is usually
+  outside the drop directory, missing audio files, or already ingested with
+  unchanged contents — check `auto_ingest_album_state`, then the child ingest
+  job shown in Admin UI → Operations → Jobs.
+
 ## Notifications and SMTP
 
 Provider settings live in `config/api.env` (mode 0600) and reach only the API

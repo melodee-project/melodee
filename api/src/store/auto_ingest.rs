@@ -1,0 +1,224 @@
+//! Durable state for automatic ingestion.
+//!
+//! A watcher is an ordinary [`crate::store::operations`] job schedule of kind
+//! `auto_ingest` whose payload names the storage volume and (optionally) the
+//! inbound-relative drop directory. Because watchers are schedules, the existing
+//! schedule surface (list, enable/disable, retire, run-due) controls them and
+//! the scheduler tick already enqueues them. This module owns two things the
+//! schedule surface cannot express:
+//!
+//! * seeding one watcher per active volume exactly once — an operator-retired
+//!   watcher is never recreated, mirroring maintenance-schedule semantics; and
+//! * the per-directory scan state: the last content signature seen and the job
+//!   that enqueue accepted it, so an unchanged directory never re-enqueues.
+
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::Timestamp;
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use super::StoreError;
+
+/// Default watcher scan interval (one minute).
+pub const AUTO_INGEST_INTERVAL_MS: i64 = 60_000;
+
+/// Reserved inbound drop directory for auto-ingested releases.
+pub const DEFAULT_DROP_DIRECTORY: &str = "incoming";
+
+/// Advisory-lock key that serializes watcher installation.
+const AUTO_INGEST_SEED_LOCK_KEY: i64 = 0x4D45_4C4F_4449_4E47;
+
+/// One directory accepted by a previous scan of a watcher.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlbumState {
+    /// Inbound-relative release directory.
+    pub source_path: String,
+    /// Content signature recorded at the last accepted scan.
+    pub signature: String,
+    /// State of the enqueueing job, if the job row still exists.
+    pub last_job_state: Option<String>,
+}
+
+/// The watcher (schedule) identity a scan job runs under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Watcher {
+    /// Internal schedule key, used for scan-state rows.
+    pub schedule_id: i64,
+    /// Public schedule identity, used for audit.
+    pub public_id: PublicId<kind::Job>,
+    /// Whether the watcher has been retired.
+    pub retired: bool,
+}
+
+/// Install one auto-ingest watcher per active storage volume, exactly once.
+///
+/// A volume is seeded only when no `auto_ingest` schedule references it — including
+/// retired ones — so retiring a watcher is a durable opt-out that survives restarts.
+/// The seeded payload pins the volume so a watcher can never follow a re-registration
+/// onto a different volume.
+///
+/// Returns the number of watchers installed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn ensure_volume_watchers(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(AUTO_INGEST_SEED_LOCK_KEY)
+        .execute(&mut *transaction)
+        .await?;
+    // `payload_json` is a TEXT column (job_schedule payload convention), so the
+    // existence match is a quoted-substring search rather than a JSON operator;
+    // the seeded watcher is the only writer of these payloads and a UUID cannot
+    // collide with any other field value.
+    let candidates: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT v.public_id FROM storage_volume v \
+         WHERE v.status = 'active' \
+           AND NOT EXISTS (SELECT 1 FROM job_schedule s \
+                           WHERE s.kind = 'auto_ingest' \
+                             AND position(concat('\"', v.public_id::text, '\"') \
+                                            in coalesce(s.payload_json, '')) > 0) \
+         ORDER BY v.created_at, v.public_id",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    if candidates.is_empty() {
+        transaction.rollback().await?;
+        return Ok(0);
+    }
+    let mut installed = 0_u64;
+    for volume in candidates {
+        let public_id = PublicId::<kind::Job>::generate();
+        let payload = serde_json::json!({
+            "action": "autoIngest",
+            "volume": volume.to_string(),
+            "dropDirectory": DEFAULT_DROP_DIRECTORY,
+        })
+        .to_string();
+        // The first scan runs one full interval after installation: at first
+        // start storage initialisation may still be creating the inbound tree,
+        // and a scan that races it can only report a misleading source error.
+        sqlx::query(
+            "INSERT INTO job_schedule \
+             (public_id, kind, interval_ms, next_run_at, overlap_policy, payload_json, updated_by) \
+             VALUES ($1, 'auto_ingest', $2, \
+                     to_timestamp($3::bigint / 1000.0) + ($2 * interval '1 millisecond'), \
+                     'coalesce', $4, 'system')",
+        )
+        .bind(public_id.as_uuid())
+        .bind(AUTO_INGEST_INTERVAL_MS)
+        .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+        .bind(&payload)
+        .execute(&mut *transaction)
+        .await?;
+        installed += 1;
+        audit(
+            &mut transaction,
+            "job_schedule.auto_ingest_seed",
+            &public_id.to_hyphenated(),
+            &format!(
+                "volume={} dropDirectory={DEFAULT_DROP_DIRECTORY} interval_ms={AUTO_INGEST_INTERVAL_MS}",
+                volume.hyphenated()
+            ),
+        )
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(installed)
+}
+
+/// Resolve the watcher a scan job runs under via its schedule occurrence.
+///
+/// Returns [`None`] when the job has no occurrence row, which means it was not
+/// started by the scheduler and therefore has no durable scan-state namespace.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn watcher_for_job(pool: &PgPool, job: i64) -> Result<Option<Watcher>, StoreError> {
+    let row: Option<(i64, Uuid, bool)> = sqlx::query_as(
+        "SELECT o.schedule_id, s.public_id, s.retired_at IS NOT NULL \
+         FROM job_schedule_occurrence o \
+         JOIN job_schedule s ON s.id = o.schedule_id \
+         WHERE o.job_id = $1 ORDER BY o.occurrence_at DESC LIMIT 1",
+    )
+    .bind(job)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(schedule_id, public_id, retired)| Watcher {
+        schedule_id,
+        public_id: PublicId::from_uuid(public_id),
+        retired,
+    }))
+}
+
+/// Every scan-state row recorded for a watcher.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn load_album_states(
+    pool: &PgPool,
+    schedule_id: i64,
+) -> Result<Vec<AlbumState>, StoreError> {
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT a.source_path, a.signature, j.state \
+         FROM auto_ingest_album_state a \
+         LEFT JOIN job j ON j.id = a.last_job_id \
+         WHERE a.schedule_id = $1",
+    )
+    .bind(schedule_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(source_path, signature, last_job_state)| AlbumState {
+            source_path,
+            signature,
+            last_job_state,
+        })
+        .collect())
+}
+
+/// Record that a scan accepted `source_path` with `signature` by enqueueing `job`.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn record_album_state(
+    pool: &PgPool,
+    schedule_id: i64,
+    source_path: &str,
+    signature: &str,
+    job: i64,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO auto_ingest_album_state (schedule_id, source_path, signature, last_job_id) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (schedule_id, source_path) \
+         DO UPDATE SET signature = excluded.signature, last_job_id = excluded.last_job_id, \
+                       updated_at = now()",
+    )
+    .bind(schedule_id)
+    .bind(source_path)
+    .bind(signature)
+    .bind(job)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn audit(
+    executor: &mut sqlx::PgConnection,
+    action: &str,
+    target: &str,
+    detail: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) \
+         VALUES ('system', $1, $2, $3)",
+    )
+    .bind(action)
+    .bind(target)
+    .bind(detail)
+    .execute(executor)
+    .await?;
+    Ok(())
+}

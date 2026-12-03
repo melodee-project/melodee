@@ -9,6 +9,7 @@ use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::quality::QualityPolicy;
 use melodee_domain::reporting::{EffectId, OperationId, Timestamp};
 
+use sha2::Digest as _;
 use std::fmt::Write as _;
 
 use crate::jobs_runtime::{EffectFence, HandlerOutcome, JobContext, JobHandler};
@@ -1394,6 +1395,442 @@ fn resolve_inbound_output(
     Ok(output)
 }
 
+/// The reserved inbound drop directory scanned for new or changed releases
+/// (`JobKind::AutoIngest`).
+///
+/// Every watcher is a durable `auto_ingest` job schedule seeded once per active
+/// storage volume by [`crate::store::auto_ingest::ensure_volume_watchers`]; the
+/// scheduler tick starts scans, so this handler only performs one bounded scan
+/// per invocation. It never moves or deletes dropped content: the ingest jobs
+/// it enqueues stage and catalogue releases exactly as a manually submitted
+/// ingest would, and the durable per-directory scan state makes repeated scans
+/// idempotent.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AutoIngestHandler;
+
+impl AutoIngestHandler {
+    /// Build the handler.
+    #[must_use]
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+/// Maximum watcher directories descended per scan.
+const AUTO_INGEST_MAX_ALBUMS: usize = 200;
+/// Maximum directory entries visited per scan.
+const AUTO_INGEST_MAX_ENTRIES: usize = 20_000;
+/// Maximum drop-directory nesting depth searched for release directories.
+const AUTO_INGEST_MAX_DEPTH: usize = 4;
+/// Ingest child priority, matching the manually submitted ingest endpoint.
+const AUTO_INGEST_CHILD_PRIORITY: i16 = 0;
+
+/// A release directory candidate discovered by a watcher scan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutoIngestCandidate {
+    /// Directory path relative to the volume's `inbound/` root, using `/`.
+    pub source_path: String,
+    /// Content signature of the directory's release files.
+    pub signature: String,
+}
+
+/// File extensions the watcher treats as release audio.
+#[must_use]
+pub fn auto_ingest_audio_extensions() -> &'static [&'static str] {
+    crate::ingest::source::audio_extensions()
+}
+
+/// Compute the watcher content signature of one release directory: a SHA-256
+/// over the sorted `name/size/mtime` facts of its regular, non-hidden files.
+///
+/// The signature is deliberately cheap (no file reads) and deliberately
+/// sensitive to in-place edits and continued copies: a directory whose files
+/// are still arriving changes signature between scans and is re-enqueued once
+/// it stops changing, and byte-identical re-drops are accepted by the idempotent
+/// ingest pipeline rather than duplicating catalog state.
+///
+/// # Errors
+/// Returns a stable reason code if the directory cannot be listed.
+pub fn auto_ingest_signature(
+    directory: &std::path::Path,
+) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+    let mut facts: Vec<String> = Vec::new();
+    let mut entries: Vec<std::fs::DirEntry> = Vec::new();
+    for entry in std::fs::read_dir(directory)? {
+        entries.push(entry?);
+    }
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let metadata = std::fs::symlink_metadata(entry.path())?;
+        if !metadata.is_file() {
+            continue;
+        }
+        let modified = metadata
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| duration.as_nanos());
+        facts.push(format!("{name}\0{}\0{modified}\n", metadata.len()));
+    }
+    let mut digest = <sha2::Sha256 as sha2::Digest>::new();
+    for fact in &facts {
+        digest.update(fact.as_bytes());
+    }
+    let hash = digest.finalize();
+    let mut out = String::with_capacity(hash.len() * 2);
+    for byte in &hash {
+        write!(out, "{byte:02x}").expect("hex digest");
+    }
+    Ok(out)
+}
+
+/// Discover release directories under a volume's drop directory.
+///
+/// A directory is a release candidate when it contains at least one regular,
+/// non-hidden audio file (see [`auto_ingest_audio_extensions`]); candidates are
+/// not descended further, hidden and symlinked entries are skipped, and both
+/// the directory count and the visited-entry count are bounded. The drop
+/// directory is created when absent, component by component, refusing symlinks
+/// anywhere under the inbound root.
+///
+/// # Errors
+/// Returns a stable reason code when a path is unsafe or the scan exceeds its
+/// bounds; a missing drop directory is created, not an error.
+pub fn scan_auto_ingest_drop(
+    volume_root: &std::path::Path,
+    drop_directory: &str,
+) -> Result<Vec<AutoIngestCandidate>, &'static str> {
+    let inbound = resolve_inbound_root(volume_root)?;
+    let mut drop = inbound.clone();
+    for component in safe_inbound_relative(drop_directory)?.components() {
+        let next = drop.join(component.as_os_str());
+        if std::fs::symlink_metadata(&next).is_ok_and(|metadata| metadata.file_type().is_symlink())
+        {
+            return Err("job.source.unsafe");
+        }
+        drop = next;
+    }
+    std::fs::create_dir_all(&drop).map_err(|_| "job.source.missing")?;
+    // Candidates are named from the inbound root, so a release discovered at
+    // any drop nesting depth is addressable by the ingest job argument.
+    let drop_relative = drop
+        .strip_prefix(&inbound)
+        .map_err(|_| "job.source.unsafe")?
+        .to_string_lossy()
+        .into_owned();
+    let mut candidates: Vec<AutoIngestCandidate> = Vec::new();
+    let mut stack: Vec<(std::path::PathBuf, String, usize)> = vec![(drop, String::new(), 0)];
+    let mut visited = 0_usize;
+    while let Some((directory, prefix, depth)) = stack.pop() {
+        let mut entries: Vec<std::fs::DirEntry> = Vec::new();
+        for entry in std::fs::read_dir(&directory).map_err(|_| "job.source.unsafe")? {
+            entries.push(entry.map_err(|_| "job.source.unsafe")?);
+        }
+        entries.sort_by_key(std::fs::DirEntry::file_name);
+        let mut has_audio = false;
+        let mut subdirectories: Vec<std::path::PathBuf> = Vec::new();
+        for entry in entries {
+            visited += 1;
+            if visited > AUTO_INGEST_MAX_ENTRIES {
+                return Err("job.scan.limit");
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let metadata =
+                std::fs::symlink_metadata(entry.path()).map_err(|_| "job.source.unsafe")?;
+            if metadata.file_type().is_symlink() {
+                continue;
+            }
+            if metadata.is_file() {
+                let extension = entry
+                    .path()
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or_default()
+                    .to_ascii_lowercase();
+                if auto_ingest_audio_extensions().contains(&extension.as_str())
+                    && metadata.len() > 0
+                {
+                    has_audio = true;
+                }
+            } else if metadata.is_dir() {
+                subdirectories.push(std::path::Path::new(&name).to_path_buf());
+            }
+        }
+        if has_audio {
+            if candidates.len() >= AUTO_INGEST_MAX_ALBUMS {
+                return Err("job.scan.limit");
+            }
+            let source_path = if prefix.is_empty() {
+                drop_relative.clone()
+            } else {
+                format!("{drop_relative}/{prefix}")
+            };
+            safe_inbound_relative(&source_path)?;
+            candidates.push(AutoIngestCandidate {
+                source_path,
+                signature: auto_ingest_signature(&directory).map_err(|_| "job.scan.unreadable")?,
+            });
+            continue;
+        }
+        if depth >= AUTO_INGEST_MAX_DEPTH {
+            continue;
+        }
+        for subdirectory in subdirectories {
+            let next_prefix = if prefix.is_empty() {
+                subdirectory.to_string_lossy().into_owned()
+            } else {
+                format!("{prefix}/{}", subdirectory.to_string_lossy())
+            };
+            stack.push((directory.join(&subdirectory), next_prefix, depth + 1));
+        }
+    }
+    candidates.sort_by(|left, right| left.source_path.cmp(&right.source_path));
+    Ok(candidates)
+}
+
+/// The calendar year stamped onto ingest jobs enqueued by a watcher.
+#[must_use]
+pub fn auto_ingest_current_year(now: Timestamp) -> u16 {
+    let days = now.as_millis() / 86_400_000;
+    let z = i64::try_from(days).unwrap_or(i64::MAX) + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let year = if shifted_month >= 10 { year + 1 } else { year };
+    u16::try_from(year).unwrap_or(2026)
+}
+
+impl JobHandler for AutoIngestHandler {
+    #[allow(clippy::too_many_lines)] // explicit watcher resolution, scan, fan-out and audit
+    async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+        let payload = match crate::store::jobs::argument(context.pool(), context.internal_id).await
+        {
+            Ok(Some(value)) => value,
+            Ok(None) => return HandlerOutcome::PermanentFailure("job.argument.missing".to_owned()),
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let payload: serde_json::Value = match serde_json::from_str(&payload) {
+            Ok(value) => value,
+            Err(_) => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
+        };
+        if payload["action"].as_str() != Some("autoIngest") {
+            return HandlerOutcome::PermanentFailure("job.argument.unsupported".to_owned());
+        }
+        let Some(volume_text) = payload["volume"].as_str() else {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        };
+        let Ok(volume_public) = melodee_domain::public_id::PublicId::<
+            melodee_domain::public_id::kind::StorageVolume,
+        >::parse(volume_text) else {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        };
+        let drop_directory = payload["dropDirectory"].as_str().unwrap_or("incoming");
+        if safe_inbound_relative(drop_directory).is_err() {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        }
+        // Watchers may pin an explicit source generation; the seeded watcher
+        // omits it and defaults to the same generation 1 a manual ingest uses.
+        let Some(generation) = payload.get("generation").map_or(Some(1), |value| {
+            value.as_u64().and_then(|value| u32::try_from(value).ok())
+        }) else {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        };
+        let main_artist_kind = payload["mainArtistKind"].as_str().unwrap_or("group");
+        let credit_kind = payload["creditKind"].as_str().unwrap_or("group");
+        if melodee_domain::artist::ArtistKind::parse(main_artist_kind).is_err()
+            || melodee_domain::artist::ArtistKind::parse(credit_kind).is_err()
+        {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        }
+        if context.is_cancelled() {
+            return HandlerOutcome::Cancelled;
+        }
+        let Some(watcher) =
+            (match crate::store::auto_ingest::watcher_for_job(context.pool(), context.internal_id)
+                .await
+            {
+                Ok(watcher) => watcher,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            })
+        else {
+            // Without an occurrence row there is no durable scan-state namespace,
+            // so the scan would re-enqueue work forever.
+            return HandlerOutcome::PermanentFailure("job.schedule.missing".to_owned());
+        };
+        if watcher.retired {
+            return HandlerOutcome::Succeeded;
+        }
+        let volumes = match crate::store::storage::volumes(context.pool()).await {
+            Ok(value) => value,
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let volume = volumes
+            .iter()
+            .find(|volume| volume.public_id == volume_public);
+        let mount_path = match volume {
+            None => {
+                // The volume was deregistered: retire the watcher permanently.
+                retire_watcher(context, watcher.public_id).await;
+                return HandlerOutcome::Succeeded;
+            }
+            Some(record) if record.status != crate::storage::VolumeStatus::Active.as_str() => {
+                // A locked or missing volume must not produce ingest fan-out;
+                // the watcher stays armed and the next tick retries.
+                let _ = context
+                    .audit(
+                        "ingest.auto.scan",
+                        &watcher.public_id.to_hyphenated(),
+                        &format!(
+                            "volume={} skipped=watcher-volume-{}",
+                            volume_public.to_hyphenated(),
+                            record.status
+                        ),
+                    )
+                    .await;
+                return HandlerOutcome::Succeeded;
+            }
+            Some(record) => record.mount_path.clone(),
+        };
+        let drop_owned = drop_directory.to_owned();
+        let scan = context
+            .run_blocking(move || {
+                scan_auto_ingest_drop(std::path::Path::new(&mount_path), &drop_owned)
+            })
+            .await;
+        let candidates = match scan {
+            Ok(Ok(candidates)) => candidates,
+            Ok(Err(reason)) => {
+                if context.is_cancelled() {
+                    return HandlerOutcome::Cancelled;
+                }
+                return HandlerOutcome::TransientFailure(reason.to_owned());
+            }
+            Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
+        };
+        let states =
+            match crate::store::auto_ingest::load_album_states(context.pool(), watcher.schedule_id)
+                .await
+            {
+                Ok(states) => states,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+        let states: std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState> =
+            states
+                .into_iter()
+                .map(|state| (state.source_path.clone(), state))
+                .collect();
+        let now = Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| {
+                    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                }),
+        );
+        let current_year = auto_ingest_current_year(now);
+        let mut enqueued = 0_usize;
+        let mut skipped = 0_usize;
+        for candidate in &candidates {
+            if context.is_cancelled() {
+                return HandlerOutcome::Cancelled;
+            }
+            if let Some(state) = states.get(&candidate.source_path)
+                && (matches!(state.last_job_state.as_deref(), Some("queued" | "running"))
+                    || state.signature == candidate.signature)
+            {
+                skipped += 1;
+                continue;
+            }
+            let child_payload = serde_json::json!({
+                "action": "ingest",
+                "volume": volume_text,
+                "sourcePath": candidate.source_path,
+                "generation": generation,
+                "currentYear": current_year,
+                "mainArtistKind": main_artist_kind,
+                "creditKind": credit_kind,
+            });
+            let child = melodee_domain::jobs::JobId::generate();
+            let outcome = match crate::store::jobs::enqueue_with_argument(
+                context.pool(),
+                child,
+                melodee_domain::jobs::JobKind::Ingest,
+                AUTO_INGEST_CHILD_PRIORITY,
+                &[],
+                now,
+                &child_payload.to_string(),
+            )
+            .await
+            {
+                Ok(outcome) => outcome,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+            let internal = match outcome {
+                crate::store::reporting::RecordOutcome::Recorded(id)
+                | crate::store::reporting::RecordOutcome::AlreadyRecorded(id) => id,
+            };
+            if let Err(error) = crate::store::auto_ingest::record_album_state(
+                context.pool(),
+                watcher.schedule_id,
+                &candidate.source_path,
+                &candidate.signature,
+                internal,
+            )
+            .await
+            {
+                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+            }
+            enqueued += 1;
+        }
+        let _ = context
+            .progress(
+                "auto_ingest",
+                Some(100),
+                Some(u64::try_from(candidates.len()).unwrap_or(u64::MAX)),
+            )
+            .await;
+        let _ = context
+            .audit(
+                "ingest.auto.scan",
+                &watcher.public_id.to_hyphenated(),
+                &format!(
+                    "volume={} dropDirectory={} candidates={} enqueued={} skipped={}",
+                    volume_public.to_hyphenated(),
+                    drop_directory,
+                    candidates.len(),
+                    enqueued,
+                    skipped
+                ),
+            )
+            .await;
+        HandlerOutcome::Succeeded
+    }
+}
+
+async fn retire_watcher(
+    context: &JobContext,
+    schedule: melodee_domain::public_id::PublicId<melodee_domain::public_id::kind::Job>,
+) {
+    let _ = crate::store::operations::delete_schedule(context.pool(), schedule, "system").await;
+}
+
 /// Composite handler registered by the API worker supervisor.
 ///
 /// One supervisor claims any admissible kind, so the bounded concurrency ceiling
@@ -1422,6 +1859,7 @@ impl JobHandler for LibraryHandlers {
             JobKind::Probe => ProbeHandler::new().handle(context).await,
             JobKind::Reconcile => ReconcileHandler::new().handle(context).await,
             JobKind::Ingest => IngestHandler::new().handle(context).await,
+            JobKind::AutoIngest => AutoIngestHandler::new().handle(context).await,
             JobKind::Normalize => NormalizeHandler::new().handle(context).await,
             JobKind::ImportState => ImportStateHandler::new().handle(context).await,
         }
@@ -1550,5 +1988,139 @@ mod tests {
             resolve_inbound_entry(&inbound, "../objects", true).unwrap_err(),
             "job.source.unsafe"
         );
+    }
+
+    struct WatcherFixture {
+        root: std::path::PathBuf,
+    }
+
+    impl WatcherFixture {
+        fn create() -> Self {
+            let root = std::env::temp_dir().join(format!(
+                "melodee-auto-ingest-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |duration| duration.as_nanos())
+            ));
+            std::fs::create_dir_all(root.join("inbound")).expect("inbound tree");
+            Self { root }
+        }
+
+        fn write(&self, relative: &str, bytes: &[u8]) {
+            let path = self.root.join(relative);
+            std::fs::create_dir_all(path.parent().expect("parent")).expect("directory");
+            std::fs::write(path, bytes).expect("file");
+        }
+    }
+
+    impl Drop for WatcherFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn auto_ingest_year_tracks_the_utc_calendar() {
+        let day: u64 = 86_400_000;
+        // 2024-01-01, 2024-12-31, 2025-01-01, 2026-01-01 and 2038-01-19 UTC.
+        for (days, year) in [
+            (19_723, 2024_u16),
+            (20_087, 2024),
+            (20_089, 2025),
+            (20_454, 2026),
+            (24_855, 2038),
+        ] {
+            assert_eq!(
+                auto_ingest_current_year(Timestamp::from_millis(days * day)),
+                year,
+                "days={days}"
+            );
+        }
+    }
+
+    #[test]
+    fn auto_ingest_signature_tracks_visible_regular_files() {
+        let fixture = WatcherFixture::create();
+        fixture.write("drop/01.mp3", b"one");
+        fixture.write("drop/02.flac", b"two");
+        fixture.write("drop/.hidden.mp3", b"hidden");
+        fixture.write("drop/Sub/inner.mp3", b"inner");
+        let first = auto_ingest_signature(&fixture.root.join("drop")).expect("signature");
+        assert!(first.len() == 64 && first.chars().all(|c| c.is_ascii_hexdigit()));
+        // Rewriting a visible file in place changes its modification time and
+        // therefore the signature; hidden files never contribute.
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        fixture.write("drop/01.mp3", b"ONE");
+        let second = auto_ingest_signature(&fixture.root.join("drop")).expect("signature");
+        assert_ne!(first, second);
+        // The signature covers only the directory's own visible files, so the
+        // nested subdirectory is invisible to it.
+        fixture.write("drop/other.txt", b"notes");
+        let third = auto_ingest_signature(&fixture.root.join("drop")).expect("signature");
+        assert_ne!(second, third, "non-audio files are part of the release");
+    }
+
+    #[test]
+    fn scan_finds_nested_release_directories_and_skips_noise() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Artist - Album/01.mp3", b"one");
+        fixture.write(
+            "inbound/incoming/Artist - Album/Extras/extra.flac",
+            b"bonus",
+        );
+        fixture.write(
+            "inbound/incoming/Various/2024/Single - Song/track.flac",
+            b"single",
+        );
+        fixture.write("inbound/incoming/Nope/notes.txt", b"not an album");
+        fixture.write("inbound/incoming/Empty/zero-byte.mp3", b"");
+        fixture.write("inbound/incoming/.Hidden/01.mp3", b"hidden");
+        fixture.write("inbound/elsewhere/01.mp3", b"outside the drop directory");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            fixture.root.join("inbound/elsewhere"),
+            fixture.root.join("inbound/incoming/Linked"),
+        )
+        .expect("symlink");
+        let candidates = scan_auto_ingest_drop(&fixture.root, "incoming").expect("scan");
+        let paths: Vec<&str> = candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            vec![
+                "incoming/Artist - Album",
+                "incoming/Various/2024/Single - Song"
+            ]
+        );
+        // A zero-byte audio file, hidden trees, symlinked trees, non-audio
+        // directories and anything outside the drop directory are not releases;
+        // an album's subdirectory is not a second release.
+    }
+
+    #[test]
+    fn scan_creates_a_missing_drop_directory_but_refuses_symlinks() {
+        let fixture = WatcherFixture::create();
+        let candidates = scan_auto_ingest_drop(&fixture.root, "incoming").expect("empty scan");
+        assert!(
+            candidates.is_empty(),
+            "empty drop directory yields no candidates"
+        );
+        assert!(fixture.root.join("inbound/incoming").is_dir());
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_dir_all(fixture.root.join("inbound/incoming"));
+            std::os::unix::fs::symlink(
+                fixture.root.join("inbound"),
+                fixture.root.join("inbound/incoming"),
+            )
+            .expect("symlink");
+            assert_eq!(
+                scan_auto_ingest_drop(&fixture.root, "incoming").unwrap_err(),
+                "job.source.unsafe"
+            );
+        }
     }
 }

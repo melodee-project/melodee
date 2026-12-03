@@ -55,6 +55,12 @@ pub const MAX_LINE_CHARS: usize = 4_096;
 
 const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "flac", "m4a", "ogg", "opus", "wav"];
 
+/// Extensions accepted as release audio, shared with the auto-ingest watcher.
+#[must_use]
+pub const fn audio_extensions() -> &'static [&'static str] {
+    &AUDIO_EXTENSIONS
+}
+
 /// Source discovery/parse failure.
 #[derive(Debug)]
 pub enum SourceError {

@@ -368,6 +368,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "shared_media_identity",
         sql: include_str!("../../migrations/0075_shared_media_identity.sql"),
     },
+    Migration {
+        version: 76,
+        description: "auto_ingest",
+        sql: include_str!("../../migrations/0076_auto_ingest.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

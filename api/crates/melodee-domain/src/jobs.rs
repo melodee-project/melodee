@@ -22,6 +22,9 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum JobKind {
     /// Discover/inspect/ingest inbound content.
     Ingest,
+    /// Scan a reserved inbound drop directory and enqueue one bounded ingest
+    /// job per new or changed Release directory.
+    AutoIngest,
     /// Probe media facts.
     Probe,
     /// Normalize audio.
@@ -42,8 +45,9 @@ pub enum JobKind {
 
 impl JobKind {
     /// Every kind, for limit defaults and parity tests.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Ingest,
+        Self::AutoIngest,
         Self::Probe,
         Self::Normalize,
         Self::Reconcile,
@@ -59,6 +63,7 @@ impl JobKind {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ingest => "ingest",
+            Self::AutoIngest => "auto_ingest",
             Self::Probe => "probe",
             Self::Normalize => "normalize",
             Self::Reconcile => "reconcile",

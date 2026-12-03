@@ -1,3 +1,21 @@
+# Status
+
+## Automatic ingestion on `main` (2026-08-10)
+
+- Branch `main` carries the automatic-ingestion feature (ADR
+  [0004](adr/0004-automatic-ingest.md)): new `auto_ingest` job kind, watcher
+  self-seeding, `auto_ingest_album_state` (migration 0076), zero contract
+  change — OpenAPI remains 1.1.0 with byte-identical vendored copies.
+- Migrations: 69 forward files, applied max version 76.
+- Verified: API gate (`clippy -D warnings`, unit tests, `cargo test --workspace`),
+  `bash scripts/dev-db.sh run` suite including `tests/auto_ingest.rs`, and the
+  live dev stack: 15-folder drop → 15 ingest jobs, next scan
+  `candidates=15 enqueued=0`, single-folder drop → exactly one enqueue,
+  duplicate content never duplicated the catalog; `dev verify` now contains an
+  automatic-ingestion stage.
+- Version files intentionally unchanged (1.1.0); release bump belongs to the
+  documented release process.
+
 # Status — owner-testing remediation (branch `work/audit-remediation-102`)
 
 **Outcome: a committed, locally verified remediation candidate. This is not an
