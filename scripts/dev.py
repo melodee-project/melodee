@@ -352,36 +352,66 @@ def read_manifest() -> dict | None:
         return None
 
 
-def warn_if_manifest_is_stale() -> None:
-    """Never let present-but-old images look like the current source contents."""
+def stale_components() -> tuple[list[str], list[str]]:
+    """Split present images into (content-stale, revision-only-drift).
+
+    Content staleness compares the component source tree hash and is what
+    decides a rebuild. Revision-only drift means the image content matches
+    the current sources but was labelled from an older git revision; a
+    rebuild would produce identical image content, so it is informational.
+    A missing, unreadable or pre-per-component manifest, or a missing
+    entry for a component, means unknown provenance: treat as stale.
+    """
     recorded = read_manifest()
-    current = provenance.source_identity()
     if recorded is None:
-        out("WARNING: no development build manifest; rebuild before trusting the running image identity.")
-        return
+        return sorted(SERVICES), []
     components = recorded.get("components")
     if not components:
         # Older manifests recorded a single revision for every component.
-        source = recorded.get("source") or {}
-        if source.get("sha256") != current["sha256"] or source.get("revision") != current["revision"]:
-            out("")
-            out("WARNING: the development build manifest predates per-component provenance; "
-                "rebuild before trusting the running image identity.")
-            out("")
-        return
-    stale = []
-    for component, entry in sorted(components.items()):
+        return sorted(SERVICES), []
+    stale: list[str] = []
+    revision_drift: list[str] = []
+    for component in sorted(SERVICES):
+        entry = components.get(component)
+        if entry is None:
+            stale.append(component)
+            continue
         source = entry.get("source") or {}
         current_component = provenance.source_identity(component)
-        if source.get("sha256") != current_component["sha256"] or \
-                source.get("revision") != current_component["revision"]:
-            stale.append((component, source.get("sha256"), current_component["sha256"]))
+        if source.get("sha256") != current_component["sha256"]:
+            stale.append(component)
+        elif source.get("revision") != current_component["revision"]:
+            revision_drift.append(component)
+    return stale, revision_drift
+
+
+def warn_if_manifest_is_stale() -> None:
+    """Never let present-but-old images look like the current source contents."""
+    manifest = read_manifest()
+    if manifest is None:
+        out("WARNING: no development build manifest; rebuild before trusting the running image identity.")
+        return
+    components = manifest.get("components")
+    if not components:
+        out("")
+        out("WARNING: the development build manifest predates per-component provenance; "
+            "rebuild before trusting the running image identity.")
+        out("")
+        return
+    stale, revision_drift = stale_components()
     if stale:
         out("")
         out("WARNING: these development images were built from different source contents:")
-        for component, recorded_sha, current_sha in stale:
+        for component in stale:
+            recorded_sha = (components.get(component) or {}).get("source", {}).get("sha256")
+            current_sha = provenance.source_identity(component)["sha256"]
             out(f"         {component:9} recorded {recorded_sha}  current {current_sha}")
         out("         Rebuild each affected component with `./scripts/dev rebuild <component>`.")
+        out("")
+    if revision_drift:
+        out("")
+        out(f"NOTE: images for {', '.join(revision_drift)} were labelled from an earlier git revision; "
+            "their recorded source contents match the current tree, so no rebuild is required.")
         out("")
 
 
@@ -398,7 +428,11 @@ def existing_images() -> set[str]:
 def build(components: list[str] | None = None) -> None:
     step("Building first-party images from repository-local component sources")
     targets = components or list(SERVICES)
-    entries = {}
+    # Preserve manifest entries for components not being (re)built now.
+    entries = dict((read_manifest() or {}).get("components") or {})
+    entries = {component: entry for component, entry in entries.items() if component in SERVICES}
+    for component in targets:
+        entries.pop(component, None)
     for component in targets:
         identity = provenance.source_identity(component)
         if identity["dirty"]:
@@ -535,12 +569,21 @@ def up(no_build: bool = False) -> None:
     if not no_build:
         present = existing_images()
         missing = [component for component in SERVICES if component not in present]
+        stale, revision_drift = stale_components()
+        rebuilds = [component for component in stale if component not in missing]
         if missing:
             out(f"building missing images: {', '.join(missing)}")
-            build(missing)
+        if rebuilds:
+            out(f"rebuilding images whose source contents changed since they were built: "
+                f"{', '.join(rebuilds)}")
+        to_build = missing + rebuilds
+        if to_build:
+            build(to_build)
         else:
-            out("all first-party images are present; use `./scripts/dev build <component>` to rebuild")
-            warn_if_manifest_is_stale()
+            out("all first-party images are present and match current source contents")
+        if revision_drift:
+            out(f"NOTE: images for {', '.join(revision_drift)} were labelled from an earlier git revision; "
+                "their recorded source contents match the current tree, so they are reused as-is")
     migrate()
     register_volume()
     step("Starting services")
@@ -669,7 +712,7 @@ def main(argv: list[str]) -> int:
 
     sub.add_parser("doctor", help="check host prerequisites and component sources")
     sub.add_parser("configure", help="generate private credentials, CA and TLS material")
-    up_parser = sub.add_parser("up", help="build, migrate, register the volume and start the stack")
+    up_parser = sub.add_parser("up", help="rebuild outdated images, migrate, register the volume and start the stack")
     up_parser.add_argument("--no-build", action="store_true", help="reuse existing images")
     build_parser = sub.add_parser("build", help="build all or one first-party image")
     build_parser.add_argument("component", nargs="?", choices=sorted(SERVICES))
