@@ -649,7 +649,9 @@ def reset(yes: bool) -> None:
 
 
 def cli_command(args: list[str]) -> None:
-    compose("run", "--rm", "--profile", "tools", "cli", *args)
+    # --profile is a global Compose flag and must precede the `run`
+    # subcommand; `compose run --profile ...` fails with "unknown flag".
+    compose("--profile", "tools", "run", "--rm", "cli", *args)
 
 
 def main(argv: list[str]) -> int:
