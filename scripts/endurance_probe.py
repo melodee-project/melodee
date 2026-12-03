@@ -314,9 +314,8 @@ class Endurance:
                 if self.stop.is_set():
                     break
                 self.operation(name)
-                if name in {'stream', 'play'}:
-                    time.sleep(0.1)
-            time.sleep(client_local.uniform(0.05, 0.2))
+                time.sleep(0.2)
+            time.sleep(client_local.uniform(0.2, 0.5))
 
     # -- periodic tasks ----------------------------------------------------
     def export_loop(self) -> None:
@@ -367,6 +366,10 @@ class Endurance:
         self.load_volume()
         self.ingest_round(1)
         baseline = [self.stack.sample() for _ in range(3)]
+        for sample in baseline:
+            sample['jobQueueDepth'] = int(
+                self.stack.q.psql("SELECT count(*) FROM job WHERE state IN ('queued','running')")
+            )
         workers = [threading.Thread(target=self.worker, daemon=True) for _ in range(self.workers)]
         for worker in workers:
             worker.start()

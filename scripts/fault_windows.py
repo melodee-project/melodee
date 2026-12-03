@@ -518,9 +518,7 @@ class Faults:
 
     def s4_crash_replacement(self) -> None:
         album = 'Fault Replacement Worker'
-        relative, directory, titles = self.make_source(album, seconds=240, wav=True, frequency=360)
-        source = next(directory.glob('*.wav'))
-        digest = sha256(source)
+        relative, _, titles = self.make_source(album, seconds=240, wav=True, frequency=360)
         job_id = self.ingest(relative)
         deadline = time.time() + 120
         observed = False

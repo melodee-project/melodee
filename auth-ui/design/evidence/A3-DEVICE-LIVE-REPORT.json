@@ -1,13 +1,13 @@
 {
   "schema": "melodee-auth-ui-device-integration/1",
-  "generatedAt": "2026-12-03T03:11:26.477Z",
+  "generatedAt": "2026-12-03T04:05:10.353Z",
   "fixture": "disposable PostgreSQL 17.6, Mailpit, real API 1.1.0, real nginx HTTPS front door, Chromium 159",
   "apiContract": "1.1.0",
   "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988",
-  "upstreamApiCommit": "86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc",
+  "upstreamApiCommit": "84690a1154720a4cad191d92c74baaba72d834ab",
   "deviceClient": "tests/integration/device-client.mjs (deterministic native client)",
   "upstreamCli": {
-    "commit": "86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc",
+    "commit": "84690a1154720a4cad191d92c74baaba72d834ab",
     "status": "CLI vendors contract 1.1.0; joint CLI device-authorization verification remains separate work"
   },
   "node": "v22.23.1",
@@ -15,7 +15,7 @@
   "hardwareAuthenticator": "NOT RUN (Chromium virtual authenticator only)",
   "liveGoogle": "NOT RUN (controlled OpenID Connect fixture only)",
   "databaseUrl": "postgres:***@127.0.0.1:55433/melodee_test_root",
-  "durationSeconds": 16.4,
+  "durationSeconds": 16.1,
   "checks": [
     {
       "id": "AC-23",

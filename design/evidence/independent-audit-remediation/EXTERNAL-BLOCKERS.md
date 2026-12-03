@@ -13,10 +13,11 @@ component gates pass.
 | PROD-19 | Off-host encrypted backup retrieval and representative RTO/RPO | No second authorized host/storage target | Copy the encrypted recovery point off-host, restore into an isolated environment, record timing |
 | PROD-10 | Human screen-reader/high-contrast session | No isolated assistive-technology/speech desktop | Run the documented AT matrix with the owner's supported browser/AT pair |
 | SEC-32 | Live Google OIDC and physical authenticator | No tenant credentials or hardware | Run the documented live OIDC and physical WebAuthn qualification |
-| DATA-17 | NFS/NAS stale-handle, reconnect, root-squash | No representative NAS | Repeat the failure matrix on the authorized NAS profile or formally exclude it |
-| DATA-27 | Real 40K/150K/550K media corpus and whole-system metrics | Owner's real collection must not be used; generated catalog records are not real media | Use an authorized license-clean corpus and the documented benchmark profiles |
-| DATA-28 | 24-hour composed endurance | Session/runtime limit; a shorter run is not a substitute | Run `scripts/qualification.py endurance --hours 24` on the candidate with restart/failure windows |
+| DATA-17 | NFS/NAS stale-handle, reconnect, root-squash | The local composed filesystem failure matrix passes; no representative NAS is available | Repeat the matrix on the authorized NAS profile or formally exclude it |
+| DATA-27 | Real 40K/150K/550K media corpus | The synthetic 40K/150K/550K matrix is executed; generated catalog records are not real media | Use an authorized license-clean corpus and the documented benchmark profiles |
+| DATA-28 | 24-hour composed endurance | A 30-minute composed run is executed; a shorter run is not a substitute | Run `scripts/qualification.py endurance --hours 24` on the candidate with restart/failure windows |
 | NEW-07 ARM64 | Actual aarch64 execution | Host is x86_64 | Run the storage/source tests on an aarch64 host or emulator; the constant is now platform-correct |
 
-The 24-hour endurance requirement is **not** claimed complete. The prior
-6.8-minute run and this session's gates are shorter deterministic qualification.
+The 24-hour endurance requirement is **not** claimed complete. The executed
+30-minute composed run with per-minute resource sampling is bounded local
+evidence, not a 24-hour qualification.

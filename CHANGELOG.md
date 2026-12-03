@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased — outstanding data verification (2026-12-03)
+
+Committed on `work/audit-remediation-102`; not merged, pushed, published or
+production-qualified. This round closes the locally executable verification gaps
+left by the preceding round.
+
+- **Auth UI:** the passkey suite's last-usable-path precondition is isolated from
+  contacts verified by earlier suites and restored exactly; the refusal assertion
+  is scoped to the API alert. The six-suite real-stack run is a mandatory CI job
+  and passes 6/6 twice consecutively (44.8 s, 44.3 s).
+- **Workers:** an idle supervisor no longer refills a no-work slot while another
+  attempt is busy. The defect committed 24,040 transactions in three seconds and
+  pinned a CPU core; an idle API now uses 0.07%. Regression test added.
+- **Storage:** finish reference-aware cleanup of retired generations left by an
+  interrupted reclamation, and never unlink a content-addressed object that a
+  same-volume move's new generation still references. Regression tests added.
+- **Data qualification:** exact-byte reimport instrumentation with real
+  `ffmpeg`/`ffprobe`/`fpcalc` child-process proof; ten composed filesystem and
+  worker failure windows; composed export cancellation/disconnect accounting;
+  the 40K/150K/550K synthetic scale matrix; and a 30-minute composed mixed-load
+  endurance run. Evidence is under `design/evidence/`.
+- **Verification:** API 35/35, Admin UI real-stack 17/17 plus scale 3/3, Auth UI
+  6/6 twice, contracts/versions PASS, restricted database role verified.
+
 ## Unreleased — independent-review closure and integrated acceptance (2026-12-02)
 
 Committed on `work/audit-remediation-102`; not merged, pushed, published or

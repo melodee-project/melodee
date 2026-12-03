@@ -50,15 +50,37 @@ Artifacts: `r3-composed/stream-probe-40k.json`,
 - JWKS refresh is single-flight with a cooldown; device budgets are atomic;
   anonymous admission is bounded.
 
+## Remediation 103 re-execution (2026-12-03)
+
+- **DATA-25:** composed probe through the real HTTPS edge and API container over
+  200,000 synthetic Tracks. Complete export 29,625,429 bytes / 0.45 s with a
+  verified digest; a 2.8 s slow client; three abrupt disconnects; a fresh
+  complete export after cancellation. Favorites exported during concurrent
+  writes matched the start snapshot. API RSS < 19 MiB, 16 FDs, 6 PostgreSQL
+  connections, zero idling transactions; recovery 3.4 s against a 60 s bound.
+  Evidence: `design/evidence/data25-export-cancellation.json`.
+- **DATA-27:** `listener_benchmark` and `search_benchmark` at 40,000/150,000/
+  550,000 synthetic Tracks against disposable PostgreSQL 17.6. Listener database
+  55.5/158.9/539.0 MB, API RSS peak 34.4/75.4/107.5 MiB, PostgreSQL container
+  memory peak 134.5/210.0/290.0 MiB, no request failures. Search database
+  48.7/111.9/342.5 MB, API RSS peak 14.2/13.6/13.4 MiB. Reporting, search,
+  playback and export latencies are separated in
+  `design/evidence/data27-scale-matrix.json`.
+- **DATA-28:** 30-minute composed mixed load (search, ranged playback, play
+  reporting, statistics, session authentication, background jobs, scheduled
+  operations, synthetic ingestion and complete export) with resource samples at
+  least once per minute and post-load recovery. Result is recorded in
+  `design/evidence/data28-composed-endurance.json`; it is a bounded local run,
+  not 24-hour qualification.
+- An idle-supervisor busy loop that committed 24,040 transactions in three
+  seconds was corrected; an idle composed API now uses 0.07% CPU.
+
 ## Not qualified
 
 - Representative real-media (license-clean owner corpus) qualification at 40K /
   150K / 550K. These probes are synthetic catalog/listener data.
-- Whole-stack PostgreSQL/worker/container/cgroup memory, swap and network I/O
-  were not captured; the probe measures the API process, its FDs/threads and
-  PostgreSQL connection count.
-- The 24-hour mixed-load composed-stack endurance requirement was not executed.
-  The existing 6.8-minute run is not a substitute.
+- The 24-hour mixed-load composed-stack endurance requirement. The executed
+  30-minute composed run is not a substitute.
 - The **import plan** still has its pre-existing 20,000-item cap and per-item
   resolution, so a 550K export cannot be imported as one plan. This is a separate
   import-scaling limitation; no large-import round trip is claimed.

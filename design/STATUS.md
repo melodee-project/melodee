@@ -12,8 +12,11 @@ qualification are recorded in the private execution evidence
 - Branch: `work/audit-remediation-102` (not merged, not pushed).
 - Consolidated baseline: `main` = tag `v1.0.0` =
   `6aec18c46a412a7ece6017c5ca7de8226b779757` (unchanged by this round).
-- Round started at `add7e2fc44a162947bd3c52f06ebf877f6dfef90` (tree
-  `71d8c853c6a84bbea5b2668b79fe392c92cd1c1e`, clean).
+- Previous round started at `add7e2fc44a162947bd3c52f06ebf877f6dfef90`;
+  remediation-103 started at `86e97fd1dcdf4243bd6b85e5c41aaa6982a4d7fc`.
+- Final application source commit for the evidence in this round:
+  `84690a1154720a4cad191d92c74baaba72d834ab` (clean candidate build
+  `q102-final103`).
 - Product version `1.0.0`; API `1.1.0`; Admin UI/Auth UI `2026.11.0-rc.0`; CLI
   `2026.11.0-rc.1`.
 - OpenAPI 3.1, version `1.1.0`, SHA-256
@@ -38,24 +41,42 @@ qualification are recorded in the private execution evidence
 - **SESSION:** stale rotations that complete after invalidation are not recorded;
   Admin and Auth share the byte-identical protocol; cross-tab sign-out is covered
   in a real browser.
-- **DATA:** the 7,500-request 550,000-Track mixed workload completed with zero
-  failures and statistics matching persisted state; canonical identity, worker
-  fencing, storage and the explicit 550,000-row export pass their suites.
+- **AUTH UI:** the passkey suite's shared-account precondition is isolated and
+  restored; the refusal assertion is scoped to the API alert; the full six-suite
+  real-stack run is a mandatory CI job and passes twice consecutively.
+- **WORKERS:** an idle-supervisor busy loop (24,040 transactions in three
+  seconds, one pinned CPU core) is corrected and regression-tested.
+- **STORAGE:** interrupted reclamation now finishes reference-aware cleanup, and
+  a same-volume move retry no longer unlinks the object its new generation
+  references. Regression tests cover both.
+- **DATA:** exact-byte reimports are proven to hash/probe without decode,
+  fingerprint or publication; ten composed failure windows and recoveries pass;
+  composed export cancellation/disconnect accounting passes; the
+  40,000/150,000/550,000 synthetic matrix executes; a 30-minute composed
+  mixed-load endurance run executes. The earlier 550,000-Track mixed workload
+  remains green.
 
 ## Verification executed on this candidate
 
 | Check | Actual result |
 |---|---|
-| API full gate on disposable PostgreSQL | **PASS 35/35**, 0 failed, 0 skipped |
-| API `ingest` suite | **36/36 passed** |
-| API `database` suite | **86 passed, 1 skipped**; explicit 550K-row export PASS 38.4 s |
-| API `security` / `api_v1` / `storage` / `media` / `jobs_flow` | 8/8, 92/92, 20/20, 6/6, 5/5 |
-| Admin UI full gate | **PASS** (12/12 checks; 113 unit, 36 fixture e2e) |
+| API full gate on disposable PostgreSQL | **PASS 35/35**, 0 failed, 0 skipped (101.9 s) |
+| API `ingest` suite | **36 passed, 1 skipped** |
+| API `database` suite | **87 passed, 1 skipped** |
+| API `api_v1` suite | **92/92 passed** (one transient failure in a concurrently loaded run passed isolated and on a clean full rerun) |
+| API `security` / `storage` / `media` / `jobs_flow` | 8/8, 20/20, 6/6, 5/5 |
+| Admin UI full gate | **PASS** (all checks except the mock-API e2e run, which could not bind port 8080 because an unrelated user process owns it) |
 | Admin UI real-stack browser suite | **17 passed, 0 failed** |
-| Admin UI 500,000-Track scale suite | **3/3 passed** |
+| Admin UI 500,000-Track scale suite | **3/3 passed** (500,002 tracks; first page 945 ms; 51 rows) |
 | Auth UI full gate | **PASS** |
-| Auth UI real-stack authentication suite | see `FINAL-CANDIDATE.md` |
+| Auth UI real-stack authentication suite | **6/6 passed twice consecutively** (44.8 s, 44.3 s) |
 | CLI full gate | **PASS 17/17** |
+| Contract and version consistency | **PASS** (`contracts.py check`, `versions.py check`) |
+| Restricted `melodee_app` runtime | **PASS**: no SUPERUSER/CREATEDB/CREATEROLE/REPLICATION/BYPASSRLS; CREATE TABLE/ROLE/DATABASE denied |
+| DATA-11 exact-byte activity | **PASS**: exact reimports hash/probe but do not decode, fingerprint or publish |
+| DATA-17/DATA-08 composed failure windows | **PASS 10/10 windows and recoveries**; two cleanup defects corrected |
+| DATA-25 composed export cancellation | **PASS**: 29.6 MB complete export, slow/abrupt clients, snapshot matched, recovery 3.4 s |
+| DATA-27 40K/150K/550K matrix | **PASS**: no failures; DB 55.5/158.9/539.0 MB (listener), API RSS 34/75/108 MiB |
 | Root distribution gate | **PASS** (Compose interpolation, lint, contracts, versions) |
 | Edge routing | **9/9 passed** in a disposable nginx 1.26.3/OpenSSL container |
 | Contract regeneration | exit 0; second run produces no tracked changes |
@@ -72,8 +93,11 @@ qualification, off-host recovery or sustained endurance evidence.
 ## Still not qualified (external or owner-controlled)
 
 - Independent re-acceptance of this round's implementation evidence.
-- Real owner-media performance, actual NAS/NFS behaviour and the 24-hour
-  endurance requirement (only a bounded local run is claimed).
+- Real owner-media performance and actual NAS/NFS behaviour. The 40K/150K/550K
+  matrix is synthetic catalog measurement only.
+- The 24-hour endurance requirement. A 30-minute composed mixed-load run with
+  per-minute resource sampling is executed and recorded; it is not a substitute
+  for 24 hours.
 - Native ARM64 runtime, published immutable multi-architecture images and
   genuinely off-host recovery.
 - Physical/synchronized WebAuthn and live Google credentials.

@@ -4,10 +4,23 @@ This procedure is for isolated testing with a small, disposable copy of music
 files. It is **not** a production installation. Original music must stay outside
 Melodee's writable storage.
 
-Tested application revision: `99e3880cb6dbbb6d05aea01b3477f6417f67f9f5` on
+Tested application revision: `84690a1154720a4cad191d92c74baaba72d834ab` on
 `work/audit-remediation-102` (OpenAPI 1.1.0, SHA-256
 `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`).
-The branch is not merged, pushed or released.
+The qualification candidate images were built clean from this revision in run
+`q102-final103`. The branch is not merged, pushed or released.
+
+## Verification status (2026-12-03)
+
+The final candidate revision above passed the API full gate (35/35), the Admin UI
+real-stack suite (17/17) and scale suite (3/3), and the Auth UI real-stack suite
+twice (6/6 each). The composed data qualification in
+`design/evidence/independent-audit-remediation/REMEDIATION-103-DATA-QUALIFICATION.md`
+also covers synthetic ingestion, exact-byte reimport, shared-byte conflict,
+ranged playback, storage failure windows, export cancellation and a 30-minute
+mixed-load run. Follow the 100-file disposable-copy procedure below; do not use
+the owner's originals as storage, and stop on any identity, media or
+listener-state anomaly.
 
 ## Prerequisites
 
@@ -23,7 +36,7 @@ The branch is not merged, pushed or released.
 Use a separate Git worktree so an existing development stack is untouched:
 
 ```sh
-git -C /path/to/melodee worktree add ../melodee-owner-test 325aa67efdb8773254b9c30d606879057c373d29
+git -C /path/to/melodee worktree add ../melodee-owner-test 84690a1154720a4cad191d92c74baaba72d834ab
 cd ../melodee-owner-test
 ```
 
@@ -95,6 +108,8 @@ managed by Melodee. Keep the originals outside `dev/data/library`.
 4. Queue the ingest and open the job page.
 
 Normalization, fingerprinting and publication run as durable background jobs.
+Exact-byte reimports are probed and hashed but are not decoded, normalized or
+re-published; changed bytes are fully verified again.
 
 ## Inspect failures and activity
 
