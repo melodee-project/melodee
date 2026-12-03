@@ -2,6 +2,7 @@
   "schema": 1,
   "distributionDocs": [
     "installation.md",
+    "owner-testing.md",
     "development-local.md",
     "configuration.md",
     "operations.md",

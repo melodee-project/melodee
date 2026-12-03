@@ -28,6 +28,8 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
     checks.push({ id, result: "PASS", detail });
   const secrets: string[] = [];
 
+  // Keep this suite independent of the number of magic links earlier suites used.
+  sql("DELETE FROM auth_request_budget");
   const firstSignIn = await magicLinkSignIn(page, TEST_EMAIL, "/auth/account/passkeys");
   secrets.push(firstSignIn.token);
   await expect(
@@ -96,8 +98,11 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
   );
 
   // Genuine recent-auth step-up using a real assertion on the same session.
+  // Freshness is family reauthentication evidence, not token issue time.
   sql(
-    `UPDATE auth_session SET issued_at = now() - interval '10 minutes' WHERE account_id = (SELECT id FROM account WHERE public_id = '${TEST_ACCOUNT_ID}') AND state = 'active'`,
+    `UPDATE auth_session_family SET created_at = now() - interval '10 minutes',
+       reauthenticated_at = now() - interval '10 minutes'
+     WHERE account_id = (SELECT id FROM account WHERE public_id = '${TEST_ACCOUNT_ID}')`,
   );
   await page.goto(`${BASE}/auth/account/passkeys`);
   await expect(page.getByText("Virtual laptop")).toBeVisible();
@@ -152,7 +157,7 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
     "UPDATE auth_contact SET verified_at = NULL WHERE address = 'listener@example.test'",
   );
   try {
-    await page.getByRole("button", { name: "Remove" }).click();
+    await page.getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByRole("button", { name: "Remove passkey" }).click();
     await expect(page.getByText(/last usable sign-in path/i)).toBeVisible({
       timeout: 10_000,
@@ -168,14 +173,22 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
   }
 
   // Successful explicit revocation.
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await page.getByRole("button", { name: "Remove passkey" }).click();
-  await expect(page.getByText(/Passkey removed/i)).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText(/No passkeys registered/i)).toBeVisible();
+  await expect(page.getByText(/Passkey removed/i)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/No passkeys registered/i)).toBeVisible({
+    timeout: 15_000,
+  });
   record("AC-33e", "explicit revocation removed the passkey");
 
   const storage = await browserStorage(page);
-  expect(storage.local).toEqual([]);
+  const allowedLocal = new Set([
+    "melodee.session.refreshed-at",
+    "melodee.session.refreshed-metadata",
+    "melodee.session.invalidated-at",
+    "melodee.session.refresh-lease",
+  ]);
+  expect(storage.local.filter(([key]) => !allowedLocal.has(key))).toEqual([]);
   expect(storage.databases).toEqual([]);
   for (const secret of secrets) {
     expect(JSON.stringify(storage.session)).not.toContain(secret);

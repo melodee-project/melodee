@@ -107,6 +107,8 @@ EXPECTED_SUITES: tuple[tuple[str, str, str], ...] = (
         "secured native API v1 browse/stream/favorite/play contract (S1-05)",
     ),
     ("security", "configured", "authentication/security regressions (S0-06, S3)"),
+    ("auth_failure_recovery", "configured", "transactional rollback and one-time recovery races"),
+    ("object_ownership", "configured", "object-level ownership, CSRF and public-share revocation"),
     ("soak", "configured", "bounded soak regression (real endurance remains S6)"),
 )
 
@@ -127,6 +129,8 @@ SUITE_REQUIRED_ENV: dict[str, str] = {
     "ingest": "MELODEE_TEST_DATABASE_URL",
     "api_v1": "MELODEE_TEST_DATABASE_URL",
     "security": "MELODEE_TEST_DATABASE_URL",
+    "auth_failure_recovery": "MELODEE_TEST_DATABASE_URL",
+    "object_ownership": "MELODEE_TEST_DATABASE_URL",
     "soak": "MELODEE_TEST_DATABASE_URL",
 }
 

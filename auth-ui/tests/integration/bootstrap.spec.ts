@@ -23,7 +23,7 @@ test("A8 operator-issued installation bootstrap consumed by the Auth UI exactly 
 
   await page.goto(`${BASE}/auth/bootstrap`);
   await expect(
-    page.getByRole("heading", { name: /Complete installation bootstrap/i }),
+    page.getByRole("heading", { name: /Set up this Melodee installation/i }),
   ).toBeVisible();
   await expect(page.getByText(/one-time secret/i)).toBeVisible();
   await page.getByLabel(/^Bootstrap challenge/).fill(BOOTSTRAP_CHALLENGE);

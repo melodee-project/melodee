@@ -244,7 +244,7 @@ export function evidenceBase(schema: string): Record<string, unknown> {
     schema,
     generatedAt: new Date().toISOString(),
     fixture:
-      "disposable PostgreSQL 18, Mailpit, real API v1.0.1, real nginx HTTPS front door, Chromium 159",
+      "disposable PostgreSQL 17.6, Mailpit, real API 1.1.0, real nginx HTTPS front door, Chromium 159",
     apiContract: process.env.API_CONTRACT_VERSION ?? PROVENANCE.contractVersion,
     artifactSha256: PROVENANCE.artifactSha256,
     upstreamApiCommit: process.env.UPSTREAM_API_COMMIT ?? "unknown",
@@ -252,7 +252,7 @@ export function evidenceBase(schema: string): Record<string, unknown> {
     upstreamCli: {
       commit: process.env.UPSTREAM_CLI_COMMIT ?? "unknown",
       status:
-        "CLI vendors contract 1.0.1; joint CLI device-authorization verification remains separate work",
+        "CLI vendors contract 1.1.0; joint CLI device-authorization verification remains separate work",
     },
     node: process.version,
     playwright: process.env.PLAYWRIGHT_VERSION ?? "unknown",
@@ -264,7 +264,18 @@ export function evidenceBase(schema: string): Record<string, unknown> {
 /** Assert a secret never appears in browser persistence, nginx or API logs. */
 export async function expectNoSecretLeak(page: Page, secrets: string[]): Promise<void> {
   const storage = await browserStorage(page);
-  expect(storage.local, "localStorage must be empty").toEqual([]);
+  // The shared session protocol deliberately persists only non-secret
+  // coordination values (lock/refresh timestamps); no token may live there.
+  const allowed = new Set([
+    "melodee.session.refreshed-at",
+    "melodee.session.refreshed-metadata",
+    "melodee.session.invalidated-at",
+    "melodee.session.refresh-lease",
+  ]);
+  expect(
+    storage.local.filter(([key]) => !allowed.has(key)),
+    "unexpected localStorage entries",
+  ).toEqual([]);
   expect(storage.databases, "IndexedDB must be unused").toEqual([]);
   const serialized = JSON.stringify(storage.session);
   const accessLog = readFileSync(NGINX_LOG, "utf8");

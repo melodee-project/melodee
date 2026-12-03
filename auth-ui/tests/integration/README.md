@@ -10,7 +10,7 @@ compiled API.
   `v1.0.1` tag exists) and exports that exact commit with `git archive`; it never
   consumes a sibling dirty working tree.
 * Builds the API with `cargo build --release --locked`, starts disposable
-  PostgreSQL 18 and Mailpit, applies migrations and provisions the installation
+  PostgreSQL 17.6 and Mailpit, applies migrations and provisions the installation
   through the API's own operator bootstrap command.
 * Creates two marked test accounts and a writable protected-object volume with
   the API's controlled-test helper. It never creates a session, cookie,
@@ -40,7 +40,7 @@ compiled API.
 
 Linux host with:
 
-* Docker and the ability to run `postgres:18-alpine`, `axllent/mailpit:latest`,
+* Docker and the ability to run the pinned PostgreSQL 17.6 image, `axllent/mailpit:latest`,
   `node:22.23.1-alpine` and `nginx:1.29-alpine`;
 * `git`, `cargo`/Rust 1.100.1, `psql`, `openssl`, `certutil` (NSS tools), `curl`,
   Node 22.23.1/npm 10.9.8;

@@ -212,8 +212,9 @@ export function ContactsPage() {
                     </Table.Td>
                     <Table.Td>
                       <Badge
-                        color={contact.verified ? "teal" : "yellow"}
-                        variant="light"
+                        color={contact.verified ? "teal.9" : "yellow.9"}
+                        variant="filled"
+                        autoContrast
                       >
                         {contact.verified ? "Verified" : "Unverified"}
                       </Badge>

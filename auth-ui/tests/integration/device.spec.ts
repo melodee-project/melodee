@@ -362,7 +362,13 @@ test("genuine native device grant through a real HTTPS browser session", async (
   record("AC-20/21", "HTTPS headers, no-store, JSON API 404s and SPA deep links");
 
   const storage = await browserStorage(page);
-  expect(storage.local).toEqual([]);
+  const allowedLocal = new Set([
+    "melodee.session.refreshed-at",
+    "melodee.session.refreshed-metadata",
+    "melodee.session.invalidated-at",
+    "melodee.session.refresh-lease",
+  ]);
+  expect(storage.local.filter(([key]) => !allowedLocal.has(key))).toEqual([]);
   expect(storage.databases).toEqual([]);
   expect(JSON.stringify(storage.session)).not.toContain(first.token);
   expect(JSON.stringify(storage.session)).not.toContain(grant.userCode);

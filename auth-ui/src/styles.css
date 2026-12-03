@@ -133,3 +133,10 @@ li a {
 .share-track-text {
   min-width: 0;
 }
+
+/* Mantine's light Badge label uses a tinted colour that can fall below AA on
+   the tinted light background. Body text colour keeps the variant readable in
+   both schemes; filled/dot variants are unaffected. */
+[data-variant="light"] .m_5add502a {
+  color: var(--mantine-color-text);
+}
