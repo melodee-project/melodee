@@ -1644,19 +1644,47 @@ enum DropConsumption {
     /// Moved out of the drop tree and deleted.
     Removed,
     /// Moved out of the drop tree, but the moved tree could not be deleted yet
-    /// (for example the operator's copy is not writable by the service user).
-    /// It waits in the hidden consumed area for the bounded purge pass.
+    /// (for example a nested directory or one of its files is not writable by
+    /// the service user). It waits in the hidden consumed area for the bounded
+    /// purge pass.
     Deferred,
+}
+
+/// Map a filesystem failure to a stable reason an operator can act on.
+fn consume_reason(error: &std::io::Error) -> &'static str {
+    if error.kind() == std::io::ErrorKind::PermissionDenied {
+        "job.source.permission"
+    } else {
+        "job.source.consume"
+    }
+}
+
+/// Delete now-empty ancestor directories of a consumed release, stopping at
+/// the drop root.
+fn prune_empty_parents(mut directory: &std::path::Path, drop: &std::path::Path) {
+    while directory != drop && directory.starts_with(drop) {
+        let empty = std::fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_none());
+        if !empty || std::fs::remove_dir(directory).is_err() {
+            return;
+        }
+        let Some(parent) = directory.parent() else {
+            return;
+        };
+        directory = parent;
+    }
 }
 
 /// Move one completed release directory out of the watcher's drop tree and try
 /// to delete it.
 ///
-/// Moving the directory (rather than deleting its contents in place) is what
-/// makes the drop tree clear even when the operator's files themselves are
-/// read-only: a rename only needs write access on the containing directory.
-/// The drop root itself is never consumed, because other pending releases may
-/// live directly inside it.
+/// Moving the directory first keeps a partial deletion out of the drop tree.
+/// A cross-directory rename updates the moved directory's `..` entry, so the
+/// service user needs write access to the directory itself as well as to the
+/// drop root; a release copied as `0755` owned by another user therefore fails
+/// with `job.source.permission` and is left untouched for the operator instead
+/// of being deleted partially. The drop root itself is never consumed, because
+/// other pending releases may live directly inside it. Empty ancestors left by
+/// a consumed nested release are pruned.
 fn consume_drop_directory(
     volume_root: &std::path::Path,
     drop_directory: &str,
@@ -1688,7 +1716,7 @@ fn consume_drop_directory(
         }
         Ok(_) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            std::fs::create_dir(&consumed).map_err(|_| "job.source.consume")?;
+            std::fs::create_dir(&consumed).map_err(|error| consume_reason(&error))?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt as _;
@@ -1706,7 +1734,11 @@ fn consume_drop_directory(
     if destination.exists() {
         return Err("job.source.consume");
     }
-    std::fs::rename(&source, &destination).map_err(|_| "job.source.consume")?;
+    let parent = source.parent().map(std::path::Path::to_path_buf);
+    std::fs::rename(&source, &destination).map_err(|error| consume_reason(&error))?;
+    if let Some(parent) = parent {
+        prune_empty_parents(&parent, &drop);
+    }
     match std::fs::remove_dir_all(&destination) {
         Ok(()) => Ok(DropConsumption::Removed),
         Err(_) => Ok(DropConsumption::Deferred),
@@ -2037,6 +2069,7 @@ impl JobHandler for AutoIngestHandler {
         let mut removed = 0_usize;
         let mut deferred = 0_usize;
         let mut consume_failed = 0_usize;
+        let mut first_consume_failure: Option<&'static str> = None;
         for candidate in &candidates {
             if context.is_cancelled() {
                 return HandlerOutcome::Cancelled;
@@ -2089,7 +2122,16 @@ impl JobHandler for AutoIngestHandler {
                             .await
                         {
                             Ok(Ok(consumption)) => Some(consumption),
-                            Ok(Err(_)) | Err(_) => None,
+                            Ok(Err(reason)) => {
+                                consume_failed += 1;
+                                first_consume_failure.get_or_insert(reason);
+                                None
+                            }
+                            Err(_) => {
+                                consume_failed += 1;
+                                first_consume_failure.get_or_insert("job.scan.panic");
+                                None
+                            }
                         };
                         match consumption {
                             Some(DropConsumption::Removed) => {
@@ -2100,7 +2142,7 @@ impl JobHandler for AutoIngestHandler {
                                 deferred += 1;
                                 left_drop = true;
                             }
-                            None => consume_failed += 1,
+                            None => {}
                         }
                         if left_drop {
                             // The path left the drop and its pending state is
@@ -2174,13 +2216,23 @@ impl JobHandler for AutoIngestHandler {
                 Some(u64::try_from(candidates.len()).unwrap_or(u64::MAX)),
             )
             .await;
+        if let Some(reason) = first_consume_failure {
+            tracing::warn!(
+                job = %context.job.public_id().to_hyphenated(),
+                volume = %volume_public.to_hyphenated(),
+                drop_directory,
+                reason,
+                failed = consume_failed,
+                "auto-ingest could not consume completed drop directories; the source was kept"
+            );
+        }
         let _ = context
             .audit(
                 "ingest.auto.scan",
                 &watcher.public_id.to_hyphenated(),
                 &format!(
                     "volume={} dropDirectory={} candidates={} enqueued={} skipped={} \
-                     removed={} deferred={} consumeFailed={} purged={}",
+                     removed={} deferred={} consumeFailed={} consumeReason={} purged={}",
                     volume_public.to_hyphenated(),
                     drop_directory,
                     candidates.len(),
@@ -2189,6 +2241,7 @@ impl JobHandler for AutoIngestHandler {
                     removed,
                     deferred,
                     consume_failed,
+                    first_consume_failure.unwrap_or("none"),
                     purged
                 ),
             )
@@ -2566,6 +2619,51 @@ mod tests {
                 assert!(left[0].to_string_lossy().contains("Artist - Album"));
             }
         }
+    }
+
+    #[test]
+    fn consuming_a_nested_release_prunes_empty_ancestors_but_not_the_drop_root() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Group/Album/Disc 1/01.mp3", b"one");
+        consume_drop_directory(&fixture.root, "incoming", "incoming/Group/Album", "job")
+            .expect("consume");
+        assert!(
+            !fixture.root.join("inbound/incoming/Group").exists(),
+            "empty release-group directories are removed after consumption"
+        );
+        assert!(
+            fixture.root.join("inbound/incoming").is_dir(),
+            "the drop root itself is never removed"
+        );
+    }
+
+    #[test]
+    fn consuming_a_nested_release_keeps_a_non_empty_sibling_ancestor() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Group/Album/01.mp3", b"one");
+        fixture.write("inbound/incoming/Group/Sibling/02.mp3", b"two");
+        consume_drop_directory(&fixture.root, "incoming", "incoming/Group/Album", "job")
+            .expect("consume");
+        assert!(!fixture.root.join("inbound/incoming/Group/Album").exists());
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Group/Sibling/02.mp3")
+                .is_file(),
+            "a pending sibling keeps its parent directory"
+        );
+    }
+
+    #[test]
+    fn permission_failures_have_an_actionable_reason() {
+        assert_eq!(
+            consume_reason(&std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+            "job.source.permission"
+        );
+        assert_eq!(
+            consume_reason(&std::io::Error::from(std::io::ErrorKind::NotFound)),
+            "job.source.consume"
+        );
     }
 
     #[test]

@@ -48,16 +48,22 @@ inbound tree and have them appear in the catalog with no manual trigger.
   the ingest job has committed a Track count equal to the number of audio files
   the ingest pipeline would discover beneath the directory, the next scan moves
   the directory out of the drop tree into a hidden `.consumed` area and deletes
-  it. Because the move is a rename, the drop is cleared even when the operator's
-  copied files themselves are read-only; if the moved tree cannot be deleted by
-  the service user, a bounded purge pass retries the deletion on later scans.
-  A directory whose ingest reported review cases, rejected files or a partial
-  publication is left in the drop for the operator. The drop root itself is
-  never consumed, because other pending releases may live directly inside it.
+  it. The move is a rename followed by deletion, so the service user needs write
+  access to the release directory tree: a cross-directory rename updates the
+  moved directory's `..` entry, and deletion unlinks its entries. A directory
+  the service user cannot write is left untouched and the scan records
+  `consumeFailed` with an actionable `consumeReason` (for example
+  `job.source.permission`); it is never partially deleted. A directory that
+  moves successfully but whose contents cannot be deleted waits in `.consumed`
+  and a bounded purge pass retries. Empty parent directories left by a consumed
+  nested release are pruned. A directory whose ingest reported review cases,
+  rejected files or a partial publication is left in the drop for the operator.
+  The drop root itself is never consumed, because other pending releases may
+  live directly inside it.
 - The scan runs as a job kind like everything else: `job_type_control` limits
   it to one running scan at a time with a 120-second timeout, and every run
   writes an `ingest.auto.scan` operations-audit entry
-  (`volume/dropDirectory/candidates/enqueued/skipped/removed/deferred/consumeFailed/purged`).
+  (`volume/dropDirectory/candidates/enqueued/skipped/removed/deferred/consumeFailed/consumeReason/purged`).
 - Manual ingestion is unchanged and remains available; it still leaves its
   source in place because the operator selected that path explicitly.
 - The consumed path's `auto_ingest_album_state` row is deleted once the
@@ -70,11 +76,11 @@ inbound tree and have them appear in the catalog with no manual trigger.
   schedule interval (default one minute), visible in the Admin UI schedule
   list, with normal ingest jobs (and their per-track diagnostics) underneath.
   The drop holds only pending work after ingestion completes.
-- Removing a consumed tree needs write access to the copied directories. When
-  the operator's copy is read-only, the rename still clears the drop and the
-  hidden `.consumed` tree is purged on a later scan once permissions allow;
-  `chmod -R g+rwX` on the dropped folder (matching the storage group) makes the
-  purge immediate.
+- Consuming a release needs write access to the copied directory tree. The drop
+  workflow must copy with group write (`umask 002`, `chmod -R g+rwX` with the
+  storage group, or a default ACL that grants it); the dev launcher repairs its
+  disposable drop tree on every start. A tree the service user cannot write is
+  kept in the drop and reported, never partially deleted.
 - Two tables (`auto_ingest_album_state`) and one migration (0076) plus seeding
   logic; no new secrets, ports, services, mounts or background processes.
 - Signature-based detection is deliberately coarse; a file rewritten with the

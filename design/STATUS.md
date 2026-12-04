@@ -10,8 +10,11 @@
   unchanged and still leaves its selected source in place.
 - The consumed path's scan-state row is forgotten, so a later re-drop is
   discovered again rather than skipped as unchanged.
-- Removal needs group write on the copied directories; a read-only copy is
-  still moved out of the drop and the hidden tree is purged on later scans.
+- Consuming needs write access to the copied directory tree; a tree the
+  service user cannot write is kept in the drop and reported
+  (`consumeReason=job.source.permission`), never partially deleted. The dev
+  launcher repairs its disposable drop tree on startup, and empty parent
+  directories left by a consumed nested release are pruned.
 - Design updated in ADR [0004](adr/0004-automatic-ingest.md) and
   `docs/operations.md`; covered by `api/src/job_handlers.rs` unit tests,
   `api/tests/auto_ingest.rs` and the end-to-end

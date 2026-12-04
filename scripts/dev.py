@@ -562,14 +562,46 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public
             "-v", "ON_ERROR_STOP=1", "-c", sql, capture=True)
 
 
+def _grant_group_write(root: Path) -> None:
+    """Give the storage group write access to dropped release trees.
+
+    The API runs as the storage group. A release copied into the drop usually
+    keeps its source modes (0755 directories), but consuming it needs write
+    access to the release directory tree: a cross-directory rename updates the
+    moved directory's ``..`` entry, and deletion unlinks entries inside it. The
+    dev launcher owns this disposable tree, so it repairs the mode on every
+    launch. A default ACL on the drop root lets ordinary later copies inherit
+    that group write.
+    """
+    for current, directories, files in os.walk(root):
+        base = Path(current)
+        for path in (base, *(base / name for name in files)):
+            if path.is_symlink():
+                continue
+            try:
+                mode = path.stat().st_mode & 0o7777
+                path.chmod(mode | (0o070 if path.is_dir() else 0o060))
+            except OSError:
+                continue
+        directories[:] = [name for name in directories if not (base / name).is_symlink()]
+    if shutil.which("setfacl") is not None:
+        subprocess.run(
+            ["setfacl", "-d", "-m", "g::rwx", str(root)],
+            check=False,
+            capture_output=True,
+        )
+
+
 def ensure_drop_directory() -> None:
     """Keep the auto-ingest drop directory usable by the operator.
 
     The API watcher creates inbound/incoming when missing, owned by the
     container user; if that happens first, the host user cannot drop releases
     into it. The dev launcher owns this disposable tree, so it pre-creates the
-    folder and repairs a drop box the operator can still take back ownership
-    of. A directory owned by someone else gets an exact repair command.
+    folder, repairs a drop box the operator can still take back ownership of,
+    and grants the storage group write access to already-dropped release
+    trees so the watcher can consume them. A directory owned by someone else
+    gets an exact repair command.
     """
     drop = DEV / "data/library/inbound/incoming"
     drop.mkdir(parents=True, exist_ok=True)
@@ -580,6 +612,7 @@ def ensure_drop_directory() -> None:
             f"repair it once with: sudo chown {os.getuid()}:{os.getgid()} {drop}",
         )
     drop.chmod(0o2775)
+    _grant_group_write(drop)
 
 
 def up(no_build: bool = False) -> None:
