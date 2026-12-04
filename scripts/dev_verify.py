@@ -436,7 +436,6 @@ def stage_auto_ingest(token: str, admin: str) -> None:
             check=True,
         )
 
-    _, releases_before, _ = catalog_counts(token)
     deadline = time.time() + 300
     found = False
     while time.time() < deadline:
@@ -448,13 +447,29 @@ def stage_auto_ingest(token: str, admin: str) -> None:
     record(found, "dropped release ingested automatically without a submitted job",
            f"album={album!r} watcher_interval=60s timeout=300s")
     if found:
-        # Give the ingest fan-out a moment to settle, then confirm the catalog
-        # grew by exactly the dropped release.
+        # Give the ingest fan-out a moment to settle, then confirm the dropped
+        # release landed exactly once. The invariant is scoped to the dropped
+        # title: concurrent operator/agent drops into the same watched folder
+        # are legitimate traffic and must not fail verification, while a
+        # double-ingest of THIS album still would.
         time.sleep(10)
-        _, releases_after, _ = catalog_counts(token)
-        record(releases_after == releases_before + 1,
-               "automatic ingestion added exactly one release",
-               f"before={releases_before} after={releases_after}")
+        status, body = http_json(f"/api/v1/search?q={quote(album)}", token=admin)
+
+        def titles(node):
+            if isinstance(node, dict):
+                value = node.get("title")
+                if isinstance(value, str):
+                    yield value
+                for child in node.values():
+                    yield from titles(child)
+            elif isinstance(node, list):
+                for child in node:
+                    yield from titles(child)
+
+        matches = sum(1 for title in titles(body) if title == album)
+        record(status == 200 and matches == 1,
+               "automatic ingestion added the dropped release exactly once",
+               f"album={album!r} title_matches={matches}")
 
 
 def stage_mailpit() -> None:
