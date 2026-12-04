@@ -36,14 +36,53 @@ diagnosed and shut down safely. Deploy actions (`pull`, `install`, `start`,
 python3 scripts/system.py status
 docker compose ps
 docker compose logs --tail 200 api
+docker compose logs --follow --since 10m api
 docker compose logs --tail 100 proxy
 ```
 
-Logs can contain requester metadata and URLs. Treat them as sensitive; do not
-paste raw logs, environment files, tokens, database dumps or media paths into a
-public issue. `/healthz` is process liveness only. `/readyz` requires the
-database and a writable registered Storage Volume. An exited `schema-check` with
-status 0 is expected; the CLI is not a daemon.
+The API writes structured logs to stderr only; they are never stored in
+PostgreSQL. The release compose file sets `MELODEE_LOG_FORMAT=json` and
+`MELODEE_LOG_FILTER=info`; container logs rotate at 10 MiB × 3 by default. Use
+`MELODEE_LOG_FILTER=melodee_api=debug,info` temporarily when more detail is
+needed, then restore `info`.
+
+Every request gets an `x-request-id` (reused from the edge when it is
+well-formed) and a matching `http_request` span. Handler logs emitted while
+serving that request carry `request_id`, so a failing response can be joined to
+its server-side warning or error without logging headers or bodies.
+
+| Field | Emitted by | Use |
+| --- | --- | --- |
+| `request_id`, `method`, `path`, `status`, `elapsed_ms` | HTTP access log and request span | Find the failing request and its status/latency; use `x-request-id` from the response. |
+| `job`, `kind`, `attempt`, `owner`, `lease_ms`, `timeout_ms` | `job claimed` | Confirm which worker picked up work and whether it started. |
+| `job`, `kind`, `attempt`, `state`, `reason`, `terminal_failure`, `elapsed_ms` | `job finished` | Diagnose retries (`retry_scheduled`), terminal failures (`failed`), cancellation and run time. Failures log at `error`, retries/cancel at `warn`. |
+| `source`, `tracks`, `reviews`, `terminal` | `release ingested` | Confirm what an ingest job actually published or reviewed. |
+| `source`, `reason`, `missing` | `ingest source rejected` / `ingest source incomplete` / `ingest failed` | See why a dropped release did not publish, including the missing required fields. |
+| `candidates`, `enqueued`, `skipped`, `removed`, `deferred`, `consumeFailed`, `consumeReason`, `purged` | `auto-ingest scan` | See what a watcher scan found, queued and consumed. Idle scans do not log; failures log at `warn`. |
+| `reason` | scheduler, storage and notification warnings | Stable reason codes; the same code is stored on the job/attempt row. |
+
+Typical first checks:
+
+```sh
+# Follow one request through the API log (release JSON logs; dev text logs work too).
+docker compose logs api | grep <request-id>
+
+# Find the start and finish of a job.
+docker compose logs api | grep <job-public-id>
+
+# See terminal failures and retryable attempts without the access-log noise.
+docker compose logs api | grep -E 'ERROR|WARN'
+```
+
+Durable evidence that outlives the container log window is in `job`,
+`job_attempt`, `ingestion_operation`, `ingestion_attempt`, `ingestion_effect`
+and `operations_audit`; use them when a report, retry or audit entry needs to
+survive a restart or log rotation. Logs can contain requester metadata and
+paths. Treat them as sensitive; do not paste raw logs, environment files,
+tokens, database dumps or media paths into a public issue. `/healthz` is process
+liveness only. `/readyz` requires the database and a writable registered Storage
+Volume. An exited `schema-check` with status 0 is expected; the CLI is not a
+daemon.
 
 ## Storage permissions and mount loss
 

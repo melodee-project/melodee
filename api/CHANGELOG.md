@@ -72,6 +72,23 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
   place. The ADR, operations guide and the scan audit detail
   (`removed/deferred/consumeFailed/consumeReason/purged`) record the behavior.
 
+### Troubleshooting logs (2026-12-04)
+
+- Logging: every request now carries a validated or minted `x-request-id` and a
+  request-scoped `http_request` span, so handler warnings and errors can be
+  joined to the access line without logging headers or bodies.
+- Jobs: the runner logs `job claimed` and `job finished` with `kind`, `attempt`,
+  `owner`, `state`, `reason`, `terminal_failure` and `elapsed_ms`; terminal
+  failures log at `error`, retries/cancellation at `warn`, and lease loss logs
+  the job identity instead of failing silently.
+- Ingest: completion logs `source`, `tracks`, `reviews`, `terminal` and elapsed
+  time; rejections, incomplete sources and pipeline failures log the stable
+  reason (and missing fields); the auto-ingest watcher logs a scan summary when
+  it enqueues or consumes work and warns with `consumeReason` when consumption
+  fails. Idle scans stay quiet.
+- Documentation: the operations runbook and API deployment/development guides
+  list the fields and example commands for joining request, job and ingest logs.
+
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
 
 ### Independent-review remediation (2026-12-02)

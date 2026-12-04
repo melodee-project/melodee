@@ -88,7 +88,7 @@ $ kill -TERM <pid>     # exit code 0; logs "termination signal received" then "s
 | Variable | Default | Meaning |
 |---|---|---|
 | `MELODEE_HTTP_BIND` | `127.0.0.1:8080` | HTTP listen address (`host:port`). Loopback by default. |
-| `MELODEE_LOG_FILTER` | `info` | `tracing` filter directives, e.g. `melodee_api=debug,info`. |
+| `MELODEE_LOG_FILTER` | `info` | `tracing` filter directives. Use `melodee_api=debug,info` while diagnosing; the default keeps access, job-lifecycle and failure logs. |
 | `MELODEE_LOG_FORMAT` | `text` | `text` for a terminal, `json` for collected logs. |
 | `MELODEE_DATABASE_URL` | unset | Optional PostgreSQL URL. When set, the process connects before binding and enables `/api/v1/...` over that database and its mounted volumes. Secret-bearing; debug output is redacted. |
 
@@ -106,6 +106,12 @@ melodee-api: configuration error: MELODEE_HTTP_BIND is set but empty; unset it t
 not leak credentials. A configured but unreachable database is a startup error;
 an unmounted Storage Volume is only skipped, making its assets unavailable (no
 local fallback).
+
+Request logs carry a reusable `request_id` and a `http_request` span. Job
+lifecycle lines (`job claimed`, `job finished`) include `kind`, `attempt`,
+`state`, `reason`, `terminal_failure` and `elapsed_ms`; ingest summaries add
+`source`, `tracks` and `reviews`. The operational troubleshooting guide
+(`../../docs/operations.md`) lists the fields and example commands.
 
 ### Endpoints
 

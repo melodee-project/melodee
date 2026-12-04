@@ -12,12 +12,16 @@ pub mod api;
 pub mod health;
 
 use std::sync::Arc;
+use std::time::Instant;
 
 use axum::Router;
 use axum::extract::Request;
+use axum::http::HeaderValue;
 use axum::middleware;
 use axum::response::Response;
 use axum::routing::get;
+use melodee_domain::public_id::{PublicId, kind};
+use tracing::Instrument;
 
 pub use api::{NativeApi, VolumeRegistry};
 
@@ -162,8 +166,14 @@ fn redact_log_path(path: &str) -> String {
 /// Only the method, path (never the query string, which can carry one-time
 /// tokens), response status and elapsed time are recorded. Headers, cookies and
 /// bodies are never logged. Health probes are skipped to keep logs useful.
+///
+/// A request-scoped span carries the same correlation id that the API attaches
+/// to the response, so handler logs emitted while serving the request can be
+/// joined to the access line without logging headers or bodies. An inbound
+/// `x-request-id` is reused when it is well-formed; otherwise one is minted here
+/// and handed to the inner request-id layer.
 pub async fn request_log(
-    request: axum::extract::Request,
+    mut request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     let path = redact_log_path(request.uri().path());
@@ -171,22 +181,38 @@ pub async fn request_log(
         return next.run(request).await;
     }
     let method = request.method().clone();
-    let started = std::time::Instant::now();
-    let response = next.run(request).await;
+    let supplied = request
+        .headers()
+        .get("x-request-id")
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| {
+            !value.is_empty()
+                && value.len() <= 128
+                && value.bytes().all(|byte| byte.is_ascii_graphic())
+        })
+        .map(ToOwned::to_owned);
+    let request_id =
+        supplied.unwrap_or_else(|| PublicId::<kind::Operation>::generate().to_hyphenated());
+    if let Ok(value) = HeaderValue::from_str(&request_id) {
+        request.headers_mut().insert("x-request-id", value);
+    }
+    let started = Instant::now();
+    let span = tracing::info_span!(
+        "http_request",
+        %method,
+        path = %path,
+        request_id = %request_id
+    );
+    let response = next.run(request).instrument(span).await;
     let status = response.status().as_u16();
     let elapsed_ms = started.elapsed().as_millis();
     // The correlation id is attached by the API request-id layer (and echoed to
     // the edge); log the same value so an edge entry and its API entry can be
     // joined without logging headers, cookies or bodies.
-    let request_id = response
-        .headers()
-        .get("x-request-id")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("-");
     if status >= 500 {
-        tracing::warn!(%method, path = %path, status, elapsed_ms, request_id, "request failed");
+        tracing::warn!(%method, path = %path, status, elapsed_ms, request_id = %request_id, "request failed");
     } else {
-        tracing::info!(%method, path = %path, status, elapsed_ms, request_id, "request");
+        tracing::info!(%method, path = %path, status, elapsed_ms, request_id = %request_id, "request");
     }
     response
 }
@@ -210,6 +236,65 @@ pub fn router_with_state(state: AppState) -> Router {
         .layer(middleware::from_fn(request_log))
         .layer(middleware::from_fn(security_headers))
         .with_state(state)
+}
+
+#[cfg(test)]
+mod request_log_tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request as HttpRequest;
+    use tower::ServiceExt;
+
+    async fn echo_correlation_id(headers: axum::http::HeaderMap) -> String {
+        headers
+            .get("x-request-id")
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    #[tokio::test]
+    async fn request_log_mints_and_reuses_a_correlation_id() {
+        let app = Router::new()
+            .route("/correlation", get(echo_correlation_id))
+            .layer(middleware::from_fn(request_log));
+
+        let response = app
+            .clone()
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/correlation")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        let minted = axum::body::to_bytes(response.into_body(), 256)
+            .await
+            .expect("body");
+        let minted = String::from_utf8(minted.to_vec()).expect("utf8");
+        assert_eq!(minted.len(), 36, "a UUIDv7 correlation id is minted");
+        assert_eq!(minted.matches('-').count(), 4);
+
+        let response = app
+            .oneshot(
+                HttpRequest::builder()
+                    .uri("/correlation")
+                    .header("x-request-id", "edge-123")
+                    .body(Body::empty())
+                    .expect("request"),
+            )
+            .await
+            .expect("response");
+        let reused = axum::body::to_bytes(response.into_body(), 256)
+            .await
+            .expect("body");
+        assert_eq!(
+            String::from_utf8(reused.to_vec()).expect("utf8"),
+            "edge-123",
+            "the edge correlation id is handed to the inner API request-id layer"
+        );
+    }
 }
 
 #[cfg(test)]

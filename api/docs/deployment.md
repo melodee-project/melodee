@@ -79,10 +79,27 @@ container stop timeout of at least 30 seconds is recommended.
 ## Metrics and logging
 
 `MELODEE_LOG_FORMAT=json` produces structured logs; text is the default for
-development. `GET /api/v1/admin/metrics` exposes `melodee_up`,
-`melodee_build_info`, `melodee_db_ready` and `melodee_storage_writable` only. Use
-an automation credential with `operations.read` for scraping, or an interactive
-session holding `admin_jobs`. There are no per-request counters yet; reverse-proxy
+development. Logs go to stderr only and are never stored in PostgreSQL. The
+release compose file forwards them with rotation (10 MiB × 3). Use
+`MELODEE_LOG_FILTER=melodee_api=debug,info` temporarily for more detail; the
+default is `info`.
+
+Each request logs `method`, path (query string excluded), `status`,
+`elapsed_ms` and `request_id`, and is wrapped in a `http_request` span so
+handler warnings and errors carry the same `request_id`. The job runner logs
+`job claimed` and `job finished` with `job`, `kind`, `attempt`, `state`,
+`reason` and `elapsed_ms`; terminal failures log at `error`, retries and
+cancellation at `warn`. Ingest logs `release ingested` with
+`source/tracks/reviews/terminal`, and source rejections with the stable
+`reason` and missing fields. The auto-ingest watcher logs a scan summary only
+when it enqueues or consumes work, and warns with `consumeReason` when a
+completed drop cannot be consumed. Use the response `x-request-id` or the job
+public id to join access, handler and job-lifecycle lines.
+
+`GET /api/v1/admin/metrics` exposes `melodee_up`, `melodee_build_info`,
+`melodee_db_ready` and `melodee_storage_writable` only. Use an automation
+credential with `operations.read` for scraping, or an interactive session
+holding `admin_jobs`. There are no per-request counters yet; reverse-proxy
 access logs and report `Server-Timing` cover request latency.
 
 ## Storage volumes

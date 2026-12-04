@@ -1,5 +1,19 @@
 # Status
 
+## Troubleshooting logging (2026-12-04)
+
+- Requests carry a validated or minted `x-request-id` and a `http_request` span;
+  handler warnings/errors inherit `request_id` alongside the access line.
+- The job runner logs claim/finish lifecycle with `job`, `kind`, `attempt`,
+  `state`, `reason`, `terminal_failure` and `elapsed_ms`; terminal failures are
+  `error`, retries/cancellation are `warn`, and lease loss names the job.
+- Ingest logs release summaries (`source/tracks/reviews/terminal`) and failure
+  reasons (including missing required fields); auto-ingest logs scan activity
+  and `consumeReason`. Idle auto-ingest scans do not log.
+- Operational guidance lives in `docs/operations.md`, `api/docs/deployment.md`
+  and `api/docs/development.md`; durable state remains in jobs, attempts,
+  ingestion reporting and `operations_audit`.
+
 ## Automatic ingestion consumes completed drops (2026-12-04)
 
 - The watcher now clears its drop tree after ingestion: once an ingest job has

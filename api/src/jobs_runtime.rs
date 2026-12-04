@@ -255,6 +255,7 @@ async fn run_once_matching<H: JobHandler + Sync>(
     let Some(claimed) = claimed else {
         return Ok(None);
     };
+    let started_at = std::time::Instant::now();
     let controls = operations::job_controls(pool).await?;
     let control = controls
         .iter()
@@ -278,6 +279,15 @@ async fn run_once_matching<H: JobHandler + Sync>(
         cancel: CancellationToken::new(),
         pool: pool.clone(),
     });
+    tracing::info!(
+        job = %context.job.public_id().to_hyphenated(),
+        kind = context.kind.as_str(),
+        attempt = %context.attempt,
+        owner,
+        lease_ms,
+        timeout_ms,
+        "job claimed"
+    );
 
     // A cancelled handler is asked to stop and then given a bounded window to
     // unwind. Dropping the future alone is not proof that blocking work or a
@@ -363,6 +373,15 @@ async fn run_once_matching<H: JobHandler + Sync>(
         heartbeat_task.abort();
         let _ = tokio::time::timeout(grace, &mut handler_future).await;
         let _ = heartbeat_task.await;
+        tracing::error!(
+            job = %context.job.public_id().to_hyphenated(),
+            kind = context.kind.as_str(),
+            attempt = %context.attempt,
+            owner,
+            reason = error.reason_code(),
+            elapsed_ms = u64::try_from(started_at.elapsed().as_millis()).unwrap_or(u64::MAX),
+            "job lease lost; no outcome recorded"
+        );
         return Err(error);
     }
     if timed_out || shutdown_requested {
@@ -391,6 +410,13 @@ async fn run_once_matching<H: JobHandler + Sync>(
         outcome.unwrap_or(HandlerOutcome::TransientFailure(
             "job.no_handler_outcome".to_owned(),
         ))
+    };
+    let outcome_reason: Option<String> = match &outcome {
+        HandlerOutcome::TransientFailure(reason) | HandlerOutcome::PermanentFailure(reason) => {
+            Some(reason.clone())
+        }
+        HandlerOutcome::Cancelled => Some("operator_cancelled".to_owned()),
+        HandlerOutcome::Succeeded => None,
     };
     let mut terminal_failure = false;
     let final_state = if context.is_cancelled() && outcome == HandlerOutcome::Succeeded {
@@ -472,6 +498,50 @@ async fn run_once_matching<H: JobHandler + Sync>(
             }
         }
     };
+    let final_reason = if final_state == "succeeded_deferred_cancellation" {
+        Some("cancel_requested_deferred")
+    } else {
+        outcome_reason.as_deref()
+    };
+    let elapsed_ms = u64::try_from(started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let job = claimed.public_id.public_id().to_hyphenated();
+    let kind = claimed.kind.as_str();
+    let reason = final_reason.unwrap_or("none");
+    match final_state {
+        "succeeded" | "succeeded_deferred_cancellation" => tracing::info!(
+            job = %job,
+            kind,
+            attempt = %context.attempt,
+            owner,
+            state = final_state,
+            reason,
+            terminal_failure,
+            elapsed_ms,
+            "job finished"
+        ),
+        "failed" => tracing::error!(
+            job = %job,
+            kind,
+            attempt = %context.attempt,
+            owner,
+            state = final_state,
+            reason,
+            terminal_failure,
+            elapsed_ms,
+            "job finished"
+        ),
+        _ => tracing::warn!(
+            job = %job,
+            kind,
+            attempt = %context.attempt,
+            owner,
+            state = final_state,
+            reason,
+            terminal_failure,
+            elapsed_ms,
+            "job finished"
+        ),
+    }
     if terminal_failure
         && let Err(error) = crate::notify::emit_job_failure(pool, claimed.public_id, "failed").await
     {
@@ -732,6 +802,15 @@ where
 {
     let mut tasks: JoinSet<Result<Option<RunReport>, StoreError>> = JoinSet::new();
     let mut next_scheduler_tick = tokio::time::Instant::now();
+    tracing::info!(
+        owner,
+        max_slots = settings.max_slots,
+        lease_ms = settings.lease_ms,
+        scheduler_interval_ms =
+            u64::try_from(settings.scheduler_interval.as_millis()).unwrap_or(u64::MAX),
+        idle_backoff_ms = u64::try_from(settings.idle_backoff.as_millis()).unwrap_or(u64::MAX),
+        "worker supervisor starting"
+    );
     loop {
         if shutdown.is_cancelled() {
             break;
@@ -800,13 +879,8 @@ where
                 joined = tasks.join_next() => {
                     if let Some(joined) = joined {
                         match joined {
-                            Ok(Ok(Some(report))) => {
+                            Ok(Ok(Some(_report))) => {
                                 found_work = true;
-                                tracing::info!(
-                                    job = %report.job.public_id().to_hyphenated(),
-                                    state = report.state,
-                                    "worker job finished"
-                                );
                             }
                             Ok(Ok(None)) => {}
                             Ok(Err(error)) => {

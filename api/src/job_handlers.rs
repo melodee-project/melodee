@@ -846,9 +846,23 @@ impl JobHandler for IngestHandler {
                 let _ = context
                     .audit("ingest.source_rejected", source_path, error.reason_code())
                     .await;
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    source = source_path,
+                    reason = error.reason_code(),
+                    "ingest source rejected"
+                );
                 return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
             }
-            Err(_) => return HandlerOutcome::TransientFailure("job.source.read".to_owned()),
+            Err(_) => {
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    source = source_path,
+                    reason = "job.source.read",
+                    "ingest source read failed"
+                );
+                return HandlerOutcome::TransientFailure("job.source.read".to_owned());
+            }
         };
         let input = match source.to_release_input(
             operation,
@@ -896,10 +910,23 @@ impl JobHandler for IngestHandler {
                             &format!("{} missing={}", error.reason_code(), missing.join(",")),
                         )
                         .await;
+                    tracing::warn!(
+                        job = %context.job.public_id().to_hyphenated(),
+                        source = source_path,
+                        reason = error.reason_code(),
+                        missing = %missing.join(","),
+                        "ingest source incomplete"
+                    );
                 } else {
                     let _ = context
                         .audit("ingest.source_incomplete", source_path, error.reason_code())
                         .await;
+                    tracing::warn!(
+                        job = %context.job.public_id().to_hyphenated(),
+                        source = source_path,
+                        reason = error.reason_code(),
+                        "ingest source incomplete"
+                    );
                 }
                 return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
             }
@@ -908,9 +935,20 @@ impl JobHandler for IngestHandler {
             .run_blocking(|| crate::media::WorkDir::create("ingest-job"))
             .await
         else {
+            tracing::warn!(
+                job = %context.job.public_id().to_hyphenated(),
+                source = source_path,
+                reason = "job.workspace",
+                "ingest workspace unavailable"
+            );
             return HandlerOutcome::TransientFailure("job.workspace".to_owned());
         };
         if context.is_cancelled() {
+            tracing::info!(
+                job = %context.job.public_id().to_hyphenated(),
+                source = source_path,
+                "ingest cancelled before reporting setup"
+            );
             return HandlerOutcome::Cancelled;
         }
         // Create the reporting operation/attempt only once the source and volume
@@ -927,11 +965,23 @@ impl JobHandler for IngestHandler {
         )
         .await
         {
+            tracing::warn!(
+                job = %context.job.public_id().to_hyphenated(),
+                source = source_path,
+                reason = error.reason_code(),
+                "ingest operation setup failed"
+            );
             return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
         }
         if let Err(error) =
             reporting::start_attempt(context.pool(), operation, context.attempt, now).await
         {
+            tracing::warn!(
+                job = %context.job.public_id().to_hyphenated(),
+                source = source_path,
+                reason = error.reason_code(),
+                "ingest attempt setup failed"
+            );
             return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
         }
         let fence = EffectFence::new(context.pool(), context.internal_id, context.owner_epoch);
@@ -957,6 +1007,11 @@ impl JobHandler for IngestHandler {
                     Some("ingest.cancelled"),
                 )
                 .await;
+                tracing::info!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    source = source_path,
+                    "ingest cancelled"
+                );
                 return HandlerOutcome::Cancelled;
             }
             Err(error) => {
@@ -970,6 +1025,12 @@ impl JobHandler for IngestHandler {
                 let _ = context
                     .audit("ingest.failed", source_path, error.reason_code())
                     .await;
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    source = source_path,
+                    reason = error.reason_code(),
+                    "ingest failed"
+                );
                 return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
             }
         };
@@ -1066,6 +1127,15 @@ impl JobHandler for IngestHandler {
         {
             return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
         }
+        tracing::info!(
+            job = %context.job.public_id().to_hyphenated(),
+            source = source_path,
+            tracks = report.tracks.len(),
+            reviews = report.reviews.len(),
+            terminal = report.outcome.terminal.as_str(),
+            elapsed_ms = report.elapsed_ms,
+            "release ingested"
+        );
         let _ = context
             .audit(
                 "ingest.completed",
@@ -2221,8 +2291,8 @@ impl JobHandler for AutoIngestHandler {
                 job = %context.job.public_id().to_hyphenated(),
                 volume = %volume_public.to_hyphenated(),
                 drop_directory,
-                reason,
-                failed = consume_failed,
+                consumeReason = reason,
+                consumeFailed = consume_failed,
                 "auto-ingest could not consume completed drop directories; the source was kept"
             );
         }
@@ -2246,6 +2316,22 @@ impl JobHandler for AutoIngestHandler {
                 ),
             )
             .await;
+        if enqueued > 0 || removed > 0 || deferred > 0 || consume_failed > 0 || purged > 0 {
+            tracing::info!(
+                job = %context.job.public_id().to_hyphenated(),
+                volume = %volume_public.to_hyphenated(),
+                drop_directory,
+                candidates = candidates.len(),
+                enqueued,
+                skipped,
+                removed,
+                deferred,
+                consumeFailed = consume_failed,
+                consumeReason = first_consume_failure.unwrap_or("none"),
+                purged,
+                "auto-ingest scan"
+            );
+        }
         HandlerOutcome::Succeeded
     }
 }
