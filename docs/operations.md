@@ -88,8 +88,19 @@ always drop folders in. If your drop folder is owned by another user (for
 example created before this rule existed), repair it with
 `chown <service-user>:<storage-group> -R` (the dev launcher does this for
 its own disposable tree automatically). Nothing else is different: the same
-validation, exact-duplicate merging and job diagnostics apply, originals are
-never deleted, and manual ingestion stays available.
+validation, exact-duplicate merging and job diagnostics apply, and manual
+ingestion stays available.
+
+A folder leaves the drop after its ingestion is complete: once the ingest job
+has committed one Track for every audio file in the folder, the next scan
+moves the folder out of the drop and deletes it. A folder whose ingest
+reported a review case, a rejected file or a partial publication stays in the
+drop for the operator. Consumed folders are first renamed into the hidden
+`incoming/.consumed/` area, so a read-only copy still disappears from the
+drop; that area is purged on later scans. For immediate deletion, make the
+copied folders writable by the service group (`chmod -R g+rwX` on the dropped
+folder). The drop directory itself is never removed, because other pending
+releases may live directly inside it.
 
 - Control: the watcher honours the standard schedule surface. `paused` stops
   automatic scans, rescheduling changes the cadence (default one minute),
@@ -101,10 +112,13 @@ never deleted, and manual ingestion stays available.
   avoid ingesting a half-copy prefer `mv` of a completed folder into the drop
   directory. Hidden folders and symlinks are ignored.
 - Troubleshooting: each scan writes an `ingest.auto.scan` audit entry
-  (`candidates/enqueued/skipped`). A folder that never appears is usually
-  outside the drop directory, missing audio files, or already ingested with
-  unchanged contents — check `auto_ingest_album_state`, then the child ingest
-  job shown in Admin UI → Operations → Jobs.
+  (`candidates/enqueued/skipped/removed/deferred/consumeFailed/purged`). A
+  folder that never appears is usually outside the drop directory, missing
+  audio files, or already ingested with unchanged contents — check
+  `auto_ingest_album_state`, then the child ingest job shown in Admin UI →
+  Operations → Jobs. `deferred` or `consumeFailed` means the service user
+  cannot write to the copied tree; fix ownership or permissions and the purge
+  retries.
 
 ## Notifications and SMTP
 

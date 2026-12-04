@@ -7,11 +7,15 @@
 use melodee_api::store::Database;
 use melodee_api::store::auto_ingest;
 use melodee_api::store::jobs;
+use melodee_api::store::reporting::{self, NewEffect, NewOperation};
 use melodee_api::store::storage::{NewVolume, register_volume};
 use melodee_domain::jobs::JobId;
 use melodee_domain::jobs::JobKind;
 use melodee_domain::public_id::PublicId;
-use melodee_domain::reporting::Timestamp;
+use melodee_domain::reporting::{
+    AttemptId, AudioDisposition, CommittedEffects, EffectId, IngestionOutcome, MembershipAction,
+    MetadataEffect, OperationId, SourceGeneration, TerminalOutcome, Timestamp,
+};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::types::Uuid;
 use sqlx::{AssertSqlSafe, PgPool};
@@ -314,6 +318,11 @@ async fn scan_state_is_durable_scoped_and_joinable_to_its_job_and_watcher() {
     assert_eq!(states[0].source_path, "incoming/Album");
     assert_eq!(states[0].signature, "b".repeat(64));
     assert_eq!(states[0].last_job_state.as_deref(), Some("queued"));
+    assert_eq!(
+        states[0].last_job_public_id,
+        Some(child.public_id()),
+        "the watcher keeps the public job identity it can resolve an effect from"
+    );
 
     sqlx::query("UPDATE job SET state = 'succeeded' WHERE id = $1")
         .bind(child_internal)
@@ -324,6 +333,17 @@ async fn scan_state_is_durable_scoped_and_joinable_to_its_job_and_watcher() {
         .await
         .expect("states");
     assert_eq!(states[0].last_job_state.as_deref(), Some("succeeded"));
+
+    auto_ingest::delete_album_state(&db.pool, schedule_id, "incoming/Album")
+        .await
+        .expect("forget consumed state");
+    assert!(
+        auto_ingest::load_album_states(&db.pool, schedule_id)
+            .await
+            .expect("states after delete")
+            .is_empty(),
+        "a consumed directory is discovered again if the same path is re-dropped"
+    );
 
     // State is scoped per watcher: a second watcher sees none of it.
     let other = register(&db, "second", "/srv/second").await;
@@ -344,6 +364,76 @@ async fn scan_state_is_durable_scoped_and_joinable_to_its_job_and_watcher() {
         .await
         .expect("states");
     assert!(other_states.is_empty(), "watchers do not share scan state");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn committed_track_count_resolves_the_watched_jobs_effect() {
+    let db = TestDb::create().await;
+    // The ingest handler records its reporting operation under the job's public
+    // identity, so the watcher can resolve the effect through the job.
+    let job = JobId::generate();
+    let operation = OperationId::parse(&job.public_id().to_hyphenated()).expect("operation id");
+    reporting::create_operation(
+        &db.pool,
+        &NewOperation {
+            operation,
+            kind: "ingest",
+            source_namespace: "inbound-job",
+            generation: SourceGeneration::first(),
+            discovered_at: now(),
+        },
+    )
+    .await
+    .expect("operation");
+    let attempt = AttemptId::generate();
+    reporting::start_attempt(&db.pool, operation, attempt, now())
+        .await
+        .expect("attempt");
+    assert_eq!(
+        auto_ingest::committed_track_count(&db.pool, job.public_id())
+            .await
+            .expect("count before effect"),
+        None,
+        "a job with no committed effect is not complete"
+    );
+
+    let outcome = IngestionOutcome {
+        terminal: TerminalOutcome::NewPublication,
+        audio: AudioDisposition::NewAsset,
+        membership: MembershipAction::Added,
+        metadata: MetadataEffect::Unchanged,
+        reason: None,
+        effects: CommittedEffects {
+            tracks_created: 3,
+            tracks_reused: 1,
+            ..CommittedEffects::default()
+        },
+    };
+    reporting::commit_effect(
+        &db.pool,
+        &NewEffect {
+            operation,
+            attempt,
+            effect: EffectId::generate(),
+            generation: SourceGeneration::first(),
+            outcome: &outcome,
+            policy_revision: 1,
+            registry_version: 1,
+            committed_at: now(),
+        },
+        None,
+    )
+    .await
+    .expect("effect");
+    assert_eq!(
+        auto_ingest::committed_track_count(&db.pool, job.public_id())
+            .await
+            .expect("count after effect"),
+        Some(4),
+        "created and reused Tracks both account for a discovered audio file"
+    );
 
     db.cleanup().await;
 }

@@ -56,6 +56,18 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 - Tests: a media regression covers the MP3 trailing-decode case; the bounded
   manual review recording is exercised on the live development stack.
 
+### Post-ingest drop consumption (2026-12-04)
+
+- Ingest: the automatic-ingest watcher now clears a watched drop directory once
+  its ingest job has committed one Track for every audio file discovered
+  beneath it. The next scan moves the directory into the hidden
+  `incoming/.consumed/` area and deletes it; a read-only copy still leaves the
+  drop and the hidden tree is purged on later scans. Review, rejection and
+  partial-publication runs keep their source in the drop for the operator. The
+  consumed path's scan state is forgotten so a later re-drop is discovered
+  again. Manual ingestion is unchanged and still leaves its selected source in
+  place. The ADR, operations guide and the scan audit detail
+  (`removed/deferred/consumeFailed/purged`) record the behavior.
 
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
 

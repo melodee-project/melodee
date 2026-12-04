@@ -10140,6 +10140,7 @@ async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // desktop device grant covers request, scopes and refresh
 async fn device_authorization_accepts_the_desktop_client_id() {
     let harness = Harness::create("device-grant-meloamp", 1, 1).await;
     let scopes = serde_json::json!([
@@ -10200,7 +10201,7 @@ async fn device_authorization_accepts_the_desktop_client_id() {
         .json("GET", "/api/v1/tracks", Some(access), None)
         .await;
     assert_eq!(status, StatusCode::OK, "{tracks}");
-    let track = harness.track_ids[0].to_hyphenated().to_string();
+    let track = harness.track_ids[0].to_hyphenated();
 
     // Granted scopes work: favourite write, rating write, listener-state read.
     let (status, favorite) = harness

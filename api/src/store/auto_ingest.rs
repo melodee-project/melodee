@@ -37,6 +37,9 @@ pub struct AlbumState {
     pub signature: String,
     /// State of the enqueueing job, if the job row still exists.
     pub last_job_state: Option<String>,
+    /// Public identity of the enqueueing job, used to resolve its committed
+    /// effect when the watcher decides whether the directory was fully ingested.
+    pub last_job_public_id: Option<PublicId<kind::Job>>,
 }
 
 /// The watcher (schedule) identity a scan job runs under.
@@ -159,8 +162,8 @@ pub async fn load_album_states(
     pool: &PgPool,
     schedule_id: i64,
 ) -> Result<Vec<AlbumState>, StoreError> {
-    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT a.source_path, a.signature, j.state \
+    let rows: Vec<(String, String, Option<String>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT a.source_path, a.signature, j.state, j.public_id \
          FROM auto_ingest_album_state a \
          LEFT JOIN job j ON j.id = a.last_job_id \
          WHERE a.schedule_id = $1",
@@ -170,12 +173,65 @@ pub async fn load_album_states(
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(source_path, signature, last_job_state)| AlbumState {
-            source_path,
-            signature,
-            last_job_state,
-        })
+        .map(
+            |(source_path, signature, last_job_state, last_job_public_id)| AlbumState {
+                source_path,
+                signature,
+                last_job_state,
+                last_job_public_id: last_job_public_id.map(PublicId::from_uuid),
+            },
+        )
         .collect())
+}
+
+/// Number of Tracks the ingest job committed for its operation, if it committed
+/// any effect at all.
+///
+/// A watched directory is only consumed when this number accounts for every
+/// audio file the ingest pipeline could discover beneath it. Review-only,
+/// rejected and partially published runs therefore keep their source.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn committed_track_count(
+    pool: &PgPool,
+    job: PublicId<kind::Job>,
+) -> Result<Option<u64>, StoreError> {
+    let row: Option<(i32, i32)> = sqlx::query_as(
+        "SELECT e.tracks_created, e.tracks_reused \
+         FROM ingestion_effect e \
+         JOIN ingestion_operation o ON o.id = e.operation_id \
+         WHERE o.public_id = $1 \
+         ORDER BY e.committed_at DESC LIMIT 1",
+    )
+    .bind(job.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(created, reused)| {
+        u64::try_from(created.max(0))
+            .unwrap_or(0)
+            .saturating_add(u64::try_from(reused.max(0)).unwrap_or(0))
+    }))
+}
+
+/// Forget the scan state of a directory the watcher has moved out of the drop.
+///
+/// Removing the row means a later re-drop of the same path is always discovered
+/// again instead of being mistaken for an unchanged, already-scanned directory.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn delete_album_state(
+    pool: &PgPool,
+    schedule_id: i64,
+    source_path: &str,
+) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM auto_ingest_album_state WHERE schedule_id = $1 AND source_path = $2")
+        .bind(schedule_id)
+        .bind(source_path)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Record that a scan accepted `source_path` with `signature` by enqueueing `job`.

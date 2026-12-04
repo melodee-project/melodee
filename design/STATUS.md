@@ -1,5 +1,22 @@
 # Status
 
+## Automatic ingestion consumes completed drops (2026-12-04)
+
+- The watcher now clears its drop tree after ingestion: once an ingest job has
+  committed one Track for every audio file discovered beneath a watched
+  directory, the next scan moves the directory out of the drop (into the hidden
+  `incoming/.consumed/` area) and deletes it. Review, rejection and partial
+  publication runs keep their source for the operator. Manual ingestion is
+  unchanged and still leaves its selected source in place.
+- The consumed path's scan-state row is forgotten, so a later re-drop is
+  discovered again rather than skipped as unchanged.
+- Removal needs group write on the copied directories; a read-only copy is
+  still moved out of the drop and the hidden tree is purged on later scans.
+- Design updated in ADR [0004](adr/0004-automatic-ingest.md) and
+  `docs/operations.md`; covered by `api/src/job_handlers.rs` unit tests,
+  `api/tests/auto_ingest.rs` and the end-to-end
+  `watcher_consumes_a_fully_ingested_drop_directory` ingest test.
+
 ## Automatic ingestion on `main` (2026-08-10)
 
 - Branch `main` carries the automatic-ingestion feature (ADR

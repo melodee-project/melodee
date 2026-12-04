@@ -3886,3 +3886,151 @@ async fn exact_byte_reimport_activity_report() {
     println!("MELODEE_WORK_REPORT_END");
     db.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // watcher scan, ingest, consume in one durable scenario
+async fn watcher_consumes_a_fully_ingested_drop_directory() {
+    use melodee_api::job_handlers::{AutoIngestHandler, IngestHandler};
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::auto_ingest;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "watcher-consume").await;
+    let mount = space.root.to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    let at = Timestamp::from_millis(1_700_000_000_000);
+    auto_ingest::ensure_volume_watchers(&db.pool, at)
+        .await
+        .expect("seed watcher");
+    let album = space
+        .root
+        .join("inbound/incoming/Inbound Artist - Inbound Album");
+    Space::tagged_mp3(
+        &album,
+        "01 - Inbound Song.mp3",
+        440,
+        &[
+            ("title", "Inbound Song"),
+            ("artist", "Inbound Artist"),
+            ("album", "Inbound Album"),
+            ("album_artist", "Inbound Artist"),
+            ("track", "1/1"),
+            ("date", "2024"),
+        ],
+    );
+
+    // One watcher scan enqueues the ordinary ingest job.
+    let scan_payload = serde_json::json!({
+        "action": "autoIngest",
+        "volume": space.volume.public_id().to_hyphenated(),
+    })
+    .to_string();
+    let enqueue_scan = |payload: String, at: Timestamp| {
+        let pool = db.pool.clone();
+        async move {
+            let job = JobId::generate();
+            melodee_api::store::jobs::enqueue_with_argument(
+                &pool,
+                job,
+                JobKind::AutoIngest,
+                0,
+                &[],
+                at,
+                &payload,
+            )
+            .await
+            .expect("enqueue scan");
+            let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+                .bind(job.public_id().as_uuid())
+                .fetch_one(&pool)
+                .await
+                .expect("scan job id");
+            let schedule_id: i64 =
+                sqlx::query_scalar("SELECT id FROM job_schedule WHERE kind = 'auto_ingest'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("watcher schedule");
+            sqlx::query(
+                "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+                 VALUES ($1, now(), $2)",
+            )
+            .bind(schedule_id)
+            .bind(internal)
+            .execute(&pool)
+            .await
+            .expect("occurrence");
+            jobs_runtime::run_once_kind(
+                &pool,
+                "watcher-worker",
+                &AutoIngestHandler::new(),
+                at,
+                60_000,
+                JobKind::AutoIngest,
+            )
+            .await
+            .expect("scan run")
+            .expect("scan claimed")
+        }
+    };
+    let first_scan = enqueue_scan(scan_payload.clone(), at).await;
+    assert_eq!(first_scan.state, "succeeded", "{first_scan:?}");
+    let enqueued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'ingest' AND state = 'queued'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("queued ingest");
+    assert_eq!(enqueued, 1, "the scan enqueues one ingest job");
+
+    let ingest = jobs_runtime::run_once_kind(
+        &db.pool,
+        "ingest-worker",
+        &IngestHandler::new(),
+        Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
+        ),
+        120_000,
+        JobKind::Ingest,
+    )
+    .await
+    .expect("ingest run")
+    .expect("ingest claimed");
+    assert_eq!(ingest.state, "succeeded", "{ingest:?}");
+    assert!(
+        album.is_dir(),
+        "the ingest handler never deletes its source"
+    );
+
+    // The next scan sees the completed job and consumes the whole directory.
+    let second_scan = enqueue_scan(scan_payload, Timestamp::from_millis(1_700_000_060_000)).await;
+    assert_eq!(second_scan.state, "succeeded", "{second_scan:?}");
+    assert!(
+        !album.exists(),
+        "a fully ingested release leaves the incoming drop"
+    );
+    let states: i64 = sqlx::query_scalar("SELECT count(*) FROM auto_ingest_album_state")
+        .fetch_one(&db.pool)
+        .await
+        .expect("scan states");
+    assert_eq!(states, 0, "consumed state is forgotten for a later re-drop");
+    let retained: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM track JOIN release_membership m ON m.track_id = track.id \
+         JOIN release r ON r.id = m.release_id WHERE r.title = 'Inbound Album'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("tracks");
+    assert_eq!(retained, 1, "consuming the drop keeps the published Track");
+
+    db.cleanup().await;
+}
