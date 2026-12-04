@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988"
+    "sha256": "7954592022bb68688cf70248bd4cf9e1200e0403852bc954151561adf1076146"
   },
   "servers": [
     {

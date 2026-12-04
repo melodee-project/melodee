@@ -293,6 +293,63 @@ pub async fn ingest_release(
 /// # Errors
 /// Returns [`IngestError::Cancelled`] when the predicate requests a stop, plus
 /// the normal store/media/identity failures.
+///
+/// # Automatic cover detection
+/// When the run resolves a canonical Release and no ingestion error occurred,
+/// [`crate::ingest::cover`] is consulted once: a conventional cover file or a
+/// size-verified embedded picture becomes an `auto_ingest` artwork revision
+/// only if the Release has no current artwork. This step is best-effort and
+/// never changes the ingest result.
+///
+/// The returned cover outcome is `None` when no Release identity was resolved.
+pub async fn ingest_release_with_artwork(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    owner_epoch: u64,
+    input: &ReleaseInput,
+    workspace: &WorkDir,
+    now: Timestamp,
+) -> Result<(ReleaseReport, Option<super::cover::CoverOutcome>), IngestError> {
+    let report =
+        ingest_release(pool, volume, volume_id, owner_epoch, input, workspace, now).await?;
+    let cover = attach_cover_for_report(pool, volume, volume_id, input, &report, now).await;
+    Ok((report, cover))
+}
+
+/// Best-effort automatic cover attachment for the Release a report resolved.
+///
+/// Returns `None` when the run resolved no canonical Release. Every failure is
+/// reported through the returned [`super::cover::CoverOutcome`], never through
+/// an error, so audio ingestion is never held hostage by cover handling.
+pub async fn attach_cover_for_report(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    input: &ReleaseInput,
+    report: &ReleaseReport,
+    now: Timestamp,
+) -> Option<super::cover::CoverOutcome> {
+    let release = report.release.as_ref()?;
+    let audio: Vec<std::path::PathBuf> = input
+        .tracks
+        .iter()
+        .map(|track| track.source.clone())
+        .collect();
+    Some(
+        super::cover::attach_release_cover(
+            pool,
+            volume,
+            volume_id,
+            release.public_id.as_uuid(),
+            &input.source_root,
+            &audio,
+            now,
+        )
+        .await,
+    )
+}
+
 fn live_identity_title(title: &str, classification: ReleaseClassification) -> String {
     if classification == ReleaseClassification::Live
         && !title.trim_end().to_ascii_uppercase().ends_with("(LIVE)")

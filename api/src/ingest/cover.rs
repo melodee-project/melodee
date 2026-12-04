@@ -1,0 +1,727 @@
+//! Automatic Release cover detection during ingestion.
+//!
+//! Two detection lanes, tried in evidence order:
+//!
+//! 1. a conventional cover file inside the discovered Release tree
+//!    (`cover`/`front`/`albumart`/`album`/`art`/`folder` + `.jpg`/`.jpeg`/`.png`);
+//! 2. the first embedded attached picture on any audio file of the Release.
+//!
+//! Every candidate must pass the same verification a browser upload must pass:
+//! the file is re-opened without following symlinks, read under a hard byte
+//! bound, decoded by `ffprobe`, and must be at least [`MIN_COVER_PIXELS`] on
+//! both edges. A tiny favicon-style embedded image therefore never becomes a
+//! canonical cover. Detection never mutates the source tree and never
+//! overwrites artwork an owner already set; only an owner with no current
+//! artwork receives an automatic import (`source_kind = auto_ingest`).
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::Timestamp;
+use sqlx::PgPool;
+use sqlx::types::Uuid;
+
+use crate::artwork::{self, OwnerKind};
+use crate::ingest::source::FileIdentity;
+use crate::storage::Volume;
+
+/// Minimum accepted width and height, in pixels, for an automatic cover.
+pub const MIN_COVER_PIXELS: u32 = 300;
+/// Hard read bound for one candidate image file.
+const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
+/// Maximum candidate files considered per name preference.
+const MAX_CANDIDATES: usize = 16;
+/// Maximum tree depth scanned for cover files.
+const MAX_DEPTH: usize = 4;
+/// Maximum embedded-picture probes before giving up.
+const MAX_EMBEDDED_PROBES: usize = 8;
+/// Preference order for conventional cover file names.
+const NAME_PREFERENCE: [&str; 6] = ["cover", "front", "albumart", "album", "art", "folder"];
+/// Accepted cover extensions.
+const IMAGE_EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
+
+/// Where one verified cover image was found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoverOrigin {
+    /// A conventional cover file inside the Release tree (relative path).
+    File {
+        /// Path relative to the Release root (never absolute).
+        relative_path: String,
+    },
+    /// An attached picture embedded in an audio file.
+    Embedded {
+        /// Audio file path relative to the Release root.
+        audio_relative_path: String,
+    },
+}
+
+/// One detected, size-verified cover image and its decoded facts.
+#[derive(Debug, Clone)]
+pub struct DetectedCover {
+    /// Where it came from.
+    pub origin: CoverOrigin,
+    /// Authoritative image bytes.
+    pub bytes: Vec<u8>,
+    /// Declared media type of the bytes.
+    pub media_type: &'static str,
+    /// Verified width.
+    pub width: u32,
+    /// Verified height.
+    pub height: u32,
+}
+
+/// What automatic cover attachment did for one ingestion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CoverOutcome {
+    /// A verified cover was imported as a new artwork revision.
+    Attached {
+        /// Artwork public id (hyphenated).
+        artwork_id: String,
+        /// Assigned revision.
+        revision: i32,
+        /// Human-readable origin.
+        origin: String,
+    },
+    /// The owner already has current artwork; nothing was overwritten.
+    AlreadyPresent,
+    /// No candidate passed verification; the Release simply has no usable cover.
+    None,
+    /// Detection/import failed for a stable reason. Attachment is best-effort
+    /// and never fails the ingestion itself.
+    Failed {
+        /// Stable reason code.
+        reason: &'static str,
+    },
+}
+
+impl CoverOutcome {
+    /// Stable audit detail for the outcome.
+    #[must_use]
+    pub fn audit_detail(&self) -> String {
+        match self {
+            Self::Attached {
+                artwork_id,
+                revision,
+                origin,
+            } => format!("attached artwork={artwork_id} revision={revision} origin={origin}"),
+            Self::AlreadyPresent => "owner already has current artwork".to_owned(),
+            Self::None => "no verified cover found".to_owned(),
+            Self::Failed { reason } => format!("cover attachment failed: {reason}"),
+        }
+    }
+}
+
+/// Scan the Release tree for conventional cover files, best candidate first.
+///
+/// Symlinks and hidden entries are skipped, matching source discovery. The scan
+/// is bounded by depth and candidate count; it never follows links out of the
+/// Release root.
+#[must_use]
+pub fn find_cover_files(root: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<(usize, usize, PathBuf)> = Vec::new();
+    collect_candidates(root, 0, &mut found);
+    found.sort_by(|left, right| {
+        left.0
+            .cmp(&right.0)
+            .then(left.1.cmp(&right.1))
+            .then(left.2.cmp(&right.2))
+    });
+    found.truncate(MAX_CANDIDATES);
+    found.into_iter().map(|(_, _, path)| path).collect()
+}
+
+fn collect_candidates(directory: &Path, depth: usize, found: &mut Vec<(usize, usize, PathBuf)>) {
+    if depth > MAX_DEPTH || found.len() >= MAX_CANDIDATES {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.collect::<Result<_, _>>().unwrap_or_default();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        let path = entry.path();
+        if file_type.is_dir() {
+            collect_candidates(&path, depth + 1, found);
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        let stem = path.file_stem().map_or_else(String::new, |value| {
+            value.to_string_lossy().to_ascii_lowercase()
+        });
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .map_or_else(String::new, str::to_ascii_lowercase);
+        if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+            continue;
+        }
+        let Some(rank) = NAME_PREFERENCE
+            .iter()
+            .position(|want| *want == stem.as_str())
+        else {
+            continue;
+        };
+        found.push((rank, depth, path));
+    }
+}
+
+/// Read and size-verify one image file. Returns `None` when the file cannot be
+/// read within the byte bound, does not decode, or is below the minimum
+/// resolution.
+fn verify_image_file(path: &Path) -> Option<(Vec<u8>, &'static str, u32, u32)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MAX_IMAGE_BYTES {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    let media_type = match path
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        _ => "image/jpeg",
+    };
+    let (width, height) = image_dimensions(&bytes, media_type)?;
+    if width < MIN_COVER_PIXELS || height < MIN_COVER_PIXELS {
+        return None;
+    }
+    Some((bytes, media_type, width, height))
+}
+
+/// Write candidate bytes to a private scratch file and probe decoded dimensions.
+fn image_dimensions(bytes: &[u8], media_type: &str) -> Option<(u32, u32)> {
+    let nonce = PublicId::<kind::Artwork>::generate();
+    let directory = std::env::temp_dir().join(format!("melodee-cover-probe-{nonce}"));
+    let _ = std::fs::create_dir_all(&directory);
+    let extension = if media_type == "image/png" {
+        "png"
+    } else {
+        "jpg"
+    };
+    let path = directory.join(format!("probe.{extension}"));
+    let result = (|| -> Option<(u32, u32)> {
+        std::fs::write(&path, bytes).ok()?;
+        probe_decoded_dimensions(&path)
+    })();
+    let _ = std::fs::remove_dir_all(&directory);
+    result
+}
+
+fn probe_decoded_dimensions(path: &Path) -> Option<(u32, u32)> {
+    let mut command = Command::new("ffprobe");
+    command.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v:0",
+        "-show_entries",
+        "stream=width,height",
+        "-of",
+        "csv=s=x:p=0",
+    ]);
+    command.arg(path);
+    let bounded = crate::subprocess::run(
+        command,
+        crate::subprocess::OutputLimits {
+            stdout: 4 * 1024,
+            stderr: 8 * 1024,
+        },
+        std::time::Duration::from_secs(15),
+        &|| false,
+    )
+    .ok()?;
+    if !bounded.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&bounded.stdout).trim().to_owned();
+    let (width, height) = text.split_once('x')?;
+    let width: u32 = width.parse().ok()?;
+    let height: u32 = height.parse().ok()?;
+    if width == 0 || height == 0 {
+        return None;
+    }
+    Some((width, height))
+}
+
+/// Whether one audio file carries an embedded video (attached-picture) stream.
+fn has_embedded_picture(path: &Path) -> bool {
+    let mut command = Command::new("ffprobe");
+    command.args([
+        "-v",
+        "error",
+        "-select_streams",
+        "v",
+        "-show_entries",
+        "stream=codec_type",
+        "-of",
+        "csv=p=0",
+    ]);
+    command.arg(path);
+    let Ok(bounded) = crate::subprocess::run(
+        command,
+        crate::subprocess::OutputLimits {
+            stdout: 4 * 1024,
+            stderr: 8 * 1024,
+        },
+        std::time::Duration::from_secs(15),
+        &|| false,
+    ) else {
+        return false;
+    };
+    // A video stream listed on an audio container is attached art in practice.
+    bounded.status.success() && String::from_utf8_lossy(&bounded.stdout).contains("video")
+}
+
+/// Extract the first embedded picture as decodable JPEG bytes, size-verified.
+fn extract_embedded(path: &Path) -> Option<DetectedCover> {
+    let nonce = PublicId::<kind::Artwork>::generate();
+    let directory = std::env::temp_dir().join(format!("melodee-cover-embedded-{nonce}"));
+    let _ = std::fs::create_dir_all(&directory);
+    let output = directory.join("cover.jpg");
+    let result = (|| -> Option<DetectedCover> {
+        let mut command = Command::new("ffmpeg");
+        command.args(["-v", "error", "-y", "-i"]);
+        command.arg(path);
+        command
+            .args(["-map", "0:v:0", "-frames:v", "1", "-q:v", "3"])
+            .arg(&output);
+        let bounded = crate::subprocess::run(
+            command,
+            crate::subprocess::OutputLimits {
+                stdout: 4 * 1024,
+                stderr: 8 * 1024,
+            },
+            std::time::Duration::from_secs(30),
+            &|| false,
+        )
+        .ok()?;
+        if !bounded.status.success() {
+            return None;
+        }
+        let metadata = std::fs::metadata(&output).ok()?;
+        if metadata.len() == 0 || metadata.len() > MAX_IMAGE_BYTES {
+            return None;
+        }
+        let bytes = std::fs::read(&output).ok()?;
+        let (width, height) = probe_decoded_dimensions(&output)?;
+        if width < MIN_COVER_PIXELS || height < MIN_COVER_PIXELS {
+            return None;
+        }
+        Some(DetectedCover {
+            origin: CoverOrigin::Embedded {
+                audio_relative_path: String::new(),
+            },
+            bytes,
+            media_type: "image/jpeg",
+            width,
+            height,
+        })
+    })();
+    let _ = std::fs::remove_dir_all(&directory);
+    result
+}
+
+/// Detect the best verified cover for one Release tree.
+///
+/// `audio_files` are the Release's audio paths. File candidates win over
+/// embedded ones; among embedded candidates, the first file whose picture
+/// passes verification wins. Probes are bounded by [`MAX_EMBEDDED_PROBES`].
+#[must_use]
+pub fn detect(root: &Path, audio_files: &[PathBuf]) -> Option<DetectedCover> {
+    for candidate in find_cover_files(root) {
+        if let Some((bytes, media_type, width, height)) = verify_image_file(&candidate) {
+            let relative = candidate
+                .strip_prefix(root)
+                .unwrap_or(candidate.as_path())
+                .to_string_lossy()
+                .into_owned();
+            return Some(DetectedCover {
+                origin: CoverOrigin::File {
+                    relative_path: relative,
+                },
+                bytes,
+                media_type,
+                width,
+                height,
+            });
+        }
+    }
+    for audio in audio_files.iter().take(MAX_EMBEDDED_PROBES) {
+        if !has_embedded_picture(audio) {
+            continue;
+        }
+        let Some(mut cover) = extract_embedded(audio) else {
+            continue;
+        };
+        let relative = audio
+            .strip_prefix(root)
+            .unwrap_or(audio.as_path())
+            .to_string_lossy()
+            .into_owned();
+        cover.origin = CoverOrigin::Embedded {
+            audio_relative_path: relative,
+        };
+        return Some(cover);
+    }
+    None
+}
+
+/// Re-open one candidate cover file with its recorded identity and verify it.
+///
+/// A cover file replaced between discovery and attachment is refused exactly
+/// like a replaced audio source.
+///
+/// # Errors
+/// Returns a stable reason when the file was replaced or moved, is unreadable,
+/// or fails the resolution floor.
+pub fn verify_identity_and_read(
+    root: &Path,
+    relative: &Path,
+    identity: Option<FileIdentity>,
+) -> Result<DetectedCover, &'static str> {
+    let target = root.join(relative);
+    let opened =
+        crate::ingest::source::VerifiedSource::open(root, &target, identity).map_err(|error| {
+            match error.kind() {
+                std::io::ErrorKind::NotFound => "ingest.cover_missing",
+                _ => "ingest.cover_changed",
+            }
+        })?;
+    let (bytes, media_type, width, height) =
+        verify_image_file(opened.path()).ok_or("ingest.cover_below_minimum")?;
+    Ok(DetectedCover {
+        origin: CoverOrigin::File {
+            relative_path: relative.to_string_lossy().into_owned(),
+        },
+        bytes,
+        media_type,
+        width,
+        height,
+    })
+}
+
+/// Attach an automatic cover to one Release if it has none and one is found.
+///
+/// Best-effort by design: every failure path yields [`CoverOutcome::Failed`]
+/// (or [`CoverOutcome::None`]) and the ingestion of audio proceeds. An
+/// owner-set (uploaded or provider) current artwork is never replaced.
+///
+/// # Errors
+/// Never fails; storage/database/processing failures are reported inside
+/// [`CoverOutcome`] so the caller can audit them.
+pub async fn attach_release_cover(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    release_public_id: Uuid,
+    root: &Path,
+    audio_files: &[PathBuf],
+    now: Timestamp,
+) -> CoverOutcome {
+    match artwork::current(pool, OwnerKind::Release, release_public_id).await {
+        Ok(Some(_)) => return CoverOutcome::AlreadyPresent,
+        Ok(None) => {}
+        Err(_) => {
+            return CoverOutcome::Failed {
+                reason: "artwork.read",
+            };
+        }
+    }
+    let root = root.to_path_buf();
+    let audio = audio_files.to_vec();
+    let detected = match tokio::task::spawn_blocking(move || detect(&root, &audio)).await {
+        Ok(Some(cover)) => cover,
+        Ok(None) => return CoverOutcome::None,
+        Err(_) => {
+            return CoverOutcome::Failed {
+                reason: "cover.scan",
+            };
+        }
+    };
+    let prepared = match tokio::task::spawn_blocking(move || {
+        artwork::prepare(&detected.bytes, detected.media_type).map(|prepared| (prepared, detected))
+    })
+    .await
+    {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(_)) => {
+            return CoverOutcome::Failed {
+                reason: "cover.invalid",
+            };
+        }
+        Err(_) => {
+            return CoverOutcome::Failed {
+                reason: "cover.prepare",
+            };
+        }
+    };
+    let (prepared, detected) = prepared;
+    let origin = match &detected.origin {
+        CoverOrigin::File { relative_path } => format!("file:{relative_path}"),
+        CoverOrigin::Embedded {
+            audio_relative_path,
+        } => format!("embedded:{audio_relative_path}"),
+    };
+    match artwork::import(
+        pool,
+        volume,
+        volume_id,
+        OwnerKind::Release,
+        release_public_id,
+        &prepared,
+        "auto_ingest",
+        now,
+    )
+    .await
+    {
+        Ok(record) => CoverOutcome::Attached {
+            artwork_id: record.public_id.as_uuid().to_string(),
+            revision: record.revision,
+            origin,
+        },
+        Err(artwork::ArtworkError::NotFound) => CoverOutcome::Failed {
+            reason: "artwork.owner_missing",
+        },
+        Err(_) => CoverOutcome::Failed {
+            reason: "artwork.import",
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch_tree(label: &str) -> PathBuf {
+        let base = std::env::temp_dir().join(format!(
+            "melodee-cover-test-{label}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_nanos())
+        ));
+        std::fs::create_dir_all(&base).expect("scratch tree");
+        base
+    }
+
+    /// Generate one real image of the requested size with ffmpeg.
+    fn synthetic_image(path: &Path, width: u32, height: u32, png: bool) {
+        let mut command = std::process::Command::new("ffmpeg");
+        command.args(["-v", "error", "-y", "-f", "lavfi", "-i"]);
+        let color = if png { "red" } else { "blue" };
+        command.arg(format!("color=c={color}:s={width}x{height}:d=1"));
+        command.args(["-frames:v", "1"]);
+        if !png {
+            command.args(["-q:v", "3"]);
+        }
+        command.arg(path);
+        let status = command
+            .status()
+            .expect("ffmpeg available in test environment");
+        assert!(status.success(), "synthetic image generation failed");
+    }
+
+    #[test]
+    fn cover_files_are_ranked_by_name_preference_then_depth() {
+        let root = scratch_tree("rank");
+        std::fs::create_dir_all(root.join("disc1")).unwrap();
+        for name in [
+            "folder.jpg",
+            "art.jpg",
+            "album.png",
+            "albumart.jpg",
+            "front.jpeg",
+            "cover.jpg",
+        ] {
+            let png = std::path::Path::new(name)
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("png"));
+            synthetic_image(&root.join(name), 400, 400, png);
+        }
+        // A deep copy must never outrank the shallow preferred name.
+        synthetic_image(&root.join("disc1/cover.jpg"), 500, 500, false);
+        // Not a conventional cover name: ignored entirely.
+        synthetic_image(&root.join("back.jpg"), 900, 900, false);
+        let found = find_cover_files(&root);
+        let names: Vec<String> = found
+            .iter()
+            .map(|path| {
+                let relative = path.strip_prefix(&root).unwrap();
+                relative.to_string_lossy().into_owned()
+            })
+            .collect();
+        assert_eq!(names.first().map(String::as_str), Some("cover.jpg"));
+        assert!(names.contains(&"front.jpeg".to_owned()));
+        assert!(names.contains(&"disc1/cover.jpg".to_owned()));
+        assert!(!names.iter().any(|name| name.contains("back.jpg")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_cover_files_are_ignored() {
+        let root = scratch_tree("symlink");
+        let outside = scratch_tree("symlink-outside");
+        synthetic_image(&outside.join("cover.jpg"), 600, 600, false);
+        std::os::unix::fs::symlink(outside.join("cover.jpg"), root.join("cover.jpg")).unwrap();
+        let empty: [PathBuf; 0] = [];
+        assert_eq!(find_cover_files(&root), empty);
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn detection_applies_the_resolution_floor_to_files() {
+        let root = scratch_tree("floor");
+        synthetic_image(&root.join("cover.jpg"), 120, 120, false);
+        let too_small = verify_image_file(&root.join("cover.jpg"));
+        assert!(too_small.is_none(), "a 120px cover must not verify");
+        let big = root.join("front.jpg");
+        synthetic_image(&big, 300, 300, false);
+        let verified = verify_image_file(&big).expect("300px cover verifies");
+        assert_eq!(verified.2, 300);
+        assert_eq!(verified.3, 300);
+        let detected = detect(&root, &[]).expect("the 300px cover is detected");
+        assert_eq!(
+            detected.origin,
+            CoverOrigin::File {
+                relative_path: "front.jpg".to_owned()
+            }
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn embedded_probe_rejects_files_without_attached_art() {
+        let root = scratch_tree("embedded");
+        let audio = root.join("01 - track.mp3");
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=frequency=440:duration=1",
+            ])
+            .arg(&audio)
+            .status()
+            .expect("ffmpeg available");
+        assert!(status.success());
+        assert!(!has_embedded_picture(&audio));
+        let detected = detect(&root, std::slice::from_ref(&audio));
+        assert!(detected.is_none(), "an audio-only file yields no cover");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn embedded_cover_is_extracted_and_size_verified() {
+        let root = scratch_tree("embedded-cover");
+        let cover = root.join("tmp-cover-src.jpg");
+        synthetic_image(&cover, 640, 640, false);
+        let audio = root.join("01 - track.mp3");
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y"])
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=1"])
+            .args(["-i"])
+            .arg(&cover)
+            .args([
+                "-map",
+                "0:a",
+                "-map",
+                "1:v:0",
+                "-disposition:v:0",
+                "attached_pic",
+            ])
+            .args(["-c:a", "libmp3lame", "-c:v", "copy"])
+            .arg(&audio)
+            .status()
+            .expect("ffmpeg available");
+        assert!(status.success(), "tagged mp3 build failed");
+        assert!(has_embedded_picture(&audio));
+        // A non-conventional name keeps the file lane empty, so the embedded
+        // lane must win.
+        std::fs::remove_file(&cover).unwrap();
+        let detected = detect(&root, &[audio]).expect("embedded cover detected");
+        assert!(matches!(detected.origin, CoverOrigin::Embedded { .. }));
+        assert!(detected.width >= MIN_COVER_PIXELS);
+        assert!(detected.height >= MIN_COVER_PIXELS);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tiny_embedded_covers_are_rejected() {
+        let root = scratch_tree("embedded-tiny");
+        let cover = root.join("tmp-cover-src.jpg");
+        synthetic_image(&cover, 120, 120, false);
+        let audio = root.join("01 - track.mp3");
+        let status = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y"])
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=1"])
+            .args(["-i"])
+            .arg(&cover)
+            .args([
+                "-map",
+                "0:a",
+                "-map",
+                "1:v:0",
+                "-disposition:v:0",
+                "attached_pic",
+            ])
+            .args(["-c:a", "libmp3lame", "-c:v", "copy"])
+            .arg(&audio)
+            .status()
+            .expect("ffmpeg available");
+        assert!(status.success());
+        std::fs::remove_file(&cover).unwrap();
+        let detected = detect(&root, &[audio]);
+        assert!(
+            detected.is_none(),
+            "a 120px embedded image must never become a canonical cover"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn replaced_cover_files_are_refused_by_identity() {
+        let root = scratch_tree("replaced");
+        let cover = root.join("cover.jpg");
+        synthetic_image(&cover, 600, 600, false);
+        let metadata = std::fs::metadata(&cover).unwrap();
+        let identity = FileIdentity::of_metadata(&metadata);
+        let verified =
+            verify_identity_and_read(&root, Path::new("cover.jpg"), Some(identity)).unwrap();
+        assert_eq!(verified.width, 600);
+        assert_eq!(
+            verified.origin,
+            CoverOrigin::File {
+                relative_path: "cover.jpg".to_owned()
+            }
+        );
+        // Replace the file entirely: the recorded identity must refuse it.
+        let replacement = root.join("staging.jpg");
+        synthetic_image(&replacement, 800, 800, false);
+        std::fs::rename(&replacement, &cover).unwrap();
+        let refused = verify_identity_and_read(&root, Path::new("cover.jpg"), Some(identity));
+        assert!(matches!(refused, Err("ingest.cover_changed")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

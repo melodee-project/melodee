@@ -7124,7 +7124,8 @@
             "type": "string",
             "enum": [
               "upload",
-              "provider"
+              "provider",
+              "auto_ingest"
             ]
           },
           "contentDigest": {

@@ -42,13 +42,14 @@ The build emits `dist/` with `index.html`, hashed assets and `version.json`.
 
 ## Configuration
 
-| Variable                 | Default                 | Use                                                  |
-| ------------------------ | ----------------------- | ---------------------------------------------------- |
-| `VITE_API_PROXY`         | `http://127.0.0.1:8080` | Development proxy target only                        |
-| `VITE_AUTH_UI_BASE`      | `/auth`                 | Same-origin Auth UI path used for sign-in links      |
-| `VITE_ENVIRONMENT_LABEL` | unset                   | Optional visible environment label; never invent one |
-| `VITE_BASE_PATH`         | `/admin/`               | Public base path                                     |
-| `SOURCE_REVISION`        | `development`           | Build provenance string                              |
+| Variable                         | Default                 | Use                                                        |
+| -------------------------------- | ----------------------- | ---------------------------------------------------------- |
+| `VITE_API_PROXY`                 | `http://127.0.0.1:8080` | Development proxy target only                              |
+| `VITE_AUTH_UI_BASE`              | `/auth`                 | Same-origin Auth UI path used for sign-in links            |
+| `VITE_ENVIRONMENT_LABEL`         | unset                   | Optional visible environment label; never invent one       |
+| `VITE_DASHBOARD_REFRESH_SECONDS` | `60`                    | Dashboard autorefresh interval in seconds; `0` disables it |
+| `VITE_BASE_PATH`                 | `/admin/`               | Public base path                                           |
+| `SOURCE_REVISION`                | `development`           | Build provenance string                                    |
 
 No API secret, provider key, account identifier or token belongs in a `VITE_*`
 variable; Vite variables are public.

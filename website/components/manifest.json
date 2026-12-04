@@ -256,8 +256,8 @@
           "slug": "administration",
           "title": "Administration guide",
           "sidebarLabel": "Administration",
-          "sourceSha256": "a8d929feca2cc306305d6c5cb8d5eeebe8e51fa0673f74ce0e534b4d02dddc6b",
-          "outputSha256": "d047d30bfaead432a31f72eece284b1113ee0ca7a945a5fd2c558ad05ad28cc0",
+          "sourceSha256": "a2dd67074742edd61439efbc9133ceeba09e1a66f748c427b9bee100876a6f0e",
+          "outputSha256": "b5e8091b0da7858c20dcbe93c88a0da9ab7c66d45fd7fcb0c99d6990b8bd9350",
           "assets": []
         },
         {
@@ -266,8 +266,8 @@
           "slug": "deployment",
           "title": "Deployment and reverse proxy",
           "sidebarLabel": "Deployment",
-          "sourceSha256": "8722fcf13d95fab32437c0e3e5ce8fb3b65dcfb7c85902b69303289eeadb6d2d",
-          "outputSha256": "236a62381a512baf866e9b89efa24a5751fc0de0d72b6a3514969ca67debf79d",
+          "sourceSha256": "bc875de793c1439122435e6f0726990d0b831a06cf9db1a72e333731d023857a",
+          "outputSha256": "f463b82336069e643e6bb60e2468e50970482115b897c6e6332b7a805e808570",
           "assets": []
         },
         {

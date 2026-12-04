@@ -973,6 +973,33 @@ impl JobHandler for IngestHandler {
                 return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
             }
         };
+        // Automatic cover detection: best-effort after the audio effect commits.
+        // A verified cover file or embedded picture becomes an `auto_ingest`
+        // artwork revision only when the resolved Release has no current
+        // artwork; every failure path here is audited and ignored, never fatal
+        // to the ingestion itself.
+        if report.outcome.has_effects()
+            && let Some(cover) = crate::ingest::pipeline::attach_cover_for_report(
+                context.pool(),
+                &volume,
+                record.id,
+                &input,
+                &report,
+                now,
+            )
+            .await
+        {
+            if matches!(cover, crate::ingest::cover::CoverOutcome::Failed { .. }) {
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    detail = cover.audit_detail(),
+                    "automatic release cover attachment failed; ingestion is unaffected"
+                );
+            }
+            let _ = context
+                .audit("ingest.cover", source_path, &cover.audit_detail())
+                .await;
+        }
         // A review-only/rejected run commits no domain effect; it is recorded as
         // a finished attempt, never as a zero-count effect. A run with counters
         // commits one deterministic effect and completes the job under the same

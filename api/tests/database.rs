@@ -180,8 +180,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        69,
-        "sixty-nine embedded forward migrations expected (through 0076 auto ingest)"
+        70,
+        "seventy embedded forward migrations expected (through 0077 auto-ingest artwork source)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -235,6 +235,7 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[64].1, "auth_contact_retirement");
     assert_eq!(applied[65].1, "auth_mail_delivery_state");
     assert_eq!(applied[68].1, "auto_ingest");
+    assert_eq!(applied[69].1, "artwork_auto_ingest_source");
 
     let reserved: (String, String, String) = sqlx::query_as(
         "SELECT public_id::text, display_name, kind FROM artist WHERE system_key = 'various_artists'",
