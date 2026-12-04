@@ -216,6 +216,9 @@ export function ArtistsPage() {
                 >
                   Open Artist
                 </LinkButton>
+                <LinkButton to={`/library/artwork/artist/${selected.id}`}>
+                  Artwork
+                </LinkButton>
                 <LinkButton to={`/corrections/locks/artist/${selected.id}`}>
                   Locks
                 </LinkButton>

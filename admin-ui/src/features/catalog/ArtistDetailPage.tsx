@@ -410,6 +410,7 @@ export function ArtistDetailPage() {
         actions={
           <>
             <LinkButton to="/library/artists">Back to Artists</LinkButton>
+            <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
           </>
         }

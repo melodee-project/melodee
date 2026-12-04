@@ -14,7 +14,7 @@ import {
   listOwnerArtworks,
   uploadArtwork,
 } from "../../api/endpoints";
-import type { ArtworkResponse } from "../../api/types";
+import type { ArtworkResponse, OwnerArtworkDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
@@ -130,12 +130,29 @@ function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
   );
 }
 
+function previewFromDetail(detail: OwnerArtworkDetail): ArtworkResponse {
+  return {
+    id: detail.id,
+    revision: detail.revision,
+    width: detail.width,
+    height: detail.height,
+    sizes: detail.derivatives
+      .map((derivative) => derivative.width)
+      .sort((first, second) => first - second),
+    basePath: `/api/v1/artworks/${detail.id}/${detail.revision}`,
+  };
+}
+
 function OwnerArtworkInventory({
   ownerKind,
   ownerId,
+  reloadToken,
+  onCurrent,
 }: {
   ownerKind: OwnerKind;
   ownerId: string;
+  reloadToken: number;
+  onCurrent: (artwork: ArtworkResponse) => void;
 }) {
   const supported =
     ownerKind === "artist" || ownerKind === "release" || ownerKind === "track";
@@ -145,13 +162,35 @@ function OwnerArtworkInventory({
       supported
         ? listOwnerArtworks({ ownerKind, ownerId }, 25, null, signal)
         : Promise.resolve({ items: [], nextCursor: null }),
-    `owner-artwork:${ownerKind}:${ownerId}`,
+    `owner-artwork:${ownerKind}:${ownerId}:${reloadToken}`,
   );
   const detail = useApiResource(
     (signal) => getOwnerArtwork(selected ?? "", signal),
     `owner-artwork-detail:${selected ?? "none"}`,
     { enabled: Boolean(selected) },
   );
+  const onCurrentRef = useRef(onCurrent);
+  useEffect(() => {
+    onCurrentRef.current = onCurrent;
+  });
+  // Cold load: surface the current revision to the preview panel. The pinned
+  // contract publishes owner-scoped artwork list/detail, so existing artwork
+  // is never invisible after a refresh.
+  useEffect(() => {
+    const current = (inventory.data?.items ?? []).find((item) => item.current);
+    if (!current) return;
+    let cancelled = false;
+    getOwnerArtwork(current.id)
+      .then((resolved) => {
+        if (!cancelled && resolved.current && resolved.derivativeCount > 0) {
+          onCurrentRef.current(previewFromDetail(resolved));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [inventory.data]);
 
   if (!supported) {
     return (
@@ -232,6 +271,7 @@ export function ArtworkPage() {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [artwork, setArtwork] = useState<ArtworkResponse | null>(null);
+  const [inventoryToken, setInventoryToken] = useState(0);
   const [providerUrl, setProviderUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
   const upload = useMutation(
@@ -275,11 +315,11 @@ export function ArtworkPage() {
           </>
         }
       />
-      <Notice tone="info" title="No global artwork inventory">
-        The pinned API publishes no artwork-list or owner-artwork lookup operation. This
-        page starts empty on a cold load and shows artwork only from an upload or
-        provider-fetch response in this session. It does not invent existing artwork or
-        a provider allowlist.
+      <Notice tone="info" title="Owner-scoped artwork">
+        The API lists and reads artwork scoped to this owner, so the current revision
+        loads automatically; uploads and provider imports create the next revision.
+        There is no cross-owner artwork inventory, and the server enforces its own
+        provider allowlist.
       </Notice>
       {catalogDenied ? (
         <Notice tone="warning" title="Artwork editing is restricted">
@@ -346,6 +386,7 @@ export function ArtworkPage() {
                   });
                   if (result) {
                     setArtwork(result);
+                    setInventoryToken((token) => token + 1);
                     notify({
                       tone: "success",
                       title: "Artwork uploaded",
@@ -406,6 +447,7 @@ export function ArtworkPage() {
                   const result = await fetchProvider.run(parsed.toString());
                   if (result) {
                     setArtwork(result);
+                    setInventoryToken((token) => token + 1);
                     notify({
                       tone: "success",
                       title: "Provider artwork imported",
@@ -429,8 +471,8 @@ export function ArtworkPage() {
               />
             ) : (
               <div className="inspector-empty">
-                No artwork has been uploaded or fetched in this session. Existing
-                artwork cannot be listed through the pinned contract.
+                This owner has no current artwork yet. Upload a JPEG or PNG to create
+                revision 1.
               </div>
             )}
           </Panel>
@@ -452,6 +494,8 @@ export function ArtworkPage() {
               key={`${ownerKind}:${ownerId}`}
               ownerKind={ownerKind}
               ownerId={ownerId}
+              reloadToken={inventoryToken}
+              onCurrent={(resolved) => setArtwork((current) => current ?? resolved)}
             />
           </Panel>
         </div>
