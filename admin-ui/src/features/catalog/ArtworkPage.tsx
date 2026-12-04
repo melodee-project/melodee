@@ -8,6 +8,7 @@ import {
   IconUpload,
 } from "@tabler/icons-react";
 import {
+  artworkVariantBase,
   fetchProviderArtwork,
   getArtworkVariant,
   getOwnerArtwork,
@@ -19,6 +20,7 @@ import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { toInlineImage } from "../../shared/inlineImage";
 import { useToast } from "../../design-system/Toast";
 import { PageHeader, Panel, Notice, KeyValueList } from "../../design-system/layout";
 import { MutationError } from "../../design-system/AsyncBoundary";
@@ -36,7 +38,6 @@ function isOwnerKind(value: string): value is OwnerKind {
 function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const created = useRef<string[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,15 +45,11 @@ function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
     Promise.all(
       artwork.sizes.map(async (size) => {
         const blob = await getArtworkVariant(artwork.basePath, size, controller.signal);
-        return { size, url: URL.createObjectURL(blob) };
+        return { size, url: await toInlineImage(blob) };
       }),
     )
       .then((entries) => {
-        if (disposed) {
-          for (const entry of entries) URL.revokeObjectURL(entry.url);
-          return;
-        }
-        created.current = entries.map((entry) => entry.url);
+        if (disposed) return;
         setUrls(
           Object.fromEntries(entries.map((entry) => [String(entry.size), entry.url])),
         );
@@ -65,8 +62,6 @@ function ArtworkPreview({ artwork }: { artwork: ArtworkResponse }) {
     return () => {
       disposed = true;
       controller.abort();
-      for (const url of created.current) URL.revokeObjectURL(url);
-      created.current = [];
     };
   }, [artwork.basePath, artwork.revision, artwork.sizes]);
 
@@ -139,7 +134,7 @@ function previewFromDetail(detail: OwnerArtworkDetail): ArtworkResponse {
     sizes: detail.derivatives
       .map((derivative) => derivative.width)
       .sort((first, second) => first - second),
-    basePath: `/api/v1/artworks/${detail.id}/${detail.revision}`,
+    basePath: artworkVariantBase(detail.id, detail.revision),
   };
 }
 

@@ -410,6 +410,10 @@ export const getArtworkVariant = (
   signal?: AbortSignal,
 ): Promise<Blob> => getBlob(`${basePath}/${size}`, signal);
 
+/** Variant base path for one artwork revision (append a size to fetch bytes). */
+export const artworkVariantBase = (artworkId: string, revision: number): string =>
+  `/api/v1/artworks/${enc(artworkId)}/${revision}`;
+
 export const pruneArtwork = (keepRevisions: number) =>
   postJson<{ keepRevisions: number; removed: number; filesRemoved: number }>(
     "adminPruneArtwork",
