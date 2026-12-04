@@ -2,7 +2,7 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { Select, TextInput } from "@mantine/core";
 import { IconActivity, IconRefresh, IconUpload } from "@tabler/icons-react";
-import { getJob, listJobs, type JobFilters } from "../../api/endpoints";
+import { getJob, getReportJobs, listJobs, type JobFilters } from "../../api/endpoints";
 import type { JobInventoryItem, JobSnapshot } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
@@ -25,6 +25,7 @@ import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
+import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { JOB_KINDS, jobStatus } from "../../shared/status";
 import { useLiveJob } from "./useLiveJob";
 
@@ -199,6 +200,10 @@ export function JobsPage() {
   usePageTitle("Ingest Operations · Jobs");
   const navigate = useNavigate();
   const navigation = useListNavigation(50);
+  const report = useApiResource(
+    (signal) => getReportJobs(signal),
+    "jobs-report-summary",
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scheduleInput, setScheduleInput] = useState(
     navigation.params.get("schedule") ?? "",
@@ -230,6 +235,48 @@ export function JobsPage() {
     { enabled: Boolean(selectedId) },
   );
 
+  const metrics: Metric[] = [
+    {
+      label: "Queued",
+      value: report.data ? `${report.data.byState["queued"] ?? 0}` : "—",
+      note: "Server count",
+      unknown: !report.data,
+      tone: "info",
+      icon: <IconUpload size={22} />,
+    },
+    {
+      label: "Running",
+      value: report.data ? `${report.data.byState["running"] ?? 0}` : "—",
+      note: "Server count",
+      unknown: !report.data,
+      tone: "info",
+      icon: <IconActivity size={22} />,
+    },
+    {
+      label: "Failed",
+      value: report.data ? `${report.data.failed}` : "—",
+      note: "Server count",
+      unknown: !report.data,
+      tone: "danger",
+      icon: <IconActivity size={22} />,
+    },
+    {
+      label: "Retrying",
+      value: report.data ? `${report.data.retrying}` : "—",
+      note: "Server count",
+      unknown: !report.data,
+      tone: "warning",
+      icon: <IconRefresh size={22} />,
+    },
+    {
+      label: "Cancel requested",
+      value: report.data ? `${report.data.cancelRequested}` : "—",
+      note: "Server count",
+      unknown: !report.data,
+      icon: <IconActivity size={22} />,
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -255,6 +302,7 @@ export function JobsPage() {
           </>
         }
       />
+      <MetricGrid metrics={metrics} />
       <div className="toolbar">
         <div className="field" style={{ marginBottom: 0, minWidth: 150 }}>
           <label htmlFor="job-state">State</label>

@@ -15,6 +15,7 @@ use std::fmt::Write as _;
 use crate::jobs_runtime::{EffectFence, HandlerOutcome, JobContext, JobHandler};
 use crate::store::quality;
 use crate::store::reporting::{self, NewOperation};
+use crate::store::review::{self, NewReview};
 
 /// Reassess bounded stale Track quality assessments.
 #[derive(Debug, Clone, Copy, Default)]
@@ -859,9 +860,47 @@ impl JobHandler for IngestHandler {
         ) {
             Ok(input) => input,
             Err(error) => {
-                let _ = context
-                    .audit("ingest.source_incomplete", source_path, error.reason_code())
+                // An incomplete source is not a silent permanent failure: the
+                // accepted design requires an open review case carrying the
+                // missing required fields so an operator can resolve it. The
+                // operation row is created here for that review; the job itself
+                // still fails permanently because the source cannot publish.
+                if let crate::ingest::source::SourceError::Incomplete { missing } = &error {
+                    let _ = reporting::create_operation(
+                        context.pool(),
+                        &NewOperation {
+                            operation,
+                            kind: "ingest",
+                            source_namespace: "inbound-job",
+                            generation,
+                            discovered_at: now,
+                        },
+                    )
                     .await;
+                    let _ = review::record_review(
+                        context.pool(),
+                        &NewReview {
+                            operation,
+                            generation,
+                            subject: source_path,
+                            source_path: Some(source_path),
+                            reason_code: error.reason_code(),
+                            missing_fields: missing,
+                        },
+                    )
+                    .await;
+                    let _ = context
+                        .audit(
+                            "ingest.source_incomplete",
+                            source_path,
+                            &format!("{} missing={}", error.reason_code(), missing.join(",")),
+                        )
+                        .await;
+                } else {
+                    let _ = context
+                        .audit("ingest.source_incomplete", source_path, error.reason_code())
+                        .await;
+                }
                 return HandlerOutcome::PermanentFailure(error.reason_code().to_owned());
             }
         };

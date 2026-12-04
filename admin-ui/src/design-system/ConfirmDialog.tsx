@@ -2,7 +2,12 @@ import { useState, type ReactNode } from "react";
 import { Modal, TextInput } from "@mantine/core";
 import { IconAlertTriangle } from "@tabler/icons-react";
 import type { ApiError } from "../api/errors";
-import { describeApiError, isConflict, isOutcomeUnknown } from "../api/errors";
+import {
+  describeApiError,
+  isConflict,
+  isOutcomeUnknown,
+  isReauthenticationRequired,
+} from "../api/errors";
 import { Button } from "./Button";
 import { Notice } from "./layout";
 
@@ -21,6 +26,8 @@ export type ConfirmDialogProps = {
   onCancel: () => void;
   onConfirm: (input: { reason: string }) => void;
   onResolveConflict?: () => void;
+  /** Hand off to the Auth UI for a recent-auth step-up. */
+  onReauthenticate?: () => void;
   children?: ReactNode;
 };
 
@@ -45,6 +52,7 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
   onResolveConflict,
+  onReauthenticate,
   children,
 }: ConfirmDialogProps) {
   const [reason, setReason] = useState("");
@@ -63,7 +71,16 @@ export function ConfirmDialog({
 
   const reasonInvalid = requireReason && reason.trim().length < 3;
   const phraseInvalid = Boolean(requirePhrase) && phrase !== requirePhrase;
-  const described = describeApiError(error);
+  const reauthenticationRequired = isReauthenticationRequired(error);
+  const described = reauthenticationRequired
+    ? {
+        title: "Confirm your identity to continue",
+        detail:
+          "This is a sensitive action and the server requires a recent sign-in. " +
+          "Confirm with a passkey or an email link in the Melodee Auth UI, then " +
+          "return to this page. Nothing was changed.",
+      }
+    : describeApiError(error);
 
   return (
     <Modal
@@ -161,7 +178,11 @@ export function ConfirmDialog({
           {error.requestId ? (
             <div className="error-details">Request id: {error.requestId}</div>
           ) : null}
-          {isConflict(error) && onResolveConflict ? (
+          {reauthenticationRequired && onReauthenticate ? (
+            <div className="button-row" style={{ marginTop: 8 }}>
+              <Button onClick={onReauthenticate}>Confirm it&apos;s you</Button>
+            </div>
+          ) : isConflict(error) && onResolveConflict ? (
             <div className="button-row" style={{ marginTop: 8 }}>
               <Button onClick={onResolveConflict}>Re-read current values</Button>
             </div>

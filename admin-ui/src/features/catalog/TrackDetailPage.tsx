@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { MultiSelect, Select, TextInput } from "@mantine/core";
 import {
@@ -451,6 +451,16 @@ function TrackDetailView({ trackId }: { trackId: string }) {
     setSearchParams(params, { replace: true });
   };
 
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const offset = event.key === "ArrowRight" ? 1 : -1;
+    const next = (index + offset + TRACK_TABS.length) % TRACK_TABS.length;
+    const nextTab = TRACK_TABS[next]!;
+    setTab(nextTab.key);
+    document.getElementById(`track-tab-${nextTab.key}`)?.focus();
+  };
+
   const track = useApiResource(
     (signal) => getTrack(trackId, signal),
     `track:${trackId}`,
@@ -677,7 +687,7 @@ function TrackDetailView({ trackId }: { trackId: string }) {
         {track.data ? (
           <>
             <div className="tabs" role="tablist" aria-label="Track sections">
-              {TRACK_TABS.map((item) => (
+              {TRACK_TABS.map((item, index) => (
                 <button
                   key={item.key}
                   type="button"
@@ -688,6 +698,7 @@ function TrackDetailView({ trackId }: { trackId: string }) {
                   tabIndex={tab === item.key ? 0 : -1}
                   className={`tab${tab === item.key ? " active" : ""}`}
                   onClick={() => setTab(item.key)}
+                  onKeyDown={(event) => onTabKeyDown(event, index)}
                 >
                   {item.label}
                 </button>

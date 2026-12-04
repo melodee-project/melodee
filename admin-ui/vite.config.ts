@@ -78,6 +78,7 @@ export default defineConfig({
     proxy: {
       "/api": { target: apiProxyTarget, changeOrigin: false },
       "/healthz": { target: apiProxyTarget, changeOrigin: false },
+      "/readyz": { target: apiProxyTarget, changeOrigin: false },
       "/auth": { target: authProxyTarget, changeOrigin: false },
     },
   },

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Checkbox, TextInput } from "@mantine/core";
 import {
@@ -38,91 +38,15 @@ import { formatDateTime } from "../../shared/format";
 import { CAPABILITY_LABELS } from "../../shared/status";
 import { adminContinuation } from "../../shared/return-to";
 import { authReauthUrl } from "../../app/auth-ui";
-
-const CAPABILITIES: AccountCapability[] = [
-  "admin_catalog",
-  "admin_storage",
-  "admin_reports",
-  "admin_jobs",
-  "admin_providers",
-  "admin_accounts",
-];
-
-const DAYS = [
-  { value: "24", label: "1 day" },
-  { value: "168", label: "7 days" },
-  { value: "720", label: "30 days" },
-] as const;
-
-const DEFAULT_EXPIRES_IN_HOURS = "168";
-
-/**
- * A draft is remembered only when this page hands the operator to the Auth UI
- * for a recent-auth step-up. It contains no credential or token: just the
- * non-secret form values needed to finish the provisioning action afterwards.
- */
-const INVITE_DRAFT_KEY = "melodee.admin.account-invite.draft";
-
-type InviteDraft = {
-  displayName: string;
-  capabilities: AccountCapability[];
-  expiresInHours: string;
-};
-
-function isDraftExpiry(value: string): boolean {
-  return DAYS.some((option) => option.value === value);
-}
-
-/** Read and consume a reauthentication draft. Invalid or stale drafts are discarded. */
-function takeInviteDraft(): InviteDraft | null {
-  try {
-    const raw = window.sessionStorage.getItem(INVITE_DRAFT_KEY);
-    if (!raw) return null;
-    window.sessionStorage.removeItem(INVITE_DRAFT_KEY);
-    const parsed = JSON.parse(raw) as Partial<InviteDraft> & { handoff?: unknown };
-    if (parsed.handoff !== true) return null;
-    if (typeof parsed.displayName !== "string") return null;
-    if (parsed.displayName.length > 200) return null;
-    if (
-      typeof parsed.expiresInHours !== "string" ||
-      !isDraftExpiry(parsed.expiresInHours)
-    ) {
-      return null;
-    }
-    const capabilities = Array.isArray(parsed.capabilities)
-      ? parsed.capabilities.filter((value): value is AccountCapability =>
-          CAPABILITIES.includes(value as AccountCapability),
-        )
-      : [];
-    return {
-      displayName: parsed.displayName,
-      capabilities,
-      expiresInHours: parsed.expiresInHours,
-    };
-  } catch {
-    return null;
-  }
-}
-
-function saveInviteDraft(draft: InviteDraft): void {
-  try {
-    window.sessionStorage.setItem(
-      INVITE_DRAFT_KEY,
-      JSON.stringify({ ...draft, handoff: true }),
-    );
-  } catch {
-    // A blocked session store still allows the Auth UI handoff; only the draft
-    // convenience is lost, never a credential.
-  }
-}
-
-function clearInviteDraft(): void {
-  try {
-    window.sessionStorage.removeItem(INVITE_DRAFT_KEY);
-  } catch {
-    // Nothing to clear.
-  }
-}
+import {
+  DEFAULT_INVITE_EXPIRES_IN_HOURS,
+  INVITE_CAPABILITIES,
+  INVITE_LIFETIMES,
+  clearInviteDraft,
+  readInviteDraft,
+  saveInviteDraft,
+  type InviteDraft,
+} from "../../shared/invite-draft";
 
 function invitationStatusTone(status: string) {
   switch (status) {
@@ -142,16 +66,23 @@ export function AccountInvitePage() {
   const capabilities = useCapabilities();
   const accountsDenied = capabilities.check("admin_accounts") === "denied";
   const { notify } = useToast();
-  const [restoredDraft] = useState<InviteDraft | null>(() => takeInviteDraft());
+  const [restoredDraft] = useState<InviteDraft | null>(() => readInviteDraft());
   const [displayName, setDisplayName] = useState(restoredDraft?.displayName ?? "");
   const [expiresInHours, setExpires] = useState(
-    restoredDraft?.expiresInHours ?? DEFAULT_EXPIRES_IN_HOURS,
+    restoredDraft?.expiresInHours ?? DEFAULT_INVITE_EXPIRES_IN_HOURS,
   );
   const [grant, setGrant] = useState<AccountCapability[]>(
     restoredDraft?.capabilities ?? [],
   );
   const [draftRestored, setDraftRestored] = useState(restoredDraft !== null);
   const [created, setCreated] = useState<AdminInvitationCreated | null>(null);
+
+  useEffect(() => {
+    // Consume only after mount: the initializer may run twice under StrictMode
+    // and must keep returning the same non-secret draft. Invalid or stale drafts
+    // are discarded here as well.
+    clearInviteDraft();
+  }, []);
   const [cancelTarget, setCancelTarget] = useState<string | null>(null);
 
   const invitations = useApiResource(
@@ -237,7 +168,7 @@ export function AccountInvitePage() {
                 <div className="field">
                   <label>Initial capabilities</label>
                   <div className="stack-sm">
-                    {CAPABILITIES.map((capability) => (
+                    {INVITE_CAPABILITIES.map((capability) => (
                       <Checkbox
                         key={capability}
                         label={CAPABILITY_LABELS[capability] ?? capability}
@@ -265,7 +196,7 @@ export function AccountInvitePage() {
                     value={expiresInHours}
                     onChange={(event) => setExpires(event.currentTarget.value)}
                   >
-                    {DAYS.map((option) => (
+                    {INVITE_LIFETIMES.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>

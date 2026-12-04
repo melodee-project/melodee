@@ -308,10 +308,6 @@ export function TracksPage() {
           </>
         }
       />
-      <CatalogTabs />
-
-      <MetricGrid metrics={metrics} />
-
       <div className="toolbar catalog-toolbar">
         <form
           className="search"
@@ -370,6 +366,9 @@ export function TracksPage() {
           {hasFilters ? "Server-filtered catalog" : "Whole catalog"}
         </span>
       </div>
+
+      <MetricGrid metrics={metrics} />
+      <CatalogTabs />
 
       {showFilters || hasFilters ? (
         <Panel

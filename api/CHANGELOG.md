@@ -42,6 +42,21 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 - Provenance: one component build-context hashing algorithm is shared by
   `candidate.py` and `provenance.py`, with `.dockerignore`-accurate paths.
 
+### Owner-testing remediation (2026-12-03)
+
+- Ingest: `fpcalc` can emit a complete JSON fingerprint and still exit non-zero
+  after a benign trailing MP3 decode warning. A complete payload with a positive
+  duration is now accepted as evidence; a non-zero exit without a usable payload
+  remains `media.unsupported`. This restores duplicate-detection evidence for
+  ordinary MP3 assets.
+- Ingest: an incomplete source no longer fails as an opaque permanent job. The
+  handler creates the operation, records an open review case with the missing
+  required fields, and writes the field list into the audit detail. The job still
+  fails because the source cannot publish without fabricated metadata.
+- Tests: a media regression covers the MP3 trailing-decode case; the bounded
+  manual review recording is exercised on the live development stack.
+
+
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
 
 ### Independent-review remediation (2026-12-02)

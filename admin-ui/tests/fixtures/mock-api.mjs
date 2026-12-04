@@ -267,6 +267,7 @@ const server = createServer(async (request, response) => {
 
   const publicPaths =
     pathname === "/healthz" ||
+    pathname === "/readyz" ||
     pathname === "/api/v1/openapi.json" ||
     pathname === "/api/v1/auth/capabilities" ||
     pathname.startsWith("/api/v1/artworks/");
@@ -389,6 +390,13 @@ const server = createServer(async (request, response) => {
     // ------------------------------------------------------------------ meta
     if (method === "GET" && pathname === "/healthz") {
       respond(200, { status: "ok", service: "melodee-api", version: "1.0.1" });
+      return;
+    }
+    if (method === "GET" && pathname === "/readyz") {
+      respond(200, {
+        status: "ready",
+        checks: { database: "ok", storage: "ok" },
+      });
       return;
     }
     if (method === "GET" && pathname === "/api/v1/openapi.json") {
@@ -535,6 +543,23 @@ const server = createServer(async (request, response) => {
               url.searchParams.get("cursor"),
             ),
       );
+      return;
+    }
+    if (method === "GET" && /^\/api\/v1\/artists\/[^/]+$/.test(pathname)) {
+      const id = pathname.split("/")[4];
+      const artist = data.artists.find((item) => item.id === id);
+      if (!artist) notFound();
+      else {
+        respond(200, {
+          ...artist,
+          sortName: artist.name,
+          revision: 1,
+          aliases: [],
+          releases: { items: [], nextCursor: null },
+          releaseCount: 0,
+          trackCreditCount: 0,
+        });
+      }
       return;
     }
     if (method === "GET" && pathname === "/api/v1/releases") {
@@ -731,10 +756,13 @@ const server = createServer(async (request, response) => {
       /^\/api\/v1\/admin\/job-schedules\/[^/]+$/.test(pathname)
     ) {
       const id = pathname.split("/")[5];
-      const index = state.schedules.findIndex((item) => item.id === id);
-      if (index < 0) notFound();
+      const schedule = state.schedules.find((item) => item.id === id);
+      if (!schedule) notFound();
       else {
-        state.schedules.splice(index, 1);
+        // Retirement is a soft stop in the API: keep the schedule and its
+        // history, disable further execution.
+        schedule.enabled = false;
+        schedule.revision += 1;
         respond(204, null);
       }
       return;
@@ -938,6 +966,10 @@ const server = createServer(async (request, response) => {
     }
 
     // -------------------------------------------------------------- artworks
+    if (method === "GET" && pathname === "/api/v1/admin/artworks") {
+      respond(200, { items: empty ? [] : [], nextCursor: null });
+      return;
+    }
     if (method === "POST" && pathname === "/api/v1/admin/artworks/prune") {
       respond(200, {
         keepRevisions: Number(body.keepRevisions ?? 2),
@@ -992,6 +1024,16 @@ const server = createServer(async (request, response) => {
       if (body.minFreeBytes !== undefined) volume.minFreeBytes = body.minFreeBytes;
       volume.ownerEpoch += 1;
       respond(200, volume);
+      return;
+    }
+    if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/storage\/assets\/[^/]+$/.test(pathname)
+    ) {
+      const id = pathname.split("/")[6];
+      const asset = state.assets.find((item) => item.id === id);
+      if (!asset) notFound();
+      else respond(200, asset);
       return;
     }
     if (method === "GET" && pathname === "/api/v1/admin/storage/assets") {

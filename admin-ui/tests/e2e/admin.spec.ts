@@ -287,6 +287,18 @@ test.describe("data states and permissions", () => {
     ).toBeVisible();
   });
 
+  test("Track detail tabs support arrow-key navigation", async ({ page }) => {
+    await go(page, `/library/tracks/${T}`);
+    const overview = page.getByRole("tab", { name: "Overview" });
+    await overview.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("tab", { name: "Curation" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(page).toHaveURL(/tab=curation/);
+  });
+
   test("Track detail exposes an editor audio preview with explicit controls", async ({
     page,
   }) => {
@@ -303,6 +315,32 @@ test.describe("data states and permissions", () => {
       `/api/v1/tracks/${T}/stream`,
     );
     await expect(preview.locator("audio")).not.toHaveAttribute("autoplay", /.*/);
+  });
+
+  test("provisioning a listener defaults to seven days with no capabilities", async ({
+    page,
+  }) => {
+    let requestBody: Record<string, unknown> | null = null;
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        request.url().includes("/api/v1/admin/accounts/invitations")
+      ) {
+        requestBody = request.postDataJSON() as Record<string, unknown>;
+      }
+    });
+    await go(page, "/access/accounts/invite");
+    await expect(page.getByLabel("Invitation lifetime")).toHaveValue("168");
+    await page.getByLabel("Display name").fill("MeloAmp listener");
+    await page
+      .getByRole("button", { name: /Create account and one-time token/ })
+      .click();
+    await expect(page.getByText("Account provisioned")).toBeVisible();
+    expect(requestBody).toMatchObject({
+      displayName: "MeloAmp listener",
+      capabilities: [],
+      expiresInHours: 168,
+    });
   });
 
   test("account provisioning hands off for recent auth and restores the draft", async ({

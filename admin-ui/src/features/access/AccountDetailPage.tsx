@@ -17,6 +17,8 @@ import {
 import type { AccountCapability, AdminAccount } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
+import { authReauthUrl } from "../../app/auth-ui";
+import { adminContinuation } from "../../shared/return-to";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { useToast } from "../../design-system/Toast";
@@ -377,6 +379,11 @@ export function AccountDetailPage() {
         onResolveConflict={() => {
           account.reload();
           closeDialog();
+        }}
+        onReauthenticate={() => {
+          window.location.assign(
+            authReauthUrl(adminContinuation(`/access/accounts/${accountId}`)),
+          );
         }}
       />
     </>

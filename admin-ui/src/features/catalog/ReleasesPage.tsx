@@ -2,13 +2,14 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconDisc, IconRefresh, IconSearch } from "@tabler/icons-react";
-import { getRelease, listReleases } from "../../api/endpoints";
+import { getRelease, getReportCatalog, listReleases } from "../../api/endpoints";
 import type { Release, ReleaseDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
 import { formatCount, humanizeToken } from "../../shared/format";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
+import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { CatalogTabs } from "./CatalogTabs";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
@@ -71,6 +72,10 @@ export function ReleasesPage() {
   const [localFilter, setLocalFilter] = useState("");
   const [debouncedFilter] = useDebouncedValue(localFilter, 300);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const catalog = useApiResource(
+    (signal) => getReportCatalog(signal),
+    "releases-catalog-report",
+  );
 
   const releases = useApiResource(
     (signal) => listReleases(navigation.limit, navigation.cursor, signal),
@@ -84,12 +89,37 @@ export function ReleasesPage() {
           .includes(debouncedFilter.toLowerCase()),
       )
     : rows;
-  const selected = rows.find((release) => release.id === selectedId) ?? null;
+  const effectiveSelectedId = selectedId ?? filtered[0]?.id ?? null;
+  const selected = rows.find((release) => release.id === effectiveSelectedId) ?? null;
   const detail = useApiResource(
     (signal) => getRelease(selectedId ?? "", signal),
     `release-detail:${selectedId ?? "none"}`,
     { enabled: Boolean(selectedId) },
   );
+
+  const metrics: Metric[] = [
+    {
+      label: "Releases",
+      value: catalog.data ? formatCount(catalog.data.releases) : "—",
+      note: "Physical + virtual",
+      unknown: !catalog.data,
+      icon: <IconDisc size={22} />,
+    },
+    {
+      label: "Memberships",
+      value: catalog.data ? formatCount(catalog.data.memberships) : "—",
+      note: "Track membership records",
+      unknown: !catalog.data,
+      icon: <IconDisc size={22} />,
+    },
+    {
+      label: "Tracks",
+      value: catalog.data ? formatCount(catalog.data.tracks) : "—",
+      note: "Canonical identities",
+      unknown: !catalog.data,
+      icon: <IconDisc size={22} />,
+    },
+  ];
 
   return (
     <>
@@ -112,7 +142,6 @@ export function ReleasesPage() {
           </>
         }
       />
-      <CatalogTabs />
       <div className="toolbar">
         <label className="local-filter">
           <IconSearch size={15} aria-hidden="true" />
@@ -129,6 +158,8 @@ export function ReleasesPage() {
         </span>
         <span className="chip">Current-page filter</span>
       </div>
+      <MetricGrid metrics={metrics} />
+      <CatalogTabs />
 
       <div className="split">
         <Panel title="Releases" icon={<IconDisc size={17} />} flush>
@@ -149,7 +180,7 @@ export function ReleasesPage() {
               columns={COLUMNS}
               rowKey={(release) => release.id}
               caption="Releases on this page"
-              selectedKey={selectedId}
+              selectedKey={effectiveSelectedId}
               onSelect={(release) => setSelectedId(release.id)}
               onOpen={(release) => navigate(`/library/releases/${release.id}`)}
               minWidth={900}

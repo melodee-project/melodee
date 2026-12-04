@@ -2,12 +2,14 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { useDebouncedValue } from "@mantine/hooks";
 import { IconRefresh, IconSearch, IconUsers } from "@tabler/icons-react";
-import { listArtists } from "../../api/endpoints";
+import { getReportCatalog, listArtists } from "../../api/endpoints";
 import type { Artist } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useListNavigation } from "../../shared/useListNavigation";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { formatCount } from "../../shared/format";
 import { PageHeader, Panel } from "../../design-system/layout";
+import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { CatalogTabs } from "./CatalogTabs";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
@@ -52,6 +54,10 @@ export function ArtistsPage() {
   const [debouncedFilter] = useDebouncedValue(localFilter, 300);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const catalog = useApiResource(
+    (signal) => getReportCatalog(signal),
+    "artists-catalog-report",
+  );
   const artists = useApiResource(
     (signal) => listArtists(navigation.limit, navigation.cursor, signal),
     `artists:${navigation.limit}:${navigation.cursor ?? ""}`,
@@ -62,7 +68,32 @@ export function ArtistsPage() {
         artist.name.toLowerCase().includes(debouncedFilter.toLowerCase()),
       )
     : rows;
-  const selected = rows.find((artist) => artist.id === selectedId) ?? null;
+  const effectiveSelectedId = selectedId ?? filtered[0]?.id ?? null;
+  const selected = rows.find((artist) => artist.id === effectiveSelectedId) ?? null;
+
+  const metrics: Metric[] = [
+    {
+      label: "Artists",
+      value: catalog.data ? formatCount(catalog.data.artists) : "—",
+      note: "Canonical identities",
+      unknown: !catalog.data,
+      icon: <IconUsers size={22} />,
+    },
+    {
+      label: "System Artists",
+      value: catalog.data ? formatCount(catalog.data.systemArtists) : "—",
+      note: "Separate report count",
+      unknown: !catalog.data,
+      icon: <IconUsers size={22} />,
+    },
+    {
+      label: "Releases",
+      value: catalog.data ? formatCount(catalog.data.releases) : "—",
+      note: "Catalog total",
+      unknown: !catalog.data,
+      icon: <IconUsers size={22} />,
+    },
+  ];
 
   return (
     <>
@@ -84,7 +115,6 @@ export function ArtistsPage() {
           </>
         }
       />
-      <CatalogTabs />
       <div className="toolbar">
         <label className="local-filter">
           <IconSearch size={15} aria-hidden="true" />
@@ -101,6 +131,8 @@ export function ArtistsPage() {
         </span>
         <span className="chip">Current-page filter</span>
       </div>
+      <MetricGrid metrics={metrics} />
+      <CatalogTabs />
 
       <div className="split">
         <Panel title="Artists" icon={<IconUsers size={17} />} flush>
@@ -121,7 +153,7 @@ export function ArtistsPage() {
               columns={COLUMNS}
               rowKey={(artist) => artist.id}
               caption="Artists on this page"
-              selectedKey={selectedId}
+              selectedKey={effectiveSelectedId}
               onSelect={(artist) => setSelectedId(artist.id)}
               onOpen={(artist) =>
                 navigate(`/library/artists/${artist.id}`, { state: { artist } })

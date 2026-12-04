@@ -140,6 +140,13 @@ ALLOWED_STORAGE_FILES = {
     # (timestamps, a rotation deadline and an invalidation reason). It never
     # writes a cookie, bearer token or refresh secret.
     "src/shared/session-protocol.ts",
+    # The account-provisioning draft is session-scoped and stores only the
+    # display name, capability grants and invitation lifetime so a recent-auth
+    # step-up does not discard the operator's form. It never stores a token,
+    # credential or enrollment secret.
+    "src/shared/invite-draft.ts",
+    # Test-only verification of the non-secret draft validation and cleanup.
+    "src/shared/invite-draft.test.ts",
     "src/features/session/SessionProvider.test.tsx",
     "src/test/setup.ts",
 }

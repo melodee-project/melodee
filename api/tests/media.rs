@@ -251,7 +251,7 @@ fn audio_fingerprint_survives_a_trailing_mp3_decode_warning() {
     ]);
     let evidence =
         fingerprint::capture(&target).expect("fpcalc must yield evidence for a valid MP3");
-    assert!(!evidence.payload.is_empty());
+    assert_ne!(evidence.payload, "");
     assert!(
         evidence.duration_ms.abs_diff(10_000) <= 1_000,
         "analysed duration ~10s, got {}",

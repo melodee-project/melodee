@@ -13,26 +13,38 @@ limits. The API remains authoritative for every permission, value and effect.
   drawer; below 600 px the header search becomes an icon button.
 - Global search opens a dialog and navigates to `/search?q=…`. It is never the
   same control as a page-local filter. Local filters are labeled “current page”.
-- Appearance: System (default), Light or Dark. The preference is applied before
-  first paint and persisted only as a non-sensitive local preference.
+- Appearance: System (default), Light or Dark, plus Comfortable (default) or
+  Compact table density. Preferences are applied before first paint where
+  possible and persisted only as non-sensitive local preferences.
 - Status text is mandatory. Unknown server states render neutrally with the
   actual value and an explanatory tooltip. `succeeded` is displayed as
   “Completed” with a tooltip that quotes the raw server state.
+
+## Dashboard
+
+The Overview dashboard reads live API reports and offers an explicit **Refresh**
+action. A deployment can enable automatic refresh with the public build option
+`VITE_DASHBOARD_REFRESH_SECONDS` (default `60`; `0` disables it). Automatic
+refresh pauses while the document is hidden and never overlaps an in-flight
+read; it never invents a value or retries a failed read on its own.
 
 ## Library
 
 ### Tracks
 
-`/library/tracks` is a cursor-paged canonical Track list. The native list
-supports only `limit` and `cursor`; the title filter applies to the loaded page
-and is labeled as such. Selecting a row reads its detail. No generic metadata
-PATCH, Track delete or playback is offered.
+`/library/tracks` is a cursor-paged canonical Track list. The API accepts
+`limit`, `cursor`, `q`, `artist`, `release`, `genre`, `year`, `sort` and
+`direction`; filters apply to the whole catalog and reset the cursor. Selecting
+a row reads its detail. No generic metadata PATCH or Track delete is offered.
 
-`/library/tracks/:trackId` shows identity, genres, preferred media, storage
-assets, quality coverage and locks. Genres are replaced only from the canonical
-genre registry. Preferred media is an explicit editorial acceptance; existing
-media is not deleted. Merge, locks, artwork and quality are separate guarded
-workflows.
+`/library/tracks/:trackId` shows identity, Release memberships, preferred media,
+storage assets, quality coverage and locks in tabbed sections. An editor can
+preview the server-reported preferred asset with explicit play, seek, time and
+mute controls. The preview never records a play, never changes preferred media
+and never enables an asset the server reports as unplayable. Genres are replaced
+only from the canonical genre registry. Preferred media is an explicit editorial
+acceptance; existing media is not deleted. Merge, locks, artwork and quality are
+separate guarded workflows.
 
 ### Artists
 
@@ -144,8 +156,17 @@ editor exists.
 ## Users, access and credentials
 
 - `/access/accounts` searches by display name (server `q`) and shows lifecycle
-  metadata and capability grants. There is no invite/create/delete account
-  operation. Responses omit contacts, token digests and protected paths.
+  metadata and capability grants. Responses omit contacts, token digests and
+  protected paths.
+- `/access/accounts/invite` provisions an account and returns a one-time
+  enrollment token exactly once. Leaving every capability unchecked creates an
+  ordinary listener account (the MeloAmp case); grants are still applied
+  server-side and the UI is not an authorization boundary. Account
+  administration requires a recent interactive authentication. When the API
+  answers `reauthentication_required`, the page hands off to the Auth UI
+  `reauth` flow, preserves the non-secret draft and never resubmits
+  automatically. The same step-up action is offered for account status, session
+  revocation and capability changes.
 - `/access/accounts/:accountId` grants/revokes the six registered capabilities,
   enables/disables the account and revokes all sessions. Self status changes and
   last-administrator revocation are rejected by the server. `admin_providers` has
@@ -180,13 +201,13 @@ editor exists.
 
 ## Gated actions
 
-| Action                                             | State                  | Why                                                         |
-| -------------------------------------------------- | ---------------------- | ----------------------------------------------------------- |
-| Correction import apply                            | Disabled               | OpenAPI does not publish dry-run/preview semantics          |
-| Artwork prune / cache prune                        | Disabled               | Opaque request schema, no bounds or preview                 |
-| Quality reassessment                               | Disabled               | Opaque body; implementation is an undocumented global batch |
-| Any unsupported create/delete/mount/worker control | Absent                 | No published operation                                      |
-| Auth UI continuation to admin route                | Not supported upstream | Auth UI allowlist is its own paths only                     |
+| Action                                             | State     | Why                                                         |
+| -------------------------------------------------- | --------- | ----------------------------------------------------------- |
+| Correction import apply                            | Disabled  | OpenAPI does not publish dry-run/preview semantics          |
+| Artwork prune / cache prune                        | Disabled  | Opaque request schema, no bounds or preview                 |
+| Quality reassessment                               | Disabled  | Opaque body; implementation is an undocumented global batch |
+| Any unsupported create/delete/mount/worker control | Absent    | No published operation                                      |
+| Auth UI continuation to admin route                | Supported | Allowlisted same-origin `/admin/...` destinations only      |
 
 See [`../design/evidence/implementation/contract-gaps.md`](../design/evidence/implementation/contract-gaps.md)
 for operation/field/constraint evidence.

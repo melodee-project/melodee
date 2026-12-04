@@ -1,0 +1,229 @@
+{
+  "schema": "melodee-owner-testing-ui-evidence/1",
+  "capturedAt": "2026-12-04T00:06:17.970Z",
+  "source": "admin-ui src with tests/fixtures/mock-api.mjs (test-only synthetic data)",
+  "routeFamily": "/admin",
+  "viewport": "1440x1080",
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "entries": [
+    {
+      "name": "overview",
+      "route": "/",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-overview.png",
+      "pageErrors": []
+    },
+    {
+      "name": "tracks",
+      "route": "/library/tracks",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-tracks.png",
+      "pageErrors": []
+    },
+    {
+      "name": "artists",
+      "route": "/library/artists",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-artists.png",
+      "pageErrors": []
+    },
+    {
+      "name": "releases",
+      "route": "/library/releases",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-releases.png",
+      "pageErrors": []
+    },
+    {
+      "name": "track-detail",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-track-detail.png",
+      "pageErrors": []
+    },
+    {
+      "name": "track-detail-curation",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100?tab=curation",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-track-detail-curation.png",
+      "pageErrors": []
+    },
+    {
+      "name": "track-detail-quality",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100?tab=quality",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-track-detail-quality.png",
+      "pageErrors": []
+    },
+    {
+      "name": "accounts",
+      "route": "/access/accounts",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-accounts.png",
+      "pageErrors": []
+    },
+    {
+      "name": "account-detail",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-account-detail.png",
+      "pageErrors": []
+    },
+    {
+      "name": "account-invite",
+      "route": "/access/accounts/invite",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-account-invite.png",
+      "pageErrors": []
+    },
+    {
+      "name": "jobs",
+      "route": "/operations/jobs",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-jobs.png",
+      "pageErrors": []
+    },
+    {
+      "name": "appearance",
+      "route": "/settings/appearance",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-appearance.png",
+      "pageErrors": []
+    },
+    {
+      "name": "inbound",
+      "route": "/ingest/inbound",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-inbound.png",
+      "pageErrors": []
+    },
+    {
+      "name": "overview",
+      "route": "/",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-overview.png",
+      "pageErrors": []
+    },
+    {
+      "name": "tracks",
+      "route": "/library/tracks",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-tracks.png",
+      "pageErrors": []
+    },
+    {
+      "name": "artists",
+      "route": "/library/artists",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-artists.png",
+      "pageErrors": []
+    },
+    {
+      "name": "releases",
+      "route": "/library/releases",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-releases.png",
+      "pageErrors": []
+    },
+    {
+      "name": "track-detail",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-track-detail.png",
+      "pageErrors": []
+    },
+    {
+      "name": "track-detail-curation",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100?tab=curation",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-track-detail-curation.png",
+      "pageErrors": []
+    },
+    {
+      "name": "track-detail-quality",
+      "route": "/library/tracks/cdab8924-0000-4000-8000-000000000100?tab=quality",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-track-detail-quality.png",
+      "pageErrors": []
+    },
+    {
+      "name": "accounts",
+      "route": "/access/accounts",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-accounts.png",
+      "pageErrors": []
+    },
+    {
+      "name": "account-detail",
+      "route": "/access/accounts/3b07d244-0000-4000-8000-000000000900",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-account-detail.png",
+      "pageErrors": []
+    },
+    {
+      "name": "account-invite",
+      "route": "/access/accounts/invite",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-account-invite.png",
+      "pageErrors": []
+    },
+    {
+      "name": "jobs",
+      "route": "/operations/jobs",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-jobs.png",
+      "pageErrors": []
+    },
+    {
+      "name": "appearance",
+      "route": "/settings/appearance",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-appearance.png",
+      "pageErrors": []
+    },
+    {
+      "name": "inbound",
+      "route": "/ingest/inbound",
+      "theme": "dark",
+      "viewport": "1440x1080",
+      "file": "dark-inbound.png",
+      "pageErrors": []
+    },
+    {
+      "name": "account-invite-reauth",
+      "route": "/access/accounts/invite",
+      "theme": "light",
+      "viewport": "1440x1080",
+      "file": "light-account-invite-reauth.png",
+      "pageErrors": []
+    }
+  ]
+}

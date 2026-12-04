@@ -1,12 +1,18 @@
 import { useState } from "react";
 import { Select } from "@mantine/core";
-import { IconFolder, IconRefresh, IconUpload } from "@tabler/icons-react";
+import { IconArrowUp, IconFolder, IconRefresh, IconUpload } from "@tabler/icons-react";
 import { browseInbound, listStorageVolumes } from "../../api/endpoints";
 import type { InboundEntry } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
-import { PageHeader, Panel, Notice, StatusPill } from "../../design-system/layout";
+import {
+  PageHeader,
+  Panel,
+  Notice,
+  StatusPill,
+  KeyValueList,
+} from "../../design-system/layout";
 import {
   AsyncBoundary,
   ForbiddenState,
@@ -109,23 +115,9 @@ export function InboundPage() {
               Refresh
             </Button>
             <LinkButton to="/storage/volumes">Storage volumes</LinkButton>
-            <LinkButton
-              to="/ingest/new"
-              variant="primary"
-              icon={<IconUpload size={15} />}
-              state={{ volume: selectedVolume, sourcePath: path }}
-            >
-              Queue ingest from here
-            </LinkButton>
           </>
         }
       />
-      <Notice tone="info" title="Server-relative browsing">
-        Only relative names are returned. Absolute paths, traversal segments and escaped
-        symlink targets are rejected by the server. This screen never reads the local
-        filesystem and never starts ingestion from a directory selection.
-      </Notice>
-
       {storageDenied ? (
         <ForbiddenState capability="admin_storage" retry={volumes.reload} />
       ) : (
@@ -192,54 +184,134 @@ export function InboundPage() {
               band.
             </Notice>
           ) : null}
-          <Panel title="Directory" icon={<IconFolder size={17} />} flush>
-            <div
-              className="button-row"
-              style={{ padding: "10px 14px", borderBottom: "1px solid var(--border)" }}
-            >
-              {breadcrumb.map((part, index) => (
-                <span
-                  key={part.value || "root"}
-                  className="button-row"
-                  style={{ gap: 4 }}
-                >
-                  {index > 0 ? <span className="subtle">/</span> : null}
-                  <button
-                    type="button"
-                    className="btn-link"
+          <div className="split">
+            <Panel
+              title="Directory"
+              icon={<IconFolder size={17} />}
+              flush
+              actions={
+                <>
+                  <Button
+                    icon={<IconArrowUp size={15} />}
+                    disabled={path === ""}
                     onClick={() => {
-                      setPath(part.value);
-                      setPathDraft(part.value);
+                      const parent = segments.slice(0, -1).join("/");
+                      setPath(parent);
+                      setPathDraft(parent);
                     }}
                   >
-                    {part.label}
-                  </button>
-                </span>
-              ))}
-            </div>
-            <AsyncBoundary
-              status={entries.status}
-              error={entries.error}
-              data={entries.data}
-              onRetry={entries.reload}
-              isEmpty={(entries.data?.length ?? 0) === 0 && entries.status === "ready"}
-              emptyTitle="Directory is empty"
-              emptyBody="No entries were returned for this relative directory. Hidden volume internals are skipped by the server."
-              loadingLabel="Browsing inbound volume"
-              forbiddenCapability="admin_storage"
-              stale={entries.stale}
-              updatedAt={entries.updatedAt}
+                    Parent directory
+                  </Button>
+                  <LinkButton
+                    to="/ingest/new"
+                    variant="primary"
+                    icon={<IconUpload size={15} />}
+                    state={{ volume: selectedVolume, sourcePath: path }}
+                  >
+                    Queue ingest
+                  </LinkButton>
+                </>
+              }
             >
-              <DataTable
-                rows={entries.data ?? []}
-                columns={columns}
-                rowKey={(entry) => entry.name}
-                caption={`Inbound entries in ${path || "the volume root"}`}
-                minWidth={640}
-                empty={<div className="empty">Directory is empty.</div>}
+              <div
+                className="button-row"
+                style={{
+                  padding: "10px 14px",
+                  borderBottom: "1px solid var(--border)",
+                }}
+              >
+                {breadcrumb.map((part, index) => (
+                  <span
+                    key={part.value || "root"}
+                    className="button-row"
+                    style={{ gap: 4 }}
+                  >
+                    {index > 0 ? <span className="subtle">/</span> : null}
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => {
+                        setPath(part.value);
+                        setPathDraft(part.value);
+                      }}
+                    >
+                      {part.label}
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <AsyncBoundary
+                status={entries.status}
+                error={entries.error}
+                data={entries.data}
+                onRetry={entries.reload}
+                isEmpty={
+                  (entries.data?.length ?? 0) === 0 && entries.status === "ready"
+                }
+                emptyTitle="Directory is empty"
+                emptyBody="No entries were returned for this relative directory. Hidden volume internals are skipped by the server."
+                loadingLabel="Browsing inbound volume"
+                forbiddenCapability="admin_storage"
+                stale={entries.stale}
+                updatedAt={entries.updatedAt}
+              >
+                <DataTable
+                  rows={entries.data ?? []}
+                  columns={columns}
+                  rowKey={(entry) => entry.name}
+                  caption={`Inbound entries in ${path || "the volume root"}`}
+                  minWidth={640}
+                  empty={<div className="empty">Directory is empty.</div>}
+                />
+              </AsyncBoundary>
+            </Panel>
+            <Panel title="Selected directory" icon={<IconFolder size={17} />}>
+              <KeyValueList
+                items={[
+                  {
+                    term: "Volume",
+                    value: (() => {
+                      const volume = volumes.data?.find(
+                        (item) => item.id === selectedVolume,
+                      );
+                      return volume ? (
+                        <span className="button-row" style={{ gap: 6 }}>
+                          {volume.name}
+                          <StatusPill {...volumeStatus(volume.status)} />
+                        </span>
+                      ) : (
+                        "Unavailable"
+                      );
+                    })(),
+                  },
+                  {
+                    term: "Relative path",
+                    value: <span className="mono-block">{path || "/"}</span>,
+                  },
+                  { term: "Kind", value: "Directory" },
+                  { term: "Entries", value: `${entries.data?.length ?? 0}` },
+                  {
+                    term: "Modified",
+                    value: "Not returned for the directory itself",
+                  },
+                ]}
               />
-            </AsyncBoundary>
-          </Panel>
+              <Notice tone="info" title="Server-relative browsing">
+                Paths are relative to the configured inbound volume. No local browser
+                upload or arbitrary filesystem browsing is available.
+              </Notice>
+              <div className="inspector-actions">
+                <LinkButton
+                  to="/ingest/new"
+                  variant="primary"
+                  icon={<IconUpload size={15} />}
+                  state={{ volume: selectedVolume, sourcePath: path }}
+                >
+                  Configure ingest
+                </LinkButton>
+              </div>
+            </Panel>
+          </div>
           <p className="subtle tiny">
             Selected volume status:{" "}
             {volumes.data?.find((volume) => volume.id === selectedVolume) ? (

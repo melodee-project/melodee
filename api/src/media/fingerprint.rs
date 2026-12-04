@@ -139,10 +139,7 @@ where
                 }
             } else {
                 MediaError::Unsupported {
-                    detail: format!(
-                        "fpcalc rejected the input: {}",
-                        stderr_tail(&output.stderr)
-                    ),
+                    detail: format!("fpcalc rejected the input: {}", stderr_tail(&output.stderr)),
                 }
             });
         }
