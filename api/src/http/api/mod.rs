@@ -168,7 +168,7 @@ pub struct NativeApi {
     webauthn_origin: Option<String>,
     webauthn_allowed_aaguids: Vec<String>,
     provider_artwork_hosts: Vec<String>,
-    device_client_id: String,
+    device_client_ids: Vec<String>,
     public_base_url: String,
     browser_return_url: Option<String>,
     trusted_proxies: Vec<crate::config::TrustedProxy>,
@@ -187,7 +187,7 @@ impl core::fmt::Debug for NativeApi {
             .field("webauthn_origin", &self.webauthn_origin)
             .field("webauthn_allowed_aaguids", &self.webauthn_allowed_aaguids)
             .field("provider_artwork_hosts", &self.provider_artwork_hosts)
-            .field("device_client_id", &self.device_client_id)
+            .field("device_client_ids", &self.device_client_ids)
             .field("public_base_url", &self.public_base_url)
             .field("browser_return_url", &self.browser_return_url)
             .field("trusted_proxies", &self.trusted_proxies)
@@ -210,7 +210,10 @@ impl NativeApi {
             webauthn_origin: None,
             webauthn_allowed_aaguids: Vec::new(),
             provider_artwork_hosts: Vec::new(),
-            device_client_id: "melodee-cli".to_owned(),
+            device_client_ids: crate::config::DEFAULT_DEVICE_CLIENT_IDS
+                .iter()
+                .map(|id| (*id).to_owned())
+                .collect(),
             public_base_url: "http://127.0.0.1:3080".to_owned(),
             browser_return_url: None,
             trusted_proxies: Vec::new(),
@@ -344,17 +347,25 @@ impl NativeApi {
         &self.provider_artwork_hosts
     }
 
-    /// Attach the registered device-grant client id.
+    /// Attach the registered device-grant client ids, primary first.
     #[must_use]
-    pub fn with_device_client_id(mut self, client_id: &str) -> Self {
-        client_id.clone_into(&mut self.device_client_id);
+    pub fn with_device_client_ids(mut self, client_ids: &[String]) -> Self {
+        self.device_client_ids = client_ids.to_vec();
         self
     }
 
-    /// Registered device-grant client id.
+    /// Registered device-grant client ids, primary first.
     #[must_use]
-    pub fn device_client_id(&self) -> &str {
-        &self.device_client_id
+    pub fn device_client_ids(&self) -> &[String] {
+        &self.device_client_ids
+    }
+
+    /// Whether `client_id` is registered for the device authorization grant.
+    #[must_use]
+    pub fn is_device_client_registered(&self, client_id: &str) -> bool {
+        self.device_client_ids
+            .iter()
+            .any(|registered| registered == client_id)
     }
 
     /// Attach the absolute public base URL.

@@ -373,7 +373,7 @@ async fn build_state(settings: &Settings) -> Result<AppState, &'static str> {
         info!(rp_id = %webauthn.rp_id, origin = %webauthn.origin, "WebAuthn enabled");
     }
     api = api.with_provider_artwork_hosts(settings.artwork_provider_hosts());
-    api = api.with_device_client_id(settings.device_client_id());
+    api = api.with_device_client_ids(settings.device_client_ids());
     api = api.with_public_base_url(settings.public_base_url());
     api = api.with_trusted_proxies(settings.trusted_proxies().to_vec());
     api = api.with_browser_return_url(settings.auth_browser_return_url());

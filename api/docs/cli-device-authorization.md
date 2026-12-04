@@ -4,8 +4,13 @@ The API implements a headless device authorization grant for the native CLI.
 It issues a normal scoped automation credential; it does not bypass route or
 scope enforcement.
 
-1. The CLI requests a device/user code with the registered public client id
-   (`MELODEE_DEVICE_CLIENT_ID`, default `melodee-cli`):
+1. The CLI requests a device/user code with a registered public client id. The
+   primary id comes from `MELODEE_DEVICE_CLIENT_ID` (default `melodee-cli`);
+   `MELODEE_DEVICE_CLIENT_IDS` lists the additional accepted ids and defaults to
+   the first-party clients, so an out-of-the-box server registers `melodee-cli`
+   and `meloamp` (the desktop client). The primary id always leads and is always
+   accepted, and an explicit list replaces the defaults rather than adding to
+   them:
 
    ```http
    POST /api/v1/auth/device/code

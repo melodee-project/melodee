@@ -95,7 +95,7 @@ pub struct TokenResponse {
 }
 
 fn check_client(api: &crate::http::api::NativeApi, client_id: &str) -> Result<(), ApiError> {
-    if client_id != api.device_client_id() {
+    if !api.is_device_client_registered(client_id) {
         return Err(ApiError::bad_request(
             "invalid_client",
             "client id is not registered for device authorization",

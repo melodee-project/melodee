@@ -86,8 +86,14 @@ pub const ENV_TEST_AUTOMATION_ACCOUNT: &str = "MELODEE_TEST_AUTOMATION_ACCOUNT";
 pub const ENV_TEST_AUTOMATION_SCOPES: &str = "MELODEE_TEST_AUTOMATION_SCOPES";
 /// Comma-separated host allowlist for provider artwork fetching (empty disables it).
 pub const ENV_ARTWORK_PROVIDER_HOSTS: &str = "MELODEE_ARTWORK_PROVIDER_HOSTS";
-/// Registered public client id accepted by the device authorization grant.
+/// Primary registered public client id accepted by the device authorization grant.
 pub const ENV_DEVICE_CLIENT_ID: &str = "MELODEE_DEVICE_CLIENT_ID";
+/// Additional comma-separated public client ids accepted by the device authorization grant.
+/// A deployment uses this to register more first-party clients without replacing the primary id.
+pub const ENV_DEVICE_CLIENT_IDS: &str = "MELODEE_DEVICE_CLIENT_IDS";
+/// Public client ids the device authorization grant accepts when `MELODEE_DEVICE_CLIENT_IDS`
+/// is unset: the command-line client and the desktop client.
+pub const DEFAULT_DEVICE_CLIENT_IDS: [&str; 2] = ["melodee-cli", "meloamp"];
 /// Optional same-origin browser URL to return to after an OIDC browser sign-in.
 pub const ENV_AUTH_BROWSER_RETURN_URL: &str = "MELODEE_AUTH_BROWSER_RETURN_URL";
 /// Comma-separated CIDRs of reverse proxies whose forwarding headers are trusted.
@@ -131,6 +137,8 @@ pub struct Settings {
     pub artwork_provider_hosts: Vec<String>,
     /// Registered public client id for the device grant.
     pub device_client_id: String,
+    /// Every public client id the device authorization grant accepts, primary first.
+    pub device_client_ids: Vec<String>,
     /// Absolute public base URL used for browser verification links.
     pub public_base_url: String,
     /// Optional same-origin URL a browser returns to after federated sign-in.
@@ -187,6 +195,12 @@ impl Settings {
     #[must_use]
     pub fn device_client_id(&self) -> &str {
         &self.device_client_id
+    }
+
+    /// Every public client id the device authorization grant accepts, primary first.
+    #[must_use]
+    pub fn device_client_ids(&self) -> &[String] {
+        &self.device_client_ids
     }
 
     /// Absolute public base URL for browser verification links.
@@ -270,6 +284,19 @@ impl Settings {
             .get(ENV_DEVICE_CLIENT_ID)
             .map_or("melodee-cli", |value| value.trim())
             .to_owned();
+        // The primary id leads; extra ids append in configuration order, de-duplicated.
+        // With no extra list configured, every first-party client id is registered.
+        let mut device_client_ids = vec![device_client_id.clone()];
+        let registered: Vec<&str> = match vars.get(ENV_DEVICE_CLIENT_IDS) {
+            Some(value) => value.split(',').collect(),
+            None => DEFAULT_DEVICE_CLIENT_IDS.to_vec(),
+        };
+        for extra in registered {
+            let extra = extra.trim();
+            if !extra.is_empty() && !device_client_ids.iter().any(|seen| seen == extra) {
+                device_client_ids.push(extra.to_owned());
+            }
+        }
         let public_base_url = vars
             .get(ENV_PUBLIC_BASE_URL)
             .map_or("http://127.0.0.1:3080", |value| value.trim())
@@ -336,6 +363,7 @@ impl Settings {
             test_credential,
             artwork_provider_hosts,
             device_client_id,
+            device_client_ids,
             public_base_url,
             auth_browser_return_url,
             trusted_proxies,
@@ -1243,6 +1271,35 @@ mod tests {
         assert_eq!(settings.http.bind(), "127.0.0.1:8080".parse().unwrap());
         assert_eq!(settings.log.filter().as_str(), "info");
         assert_eq!(settings.log.format(), LogFormat::Text);
+    }
+
+    #[test]
+    fn device_grant_registers_first_party_clients_by_default() {
+        let defaults = settings(&[]).expect("defaults");
+        assert_eq!(
+            defaults.device_client_ids(),
+            &["melodee-cli".to_owned(), "meloamp".to_owned()]
+        );
+
+        // The primary id always leads, and an explicit list replaces the extra ids only.
+        let configured = settings(&[
+            (ENV_DEVICE_CLIENT_ID, " acme-cli "),
+            (ENV_DEVICE_CLIENT_IDS, "meloamp, melodee-cli,meloamp"),
+        ])
+        .expect("explicit device clients");
+        assert_eq!(configured.device_client_id(), "acme-cli");
+        assert_eq!(
+            configured.device_client_ids(),
+            &[
+                "acme-cli".to_owned(),
+                "meloamp".to_owned(),
+                "melodee-cli".to_owned()
+            ]
+        );
+
+        // An empty list registers the primary id alone.
+        let sole = settings(&[(ENV_DEVICE_CLIENT_IDS, "")]).expect("no extra device clients");
+        assert_eq!(sole.device_client_ids(), &["melodee-cli".to_owned()]);
     }
 
     #[test]

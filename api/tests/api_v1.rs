@@ -10140,6 +10140,121 @@ async fn artwork_cache_budget_prunes_retired_variants_and_protects_current() {
 }
 
 #[tokio::test]
+async fn device_authorization_accepts_the_desktop_client_id() {
+    let harness = Harness::create("device-grant-meloamp", 1, 1).await;
+    let scopes = serde_json::json!([
+        "catalog.read",
+        "catalog.favorite.write",
+        "listener.read",
+        "listener.write",
+        "playback.report"
+    ]);
+    let (status, started) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/code",
+            None,
+            Some(serde_json::json!({ "clientId": "meloamp", "scopes": scopes })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    let device_code = started["deviceCode"].as_str().expect("device code");
+    let user_code = started["userCode"].as_str().expect("user code");
+
+    let (status, approval) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/auth/device/approval?userCode={user_code}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{approval}");
+    assert_eq!(approval["clientId"], "meloamp");
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/approve",
+            Some(&harness.token_a),
+            Some(serde_json::json!({
+                "userCode": user_code,
+                "clientId": "meloamp",
+                "scopes": scopes,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, token) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/token",
+            None,
+            Some(serde_json::json!({ "clientId": "meloamp", "deviceCode": device_code })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{token}");
+    assert_eq!(token["tokenType"], "Bearer");
+    let access = token["accessToken"].as_str().expect("access token");
+    let (status, tracks) = harness
+        .json("GET", "/api/v1/tracks", Some(access), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tracks}");
+    let track = harness.track_ids[0].to_hyphenated().to_string();
+
+    // Granted scopes work: favourite write, rating write, listener-state read.
+    let (status, favorite) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/favorite"),
+            Some(access),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{favorite}");
+    assert_eq!(favorite["favorite"], true);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track}/rating"),
+            Some(access),
+            Some(serde_json::json!({ "rating": 4 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(access),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 4);
+    assert_eq!(state["disliked"], false);
+
+    // Browser-session-only routes stay closed to a device credential.
+    let (status, me) = harness.json("GET", "/api/v1/me", Some(access), None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{me}");
+
+    // An id outside the registered set is refused before any code is stored.
+    let (status, unknown) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/device/code",
+            None,
+            Some(serde_json::json!({ "clientId": "someone-elses-app", "scopes": scopes })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{unknown}");
+    assert_eq!(unknown["error"]["code"], "invalid_client");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn device_authorization_issues_one_scoped_cli_credential_after_approval() {
     let harness = Harness::create("device-grant", 1, 1).await;

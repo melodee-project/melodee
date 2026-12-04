@@ -4,6 +4,7 @@ import { Select, TextInput } from "@mantine/core";
 import {
   IconCheck,
   IconDisc,
+  IconPhoto,
   IconPlus,
   IconShieldCheck,
   IconUser,
@@ -37,6 +38,7 @@ import {
 import { DataTable } from "../../design-system/DataTable";
 import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
+import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { humanizeToken } from "../../shared/format";
 
 function AliasForm({ artistId, onSaved }: { artistId: string; onSaved: () => void }) {
@@ -508,6 +510,18 @@ export function ArtistDetailPage() {
             </div>
 
             <div className="stack">
+              <Panel
+                title="Artwork"
+                icon={<IconPhoto size={17} />}
+                actions={
+                  <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                    Manage
+                  </LinkButton>
+                }
+              >
+                <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
+              </Panel>
+
               <Panel
                 title="Releases"
                 icon={<IconDisc size={17} />}
