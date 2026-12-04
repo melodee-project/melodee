@@ -238,8 +238,31 @@ export function TracksPage() {
   const rows = tracks.data?.items ?? [];
   // Match the approved list/inspector layout: the first returned row is
   // selected until the operator chooses another one.
+  // Once the operator picks a row, that choice sticks; the auto-selection of
+  // the first row only applies until an explicit selection is made.
   const effectiveSelectedId = selectedId ?? rows[0]?.id ?? null;
   const selected = rows.find((track) => track.id === effectiveSelectedId) ?? null;
+  // The inspector shows the Track whose detail response it has. While a new
+  // detail request is in flight, the previous Track's complete record stays
+  // displayed; a detail response is never rendered under a different Track.
+  const [pinnedTrack, setPinnedTrack] = useState<Track | null>(null);
+  const [pinnedFirstRowId, setPinnedFirstRowId] = useState<string | null>(null);
+  if (pinnedTrack === null && selected) {
+    // Render-time state initialization, guarded by a stable marker so it runs
+    // once per empty pin. The first auto-selected row pins its record.
+    setPinnedTrack(selected);
+    setPinnedFirstRowId(selected.id);
+  } else if (
+    pinnedFirstRowId !== null &&
+    effectiveSelectedId !== pinnedFirstRowId &&
+    effectiveSelectedId !== null
+  ) {
+    setPinnedFirstRowId(null);
+  }
+  const inspectorTrack =
+    selected && selected.id === pinnedTrack?.id
+      ? selected
+      : (rows.find((track) => track.id === pinnedTrack?.id) ?? pinnedTrack ?? selected);
   const detail = useApiResource(
     (signal) => getTrack(effectiveSelectedId ?? "", signal),
     `track-detail:${effectiveSelectedId ?? "none"}`,
@@ -537,7 +560,10 @@ export function TracksPage() {
               rowKey={(track) => track.id}
               caption="Server-filtered Tracks"
               selectedKey={effectiveSelectedId}
-              onSelect={(track) => setSelectedId(track.id)}
+              onSelect={(track) => {
+                setPinnedTrack(track);
+                setSelectedId(track.id);
+              }}
               onOpen={(track) => navigate(`/library/tracks/${track.id}`)}
               minWidth={820}
               empty={<EmptyState title="No Tracks" />}
@@ -561,7 +587,7 @@ export function TracksPage() {
           </AsyncBoundary>
         </Panel>
         <TrackInspector
-          track={selected}
+          track={inspectorTrack}
           detail={detail.data}
           detailStatus={detail.status}
           detailError={detail.error}
