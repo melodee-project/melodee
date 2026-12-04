@@ -496,11 +496,28 @@ def stage_persistence(token: str) -> None:
            f"HTTP {status} bytes={len(payload)}")
 
 
+def ensure_fixtures() -> None:
+    """Guarantee the synthetic fixtures the ingest stages read.
+
+    `dev reset` wipes the generated fixtures, and the ingest stages run after
+    the bootstrap stage has already consumed the un-bootstrapped state. A
+    missing fixtures folder must therefore never fail verification half-way:
+    generate it up front when absent.
+    """
+    root = fixtures_dir()
+    if root.is_dir() and any(path.is_dir() for path in root.iterdir()):
+        return
+    print("\n==> Generating missing synthetic fixtures")
+    subprocess.run([sys.executable, str(ROOT / "scripts" / "dev_fixtures.py"),
+                    "--out", str(root)], check=True)
+
+
 def main() -> int:
     if not CA.exists():
         fail("development CA is missing; run ./scripts/dev configure")
     print("Melodee local development verification")
     print(f"Origin: {ORIGIN}")
+    ensure_fixtures()
     stage_http()
     code = stage_bootstrap()
     token, session = stage_browser(code)
