@@ -8,7 +8,10 @@ test.describe("bounded catalog behaviour at scale", () => {
   test("Tracks stay cursor-bounded with no full-catalog download", async ({ page }) => {
     const responses: Array<{ url: string; bytes: number }> = [];
     page.on("response", async (response) => {
-      if (!response.url().includes("/api/v1/tracks")) return;
+      // Bounded list calls only: `/api/v1/tracks?...`. The inspector's
+      // single-Track detail read (`/api/v1/tracks/{id}`) is a separate,
+      // inherently bounded endpoint and must not be mistaken for a list.
+      if (!/\/api\/v1\/tracks\?/.test(response.url())) return;
       const body = await response.body().catch(() => Buffer.alloc(0));
       responses.push({ url: response.url(), bytes: body.byteLength });
     });
