@@ -8,6 +8,7 @@ import {
   IconLogout,
   IconRefresh,
   IconShieldLock,
+  IconUser,
 } from "@tabler/icons-react";
 import { Button } from "../design-system/Button";
 import { AppShell } from "./AppShell";
@@ -15,6 +16,7 @@ import { authBootstrapUrl, authLoginUrl, authUi } from "./auth-ui";
 import { useSession } from "../features/session/SessionProvider";
 import { useAdminAccess } from "../features/access/access-context";
 import { describeApiError } from "../api/errors";
+import type { Principal } from "../api/types";
 import { adminContinuation, currentReturnTo } from "../shared/return-to";
 import {
   pathRequirement,
@@ -125,11 +127,74 @@ export function AuthRedirectScreen({ target }: { target: string }) {
   );
 }
 
+/** Which identity the server saw, and what it is allowed to do. A denial that
+ * names no account forces the operator to sign out and guess; this reports the
+ * single principal response the decision was made from. */
+function SignedInAsPanel({
+  principal,
+  checkedAt,
+}: {
+  principal: Principal | null;
+  checkedAt: number | null;
+}) {
+  const automation = principal?.automationScopes ?? null;
+  const capabilities = principal?.capabilities ?? [];
+  const list = (values: readonly string[]) =>
+    values.map((value, index) => (
+      <span key={value}>
+        {index > 0 ? ", " : ""}
+        <code className="code-inline">{value}</code>
+      </span>
+    ));
+
+  return (
+    <div className="notice info">
+      <IconUser size={18} aria-hidden="true" />
+      <div className="notice-body">
+        <div className="notice-title">Signed in as</div>
+        {principal ? (
+          <>
+            <p>
+              <strong>{principal.displayName}</strong>
+              <br />
+              <span className="mono-value">{principal.accountId}</span>
+            </p>
+            <p>
+              {automation !== null ? (
+                <>
+                  This session used an automation credential
+                  {automation.length > 0 ? <> scoped {list(automation)}</> : null}; an
+                  automation credential cannot administer Melodee.
+                </>
+              ) : capabilities.length === 0 ? (
+                <>The server granted this account no administration capability.</>
+              ) : (
+                <>Server-granted administration capability: {list(capabilities)}.</>
+              )}
+            </p>
+          </>
+        ) : (
+          <p>
+            The server returned no identity for this session, so administration cannot
+            confirm which account is signed in.
+          </p>
+        )}
+        {checkedAt !== null ? (
+          <p className="standalone-fineprint">
+            Checked {new Date(checkedAt).toLocaleString()}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** State 4: authenticated but not authorized for administration. */
 export function AccessDeniedScreen({ returnTo }: { returnTo: string }) {
   const session = useSession();
   const access = useAdminAccess();
   const [switching, setSwitching] = useState(false);
+  const automation = access.principal?.automationScopes ?? null;
 
   const switchAccount = async () => {
     if (switching) return;
@@ -144,10 +209,21 @@ export function AccessDeniedScreen({ returnTo }: { returnTo: string }) {
   return (
     <StandaloneShell title="Administration access is not enabled">
       <p className="standalone-lede">
-        Your Melodee account is signed in, but it does not have access to the
-        administration application. Ask a Melodee administrator to grant the appropriate
-        access, then check again.
+        {automation === null ? (
+          <>
+            Your Melodee account is signed in, but it does not have access to the
+            administration application. Ask a Melodee administrator to grant the
+            appropriate access, then check again.
+          </>
+        ) : (
+          <>
+            This session authenticated with an automation credential, which can call the
+            API but cannot administer Melodee. Sign in as a person account that holds
+            administration access, then check again.
+          </>
+        )}
       </p>
+      <SignedInAsPanel principal={access.principal} checkedAt={access.checkedAt} />
       <div className="notice info" role="status">
         <IconShieldLock size={18} aria-hidden="true" />
         <div className="notice-body">
@@ -207,6 +283,7 @@ export function RouteAccessDeniedScreen({
         Your Melodee account is signed in, but it does not hold the capability this page
         requires. No page data was requested or loaded.
       </p>
+      <SignedInAsPanel principal={access.principal} checkedAt={access.checkedAt} />
       <div className="notice info" role="status">
         <IconShieldLock size={18} aria-hidden="true" />
         <div className="notice-body">

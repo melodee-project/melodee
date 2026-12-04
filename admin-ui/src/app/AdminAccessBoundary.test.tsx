@@ -153,6 +153,9 @@ describe("administration authority", () => {
       await screen.findByRole("heading", { name: "Access restricted" }),
     ).toBeInTheDocument();
     expect(screen.getByText("admin_storage")).toBeInTheDocument();
+    // The route denial still names the identity the decision belongs to.
+    expect(screen.getByText("Library administrator")).toBeInTheDocument();
+    expect(screen.getByText(ACCOUNT_ID)).toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Administration" }),
     ).not.toBeInTheDocument();
@@ -238,6 +241,30 @@ describe("administration authority", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("names the denied account and what the server granted it", async () => {
+    installApi({ capabilities: [] });
+    renderBoundary("/");
+    expect(await screen.findByText("Signed in as")).toBeInTheDocument();
+    expect(screen.getByText("Library administrator")).toBeInTheDocument();
+    expect(screen.getByText(ACCOUNT_ID)).toBeInTheDocument();
+    expect(screen.getByText(/no administration capability/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Checked /)).toBeInTheDocument();
+  });
+
+  it("says when the denial belongs to an automation credential", async () => {
+    installApi({
+      capabilities: ["admin_reports"],
+      automationScopes: ["reporting.read"],
+    });
+    renderBoundary("/");
+    expect(await screen.findByText("Signed in as")).toBeInTheDocument();
+    expect(screen.getByText("Library administrator")).toBeInTheDocument();
+    expect(screen.getByText("reporting.read")).toBeInTheDocument();
+    expect(
+      screen.getByText(/^This session used an automation credential/),
+    ).toBeInTheDocument();
+  });
+
   it("never treats an unavailable principal check as authorization", async () => {
     installApi({ principalFailure: "unavailable" });
     renderBoundary("/");
@@ -262,6 +289,7 @@ describe("administration authority", () => {
         name: "Administration access is not enabled",
       }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/returned no identity/i)).toBeInTheDocument();
   });
 
   it("fails closed for an automation-scope credential in the browser application", async () => {
