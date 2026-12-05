@@ -68,6 +68,11 @@ unbounded per-user catalog copy is unnecessary.
     cross-account result cache or anonymous dynamic share is introduced.
     Deleting an evaluation is idempotent for its owner. Optional idempotency
     keys make repeated build requests reuse one session during its lifetime.
+11. Source-bound operations acquire locks in privacy-epoch, saved-playlist,
+    evaluation-header order; never hold a header while waiting for its source
+    row. Budget reservation is a separate short transaction. This keeps
+    evaluation construction compatible with definition-write invalidation.
+    Draft headers retain management scope so later reads recheck authority.
 
 ## Consequences
 

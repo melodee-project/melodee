@@ -47,6 +47,23 @@ These decisions record the user's expressed choices and approved direction from 
 | D37 | Reporting is a first-class authorized ecosystem capability | Catalog growth, ingestion, CMA/MQS/AIR, listening/Charts, storage, provider and operational metrics through API, CLI and Admin; preserve privacy, define units/coverage, qualify overhead and protect playback. |
 | D38 | Establish `melodee-api` `1.0.0` as the first official API and application release baseline; use Semantic Versioning for the API and `YYYY.M.PATCH` Calendar Versioning for the CLI, Auth UI, Admin UI, Android app and MeloAmp | API releases use `MAJOR.MINOR.PATCH`, preserve `/api/v1`, and reserve MAJOR for breaking contract changes. Applications version from their actual release month, declare API contract/capability compatibility separately, keep Android `versionCode` independent and monotonic, and preserve published upgrade identity. Development-era contract revisions through `1.8.0` remain historical engineering evidence, not supported public API versions. See [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md). |
 
+## Proposed Dynamic Playlist implementation decisions (2026-12-05)
+
+The Dynamic Playlist implementation proposals filed on 2026-12-05 are
+**not accepted decisions** and do not amend the register above until owner
+acceptance. The fixed candidate choices are in API ADRs
+[0014](../../design/adr/api/0014-dynamic-playlist-definitions-and-authority.md)
+(definition/lifecycle/authority),
+[0015](../../design/adr/api/0015-bounded-dynamic-playlist-evaluations.md)
+(evaluation sessions),
+[0016](../../design/adr/api/0016-community-rating-membership.md)
+(community privacy), and
+[0017](../../design/adr/api/0017-dynamic-playlist-interchange.md)
+(interchange). The
+[phase plan](../../design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md)
+records implementation dependencies and tests. No runtime behavior changed
+when these proposals were documented.
+
 ## Superseded or rejected alternatives
 
 | Earlier possibility | Current position |

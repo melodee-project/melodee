@@ -1,5 +1,28 @@
 # Status
 
+## Dynamic Playlist implementation plan (2026-12-05)
+
+- The [phase plan](prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md) records DP-00–09,
+  a status map, fixed proposed contracts/algorithms, three C# example
+  conversions, full Admin UI management and mandatory test/qualification
+  coverage. Runtime implementation remains incomplete; DP-01–09 are not started.
+- [Distribution ADR 0005](adr/0005-dynamic-playlist-management.md) and API
+  ADRs [0014](adr/api/0014-dynamic-playlist-definitions-and-authority.md),
+  [0015](adr/api/0015-bounded-dynamic-playlist-evaluations.md),
+  [0016](adr/api/0016-community-rating-membership.md) and
+  [0017](adr/api/0017-dynamic-playlist-interchange.md) are Proposed pending
+  owner acceptance. No agent has accepted them on the owner's behalf.
+- Existing S4 evidence remains backend-scoped. There is no claim that the
+  absent management UI, policy/shuffle, import/snapshot or protocol gaps
+  have been implemented. No real NAS definition, private listener state,
+  independent client, production system or release was changed.
+- Planning validation found existing root-gate blockers: Auth UI release
+  metadata/contract-provenance disagreement and a CLI generated-operation
+  assertion expecting 201 rather than the pinned 204 operations. Exact
+  commands/results and remaining browser coverage are recorded in the plan's
+  section 14.1. The API full gate passed; the root gate failed. No feature phase
+  is marked VERIFIED on this evidence.
+
 ## ADR consolidation into `design/adr/` (2026-12-04)
 
 - Owner direction: the root `design/adr/` directory is now the single home

@@ -19,3 +19,7 @@ Record creation, routing, numbering and the status vocabulary are governed by th
 | [0011](0011-session-refresh.md) | Session refresh windows, rotation and replay detection for long-lived playback | Refines D14, D24 |
 | [0012](0012-ingestion-pipeline-as-built.md) | As-built ingestion pipeline: stages, fencing, source bounds, auto-ingest | As-built; refines ADR 0003/0007 |
 | [0013](0013-mql-engine-as-built.md) | As-built MQL engine: grammar, bounds, registry, account injection, cursors | As-built; refines D21/D22 |
+| [0014](0014-dynamic-playlist-definitions-and-authority.md) | Dynamic definition policy, lifecycle and personal/catalog management authority | Proposed, 2026-12-05; refines D21/D22 |
+| [0015](0015-bounded-dynamic-playlist-evaluations.md) | Bounded persistent evaluations, stable shuffle, paging and shared consumers | Proposed, 2026-12-05; refines ADR 0005 |
+| [0016](0016-community-rating-membership.md) | Consent-based community rating membership and revocation | Proposed, 2026-12-05; refines ADR 0005/0008 |
+| [0017](0017-dynamic-playlist-interchange.md) | Definition JSON, guarded legacy import and evaluated static snapshots | Proposed, 2026-12-05; refines D22 and ADR 0010 |

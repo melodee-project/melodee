@@ -302,7 +302,9 @@ before allocation. New migrations and their runner embeddings land together.
   selection_mode; state (building/ready/failed); creation and fixed expiry;
   privacy_epoch nullable; result_count; has_more_matches; known_duration_ms;
   unknown_duration_count; normalized build-request digest; optional idempotency
-  key. Save the internal random seed as bounded text only for random sessions.
+  key. Store mql_version and draft_scope for reauthorization of an unsaved
+  preview after capability revocation. Save the internal random seed as bounded
+  text only for random sessions.
 - playlist_evaluation_item: evaluation foreign key with delete cascade;
   ordinal from 1; unique occurrence UUID; captured canonical Track UUID;
   nullable Track foreign key; captured title and duration. Unique
@@ -310,6 +312,14 @@ before allocation. New migrations and their runner embeddings land together.
   occurrence UUID as the Track UUID.
 - playlist_evaluation_budget: singleton metadata row used only for short
   admission transactions. No lock is held on it while executing MQL.
+- playlist_compat_binding: unique (account_id,playlist_id,selection_mode),
+  pointing to one evaluation header with delete cascade. Both protocol adapters
+  reuse this binding; begin-or-reuse is serialized in the short admission
+  transaction. A building binding returns a retryable building response,
+  never a second independently selected sequence.
+- Header invalidation_reason is nullable, with the stable definition/privacy/
+  catalog-change error code when invalidated. Ready headers cannot be paged
+  after an invalidation marker is written.
 - Index account/expiry, playlist/revision, expiry/state and evaluation/ordinal.
   Use scalar columns, not a serialized DTO, JSON upload or binary payload.
 
@@ -437,9 +447,12 @@ cache may bypass the check.
    Check account and global live/stored bounds. Reuse the same request's
    session when an optional Idempotency-Key and matching digest already exist;
    a conflicting digest returns idempotency_conflict.
-3. In a new repeatable-read transaction, lock/recheck the header, acquire the
-   shared privacy lock if needed, and lock the saved playlist for shared read.
-   Apply current access and definition revision again after reservation.
+3. In a new repeatable-read transaction, acquire locks in this order:
+   privacy epoch for shared read if needed, saved playlist for shared read,
+   then evaluation header for update. Recheck the header, current access and
+   source revision after reservation. Never hold a header lock while waiting
+   for a playlist lock: definition writes lock the playlist before invalidating
+   its headers. Draft sessions recheck their stored draft_scope authority.
 4. Parse and compile with bound account, policy and server-generated seed.
    Apply automatic exclusions only for mode=automatic. Fetch no more than
    maxTracks+1 candidates. Deduplicate before sort and cap. Insert the first
@@ -1267,3 +1280,616 @@ pair of random evaluations must differ: that is probabilistic and flaky.
 Add a separate generated fixture with 250 matching canonical Tracks to prove
 maxTracks=100 across four 25-item pages and hasMoreMatches=true. Traverse with
 mixed page sizes too. No owner library or external provider is required.
+
+## 11. Phase execution packets
+
+Execute the phases in map order. Do not drop later packets after delivering
+an editor. Each handoff records changed files, test IDs, literal gate results,
+limitations and the exact next packet. A contract increment includes working
+handlers and generated consumers in one reviewable change. No endpoint stubs.
+
+### DP-00 — Design and execution baseline
+
+**Status:** planning documented; new decisions not yet accepted.
+
+1. Read current ADR indices and source. Obtain the owner's acceptance record
+   for proposed API ADRs 0014–0017 and distribution ADR 0005. An agent must
+   not change their state to Accepted on the owner's behalf.
+2. Record accepted amendments in the ADR, index and this plan before changing
+   behavior. Do not delegate alternative schema/privacy/shuffle choices to
+   the implementation agent.
+3. Capture source revision, dirty-tree exclusions, OpenAPI version/digest,
+   migration maximum and current verification limitations.
+4. Prepare the fixture/test inventory from sections 10 and 12. Reconcile
+   QRY-04–06, PLY-05–06, A15–A17, A21 and A77 with the design kit.
+5. Mark feature work planned without overwriting existing backend evidence
+   or claiming product completion.
+
+**Exit:** fixed decisions accepted or precisely recorded as pending. The
+acceptance dependency does not stop this documentation deliverable.
+
+### DP-01 — Definition model, lifecycle and authority
+
+**Owned files:** section 4.2 migrations, runner, definition/authorization
+application modules and expanded playlist store.
+
+1. Allocate all four migration groups in their stated order. Include receipt
+   storage needed by DP-04 create operations now, avoiding a DP-04/DP-05
+   implementation dependency cycle. Later phases implement the services.
+2. Add typed policy/scope/active fields and populated-old-row compatibility.
+   Preserve static/concert behavior and existing personal ownership.
+3. Implement the central actor/resource access helper, metadata-only detail,
+   literal filtered/keyset lists and server permissions.
+4. Implement personal/catalog create, revisioned update/set-active/retire,
+   operation receipts and atomic audit effects. Scope remains immutable.
+5. Apply the same resource policy to existing playlist artwork operations.
+6. Include an invalidation reason in evaluation headers for later correction/
+   revision/privacy invalidation. Do not require future HTTP handlers to test
+   database constraints.
+
+**Tests:** U01–U04; I01–I05, I22; regressions R01–R04.
+**Exit:** migration over populated old data, one-winner concurrency, lifecycle
+and the complete access matrix pass. Full API gate passes.
+
+### DP-02 — MQL field and community privacy
+
+**Owned files:** MQL parser/compiler/dependency analysis, community sharing
+store, qualified history inputs and account-status transaction integration.
+
+1. Add community.has_rating, scope/cost/sort registry metadata and safe EXISTS
+   compilation. Preserve current fields, grammar, bounds and NULL behavior.
+2. Implement consent compare-and-set and privacy-epoch writes. Account
+   disable/re-enable uses the same lock order. Import never changes consent.
+3. Add set-based current-account qualified history/rating inputs for sorts.
+   Prove the imported 999-play summary is not added.
+4. Add pure definition validation/inferred scopes and positioned diagnostics.
+5. Update the MQL as-built drift note when behavior actually changes, retaining
+   its historical baseline rather than claiming the field always existed.
+
+**Tests:** U05–U10; I06–I09; regressions R05–R07.
+**Exit:** exact personal/community memberships and qualified-count semantics
+pass; epoch changes do not add per-play contention. Full API gate passes.
+
+### DP-03 — Shared evaluation sessions
+
+**Owned files:** evaluator/store, sort planner, canonical correction
+invalidation and existing Cleanup integration.
+
+1. Implement transactional capacity reservation and identical-build replay.
+   Building headers have a computed deadline of created_at plus five seconds;
+   abandoned builds can be reclaimed then, without waiting 15 minutes.
+2. Materialize deduplicated candidates under repeatable read with fixed
+   tie-breakers, maxTracks+1, capped counts and duration coverage.
+3. Implement strict cursors, pages, current availability, source/revision/
+   active/privacy checks, cancellation and specific invalidation errors.
+4. Implement statement/whole-build deadlines, query cancellation, rollback and
+   restart cleanup. Release the quota lock before expensive execution.
+5. Add bounded Cleanup and hard stored-header enforcement. Ready sessions
+   survive restart; expired data is inaccessible before physical GC.
+6. Add stateless batched protocol summaries using the same candidate planner,
+   without allocating sessions for list rows.
+7. Invalidate selected affected sessions atomically during canonical
+   merge/split/redirect; preserve static/concert repetitions.
+
+**Tests:** U11–U18; I10–I18, I23–I25; R08.
+**Exit:** 250 matches/cap 100 traverse exactly the frozen sequence; crash,
+timeout, revocation, quota and restart paths are proven. Full API gate passes.
+
+### DP-04 — Native/admin HTTP contracts
+
+**Owned files:** real section 6.1/6.2 handlers, consent route, DTOs/errors/
+discovery/scopes, compatible native detail, OpenAPI and generated consumers.
+
+1. Wire application services and metadata-only reads. Add catalog capability
+   checks before protected body extraction.
+2. Classify semantic-read POST/evaluation DELETE before broad prefix rules;
+   prove capability and automation-scope intersection.
+3. Preserve old native create/list/MQL/export and policy-null behavior. New
+   evaluated detail never mixes legacy and evaluation cursor families.
+4. Add feature discovery, explicit permissions and all error/success schemas.
+5. Apply the next additive API candidate MINOR under ADR 0010, reconciling the
+   actual current version. Do not publish or tag.
+6. Generate consumers twice and verify deterministic bytes. Publish no DP-05
+   placeholder routes; DP-05 adds functioning interchange operations in a
+   later atomic contract increment of the same unpublished feature candidate.
+
+**Tests:** I19–I22; C01–C08; R01–R08. Validate serialized responses against the
+authoritative schema and test anonymous/forbidden access.
+**Exit:** working contract, runtime and generated clients agree. Full root
+gate, including the complete API gate, passes.
+
+### DP-05 — Definition and snapshot interchange
+
+**Owned files:** strict native/legacy adapter, normalized plan/source-map/
+receipt services, section 6.3 handlers, snapshot export and portability adapters.
+
+1. Add the configuration fixtures and bounded duplicate-key/depth/UTF-8 parser.
+   Tests must run without the NAS or C# checkout.
+2. Implement normalized previews, required acknowledgement, source conflict,
+   guarded all-or-nothing apply and stable idempotent replay.
+3. Implement definition round-trip and complete session snapshot export.
+   Exporting a displayed 25-item page still captures all 100 selected items.
+4. Allow dedicated old /playlists/import dynamic create only with empty
+   entries and validated metadata; preserve old static/concert import modes.
+5. Extend personal user-state policy/state portability, excluding imported
+   catalog authority and consent. Snapshot references use the existing server
+   resolver and retain unresolved items.
+6. Add working interchange contracts and regenerate every consumer together.
+   Document native definition, C# definition, old export and static snapshot.
+7. Enforce plan/receipt retention through Cleanup. Store no raw upload and
+   introduce no live filesystem watcher.
+
+**Tests:** U19–U26; I26–I32; C09–C12; R02–R07.
+**Exit:** all supplied conversions, lossless native round-trip, replay,
+conflict and cross-instance unresolved behavior pass. Full root gate passes.
+
+### DP-06 — Admin UI discovery, list and detail
+
+**Owned files:** typed endpoint adapters, lazy routes/navigation,
+list/detail/evaluation components, design kit and authorized read tests.
+
+1. Consume regenerated bindings and server permissions.
+2. Implement all three tabs, server search/filter/sort, cursor navigation and
+   truthful loading/empty/error/legacy states.
+3. Implement metadata-first detail, explicit preview, mode, stable session
+   paging, duration coverage, Refresh/New shuffle and cancellation.
+4. Update screen inventory/specification/acceptance and route-operation maps.
+   Use existing Operations layout/tokens/branding.
+5. Test anonymous and non-catalog administrator direct entries, no protected
+   reads before authorization, expiry/logout and cache clearing.
+
+**Tests:** UI01–UI10; B01–B04; C01–C08.
+**Exit:** authorized administrators discover and inspect actual backend data
+in a disposable browser. Full Admin UI/root gates pass; mock-only success is
+not real-browser evidence.
+
+### DP-07 — Complete Admin UI management
+
+**Owned files:** editor/MQL assistance, create/edit/copy/lifecycle, import/
+export dialogs, artwork, consent and browser management scenarios.
+
+1. Implement every section 8 workflow and fixed default, including Unicode
+   diagnostic offsets and stale-validation protection.
+2. Add conflict review, create/apply retry with stable keys, explicit
+   activation/inactivation and retirement confirmation.
+3. Add upload/paste conversion review, required acknowledgement, stale plans,
+   Replace versus Copy and actionable unsupported-input errors.
+4. Add distinct real definition/snapshot downloads and safe complete exports.
+5. Reuse artwork policy/pipeline and implement current-account-only consent.
+6. Add unsaved-work/focus/keyboard/accessibility/responsive/theme handling.
+   If continuation keys change, update both byte-identical applications'
+   copies and tests in the same change.
+7. Document only actual screens and working workflows; every requested action
+   must be reachable from real navigation.
+
+**Tests:** UI11–UI25; B05–B12; DP-A11–DP-A15; continuation/CSRF/refresh regressions.
+**Exit:** a real disposable browser performs all requested management actions,
+including full export and state changes. Full Admin UI/root gates and
+required browser checks pass.
+
+### DP-08 — CLI and protocol parity
+
+**Owned files:** CLI commands/adapters/tests, OpenSubsonic/Jellyfin integration,
+snapshot import adapter, docs and generated operation inventory.
+
+1. Implement section 9 command behavior without a local MQL evaluator.
+2. Replace snapshot's legacy export alias with actual evaluation export;
+   preserve complete ordered results and private file output.
+3. Use the shared evaluator/summary planner in both adapters, partitioned by
+   actual account, source revision, mode and privacy epoch.
+4. Reject dynamic entry mutations explicitly; preserve static/concert repeats,
+   batched reads and artwork.
+5. Test credential/account/capability revocation while sessions still exist.
+6. Record Android/MeloAmp adaptation and device-qualification requirements;
+   do not modify their repositories here.
+
+**Tests:** P01–P10; L01–L10; I23–I32; R01–R08.
+**Exit:** A/B obtain their own matching results through native, CLI and both
+protocols; interchange behavior agrees. Full API/CLI/root gates pass.
+
+### DP-09 — Integrated verification and handoff
+
+**Owned work:** actual stack/browser/protocol/scale verification, operational
+evidence, documentation/status and final complete gate.
+
+1. Run import→apply→A/B state→consent→preview/paging→full export→withdrawal→
+   edit→deactivate/reactivate→restart→retire with exact fixture assertions.
+2. Run new browser workflows in isolated same-origin HTTPS, both themes and
+   required viewports, including failures and keyboard/accessibility.
+3. Run section 13 scale/resource matrix; capture plans, latency, storage,
+   Cleanup, cancellation and playback contention.
+4. Inspect logs/audit/metric labels and actual schema/write paths for private
+   payload leakage and prohibited binary storage.
+5. Update real documentation, acceptance/validation/status/changelogs and
+   integrity manifest before the final complete gate.
+6. Verify deterministic generation and root gate against the final candidate.
+   Required failures, gaps or ignored new tests block verification.
+7. Keep unavailable retained-device/real-corpus qualification pending. It
+   does not justify omitting implementation or synthetic verification.
+
+**Exit:** mandatory behavior and scoped tests/gates have evidence. No commit,
+push, tag, release, image publication, deployment or real import is authorized.
+
+## 12. Mandatory test inventory
+
+These tests are to be implemented with their phases. They are not represented
+as written or executed by this documentation change. Use existing harnesses;
+new mandatory suites must be registered with the full gate, run meaningful
+tests and fail if absent or entirely ignored. Focus on observable behavior,
+adversarial inputs and transaction/failure boundaries rather than mirroring
+field assignments.
+
+### 12.1 Pure unit tests
+
+Place application tests beside the new modules and parser/compiler tests in
+the existing MQL modules. Use injected clocks/seeds and controlled inputs.
+
+| ID | Required case and expected result |
+|---|---|
+| U01 | Policy rejects unknown order, float/zero/negative/1,001 caps, half-null persistence and unknown native keys; all allowed orders validate |
+| U02 | Unicode/prose normalization preserves content; title characters versus query UTF-8 bytes and description absent/null remain distinct |
+| U03 | Pure access matrix covers owner, public audience, catalog capability/scope intersection, inactive/retired and copying |
+| U04 | Old null-policy classification retains the legacy path without silently applying a cap/random default |
+| U05 | Community Boolean uses normal grammar/types/precedence; personal fields retain NULL/type diagnostics; aliases rejected outside import |
+| U06 | Registry asserts every expected name/type/nullability/scope/operator; no SQL or account selector exposed |
+| U07 | Nested dependency analysis requests history/rating/community input only when predicate or sort requires it |
+| U08 | Compiled personal/community/history queries bind caller/literals; adversarial title/order/seed cannot become SQL |
+| U09 | Every sort has exact key order, NULLS LAST/zero-play behavior and canonical UUID tie-breakers |
+| U10 | Consent revision/no-op/privacy-dependency rules are deterministic; no imported preference enables sharing |
+| U11 | Same seed/canonical candidates yield same shuffle despite Release/credit multiplicity; hash-key ties use UUID |
+| U12 | Cap-plus-one gives correct count/hasMoreMatches at zero, cap-1, cap, cap+1 and maximum |
+| U13 | Strict cursors round-trip and reject malformed/oversized/extra-key/foreign-session/out-of-range values without panic |
+| U14 | Variable page sizes concatenate to the frozen sequence without omissions or repeats |
+| U15 | Fixed session expiry and five-second build deadline are boundary-correct and non-sliding with no sleeps |
+| U16 | Building/failed/invalidated state never becomes successful empty results; cancellation rules are explicit |
+| U17 | Duration aggregation distinguishes unknown, known zero and complete coverage; protocol-second conversion is deterministic |
+| U18 | Automatic exclusions apply before cap; explicit random selection does not inherit automatic exclusions |
+| U19 | Every SQL/draft fixture converts to exact section 7.2 fields/MQL/policy/state and required acknowledgement |
+| U20 | Restricted SQL adapter rejects comments/semicolons/extra clauses/functions/aliases/quoted-identifier changes and targeting |
+| U21 | Native/legacy JSON rejects duplicate nested keys, unsupported schema/entity, invalid UTF-8, excessive bytes/depth and mixed sources |
+| U22 | Semantic digest ignores object-key order but includes normalized scope/source/query/policy/mode/target/revision |
+| U23 | Import create/replace/copy/noop/conflict never treats foreign UUID as authority or resurrects a retired mapping |
+| U24 | Definition round-trip preserves source/query/version/policy/state/visibility; image/authority/consent keys are rejected |
+| U25 | Snapshot serializes the complete ordinal/occurrence sequence, namespaced hints and unavailable items without re-evaluation |
+| U26 | Snapshot adapter preserves repetitions/unresolved foreign refs and never resolves from title alone |
+
+### 12.2 Disposable database/application integration
+
+Add api/tests/dynamic_playlists.rs for service/store transactions and use the
+existing api_v1 suite for HTTP serialization. Add the new suite to the gate's
+required disposable-database inventory with MELODEE_TEST_DATABASE_URL; a
+missing disposable database is a coverage gap, not a pass.
+
+| ID | Required case and expected result |
+|---|---|
+| I01 | Forward migration over populated old static/concert/dynamic data preserves entries, kinds, visibility, ownership and title-cursor behavior |
+| I02 | C creates catalog template, D can maintain it with authority, A/E cannot; no admin access to another user's personal private definition |
+| I03 | Concurrent edit/active/retire at one revision has one winner with atomic audit/revision effects |
+| I04 | Inactive listener hiding, owner/admin metadata/export and draft preview; saved evaluation fails; retirement cannot reactivate |
+| I05 | Scope/kind/policy constraints enforced by database as well as application |
+| I06 | A/B favorites/ratings on the same public definitions equal section 10 sets and never use creator state |
+| I07 | No-consent/A-only/both/withdrawn/disabled community cases return exact sets; multiply rated T2 appears once |
+| I08 | Consent/status and epoch update atomically; first-write race has one winner; state import cannot consent |
+| I09 | Qualified history sort excludes prefetch/unqualified events and 999-play historical summary; NULL order correct |
+| I10 | 250 matches/cap 100 traverse exactly 100 unique items across four/mixed-size pages; T1 joins never weight it repeatedly |
+| I11 | After construction, preference/catalog-membership changes preserve selection; a new evaluation reflects changes |
+| I12 | Definition edit/deactivate/retire invalidates next page; reactivation does not revive old revision/session |
+| I13 | Build/page/export race with consent withdrawal; requests after committed revocation reject stale community sessions |
+| I14 | Restart retains ready results; abandoned building reservation reclaimed after five-second deadline |
+| I15 | Concurrent reservations cannot exceed account/global live/physical bounds; quota lock not held across query execution |
+| I16 | SQL timeout, HTTP cancellation and forced build error roll back partial rows and reclaim quota |
+| I17 | Cleanup batch bound/expiry/receipt retention hold across interrupted and repeated runs; unexpired sessions remain |
+| I18 | Media loss retains unavailable occurrence; canonical correction invalidates affected sessions without collapsing static repeats |
+| I19 | Metadata/list allocates no evaluations; literal LIKE escaping works; list cursor binds filter/sort digest |
+| I20 | Native detail accepts only correct cursor family for legacy versus policy-backed definitions |
+| I21 | Resource/account/capability/scope revoke after session/plan creation is honored on next read/apply/export |
+| I22 | Catalog artwork is administratively manageable while personal private artwork stays isolated |
+| I23 | Existing MQL/title pagination and static/concert import/revision/repetition tests remain unchanged and passing |
+| I24 | Evaluation owner independently checked; another account/admin with a copied UUID/cursor receives 404 |
+| I25 | Protocol summary returns capped nonzero counts/duration without session allocations or N+1 HTTP requests |
+| I26 | SQL/draft/native previews agree; semantic rejection writes no definition; missing acknowledgement blocks apply |
+| I27 | Create/retry is one effect; same key/different digest conflicts; concurrent same-source import creates one identity |
+| I28 | Stale replace/conflict/copy/tombstone policy correct; transaction error leaves no partial definition/map/audit/receipt |
+| I29 | New native and old dedicated empty-entry dynamic import preserve policy/state; dynamic nonempty entries rejected |
+| I30 | Snapshot export returns all 100 items from a 25-item page and checks source/session before sending headers |
+| I31 | Cross-instance snapshot uses namespaced resolver and durable unresolved items; no title-only/foreign-UUID shortcut |
+| I32 | Old/new user-state dynamic documents preserve intended personal policy/state; never import catalog grants, consent or inflated counts |
+
+### 12.3 Contract and security cases
+
+| ID | Required case and expected result |
+|---|---|
+| C01 | Every success/error/example validates against authoritative OpenAPI, including null policy and duration coverage |
+| C02 | New routes/operation IDs appear once in runtime, contract and explicit scope/capability inventory |
+| C03 | Read scopes cannot mutate; listener.write cannot manage catalog; catalog scope alone cannot impersonate a listener |
+| C04 | Account capability and credential scope intersect; expired/revoked/disabled authentication rejected |
+| C05 | Administrative denial occurs before protected body extraction and before UI protected reads |
+| C06 | Cookie CSRF/Origin/HTTPS/refresh/continuation boundaries remain intact |
+| C07 | Query/order/import/cursor injection-shaped input is data or a useful error, never executable SQL |
+| C08 | Result/download no-store and logs/metrics/audits exclude raw MQL/imports/ratings/result IDs/credentials |
+| C09 | Preview never authorizes another actor's apply; foreign/expired/replayed/conflicting plans have exact errors |
+| C10 | Native authority/owner/consent fields rejected; legacy forUserId cannot widen access |
+| C11 | Foreign source mappings and snapshot IDs cannot claim local private identity |
+| C12 | Generation twice is deterministic; vendored bytes/provenance/bindings agree; old schemas are not silently redefined |
+
+### 12.4 Admin UI unit/component tests
+
+Use co-located Vitest/Testing Library tests for list/detail/editor/import,
+evaluation/export/consent dialogs and continuation behavior.
+
+| ID | Required case and expected result |
+|---|---|
+| UI01 | Navigation and route capabilities display correct Library leaf and reject unauthorized deep links |
+| UI02 | Pending/anonymous/expired auth starts no registry/list/detail/preview request and exposes no shell |
+| UI03 | Tabs call correct data sources; another user's public personal definition is read-only/copyable |
+| UI04 | Search/filter/sort resets cursor and rejects stale aborted-response updates |
+| UI05 | Loading/retry/no-definitions/no-match/inactive/legacy-policy states are truthful |
+| UI06 | Metadata read does not evaluate; explicit preview binds current account |
+| UI07 | Paging retains session/cursor; New shuffle starts one new evaluation |
+| UI08 | Expiry/privacy/revision/correction invalidation requires explicit refresh, never hidden reshuffle |
+| UI09 | Empty community result describes opt-in population; unknown duration is not known zero |
+| UI10 | Logout/unmount/draft change cancels and clears state; Back does not restore stale private results |
+| UI11 | New/Copy defaults private/inactive/random/100 and chosen scope; no identity/source-map takeover |
+| UI12 | Unicode byte/character boundaries and diagnostic offsets match emoji/combining/non-Latin input |
+| UI13 | Debounced validation ignores stale responses; modified source cannot save on a prior valid result |
+| UI14 | Template replacement requires explicit choice; no local semantic MQL/SQL conversion |
+| UI15 | Pending save prevents duplicates; retry retains key; conflict keeps draft and requires reviewed reapply |
+| UI16 | Description clear/omission and immutable scope serialize correctly |
+| UI17 | Active/inactive/delete send explicit desired state/revision and preserve authoritative state on error |
+| UI18 | File/paste size/format/snapshot detection and field errors keep invalid Apply disabled |
+| UI19 | Input edits invalidate plan; acknowledgement/expiry/Replace/Copy serialize exactly |
+| UI20 | Apply retry stable key; conflicts are not success; returned identity drives metadata reload |
+| UI21 | Definition/snapshot use distinct endpoints, complete results, safe filenames and object URL cleanup |
+| UI22 | Artwork resource permissions and existing pipeline used; no image embedded in JSON |
+| UI23 | Consent current-account only, not preselected by import; withdrawal/revision conflict handled |
+| UI24 | Unsaved navigation, focus/restore, labels/summary/keyboard and reduced motion work |
+| UI25 | Shared safe continuation keys agree; MQL/JSON/targeting data absent from URLs/persistent storage/logs |
+
+### 12.5 Browser acceptance scenarios
+
+Add admin-ui/tests/e2e/dynamic-playlists.spec.ts and an actual API-backed
+counterpart under tests/integration using the established disposable runner.
+A mocked API is not B05–B12 evidence.
+
+| ID | Scenario and required result |
+|---|---|
+| B01 | Anonymous direct entry/reload list/new/import/detail/edit follows Auth UI handoff without shell/protected reads |
+| B02 | Ordinary listener/admin without catalog authority sees standalone denial and no playlist data |
+| B03 | Magic-link/passkey return, safe continuation, expiry/refresh/logout/Back preserve auth boundary |
+| B04 | API unavailable/retry and invalid/external continuation never expose cached protected data |
+| B05 | Create inactive private catalog template, validate/preview/save/edit/activate; a second authorized admin maintains it |
+| B06 | Import each SQL/draft example with conversion/acknowledgement; retry makes no duplicate |
+| B07 | A/B public personalized results equal expected sets; another user's private definition absent |
+| B08 | Opt-in/withdrawal/stale results/inactive/reactivation produce correct membership and explanations |
+| B09 | Download definition and full 100-Track snapshot from 25-item page; parse files and assert schemas/order/all entries |
+| B10 | Conflict, invalid MQL/JSON, oversized file, stale plan, timeout/quota and revoke are recoverable truthful states |
+| B11 | Copy, cover replacement, deactivate and retire synthetic definitions without deleting media/listener state |
+| B12 | Both themes/320–1920px, keyboard-only workflows, 200% zoom and accessibility: no overflow or serious/critical axe findings |
+
+Additional manual/visual checks: DP-A11 focus order/error announcement;
+DP-A12 contrast/non-color state labels; DP-A13 narrow layout/200% zoom;
+DP-A14 safe complete downloads; DP-A15 unsaved-draft cancellation/destructive
+confirmation. The DP prefix distinguishes these from existing API A11–A15.
+
+### 12.6 Protocol and CLI tests
+
+| ID | Required case and expected result |
+|---|---|
+| P01 | OpenSubsonic lists/gets active dynamic names, capped nonzero counts, required duration and real entries |
+| P02 | A/B on same public template get correct private favorite/rating membership |
+| P03 | Inactive/private/retired/legacy-policy/expired-credential cases return correct protocol faults |
+| P04 | Dynamic entry edits rejected; existing static repeats and coverArt unchanged |
+| P05 | Jellyfin list/detail/StartIndex/Limit uses one selected sequence; counts match |
+| P06 | Expired/invalidated nonzero continuation requires restart, not a fresh shuffle |
+| P07 | Jellyfin A/B identity/scope/consent/active behavior agrees with native service |
+| P08 | Both adapters reauthorize after credential/capability/account revoke despite retained sessions |
+| P09 | Summary query is bounded/batched; timeout is explicit failure, not zero-count success |
+| P10 | Required protocol attributes/fault envelopes serialize correctly in supported formats |
+| L01 | Create/update/state/scope options send exact bodies while legacy command defaults remain compatible |
+| L02 | Query validation/preview forwards source; no local parser or hidden external lookup |
+| L03 | Definition preview/apply/ack/source/replace/copy use server plans and stable keys |
+| L04 | Definition versus snapshot calls distinct operations and preserves complete ordered results |
+| L05 | Snapshot import retains foreign/unresolved references and repeated occurrences via server resolver |
+| L06 | Consent show/set uses current account and revision; no targeting flag |
+| L07 | 401/403/409/410/429/503 and invalid query preserve machine code/exit conventions and stderr |
+| L08 | File output private/bounded/atomic; broken pipe and Unicode path handling follow existing conventions |
+| L09 | Diagnostics/stdout/fixtures leak no credential/private import/production path |
+| L10 | Real disposable API create→preview→export→import→state→delete succeeds with correct authority |
+
+### 12.7 Required regressions
+
+R01 existing native create/list/detail/errors; R02 static/concert repetitions
+and import modes; R03 revision/artwork behavior; R04 canonical merge/split
+listener-state preservation; R05 parser bounds/types/NULL/injection; R06 old
+user-state chronology/import/export; R07 qualified history versus summaries;
+R08 existing deterministic title cursors and read-only MQL execute.
+
+## 13. Performance, operational and failure qualification
+
+Use synthetic catalogs of 40K, 150K and 600K canonical Tracks, repeated
+memberships/credits, sparse/dense favorites/ratings and qualified history.
+Extend api/src/bin/listener_benchmark.rs with policy/session/summary cases.
+Never use the owner's NAS or real media for this evidence.
+
+Fixed normal-load targets on the recorded reference host:
+
+| Operation | p95 target / hard boundary |
+|---|---|
+| Definition/MQL validation | 50 ms / existing parser complexity bounds |
+| Metadata/list without evaluation | 250 ms / bounded page, no N+1 |
+| Build cap 100, favorites/ratings/title/random/top-played | 1,500 ms / SQL 3 s, whole build 5 s |
+| Evaluation page 25 or 100 | 250 ms / whole page read 1 s |
+| One bounded definition import preview/apply | 500 ms / no partial mutation |
+| Complete snapshot cap 1,000 | 1,000 ms / bounded bytes and one source session |
+| Three-definition protocol summary | 1,500 ms / SQL 3 s, whole summary 5 s |
+
+After ten warmups, measure at least 100 operations per case and record median,
+p95/max, cold observations separately, SQL plans, hardware, fixture density,
+database rows/size, cache condition and concurrent load. Do not claim a
+percentile from one run. Run 25/200-template protocol-list cases too, reporting
+any budget failures; a bounded overload timeout is not normal-load success.
+
+Repeat with ten concurrent synthetic playback streams and representative
+ingestion/control work. Feature activity must not increase baseline stream
+request p95 by more than 10% under the same recorded conditions. Inspect pool
+occupancy, cancellations, Cleanup time and stored rows. Prove live and physical
+session limits during simultaneous admission, not only sequential calls.
+
+Enforce five pending import plans per actor/200 globally plus at most 20
+stored plans per actor/1,000 globally until cleanup. Otherwise return
+import_storage_busy instead of accumulating unchecked expired plans.
+Advance an injected clock to test retention; do not run a 24-hour unit test.
+
+If a budget fails, record exact query/cardinality/evidence and improve inside
+the fixed architecture. Do not relax caps, omit cases, change counting,
+introduce cross-account caches or add infrastructure. A necessary architecture
+change follows an explicit ADR amendment. These numeric targets remain
+proposed until the linked decisions are accepted.
+
+Use controlled faults/barriers for termination during build/apply, database
+failure, stale revisions, quota, media loss, account disable, consent
+withdrawal and cancellation. Verify no partial definitions, orphan items,
+duplicated mappings/effects or hidden destructive fallback.
+
+## 14. Verification commands and documentation
+
+These are implementation-phase requirements, not execution claims for this
+planning change. Allocate unique disposable database/storage/project/HTTPS
+port namespaces; a different port alone is insufficient isolation.
+
+Targeted API iteration from its component directory:
+
+    cargo test --locked --lib mql::
+    bash scripts/dev-db.sh run --test dynamic_playlists
+    bash scripts/dev-db.sh run --test api_v1
+
+Use Admin UI's declared npm test script and the actual API-backed integration
+runner with a locally built candidate API binary. Verify source/digest rather
+than trusting a stale pinned path. For browser qualification use an isolated
+same-origin HTTPS stack. Do not use the default owner's ./scripts/dev stack
+or existing development volumes; extend the disposable harness if necessary.
+
+Full completion checks from repository root:
+
+    make contracts-generate
+    make contracts-check
+    make versions
+    make -C api prechecks
+    python3 admin-ui/scripts/do-prechecks.py
+    python3 cli/scripts/do-prechecks.py
+    npm --prefix auth-ui run gate
+    make check
+
+The root gate invokes component gates. Its recorded complete API/Admin/CLI
+invocations satisfy the corresponding identical gate requirements; do not
+rerun an unchanged complete gate immediately without a failure, new change or
+unresolved concern. Required browser/HTTPS/accessibility/scale proofs run
+separately; a local root pass is not their evidence. Run make check-ci only
+with its Docker Compose/nginx prerequisites and report gaps literally.
+
+Before the final gate for a phase, update:
+
+- This phase map/ledger and evidence links with exact scope and next work.
+- API query architecture, ACCEPTANCE.md, VALIDATION.md and implementation
+  status as behavior changes. Preserve previous S4 backend evidence.
+- API docs/mql.md, playlists.md, listener-state.md, public-sharing.md,
+  user-state-portability.md and downstream-handoff.md.
+- Admin UI documentation/design-kit inventory/screens/acceptance; CLI
+  docs/README only when the commands work.
+- Component changelogs and applicable ADR drift notes/indices. No rewriting
+  old evidence as though new behavior existed earlier.
+- API MANIFEST.sha256 for intentionally changed files/new records, using the
+  canonical design/adr/api paths. Do not rehash unrelated failures to bless
+  them or discard concurrent owner edits.
+- Contract-generated consumers, operation inventories and website imports
+  through the root generator, never by editing generated content.
+
+Quote actual command, exit, literal RESULT, passed/failed/skipped/warning
+counts, duration and all material warnings/gaps. Keep final raw reports in
+temporary/ignored evidence paths. A tracked edit after a gate invalidates that
+candidate's verdict and requires a final rerun. Never suppress a warning,
+vulnerability, skipped mandatory test or failed gate.
+
+### 14.1 Baseline verification blockers observed during planning
+
+On 2026-12-05 the complete root command make check ran against this
+documentation candidate and exited 2. Distribution checks passed (92 unit
+tests, lint, secret scan, versions, contract drift, Compose rendering and
+nginx/static checks). The full API gate passed: 36 checks, 35 passed, zero
+failed, zero skipped checks, one fixture-hygiene warning; 90.0 seconds.
+Within individual API suites, three pre-existing ignored tests remained
+reported, one each in storage/database/ingest.
+
+The final aggregate failure was:
+
+    FAIL: component gate failed: auth-ui, cli
+
+These are pre-existing baseline defects outside this documentation packet:
+
+| Blocker | Actual evidence | Reproduction and owning repair |
+|---|---|---|
+| BASE-AUTH-01 | Auth UI gate stops at version:check: “release-metadata contract baseline differs from contract provenance” | npm --prefix auth-ui run version:check; reconcile release-metadata.json contract baseline with the reviewed authoritative/vendored contract and provenance, retaining version/compatibility policy |
+| BASE-CLI-01 | CLI test generated_catalog_matches_the_pinned_contract_and_covers_admin_operations asserts 201; generated/pinned contract has 204. CLI gate: 17 checks, 16 passed, one failed; unit test result 38 passed, one failed, two ignored | cargo test --locked --manifest-path cli/Cargo.toml generated_catalog_matches_the_pinned_contract_and_covers_admin_operations; reconcile contract-derived assertions and actual scope inventory without weakening coverage, then rerun the full CLI/root gates |
+
+The Auth UI metadata's contract SHA begins 7ec27e49; the authoritative/vendored
+SHA begins a4a46e0c. This is a metadata agreement failure, not evidence of
+permission to change contract bytes, supported API ranges or release status.
+The CLI's generated catalog check itself passed with 204 operations and 90
+administrative operations; a blind change to generated bindings is not the
+repair.
+
+The root command also invokes the Admin UI with --skip-e2e: its local result
+was PASS with one gap, 129 unit tests passing, eight existing ESLint warnings
+and source-rule review warnings. It is explicitly not complete browser
+acceptance. CLI dependency-policy warnings and the three API ignored tests
+were retained; none is new feature verification.
+
+Do not mark any implementation phase VERIFIED while required gates fail.
+Record repairs as separate authorized baseline work before a feature phase's
+completion claim; preserve these literal historical results and attach new
+evidence after repairs. This planning change does not modify Auth UI release
+metadata, CLI test assertions, product code or quality-gate policy.
+
+## 15. Phase ledger, completion and next action
+
+All feature implementation/verification below is not started. Add evidence
+only when the corresponding work and actual execution exist.
+
+| Phase | Implementation | Automated verification | Qualification | Evidence / next action |
+|---|---|---|---|---|
+| DP-00 | Planning document and Proposed ADRs written | Validate this documentation change | Not applicable to planning | Owner acceptance of fixed proposals before governed implementation |
+| DP-01 | Not started | Not started | Disposable migration/access proof required | Storage/definition/authority packet |
+| DP-02 | Not started | Not started | Synthetic privacy/count proof required | MQL/consent/history packet |
+| DP-03 | Not started | Not started | Scale/resource proof required | Shared evaluator packet |
+| DP-04 | Not started | Not started | Real disposable HTTP proof required | Handlers/contracts/generation packet |
+| DP-05 | Not started | Not started | Cross-instance synthetic rehearsal required | Interchange/conversion packet |
+| DP-06 | Not started | Not started | Real disposable browser proof required | Navigation/list/detail packet |
+| DP-07 | Not started | Not started | Browser/accessibility proof required | Complete management packet |
+| DP-08 | Not started | Not started | Disposable CLI/protocol proof; retained devices external | Consumer packet |
+| DP-09 | Not started | Not started | Owner corpus/device/production remains separate | Integrated evidence/handoff |
+
+Feature implementation is complete only when DP-01–08 functionality exists
+and DP-09 mandatory synthetic/contract/browser/protocol/scale verification
+passes. Keep missing external device/corpus/production qualification pending;
+it is not a reason to omit implementation or synthetic testing.
+
+Final feature handoff must answer:
+
+1. Can an authorized administrator find and perform every requested action
+   through real screens, including inactive/active and distinct export modes?
+2. Do supplied SQL/draft definitions convert to exact MQL, personalized scope,
+   random ordering and a complete 100-Track cap?
+3. Is community privacy explicit/acknowledged, consent self-service only and
+   revocation effective on subsequent reads?
+4. Can a queue/snapshot traverse one evaluation without accidental repeats,
+   omissions, policy changes or first-page-only export?
+5. Are personal/catalog/private/current-listener boundaries enforced through
+   native, admin, CLI and protocol paths?
+6. Are import replay/conflicts/retirement/cross-instance mappings explicit,
+   lossless and recoverable?
+7. Are required tests meaningful, registered and run with exact results, and
+   are remaining defects/qualification limits recorded?
+
+**Next implementation action:** complete DP-00's owner decision record, then
+execute DP-01 against current source. No production import, publication,
+deployment, commit or independent client-repository edit is authorized here.

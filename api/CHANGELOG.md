@@ -8,6 +8,18 @@ supported public API releases. Release policy: [ADR 0010](../design/adr/api/0010
 
 ## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
 
+### Dynamic Playlist implementation planning (2026-12-05)
+
+- Added Proposed API ADRs 0014–0017 under the canonical root
+  [API ADR directory](../design/adr/api/README.md): definition/lifecycle and
+  authority, bounded evaluation sessions, consent-based community rating
+  membership, and definition/snapshot interchange.
+- Added the detailed cross-component
+  [phase plan](../design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md), including
+  C# example conversions, complete Admin UI management and mandatory tests.
+  These are proposals and planning only; no runtime, schema, contract or
+  release-version change is implemented by this documentation change.
+
 ### Curated charts
 
 - New read-only `GET /api/v1/charts` and `GET /api/v1/charts/{slug}` expose
