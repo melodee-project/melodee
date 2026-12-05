@@ -50,7 +50,7 @@ Current authorized work, implementation coverage and remaining qualification are
 | [09 MQS](design/architecture/09-mqs.md) | Required validation, evidence flags, deterministic quality, preferred audio and legacy field mapping |
 | [10 Statistics and reporting](design/architecture/10-statistics-and-reporting.md) | Metric definitions, source capture, replay safety, reporting, privacy and retention |
 
-The [architecture decision records](design/adr/README.md) preserve rationale. The [reference analysis](design/evidence/REFERENCE-ANALYSIS.md) records what the supplied files establish and what they cannot establish. [Technical sources](design/SOURCES.md) identify the official protocol and provider references. The [document validation report](design/DOCUMENT-VALIDATION.md) records checks on this package; application behavior remains to be implemented and tested.
+The [architecture decision records](../design/adr/api/README.md) preserve rationale. The [reference analysis](design/evidence/REFERENCE-ANALYSIS.md) records what the supplied files establish and what they cannot establish. [Technical sources](design/SOURCES.md) identify the official protocol and provider references. The [document validation report](design/DOCUMENT-VALIDATION.md) records checks on this package; application behavior remains to be implemented and tested.
 
 ## Implementation status
 

@@ -3,7 +3,7 @@
 **Status:** Proposed — as-built (reconstructed); owner review pending.
 **Refines:** `design/DECISIONS.md` D21 (MQL underpins every Dynamic Playlist)
 and D22 (portability); product contract in
-[architecture 02](../architecture/02-query-and-playlists.md).
+[architecture 02](../../../api/design/architecture/02-query-and-playlists.md).
 
 > This is an as-built reconstruction, not a new decision. It records the MQL
 > engine implemented in the 1.1.0 candidate so future changes can be checked

@@ -16,6 +16,6 @@ Deliver container-first installation, typed configuration, secret handling, logs
 
 Lease expiry does not prove physical work stopped; resource accounting and stale-owner protection must remain sound. Backups include the database and authoritative object revisions, including protected auth objects and pending sole-copy work. Recovery and performance claims require rehearsals and measurements. A successful small demo does not satisfy the committed production feature set.
 
-Detailed contract: [operations](../architecture/05-jobs-and-operations.md), [implementation](../IMPLEMENTATION.md), [acceptance](../ACCEPTANCE.md). Validation: V13, V16–V17, V19–V21. Acceptance: A41–A54.
+Detailed contract: [operations](../../../api/design/architecture/05-jobs-and-operations.md), [implementation](../../../api/design/IMPLEMENTATION.md), [acceptance](../../../api/design/ACCEPTANCE.md). Validation: V13, V16–V17, V19–V21. Acceptance: A41–A54.
 
 **0.2.0 amendment:** [ADR 0008](0008-reporting-by-design.md) governs source reporting capture, retention and report workload qualification. Quality reassessment and reporting jobs obey per-type/global/resource controls.

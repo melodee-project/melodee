@@ -2,7 +2,7 @@
 
 This directory contains user-facing and operator-facing instructions. The design
 baseline lives in [design](../design/SPEC.md); release and compatibility policy is
-in [ADR 0010](../design/adr/0010-ecosystem-versioning.md). The API **1.1.0**
+in [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md). The API **1.1.0**
 remediation candidate for the unpublished 1.0.0 baseline is prepared and verified
 but not published, deployed or production-qualified.
 

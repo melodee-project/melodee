@@ -104,10 +104,11 @@ Component gates can be run directly: `make -C api prechecks`,
 - Inspect real source, tests, contracts and status before changing anything. Do
   not assume a documented state matches the tree.
 - Before implementing any change, read the architecture decision records that
-  govern it: the root `design/adr/` index, the affected component's
-  `design/adr/` index and `api/design/DECISIONS.md`. Never implement against a
-  decision an existing record supersedes or amends, and name the governing
-  records in the work report.
+  govern it: the root `design/adr/` index (including the
+  `design/adr/<component>/` sub-index of the affected component) and
+  `api/design/DECISIONS.md`. Never implement against a decision an existing
+  record supersedes or amends, and name the governing records in the work
+  report.
 - Preserve working functionality. Report completed scope, changed files,
   commands, literal results, remaining defects and next steps. Do not claim a
   test passed if it did not run.
@@ -127,10 +128,14 @@ Component gates can be run directly: `make -C api prechecks`,
 
 ## Architecture decision records
 
-ADRs are mandatory, not optional documentation. Every ADR directory
-(`design/adr/`, `api/design/adr/`, `cli/design/adr/`, `auth-ui/design/adr/`)
-maintains a `README.md` index that must be updated in the same change that adds
-or retires a record.
+ADRs are mandatory, not optional documentation. The root `design/adr/`
+directory is the single home for **all** ADRs in this repository: distribution
+records live at its top level and component records under
+`design/adr/<component>/` (`api/`, `cli/`, `auth-ui/`). Every level maintains a
+`README.md` index (`design/adr/README.md`, `design/adr/api/README.md`,
+`design/adr/cli/README.md`, `design/adr/auth-ui/README.md`) that must be updated
+in the same change that adds or retires a record. Component `design/` trees
+never hold ADRs.
 
 **Read before developing.** Before starting any implementation, read the
 applicable ADR indices and records plus `api/design/DECISIONS.md`. If a change
@@ -151,12 +156,13 @@ Routine technical choices inside an accepted design (naming, refactors,
 library-internal mechanics) do not require an ADR; they belong in code and the
 component changelog.
 
-**Routing.** Distribution-level decisions are recorded in the root
-`design/adr/`. A component's internal decisions are recorded in that
-component's `design/adr/`. Child records refine upstream records and never
-supersede them; supersession happens in the directory that owns the upstream
-record, with an explicit link. `admin-ui/` keeps no ADR directory of its own;
-its distribution-level decisions go to the root `design/adr/`.
+**Routing.** Distribution-level decisions are recorded at the top level of
+`design/adr/`. A component's internal decisions are recorded under
+`design/adr/<component>/`. Child records refine upstream records and never
+supersede them; supersession happens where the upstream record lives, with an
+explicit link. `admin-ui/` has no subdirectory of its own; its decisions are
+recorded at the top level as distribution-level records until a first
+component-specific record justifies creating `design/adr/admin-ui/`.
 
 **Numbering and shape.** Use the next free number in the directory; never
 duplicate or silently renumber a record. Every record opens with

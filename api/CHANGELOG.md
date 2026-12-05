@@ -4,7 +4,7 @@ This file records release history. `1.0.0` is the first official API/application
 release baseline; it is prepared and verified but **not published and not
 production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
-supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosystem-versioning.md).
+supported public API releases. Release policy: [ADR 0010](../design/adr/api/0010-ecosystem-versioning.md).
 
 ## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
 
@@ -116,7 +116,7 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 ### ADR governance and numbering (2026-12-04)
 
 - Renumbered the session-refresh decision record from a duplicate "ADR 0008"
-  to [ADR 0011](design/adr/0011-session-refresh.md); ADR 0008 remains
+  to [ADR 0011](../design/adr/api/0011-session-refresh.md); ADR 0008 remains
   Statistics and reporting captured at the source. The record content is
   unchanged; `design/IMPLEMENTATION-STATUS.md` now cites ADR 0011. Pre-
   renumbering evidence snapshots that cite "ADR 0008" for session refresh mean
@@ -128,9 +128,9 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
   Component `AGENTS.md` files now require reading the governing ADR indices
   before implementing and recording qualifying decisions in the same change.
 - Added two as-built (reconstructed) records pinning implemented behaviour
-  against drift: [ADR 0012](design/adr/0012-ingestion-pipeline-as-built.md)
+  against drift: [ADR 0012](../design/adr/api/0012-ingestion-pipeline-as-built.md)
   (ingestion stages, job fencing, source bounds, auto-ingest consumption)
-  and [ADR 0013](design/adr/0013-mql-engine-as-built.md) (MQL grammar, bounds,
+  and [ADR 0013](../design/adr/api/0013-mql-engine-as-built.md) (MQL grammar, bounds,
   field registry, server-owned account injection, keyset cursors). Both cite
   source, tests, commits and design documents, mark inferred rationale as
   inference, and remain `Proposed` pending owner confirmation. The root
@@ -400,7 +400,7 @@ Release does not imply production approval or public support.
 `melodee-api` uses Semantic Versioning from `1.0.0`; PATCH is a compatible
 correction, MINOR a compatible addition and MAJOR a breaking contract change.
 `/api/v1` is preserved. Applications adopt Calendar Versioning `YYYY.M.PATCH`
-determined at release time. See [ADR 0010](design/adr/0010-ecosystem-versioning.md)
+determined at release time. See [ADR 0010](../design/adr/api/0010-ecosystem-versioning.md)
 and [release process](docs/release-process.md).
 
 ## Historical development-era revisions (pre-release; not public releases)

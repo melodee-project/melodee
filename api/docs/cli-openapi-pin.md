@@ -2,7 +2,7 @@
 
 The authoritative native contract is **OpenAPI 3.1, contract `1.1.0`**, URL major
 `1`. It is the independent-review remediation candidate for the unpublished 1.0.0
-baseline; the policy is in [ADR 0010](../design/adr/0010-ecosystem-versioning.md).
+baseline; the policy is in [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|

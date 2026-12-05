@@ -9,7 +9,7 @@ get is decided by the request headers, never by a JavaScript-settable field.
 | CLI / Android / Meloamp | none of the above | opaque bearer in JSON; no cookies |
 
 Rationale and alternatives are recorded in
-[ADR 0009](../design/adr/0009-browser-session-boundary.md).
+[ADR 0009](../../design/adr/api/0009-browser-session-boundary.md).
 
 ## What the API advertises
 

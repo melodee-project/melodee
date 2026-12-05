@@ -23,4 +23,4 @@ First establish Track equivalence with CMA. Select the best justified metadata a
 
 Assessments require scope, input revisions, provenance, flags, status and policy version; stale or unknown values are not zero. Scores, query fields and significant decisions are visible to authorized editors/operators. Validate the field rules, scoring rubric and automatic-upgrade margin using representative evidence before enabling unattended quality replacement. Policy changes alone must not remove playable Tracks or inflate physical improvement statistics.
 
-Detailed contract: [MQS](../architecture/09-mqs.md). Validation: V22–V24, alongside V01/V04/V12. Acceptance: A55–A65.
+Detailed contract: [MQS](../../../api/design/architecture/09-mqs.md). Validation: V22–V24, alongside V01/V04/V12. Acceptance: A55–A65.

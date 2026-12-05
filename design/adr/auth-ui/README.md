@@ -5,7 +5,7 @@ These records implement or propose local consequences of the API's accepted ADRs
 choices.
 
 Record creation, routing, numbering and the status vocabulary are governed by the
-root [distribution ADR rules](../../../design/adr/README.md) and the root
+root [distribution ADR rules](../README.md) and the root
 `AGENTS.md`. Use the next free number in this directory and update this index in
 the same change that adds or retires a record.
 

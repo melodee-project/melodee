@@ -16,6 +16,6 @@ Evaluate private query fields for the requesting user. Use canonical identities 
 
 Public query definitions do not imply public personal state. Legacy cumulative counts and detailed events require overlap reconciliation. Cross-instance IDs need evidence mappings. A merge must not collapse intentional playlist repetitions, resurrect a newer unlike, or double-count history. Imported account privileges and credentials are outside ordinary listener-state import.
 
-Detailed contract: [query](../architecture/02-query-and-playlists.md), [clients](../architecture/07-api-and-clients.md), [migration](../architecture/08-migration.md). Validation: V08–V09, V14–V15, V18. Acceptance: A13–A23, A47–A49.
+Detailed contract: [query](../../../api/design/architecture/02-query-and-playlists.md), [clients](../../../api/design/architecture/07-api-and-clients.md), [migration](../../../api/design/architecture/08-migration.md). Validation: V08–V09, V14–V15, V18. Acceptance: A13–A23, A47–A49.
 
 **0.2.0 amendment:** [ADR 0008](0008-reporting-by-design.md) governs canonical listening/statistical data capture and report coverage/privacy.

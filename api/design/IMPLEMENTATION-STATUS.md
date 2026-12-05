@@ -29,7 +29,7 @@ documented in the remediation report.
 | Version baseline | VERIFIED | `VERSION` 1.0.0; Cargo workspace/packages, `Cargo.lock`, runtime/CLI, OpenAPI and provenance agree; `version` precheck |
 | OpenAPI release baseline | VERIFIED | OpenAPI 1.0.0, 159 paths / 183 operations / 76 administrative / 214 schemas, SHA-256 `98abbf13…`; zero functional change from 1.8.0 |
 | Contract comparison | VERIFIED | [openapi-diff-1.8.0-to-1.0.0](evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) / `.json` |
-| Ecosystem versioning policy | ACCEPTED | [ADR 0010](../design/adr/0010-ecosystem-versioning.md), decision D38 |
+| Ecosystem versioning policy | ACCEPTED | [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md), decision D38 |
 | Downstream handoff | PREPARED | [docs/downstream-handoff.md](../docs/downstream-handoff.md) for CLI/Auth UI/Admin UI/Android/MeloAmp |
 | Release automation | PREPARED, NOT EXECUTED | `.github/workflows/release.yml`, `scripts/release-version.py`, OCI labels; no tag/image/release created |
 | Implementation (S0–S5) | COMPLETE / VERIFIED for the independent scope | Preserved from the 1.8.0 candidate; see the previous milestone and master audit |

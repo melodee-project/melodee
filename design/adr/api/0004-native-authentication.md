@@ -16,5 +16,5 @@ Prove supported OpenSubsonic and Jellyfin authentication mechanisms early. Proto
 
 Owning authentication includes authorization-server, session, replay, recovery and revocation obligations; a Google client library alone is insufficient. Protected object persistence honors the no-binary-database rule. License review reduces dependency risk without guaranteeing future maintainers' choices. A real-client matrix, recovery exercises and security review are release gates.
 
-Detailed contract: [authentication](../architecture/06-auth-and-security.md). Validation: V06–V07, V17, V20. Acceptance: A35–A39, A45, A52.
+Detailed contract: [authentication](../../../api/design/architecture/06-auth-and-security.md). Validation: V06–V07, V17, V20. Acceptance: A35–A39, A45, A52.
 

@@ -16,5 +16,5 @@ Normalize structured Catalog metadata and justify derived projections/indexes by
 
 File/database publication and backup need explicit consistency and recovery contracts. Auth library persistence must fit the same boundary. Migration checks must catch disguised payloads as well as binary column types. Independent application releases require versioned contracts. Separation does not require each internal domain to become a microservice.
 
-Detailed contract: [SPEC](../SPEC.md), [storage](../architecture/03-storage-and-media.md), [auth](../architecture/06-auth-and-security.md), [clients](../architecture/07-api-and-clients.md). Validation: V04–V07, V11, V20. Acceptance: A30 and A35–A40.
+Detailed contract: [SPEC](../../../api/design/SPEC.md), [storage](../../../api/design/architecture/03-storage-and-media.md), [auth](../../../api/design/architecture/06-auth-and-security.md), [clients](../../../api/design/architecture/07-api-and-clients.md). Validation: V04–V07, V11, V20. Acceptance: A30 and A35–A40.
 

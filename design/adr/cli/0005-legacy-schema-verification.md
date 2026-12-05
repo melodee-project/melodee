@@ -14,7 +14,7 @@ empty in the authoritative sample, so their row schemas cannot be observed.
 
 - Derive the manifest and row schemas only from the authoritative package whose
   SHA-256 matches upstream reference evidence, and record the redacted shape in
-  [LEGACY-SCHEMA-1](../evidence/LEGACY-SCHEMA-1.md).
+  [LEGACY-SCHEMA-1](../../../cli/design/evidence/LEGACY-SCHEMA-1.md).
 - Verify every declared SHA-256 and row count, exact row schemas for the five
   observed members, and evidence relationships.
 - Fail closed on a non-empty member with no observed schema. Do not infer a

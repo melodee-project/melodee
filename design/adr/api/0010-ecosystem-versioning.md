@@ -132,7 +132,7 @@ application is acceptable; an open-ended "accept anything lower" rule is not.
 
 ## References
 
-* [API versioning and contract](../../docs/api-versioning.md)
-* [Downstream contract handoff](../../docs/downstream-handoff.md)
-* [Release process](../../docs/release-process.md)
-* [OpenAPI 1.8.0 → 1.0.0 comparison](../evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
+* [API versioning and contract](../../../api/docs/api-versioning.md)
+* [Downstream contract handoff](../../../api/docs/downstream-handoff.md)
+* [Release process](../../../api/docs/release-process.md)
+* [OpenAPI 1.8.0 → 1.0.0 comparison](../../../api/design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)

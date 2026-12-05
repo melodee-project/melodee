@@ -183,7 +183,17 @@ function rewriteLinkTarget(target, fromFile) {
   const [clean, ...suffixParts] = target.split('#');
   const suffix = suffixParts.length ? `#${suffixParts.join('#')}` : '';
   const resolved = resolveSourcePath(fromFile, clean);
-  if (!resolved) return target;
+  if (!resolved) {
+    // The target escapes the component's own directory (for example a link
+    // to the repository-root design/adr/ tree). Resolve it against the
+    // repository root and publish it as a repository blob URL; when it still
+    // escapes the repository, leave it untouched.
+    const fromRoot = path.posix.normalize(
+      path.posix.join(component.sourcePath, path.posix.dirname(fromFile), clean),
+    );
+    if (fromRoot.startsWith('..') || path.posix.isAbsolute(fromRoot)) return target;
+    return `https://github.com/${REPOSITORY}/blob/main/${fromRoot}${suffix}`;
+  }
   const doc = targetDocFor(component.id, resolved);
   if (doc) return `${doc}${suffix}`;
   if (/openapi\/v1\/openapi\.json$/.test(resolved)) return `/api-reference/${suffix}`;

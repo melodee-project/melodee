@@ -142,7 +142,7 @@ python3 scripts/openapi_diff.py \
 
 ## 5. Versioning policy
 
-[ADR 0010](../../adr/0010-ecosystem-versioning.md) records decision D38:
+[ADR 0010](../../../../design/adr/api/0010-ecosystem-versioning.md) records decision D38:
 
 - `melodee-api` uses Semantic Versioning from `1.0.0`; PATCH corrections, MINOR
   compatible additions, MAJOR breaking contract changes; `/api/v1` preserved.

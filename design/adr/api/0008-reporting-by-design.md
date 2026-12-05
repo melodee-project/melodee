@@ -23,4 +23,4 @@ Separate durable business facts and useful aggregates from bounded in-memory/ext
 
 Instrumentation starts in S0/S1, while report presentation matures in later slices. Reports identify canonical grain, units, policy, occurrence windows, missing/unknown coverage, actual vs estimated storage savings and permissions. Retention must preserve necessary history and correction/idempotency evidence. Qualify reports while playback, covers and ingestion compete for resources. No mandatory external telemetry.
 
-Detailed contract: [Statistics and reporting](../architecture/10-statistics-and-reporting.md). Validation: V25–V27. Acceptance: A66–A79.
+Detailed contract: [Statistics and reporting](../../../api/design/architecture/10-statistics-and-reporting.md). Validation: V25–V27. Acceptance: A66–A79.

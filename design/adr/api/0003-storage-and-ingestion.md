@@ -16,6 +16,6 @@ Normalize non-MP3 audio to 320 kbps CBR MP3 at 48 kHz by default and preserve ex
 
 Filesystem/database atomicity is not assumed. Mount changes, interrupted publication, stale workers, stream pins, garbage collection, source custody, and cross-volume moves require explicit recovery ownership. Existing historical media is initially read-only; later cleanup is separate from ordinary inbound policy. Provider/AI decisions never bypass identity conflict checks or manual locks.
 
-Detailed contract: [storage](../architecture/03-storage-and-media.md), [ingestion](../architecture/04-ingestion-and-metadata.md), [migration](../architecture/08-migration.md). Validation: V01, V03–V04, V10–V13, V16. Acceptance: A24–A34.
+Detailed contract: [storage](../../../api/design/architecture/03-storage-and-media.md), [ingestion](../../../api/design/architecture/04-ingestion-and-metadata.md), [migration](../../../api/design/architecture/08-migration.md). Validation: V01, V03–V04, V10–V13, V16. Acceptance: A24–A34.
 
 **0.2.0 amendments:** [ADR 0007](0007-quality-assessment.md) adds MQS admission and quality rules; [ADR 0008](0008-reporting-by-design.md) requires source outcome/timing capture.

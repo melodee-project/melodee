@@ -3,7 +3,7 @@
 **Status:** Proposed — as-built (reconstructed); owner review pending.
 **Refines:** [ADR 0003](0003-storage-and-ingestion.md) (storage and ingestion) and
 [ADR 0007](0007-quality-assessment.md) (MQS admission), both as amended; automatic
-ingestion is governed by root [ADR 0004](../../../design/adr/0004-automatic-ingest.md).
+ingestion is governed by root [ADR 0004](../0004-automatic-ingest.md).
 
 > This is an as-built reconstruction, not a new decision. It records the
 > ingestion behaviour implemented in the 1.1.0 candidate so future changes can

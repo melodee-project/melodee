@@ -2,7 +2,7 @@
 
 These records preserve rationale for the major accepted decisions. They summarize the governing choices rather than duplicating the detailed specifications. Records 0001–0006 establish the accepted direction of baseline 0.1.0 dated November 28, 2026; records 0007–0008 extend it in 0.2.0 dated November 29, 2026; records 0009–0011 record post-baseline authentication, release-versioning and session-refresh decisions; records 0012–0013 are as-built reconstructions that pin implemented ingestion and MQL behaviour against drift. Their implementation mechanics are subject to the named validation gates.
 
-Record creation, routing, numbering and the status vocabulary are governed by the root [architecture decision records rules](../../../design/adr/README.md) and the root `AGENTS.md`. Child and component records refine upstream records; they never silently supersede them. A record originally filed as a second "ADR 0008" for session refresh was renumbered to 0011; pre-renumbering evidence that cites "ADR 0008" for session refresh means ADR 0011.
+Record creation, routing, numbering and the status vocabulary are governed by the root [architecture decision records rules](../README.md) and the root `AGENTS.md`. Child and component records refine upstream records; they never silently supersede them. A record originally filed as a second "ADR 0008" for session refresh was renumbered to 0011; pre-renumbering evidence that cites "ADR 0008" for session refresh means ADR 0011.
 
 | Record | Subject | Decision register |
 |---|---|---|

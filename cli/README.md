@@ -201,7 +201,7 @@ melodee completion bash
 | [ACCEPTANCE](design/ACCEPTANCE.md) | Observable success and failure cases |
 | [STATUS](design/STATUS.md) | Implementation, verification and qualification ledger |
 | [COMPLETION-AUDIT](design/evidence/COMPLETION-AUDIT.md) | Master C0–C7 completion audit |
-| [ADRs](design/adr/README.md) | Decisions and rationale |
+| [ADRs](../design/adr/cli/README.md) | Decisions and rationale |
 | [OpenAPI provenance](contracts/openapi/README.md) | Pinned 1.1.0 candidate artifact, digest and refresh policy |
 | [API contract summary](contracts/api-v1.observed.md) | Operations, authentication boundary, wire conventions |
 | [Legacy schema-1 dossier](design/evidence/LEGACY-SCHEMA-1.md) | Redacted observed export format |

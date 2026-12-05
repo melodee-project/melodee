@@ -1,5 +1,25 @@
 # Status
 
+## ADR consolidation into `design/adr/` (2026-12-04)
+
+- Owner direction: the root `design/adr/` directory is now the single home
+  for **all** ADRs. The component ADR directories moved here:
+  `api/design/adr/` -> `design/adr/api/`, `cli/design/adr/` ->
+  `design/adr/cli/`, `auth-ui/design/adr/` -> `design/adr/auth-ui/`.
+  Distribution-level records remain at the top level of `design/adr/`.
+- Record numbers and contents are unchanged; every inbound reference
+  (component `AGENTS.md` files, root `AGENTS.md`, docs, design documents,
+  changelogs, the CLI gate script and `api/MANIFEST.sha256`) was repointed.
+  Historical evidence files, test fixtures and qualification snapshots keep
+  their original wording and paths.
+- The root `design/adr/README.md` is now the consolidated index; the
+  component subdirectory READMEs remain the per-component indices. The root
+  `AGENTS.md` routing rule now requires new component records to be created
+  under `design/adr/<component>/`; component `design/` trees never hold ADRs.
+- `admin-ui/` has no subdirectory; its decisions are recorded at the top level
+  until a first component-specific record justifies `design/adr/admin-ui/`.
+- Documentation-only change; no API behaviour, contract or migration impact.
+
 ## ADR governance and numbering (2026-12-04)
 
 - The root `AGENTS.md` now defines when an ADR is required, where it is
@@ -14,16 +34,16 @@
   2026-08-10 acceptance date predates the 2026-12-01 consolidation.
 - Fixed the `api/design/adr/` numbering collision: the session-refresh record
   was a duplicate "ADR 0008" and is now
-  [ADR 0011](../api/design/adr/0011-session-refresh.md), indexed in the API
+  [ADR 0011](adr/api/0011-session-refresh.md), indexed in the API
   ADR README; `IMPLEMENTATION-STATUS.md` cites the new number. Historical
   evidence files keep their original wording.
 - Added the as-built (reconstructed) record convention and the
   amend-on-contact obligation to the root `AGENTS.md`, with the matching rule
   in the root ADR index.
 - First as-built records filed for the highest-drift-risk areas:
-  [API ADR 0012](../api/design/adr/0012-ingestion-pipeline-as-built.md)
+  [API ADR 0012](adr/api/0012-ingestion-pipeline-as-built.md)
   (ingestion) and
-  [API ADR 0013](../api/design/adr/0013-mql-engine-as-built.md) (MQL). Both
+  [API ADR 0013](adr/api/0013-mql-engine-as-built.md) (MQL). Both
   are evidence-cited reconstructions, remain `Proposed` pending owner review,
   and note that `src/mql/` has no pre-baseline history in this repository.
 - Documentation-only change; no API behaviour, contract or migration impact.

@@ -1,8 +1,8 @@
 # CLI architecture decision records
 
-These child records refine, not replace, upstream [ADRs 0001–0011](../../../api/design/adr/README.md). Upstream foundational constraints (CMA, headless/no binary database, storage/ingestion, auth, MQL, operations, MQS, reporting) are inherited. Local technical choices are proposed/accepted for this starter and subject to validation, not retroactive user approval.
+These child records refine, not replace, upstream [ADRs 0001–0011](../api/README.md). Upstream foundational constraints (CMA, headless/no binary database, storage/ingestion, auth, MQL, operations, MQS, reporting) are inherited. Local technical choices are proposed/accepted for this starter and subject to validation, not retroactive user approval.
 
-Record creation, routing, numbering and the status vocabulary are governed by the root [distribution ADR rules](../../../design/adr/README.md) and the root `AGENTS.md`. Use the next free number in this directory and update this index in the same change that adds or retires a record.
+Record creation, routing, numbering and the status vocabulary are governed by the root [distribution ADR rules](../README.md) and the root `AGENTS.md`. Use the next free number in this directory and update this index in the same change that adds or retires a record.
 
 | ADR | Decision |
 |---|---|

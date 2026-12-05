@@ -16,6 +16,6 @@ Track, Release Membership, Playlist Entry, and Media Asset are distinct concepts
 
 Matching, correction, and concurrent creation become core domain responsibilities. Name normalization and fingerprints supply evidence without becoming universal identity proofs. Adapters may need external occurrence identifiers for clients with a single-parent model, while canonical state remains unified. Merge/split provenance is required; unlimited perfect historical reversal is not promised.
 
-Detailed contract: [Catalog](../architecture/01-catalog.md). Validation: V01–V03 and V07. Acceptance: A01–A11 and A47.
+Detailed contract: [Catalog](../../../api/design/architecture/01-catalog.md). Validation: V01–V03 and V07. Acceptance: A01–A11 and A47.
 
 **0.2.0 amendment:** [ADR 0007](0007-quality-assessment.md) governs independent mandatory validation and metadata/audio quality selection; CMA identity remains authoritative.
