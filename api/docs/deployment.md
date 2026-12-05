@@ -113,7 +113,7 @@ Keep the volume marker file and owner epoch with the media.
 ## Reverse proxy and UI boundaries
 
 Serve the API and the separately built **Auth UI** and **Admin UI** from the same
-origin; browser session cookies rely on it (ADR 0009). Examples:
+origin; browser session cookies rely on it (ADR-0015). Examples:
 [nginx](../deploy/nginx-melodee.conf) and
 [Caddy](../deploy/Caddyfile). Preserve `Origin` and `Sec-Fetch-*`; enable HTTPS/HSTS;
 rate-limit `/api/v1/public/shares/` (the API has no per-IP limiter); raise body

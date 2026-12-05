@@ -1,0 +1,1429 @@
+{
+  "schema_version": 1,
+  "migration_date": "2026-12-05",
+  "authority": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md",
+  "numbering_rule": "Preserve root ADR-0001 through ADR-0005; allocate ADR-0006 to the owner-directed flat-directory governance decision; migrate component records in repository component order api, cli, auth-ui, then by original component number.",
+  "records": [
+    {
+      "new_id": "ADR-0007",
+      "old_path": "design/adr/api/0001-canonical-catalog.md",
+      "new_path": "design/ADR/0007-canonical-catalog.md",
+      "title": "Canonical Catalog and shared membership",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "admin-ui",
+        "cli"
+      ],
+      "categories": [
+        "catalog",
+        "identity",
+        "metadata"
+      ],
+      "summary": "Canonical Artist, Release and Track identity with structured credits, shared Release membership and canonical listener state.",
+      "date_recorded": "2026-11-28",
+      "date_proposed": null,
+      "date_accepted": "2026-11-28",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [
+        "ADR-0013"
+      ],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0013"
+      ],
+      "legacy_ids": [
+        "api/0001",
+        "design/adr/api/0001-canonical-catalog.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. The acceptance date is the baseline date reported by the pre-migration API ADR index; original approval authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0007. Historical status is preserved; the record is not reapproved or automatically demoted."
+    },
+    {
+      "new_id": "ADR-0008",
+      "old_path": "design/adr/api/0002-headless-services-and-storage-boundary.md",
+      "new_path": "design/ADR/0008-headless-services-and-storage-boundary.md",
+      "title": "Headless applications and the database boundary",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "admin-ui",
+        "auth-ui",
+        "cli"
+      ],
+      "categories": [
+        "architecture",
+        "database",
+        "storage",
+        "boundaries"
+      ],
+      "summary": "Headless API and separately built UIs with normalized metadata and an unconditional prohibition on binary objects in every Melodee database.",
+      "date_recorded": "2026-11-28",
+      "date_proposed": null,
+      "date_accepted": "2026-11-28",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0007",
+        "ADR-0009"
+      ],
+      "legacy_ids": [
+        "api/0002",
+        "design/adr/api/0002-headless-services-and-storage-boundary.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0008. Historical status is preserved; the record is not reapproved or automatically demoted."
+    },
+    {
+      "new_id": "ADR-0009",
+      "old_path": "design/adr/api/0003-storage-and-ingestion.md",
+      "new_path": "design/ADR/0009-storage-and-ingestion.md",
+      "title": "Physical storage and recoverable ingestion",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "cli"
+      ],
+      "categories": [
+        "storage",
+        "ingestion",
+        "recovery"
+      ],
+      "summary": "One Catalog across registered physical Storage Volumes with identity before conversion and recoverable, idempotent publication.",
+      "date_recorded": "2026-11-28",
+      "date_proposed": null,
+      "date_accepted": "2026-11-28",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [
+        "ADR-0013",
+        "ADR-0014"
+      ],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0013",
+        "ADR-0014",
+        "ADR-0018"
+      ],
+      "legacy_ids": [
+        "api/0003",
+        "design/adr/api/0003-storage-and-ingestion.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0009. Historical status is preserved; the 0.2.0 amendments by ADR-0013 and ADR-0014 are recorded reciprocally."
+    },
+    {
+      "new_id": "ADR-0010",
+      "old_path": "design/adr/api/0004-native-authentication.md",
+      "new_path": "design/ADR/0010-native-authentication.md",
+      "title": "Native authentication and separate account UI",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "auth-ui",
+        "cli"
+      ],
+      "categories": [
+        "authentication",
+        "security",
+        "identity"
+      ],
+      "summary": "Narrow native authentication in the API with a separate account UI, linked credentials and distinct compatibility, session and automation credentials.",
+      "date_recorded": "2026-11-28",
+      "date_proposed": null,
+      "date_accepted": "2026-11-28",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0015",
+        "ADR-0017",
+        "ADR-0030",
+        "ADR-0032"
+      ],
+      "legacy_ids": [
+        "api/0004",
+        "design/adr/api/0004-native-authentication.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0010. Protocol and library implementation gates remain open as recorded."
+    },
+    {
+      "new_id": "ADR-0011",
+      "old_path": "design/adr/api/0005-query-and-user-state.md",
+      "new_path": "design/ADR/0011-query-and-user-state.md",
+      "title": "MQL and portable canonical user state",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "admin-ui",
+        "cli"
+      ],
+      "categories": [
+        "query",
+        "playlists",
+        "portability",
+        "user-state"
+      ],
+      "summary": "MQL as the typed bounded basis of dynamic playlists, with permanent import/export of playlists and canonical listener state.",
+      "date_recorded": "2026-11-28",
+      "date_proposed": null,
+      "date_accepted": "2026-11-28",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [
+        "ADR-0014"
+      ],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0014",
+        "ADR-0019",
+        "ADR-0020",
+        "ADR-0021",
+        "ADR-0022",
+        "ADR-0023"
+      ],
+      "legacy_ids": [
+        "api/0005",
+        "design/adr/api/0005-query-and-user-state.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0011. The 0.2.0 amendment by ADR-0014 is recorded reciprocally."
+    },
+    {
+      "new_id": "ADR-0012",
+      "old_path": "design/adr/api/0006-operations-and-delivery.md",
+      "new_path": "design/ADR/0012-operations-and-delivery.md",
+      "title": "Durable operations and a practical development cycle",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "admin-ui",
+        "cli"
+      ],
+      "categories": [
+        "operations",
+        "jobs",
+        "delivery",
+        "testing"
+      ],
+      "summary": "Durable PostgreSQL-backed jobs and schedules with administrative controls, container-first operations and fast everyday tests.",
+      "date_recorded": "2026-11-28",
+      "date_proposed": null,
+      "date_accepted": "2026-11-28",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [
+        "ADR-0014"
+      ],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0014",
+        "ADR-0021"
+      ],
+      "legacy_ids": [
+        "api/0006",
+        "design/adr/api/0006-operations-and-delivery.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0012. The 0.2.0 amendment by ADR-0014 is recorded reciprocally."
+    },
+    {
+      "new_id": "ADR-0013",
+      "old_path": "design/adr/api/0007-quality-assessment.md",
+      "new_path": "design/ADR/0013-quality-assessment.md",
+      "title": "Deterministic quality assessment and independent reconciliation",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api"
+      ],
+      "categories": [
+        "quality",
+        "mqs",
+        "identity"
+      ],
+      "summary": "Melodee Quality Score with mandatory validation, independent metadata, audio and identity confidence, and deterministic versioned scoring.",
+      "date_recorded": "2026-11-29",
+      "date_proposed": null,
+      "date_accepted": "2026-11-29",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [
+        "ADR-0007",
+        "ADR-0009"
+      ],
+      "amended_by": [],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0007",
+        "ADR-0009",
+        "ADR-0018"
+      ],
+      "legacy_ids": [
+        "api/0007",
+        "design/adr/api/0007-quality-assessment.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0013. Historical status is preserved; it amends ADR-0007 and ADR-0009 as recorded."
+    },
+    {
+      "new_id": "ADR-0014",
+      "old_path": "design/adr/api/0008-reporting-by-design.md",
+      "new_path": "design/ADR/0014-reporting-by-design.md",
+      "title": "Statistics and reporting captured at the source",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "admin-ui",
+        "cli"
+      ],
+      "categories": [
+        "reporting",
+        "statistics",
+        "events",
+        "retention"
+      ],
+      "summary": "Reportable business facts captured atomically at their source, separated from bounded operational metrics and diagnostic logs.",
+      "date_recorded": "2026-11-29",
+      "date_proposed": null,
+      "date_accepted": "2026-11-29",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [
+        "ADR-0009",
+        "ADR-0011",
+        "ADR-0012"
+      ],
+      "amended_by": [],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0009",
+        "ADR-0011",
+        "ADR-0012",
+        "ADR-0022"
+      ],
+      "legacy_ids": [
+        "api/0008",
+        "design/adr/api/0008-reporting-by-design.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0014. Historical status is preserved; it amends ADR-0009, ADR-0011 and ADR-0012 as recorded."
+    },
+    {
+      "new_id": "ADR-0015",
+      "old_path": "design/adr/api/0009-browser-session-boundary.md",
+      "new_path": "design/ADR/0015-browser-session-boundary.md",
+      "title": "Browser cookie sessions and native bearer sessions",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "cross-component",
+      "components": [
+        "api",
+        "admin-ui",
+        "auth-ui"
+      ],
+      "categories": [
+        "authentication",
+        "sessions",
+        "browser-security",
+        "api-contract"
+      ],
+      "summary": "The server selects browser cookie sessions or native bearer sessions from unforgeable request headers, never from a caller-supplied mode.",
+      "date_recorded": "2026-11-30",
+      "date_proposed": null,
+      "date_accepted": "2026-11-30",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0010"
+      ],
+      "related_adrs": [
+        "ADR-0010",
+        "ADR-0017",
+        "ADR-0036"
+      ],
+      "legacy_ids": [
+        "api/0009",
+        "design/adr/api/0009-browser-session-boundary.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0015. Independent security review of the deployed configuration remains open as recorded."
+    },
+    {
+      "new_id": "ADR-0016",
+      "old_path": "design/adr/api/0010-ecosystem-versioning.md",
+      "new_path": "design/ADR/0016-ecosystem-versioning.md",
+      "title": "Ecosystem release versioning",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "platform",
+      "components": [
+        "api",
+        "admin-ui",
+        "auth-ui",
+        "cli",
+        "distribution"
+      ],
+      "categories": [
+        "versioning",
+        "release",
+        "contracts"
+      ],
+      "summary": "Semantic Versioning for the API baseline and Calendar Versioning for applications, with API compatibility declared separately.",
+      "date_recorded": "2026-11-30",
+      "date_proposed": null,
+      "date_accepted": "2026-11-30",
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0023",
+        "ADR-0031",
+        "ADR-0037"
+      ],
+      "legacy_ids": [
+        "api/0010",
+        "design/adr/api/0010-ecosystem-versioning.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. Original approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0016. It supersedes the unversioned pre-contract scaffolding and the development-era OpenAPI revision series as recorded in the original body."
+    },
+    {
+      "new_id": "ADR-0017",
+      "old_path": "design/adr/api/0011-session-refresh.md",
+      "new_path": "design/ADR/0017-session-refresh.md",
+      "title": "Session refresh for long-lived playback",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "cross-component",
+      "components": [
+        "api",
+        "auth-ui",
+        "cli"
+      ],
+      "categories": [
+        "sessions",
+        "authentication",
+        "security"
+      ],
+      "summary": "One opaque session credential with a 15-minute access window and a 90-day refresh window, rotated transactionally with replay detection.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0015"
+      ],
+      "related_adrs": [
+        "ADR-0015",
+        "ADR-0030"
+      ],
+      "legacy_ids": [
+        "api/0011",
+        "api/0008-session-refresh (pre-renumbering alias)",
+        "design/adr/api/0011-session-refresh.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date was not recorded. It was renumbered from a duplicate API ADR 0008 before migration; pre-renumbering references to ADR 0008 concerning session refresh mean this record. The original acceptance date, approval authority and reference were not preserved; tracked as exception LEGACY-APPROVAL-0017. Independent security review remains pending as recorded."
+    },
+    {
+      "new_id": "ADR-0018",
+      "old_path": "design/adr/api/0012-ingestion-pipeline-as-built.md",
+      "new_path": "design/ADR/0018-ingestion-pipeline-as-built.md",
+      "title": "Ingestion pipeline as built",
+      "status": "Proposed",
+      "record_kind": "as-built",
+      "scope": "component",
+      "components": [
+        "api"
+      ],
+      "categories": [
+        "ingestion",
+        "as-built",
+        "drift-control"
+      ],
+      "summary": "As-built reconstruction of the ingestion pipeline stages, fencing, exact-byte reuse, source bounds and automatic ingestion integration.",
+      "date_recorded": "2026-12-04",
+      "date_proposed": "2026-12-04",
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0009",
+        "ADR-0013"
+      ],
+      "related_adrs": [
+        "ADR-0004",
+        "ADR-0009",
+        "ADR-0013"
+      ],
+      "legacy_ids": [
+        "api/0012",
+        "design/adr/api/0012-ingestion-pipeline-as-built.md"
+      ],
+      "qualification": "Proposed as-built reconstruction migrated into the flat ADR repository on 2026-12-05. Owner confirmation is pending; inferred rationale is labelled in the body. It records implemented behavior and does not itself authorize changes."
+    },
+    {
+      "new_id": "ADR-0019",
+      "old_path": "design/adr/api/0013-mql-engine-as-built.md",
+      "new_path": "design/ADR/0019-mql-engine-as-built.md",
+      "title": "MQL engine as built",
+      "status": "Proposed",
+      "record_kind": "as-built",
+      "scope": "component",
+      "components": [
+        "api"
+      ],
+      "categories": [
+        "query",
+        "as-built",
+        "security",
+        "drift-control"
+      ],
+      "summary": "As-built reconstruction of the MQL grammar, bounds, field registry, account injection, SQL compilation, pagination and consumers.",
+      "date_recorded": "2026-12-04",
+      "date_proposed": "2026-12-04",
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0011"
+      ],
+      "related_adrs": [
+        "ADR-0011",
+        "ADR-0021"
+      ],
+      "legacy_ids": [
+        "api/0013",
+        "design/adr/api/0013-mql-engine-as-built.md"
+      ],
+      "qualification": "Proposed as-built reconstruction migrated into the flat ADR repository on 2026-12-05. Owner confirmation is pending; inferred rationale is labelled in the body. Provenance is limited to the consolidated baseline commit as recorded."
+    },
+    {
+      "new_id": "ADR-0020",
+      "old_path": "design/adr/api/0014-dynamic-playlist-definitions-and-authority.md",
+      "new_path": "design/ADR/0020-dynamic-playlist-definitions-and-authority.md",
+      "title": "Dynamic playlist definitions, lifecycle and management authority",
+      "status": "Proposed",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "api"
+      ],
+      "categories": [
+        "playlists",
+        "authorization",
+        "lifecycle"
+      ],
+      "summary": "Proposes immutable personal or catalog management scope, active state, bounded result policy, revision guards and audit rules for dynamic playlists.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": "2026-12-05",
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0011",
+        "ADR-0015"
+      ],
+      "related_adrs": [
+        "ADR-0005",
+        "ADR-0011",
+        "ADR-0015",
+        "ADR-0021",
+        "ADR-0023"
+      ],
+      "legacy_ids": [
+        "api/0014",
+        "design/adr/api/0014-dynamic-playlist-definitions-and-authority.md"
+      ],
+      "qualification": "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. No runtime behavior is authorized by this proposal."
+    },
+    {
+      "new_id": "ADR-0021",
+      "old_path": "design/adr/api/0015-bounded-dynamic-playlist-evaluations.md",
+      "new_path": "design/ADR/0021-bounded-dynamic-playlist-evaluations.md",
+      "title": "Bounded dynamic playlist evaluation sessions",
+      "status": "Proposed",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "api"
+      ],
+      "categories": [
+        "playlists",
+        "evaluation",
+        "performance",
+        "privacy"
+      ],
+      "summary": "Proposes materialized bounded evaluation sessions with stable shuffle, strict resource limits, privacy rechecks and deterministic paging.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": "2026-12-05",
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0008",
+        "ADR-0011",
+        "ADR-0012"
+      ],
+      "related_adrs": [
+        "ADR-0005",
+        "ADR-0011",
+        "ADR-0019",
+        "ADR-0020",
+        "ADR-0022",
+        "ADR-0023"
+      ],
+      "legacy_ids": [
+        "api/0015",
+        "design/adr/api/0015-bounded-dynamic-playlist-evaluations.md"
+      ],
+      "qualification": "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. It intentionally retains the legacy evaluation path of ADR-0019 for definitions without a result policy."
+    },
+    {
+      "new_id": "ADR-0022",
+      "old_path": "design/adr/api/0016-community-rating-membership.md",
+      "new_path": "design/ADR/0022-community-rating-membership.md",
+      "title": "Consent-based community rating membership in MQL",
+      "status": "Proposed",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "api"
+      ],
+      "categories": [
+        "privacy",
+        "ratings",
+        "query",
+        "consent"
+      ],
+      "summary": "Proposes a consent-based community.has_rating MQL field and a self-service sharing resource with privacy-epoch invalidation.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": "2026-12-05",
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0011",
+        "ADR-0014"
+      ],
+      "related_adrs": [
+        "ADR-0005",
+        "ADR-0011",
+        "ADR-0014",
+        "ADR-0021",
+        "ADR-0023"
+      ],
+      "legacy_ids": [
+        "api/0016",
+        "design/adr/api/0016-community-rating-membership.md"
+      ],
+      "qualification": "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. It is a privacy choice and is not evidence that any existing listener consented."
+    },
+    {
+      "new_id": "ADR-0023",
+      "old_path": "design/adr/api/0017-dynamic-playlist-interchange.md",
+      "new_path": "design/ADR/0023-dynamic-playlist-interchange.md",
+      "title": "Dynamic playlist definition interchange and evaluated snapshots",
+      "status": "Proposed",
+      "record_kind": "decision",
+      "scope": "cross-component",
+      "components": [
+        "api",
+        "cli"
+      ],
+      "categories": [
+        "playlists",
+        "interchange",
+        "import-export",
+        "contract"
+      ],
+      "summary": "Proposes versioned dynamic playlist definition and evaluated snapshot formats, server-owned preview/apply import and no raw SQL execution.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": "2026-12-05",
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0011",
+        "ADR-0016"
+      ],
+      "related_adrs": [
+        "ADR-0005",
+        "ADR-0011",
+        "ADR-0016",
+        "ADR-0020",
+        "ADR-0021",
+        "ADR-0022"
+      ],
+      "legacy_ids": [
+        "api/0017",
+        "design/adr/api/0017-dynamic-playlist-interchange.md"
+      ],
+      "qualification": "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. No uploaded SQL is authorized for execution."
+    },
+    {
+      "new_id": "ADR-0024",
+      "old_path": "design/adr/cli/0001-api-only.md",
+      "new_path": "design/ADR/0024-api-only.md",
+      "title": "API-only CLI",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "architecture",
+        "boundaries"
+      ],
+      "summary": "The CLI uses only the API, never PostgreSQL, storage volumes or identity internals; canonical state and policy remain server-owned.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0007",
+        "ADR-0008",
+        "ADR-0009",
+        "ADR-0011"
+      ],
+      "related_adrs": [
+        "ADR-0007",
+        "ADR-0008",
+        "ADR-0009",
+        "ADR-0011",
+        "ADR-0025"
+      ],
+      "legacy_ids": [
+        "cli/0001",
+        "design/adr/cli/0001-api-only.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0024. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0025",
+      "old_path": "design/adr/cli/0002-contract-first.md",
+      "new_path": "design/ADR/0025-contract-first.md",
+      "title": "Upstream contract authority",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "contracts",
+        "versioning"
+      ],
+      "summary": "The CLI pins the published OpenAPI artifact, invents no routes or authentication, and tolerates additive same-major changes only.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0024"
+      ],
+      "related_adrs": [
+        "ADR-0016",
+        "ADR-0024",
+        "ADR-0029"
+      ],
+      "legacy_ids": [
+        "cli/0002",
+        "design/adr/cli/0002-contract-first.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0025. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0026",
+      "old_path": "design/adr/cli/0003-security-and-portability.md",
+      "new_path": "design/ADR/0026-security-and-portability.md",
+      "title": "Secure, recoverable portability",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "security",
+        "portability",
+        "credentials"
+      ],
+      "summary": "The CLI stores no credentials in profiles, uses validated TLS and OS credential protection, inspects untrusted files read-only and applies only server-owned durable plans.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0024"
+      ],
+      "related_adrs": [
+        "ADR-0024",
+        "ADR-0028",
+        "ADR-0030"
+      ],
+      "legacy_ids": [
+        "cli/0003",
+        "design/adr/cli/0003-security-and-portability.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0026. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0027",
+      "old_path": "design/adr/cli/0004-native-cli.md",
+      "new_path": "design/ADR/0027-native-cli.md",
+      "title": "Native Rust, minimal runtime surface",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "rust",
+        "dependencies"
+      ],
+      "summary": "A single native Rust crate with synchronous bounded HTTP, Clap, maintained serializers and no async runtime or workspace split without measured need.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [],
+      "related_adrs": [
+        "ADR-0024",
+        "ADR-0025"
+      ],
+      "legacy_ids": [
+        "cli/0004",
+        "design/adr/cli/0004-native-cli.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0027. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0028",
+      "old_path": "design/adr/cli/0005-legacy-schema-verification.md",
+      "new_path": "design/ADR/0028-legacy-schema-verification.md",
+      "title": "Legacy schema-1 verification by observed evidence",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "legacy",
+        "verification",
+        "security"
+      ],
+      "summary": "Read-only schema-1 verification derives only from the authoritative observed package, verifies hashes and counts, and fails closed on unobserved non-empty members.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0024",
+        "ADR-0026"
+      ],
+      "related_adrs": [
+        "ADR-0024",
+        "ADR-0026"
+      ],
+      "legacy_ids": [
+        "cli/0005",
+        "design/adr/cli/0005-legacy-schema-verification.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0028. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0029",
+      "old_path": "design/adr/cli/0006-openapi-client.md",
+      "new_path": "design/ADR/0029-openapi-client.md",
+      "title": "Handwritten typed client over the pinned OpenAPI artifact",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "contracts",
+        "client"
+      ],
+      "summary": "C3 uses a strongly typed handwritten client over the pinned OpenAPI artifact instead of an opaque generated crate or untyped JSON forwarding.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0025"
+      ],
+      "related_adrs": [
+        "ADR-0025",
+        "ADR-0031"
+      ],
+      "legacy_ids": [
+        "cli/0006",
+        "design/adr/cli/0006-openapi-client.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0029. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0030",
+      "old_path": "design/adr/cli/0007-device-auth-and-credential-store.md",
+      "new_path": "design/ADR/0030-device-auth-and-credential-store.md",
+      "title": "C4 device authorization and OS credential storage",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "authentication",
+        "credentials",
+        "security"
+      ],
+      "summary": "C4 implements only the published device grant and self-revocation, storing the scoped credential in Linux user-scoped systemd-creds with no plaintext fallback.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0010",
+        "ADR-0026"
+      ],
+      "related_adrs": [
+        "ADR-0010",
+        "ADR-0017",
+        "ADR-0026"
+      ],
+      "legacy_ids": [
+        "cli/0007",
+        "design/adr/cli/0007-device-auth-and-credential-store.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0030. Historical status is preserved; independent security review and real browser qualification remain open."
+    },
+    {
+      "new_id": "ADR-0031",
+      "old_path": "design/adr/cli/0008-generated-operation-catalog.md",
+      "new_path": "design/ADR/0031-generated-operation-catalog.md",
+      "title": "Generated operation catalog for the pinned surface",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "cli"
+      ],
+      "categories": [
+        "cli",
+        "contracts",
+        "code-generation",
+        "administration"
+      ],
+      "summary": "C6 generates a deterministic operation catalog from the pinned OpenAPI artifact while reviewed Rust owns command policy, safeguards and output.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0029"
+      ],
+      "related_adrs": [
+        "ADR-0016",
+        "ADR-0029"
+      ],
+      "legacy_ids": [
+        "cli/0008",
+        "design/adr/cli/0008-generated-operation-catalog.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0031. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0032",
+      "old_path": "design/adr/auth-ui/0001-boundary.md",
+      "new_path": "design/ADR/0032-boundary.md",
+      "title": "Independent UI, API-owned identity",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "auth-ui"
+      ],
+      "categories": [
+        "auth-ui",
+        "authentication",
+        "boundaries",
+        "ui"
+      ],
+      "summary": "The Auth UI is a separate React application with no database or credential-verification service; the API owns identity, policy and contracts.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0010",
+        "ADR-0015"
+      ],
+      "related_adrs": [
+        "ADR-0010",
+        "ADR-0015"
+      ],
+      "legacy_ids": [
+        "auth-ui/0001",
+        "design/adr/auth-ui/0001-boundary.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0032. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0033",
+      "old_path": "design/adr/auth-ui/0002-web-stack.md",
+      "new_path": "design/ADR/0033-web-stack.md",
+      "title": "Typed React frontend, static same-origin delivery",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "auth-ui"
+      ],
+      "categories": [
+        "auth-ui",
+        "ui",
+        "frontend",
+        "deployment"
+      ],
+      "summary": "The Auth UI incrementally adopts strict TypeScript and React Router v7, builds static assets independently and serves behind the shared HTTPS origin.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0015"
+      ],
+      "related_adrs": [
+        "ADR-0015",
+        "ADR-0032"
+      ],
+      "legacy_ids": [
+        "auth-ui/0002",
+        "design/adr/auth-ui/0002-web-stack.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0033. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0034",
+      "old_path": "design/adr/auth-ui/0003-browser-security.md",
+      "new_path": "design/ADR/0034-browser-security.md",
+      "title": "Deliberate email confirmation and reviewed device consent",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "auth-ui"
+      ],
+      "categories": [
+        "auth-ui",
+        "security",
+        "consent",
+        "browser"
+      ],
+      "summary": "Magic links require deliberate confirmation, device consent binds to the exact reviewed request, and the API remains authoritative for session and authorization checks.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0015",
+        "ADR-0017"
+      ],
+      "related_adrs": [
+        "ADR-0015",
+        "ADR-0017",
+        "ADR-0036"
+      ],
+      "legacy_ids": [
+        "auth-ui/0003",
+        "design/adr/auth-ui/0003-browser-security.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0034. Historical status is preserved."
+    },
+    {
+      "new_id": "ADR-0035",
+      "old_path": "design/adr/auth-ui/0004-contract-verification.md",
+      "new_path": "design/ADR/0035-contract-verification.md",
+      "title": "Pinned API artifact and browser-to-CLI proof",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "auth-ui"
+      ],
+      "categories": [
+        "auth-ui",
+        "contracts",
+        "verification",
+        "testing"
+      ],
+      "summary": "The Auth UI pins the exact OpenAPI artifact and source revision, validates real responses and separates fast tests from live browser-to-CLI proof.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0016"
+      ],
+      "related_adrs": [
+        "ADR-0015",
+        "ADR-0016",
+        "ADR-0029"
+      ],
+      "legacy_ids": [
+        "auth-ui/0004",
+        "design/adr/auth-ui/0004-contract-verification.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0035. Historical status is preserved; the joint CLI portion remains external as recorded."
+    },
+    {
+      "new_id": "ADR-0036",
+      "old_path": "design/adr/auth-ui/0005-passkey-browser-boundary.md",
+      "new_path": "design/ADR/0036-passkey-browser-boundary.md",
+      "title": "Passkey browser boundary",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "auth-ui"
+      ],
+      "categories": [
+        "auth-ui",
+        "authentication",
+        "passkeys",
+        "security"
+      ],
+      "summary": "Passkey presentation, WebAuthn calls and base64url conversion live in the Auth UI, while challenges, origin checks, protected objects and session issuance stay in the API.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0010",
+        "ADR-0015"
+      ],
+      "related_adrs": [
+        "ADR-0010",
+        "ADR-0015",
+        "ADR-0034"
+      ],
+      "legacy_ids": [
+        "auth-ui/0005",
+        "design/adr/auth-ui/0005-passkey-browser-boundary.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0036. Historical status is preserved; physical/synced authenticator and protected-object recovery qualification remains external."
+    },
+    {
+      "new_id": "ADR-0037",
+      "old_path": "design/adr/auth-ui/0006-release-versioning.md",
+      "new_path": "design/ADR/0037-release-versioning.md",
+      "title": "CalVer release versioning and contract declaration",
+      "status": "Accepted",
+      "record_kind": "decision",
+      "scope": "component",
+      "components": [
+        "auth-ui"
+      ],
+      "categories": [
+        "auth-ui",
+        "versioning",
+        "release",
+        "contracts"
+      ],
+      "summary": "The Auth UI uses CalVer, declares its supported API contract separately and keeps release metadata, provenance and container labels consistent.",
+      "date_recorded": "2026-12-05",
+      "date_proposed": null,
+      "date_accepted": null,
+      "date_rejected": null,
+      "date_superseded": null,
+      "decision_authority": null,
+      "decision_reference": null,
+      "status_authority": null,
+      "status_reference": null,
+      "supersedes": [],
+      "superseded_by": [],
+      "amends": [],
+      "amended_by": [],
+      "refines": [
+        "ADR-0016"
+      ],
+      "related_adrs": [
+        "ADR-0016",
+        "ADR-0035"
+      ],
+      "legacy_ids": [
+        "auth-ui/0006",
+        "design/adr/auth-ui/0006-release-versioning.md"
+      ],
+      "qualification": "Legacy record migrated into the flat ADR repository on 2026-12-05. date_recorded is the date the record was committed to this repository; the original creation date, approval date, authority and reference were not preserved. Tracked as exception LEGACY-APPROVAL-0037. Historical status is preserved."
+    }
+  ]
+}

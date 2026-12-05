@@ -132,7 +132,7 @@ default.
 baseline). Root `VERSION` is the authoritative release version; the design
 baseline identity (`0.2.0`) remains recorded in the design package and the
 `design-v0.2.0` tag. See [API versioning](api-versioning.md) and
-[ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md).
+[ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## 3. Database suite
 

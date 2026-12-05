@@ -4,7 +4,7 @@ resolver = "3"
 
 [workspace.package]
 # Single authoritative release version for every first-party package. The
-# release-baseline policy is recorded in design/adr/0010-ecosystem-versioning.md;
+# release-baseline policy is recorded in design/ADR/0016-ecosystem-versioning.md;
 # prechecks compare this value with VERSION, Cargo.lock and the OpenAPI artifact.
 version = "1.1.0"
 

@@ -13,7 +13,14 @@ Read [PRD](design/PRD.md), [SPEC](design/SPEC.md), [IMPLEMENTATION](design/IMPLE
 - No real personal exports in source control. Bounded synthetic fixtures exercise quoting, Unicode, invalid data, ambiguity, replay, and failure windows. No external lookup during import unless an explicit separate user-authorized workflow exists.
 - JSON output on stdout; errors/progress on stderr; stable exit codes, no hidden prompts. No nondeterministic network calls in unit tests. Test HTTP using a controlled local fixture; integration qualification against the actual API is separate.
 - `design/` holds PRD, SPEC, IMPLEMENTATION, ROADMAP, ADRs and engineering evidence; `docs/` is user-facing. Update the README when commands actually work, never advertise unimplemented features.
-- Read the [CLI ADR index](../design/adr/cli/README.md), the upstream [API ADR index](../design/adr/api/README.md) and the root [distribution ADR index](../design/adr/README.md) before implementing; they refine, not replace, upstream decisions. A CLI-internal decision that meets the root `AGENTS.md` ADR criteria is recorded as the next free number in `../design/adr/cli/` and indexed in its `README.md` in the same change; distribution-level decisions go to the top level of `../design/adr/`. This component's `design/` tree never holds ADRs.
+- Read the authoritative [ADR policy and complete index](../design/ADR/README.md)
+  and the [mandatory ADR template](../design/ADR/0000-template.md) before
+  implementing; the canonical records refine, not replace, upstream decisions.
+  This component inherits the root ADR policy without weakening it and keeps no
+  ADR directory or component index: a CLI decision that meets the root
+  `AGENTS.md` ADR criteria is recorded directly in the single flat
+  `../design/ADR/` directory with the next global identifier and added to the
+  single index in the same change. Never restart numbering or duplicate a record.
 
 ## Quality gate and handoff
 

@@ -1011,7 +1011,7 @@ flowchart TD
     Policy --> Outcome[Validated actions with reasons]
 ```
 
-Flags represent verified facts, not rankings. Required title limits and membership position constraints, valid audio, published year and resolved credits are enforced independently of score. AIR can suggest interpretation but cannot calculate authoritative quality or approve deletion. See D31–D34 and [MQS](architecture/09-mqs.md).
+Flags represent verified facts, not rankings. Required title limits and membership position constraints, valid audio, published year and resolved credits are enforced independently of score. AIR can suggest interpretation but cannot calculate authoritative quality or approve deletion. See D31–D32, D39–D40 and [MQS](architecture/09-mqs.md).
 
 ## 27. Independent metadata and audio improvement
 

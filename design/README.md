@@ -8,4 +8,5 @@ design stays inside each component's own `design/` directory.
 
 Start with `STATUS.md`, `ARCHITECTURE.md`, `COMPONENT-CONTRACTS.md`, `ROADMAP.md`
 and `RELEASE.md`. `AGENTS.md` at the root establishes coding-agent guardrails.
-Record new decisions under `adr/` and command evidence under `evidence/`.
+Record new decisions under [`ADR/`](ADR/README.md) using its policy and
+[template](ADR/0000-template.md), and command evidence under `evidence/`.

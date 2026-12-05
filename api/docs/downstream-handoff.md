@@ -9,7 +9,7 @@
   251 schemas
 - **Status:** independent-review remediation candidate for the unpublished
   1.0.0 baseline — **not published, not production-qualified**
-- **Policy:** [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md) ·
+- **Policy:** [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md) ·
   [API versioning](api-versioning.md) · [release process](release-process.md)
 - **Comparison from the last development revision:**
   [machine-readable](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json) ·

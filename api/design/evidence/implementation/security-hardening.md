@@ -50,6 +50,10 @@ Automated evidence:
      rotated family, replay detection, client binding and documented recovery
      after a lost refresh response. Proposed contract additions must be approved
      before implementation; this assessment does **not** invent or enable them.
+   - Historical note (2026-12-05): this gap was addressed by the accepted
+     [ADR-0017](../../../../design/ADR/0017-session-refresh.md), which adds the
+     refresh operation and a 90-day family window. The 30-day figure above
+     describes the state at the time of this assessment, not current policy.
 2. **Subprocess output is captured before size validation.**
    - DecentDB/media helpers bound input and timeout, but stdout/stderr are read
      into memory by `wait_with_output`; a hostile/buggy tool could emit a large

@@ -103,12 +103,12 @@ Component gates can be run directly: `make -C api prechecks`,
 
 - Inspect real source, tests, contracts and status before changing anything. Do
   not assume a documented state matches the tree.
-- Before implementing any change, read the architecture decision records that
-  govern it: the root `design/adr/` index (including the
-  `design/adr/<component>/` sub-index of the affected component) and
-  `api/design/DECISIONS.md`. Never implement against a decision an existing
-  record supersedes or amends, and name the governing records in the work
-  report.
+- Before implementing any change, read the authoritative ADR policy
+  [design/ADR/README.md](design/ADR/README.md), the complete index, the applicable
+  records and `api/design/DECISIONS.md`. Never implement against a decision an
+  existing record supersedes or amends, and name the governing records in the work
+  report. The policy in the README and
+  [0000-template.md](design/ADR/0000-template.md) is mandatory.
 - Preserve working functionality. Report completed scope, changed files,
   commands, literal results, remaining defects and next steps. Do not claim a
   test passed if it did not run.
@@ -128,64 +128,102 @@ Component gates can be run directly: `make -C api prechecks`,
 
 ## Architecture decision records
 
-ADRs are mandatory, not optional documentation. The root `design/adr/`
-directory is the single home for **all** ADRs in this repository: distribution
-records live at its top level and component records under
-`design/adr/<component>/` (`api/`, `cli/`, `auth-ui/`). Every level maintains a
-`README.md` index (`design/adr/README.md`, `design/adr/api/README.md`,
-`design/adr/cli/README.md`, `design/adr/auth-ui/README.md`) that must be updated
-in the same change that adds or retires a record. Component `design/` trees
-never hold ADRs.
+ADRs are mandatory, not optional documentation. **This section inherits and does
+not weaken** the authoritative policy in [design/ADR/README.md](design/ADR/README.md)
+and the mandatory record format in
+[design/ADR/0000-template.md](design/ADR/0000-template.md). Read both before
+authoring, changing or migrating a record.
 
-**Read before developing.** Before starting any implementation, read the
-applicable ADR indices and records plus `api/design/DECISIONS.md`. If a change
-touches a governed area (catalog identity, storage, auth, sessions, contracts,
-versioning, ingestion, reporting), the governing records are part of the design
-input, and the work report must reference them.
+**Canonical layout.** `design/ADR/` (uppercase, case-sensitive) is the single,
+flat repository of **all** ADRs for the whole monorepo. Every record is a direct
+Markdown child of that directory. Subdirectories, symlinks, component ADR
+directories and lowercase `design/adr/` are prohibited. Scope, affected
+components, categories and relationships live in ADR metadata, never in
+filesystem paths. `README.md` is the policy and the complete index;
+`0000-template.md` is the template and is not a decision. Identifier `0000` is
+reserved permanently.
 
-**Create an ADR when** the work:
+**Read before developing.** Before starting any implementation, read
+`design/ADR/README.md`, the complete numeric index and every applicable record
+(including supersession and refinement relationships), plus
+`api/design/DECISIONS.md`. If a change touches a governed area (catalog identity,
+storage, auth, sessions, contracts, versioning, ingestion, reporting or another
+architectural boundary), the governing records are part of the design input, and
+the work report must reference them.
 
-- establishes or alters an architectural boundary, a contract-affecting or
-  versioning choice, or a storage, security or operations posture with lasting
-  consequences;
-- supersedes, amends or refines an existing record;
-- changes direction on an accepted decision, including an owner-directed
-  change.
+**Create an ADR when** the work establishes, changes or supersedes a
+consequential architectural decision, including architecture, product behavior,
+data and storage, APIs and clients, security and privacy, background processing,
+performance and reliability, deployment and operations, significant dependencies,
+UI architecture, governance, or decision history. An ADR is normally not required
+for a routine bug fix that restores approved behavior, implementation of an
+Accepted ADR, a localized refactor, ordinary test additions, documentation
+corrections, minor presentation changes or routine dependency updates that
+introduce no consequential decision. A code change touching a governed area
+requires an impact assessment, not necessarily a new ADR.
 
-Routine technical choices inside an accepted design (naming, refactors,
-library-internal mechanics) do not require an ADR; they belong in code and the
-component changelog.
+**Mandatory workflow.** Before implementation, record a brief architectural
+impact assessment in the task plan or the repository pull-request template's
+"Architectural impact assessment" section: affected components and boundaries,
+applicable ADR IDs and requirements reviewed, whether a new or changed decision is
+`none`, `new`, `superseding` or `uncertain`, whether a new ADR is required and why,
+conflicts or unresolved decisions, approval status and planned verification. If an
+ADR is required, create it from the template, allocate the next global ID, update
+the index in the same change and present the decision before implementing the
+changed architecture. Only the project owner or an expressly delegated authority may
+accept, reject or authorize supersession; an agent may author `Proposed` records
+but must not accept one on the owner's behalf. A direct owner instruction
+selecting the architectural direction is sufficient approval for that precise
+decision; record its provenance. A general instruction to implement, fix
+everything or work unattended does not delegate architectural authority.
 
-**Routing.** Distribution-level decisions are recorded at the top level of
-`design/adr/`. A component's internal decisions are recorded under
-`design/adr/<component>/`. Child records refine upstream records and never
-supersede them; supersession happens where the upstream record lives, with an
-explicit link. `admin-ui/` has no subdirectory of its own; its decisions are
-recorded at the top level as distribution-level records until a first
-component-specific record justifies creating `design/adr/admin-ui/`.
-
-**Numbering and shape.** Use the next free number in the directory; never
-duplicate or silently renumber a record. Every record opens with
-`# ADR NNNN — Title` and a `Status:` line whose leading state is exactly one
-of `Proposed`, `Accepted` or `Superseded` (with date, and
-`Supersedes:`/`Amends:`/`Refines:` links when applicable), followed by
-`Context` and `Decision` sections. Only the owner accepts a decision; an agent
-may file a record as `Proposed` and must not mark one `Accepted` on the owner's
-behalf.
+**Numbering and shape.** Use one global sequence of four-digit, zero-padded IDs
+beginning at `0001`; use the next integer after the highest allocated ID,
+considering retired IDs and historical reservations. Never reuse an ID after
+rejection or supersession, never fill an old gap and never restart numbering per
+component. Use `NNNN-short-kebab-case-title.md`; the heading is
+`# ADR NNNN — Title` and the metadata ID is `ADR-NNNN`. Preserve an established
+identity and filename after acceptance, rejection or supersession; an approved
+migration must preserve the old-to-new mapping. YAML front matter is the canonical
+metadata; do not add a separate handwritten status line. All template body
+sections must be present. Status values are exactly `Proposed`, `Accepted`,
+`Rejected` and `Superseded`, and only the owner authorizes lifecycle transitions.
 
 **As-built and reconstructed records.** When the original rationale for an
-established decision is not on record, do not invent it. Document the current
-implementation instead, labeled `As-built (reconstructed)`: cite the evidence
-relied on (source paths, tests, commits, changelog and design documents), mark
-any inferred rationale explicitly as inference, and never present inference as
-owner intent. Such records stay `Proposed` until the owner confirms the
-description is accurate.
+established decision is not on record, do not invent it. Use
+`record_kind: as-built`, cite the code, commits, tests, configuration or previous
+records relied on, distinguish observed behavior from inferred rationale and
+label unknowns explicitly. Keep a reconstructed decision `Proposed` until the
+owner confirms it. Do not infer owner approval from passing tests or code on
+`main`.
 
 **Amend-on-contact.** Work that touches a load-bearing area with no governing
-record must record what its investigation established, in the same change: an
-as-built record when the original decision rationale is not on record, or a
-`design/DECISIONS.md` entry for API decisions when the choice itself is still
-open. Do not silently rely on, or silently change, undocumented behaviour.
+record must record what its investigation established in the same change: an
+as-built record when the original decision rationale is not on record, or an
+`api/design/DECISIONS.md` entry for an API decision that is still open. Do not
+silently rely on, or silently change, undocumented behavior.
+
+**Index and references.** Maintain the single `design/ADR/README.md` index in the
+same change as any new or changed record. Every real ADR appears exactly once,
+ordered numerically, with ID, title, status, scope/components and a short
+qualification. Never create a component index or a parallel numbering sequence.
+Historical component-qualified IDs are aliases only; use canonical IDs in active
+references.
+
+**Validation is mandatory.** The repository gate runs
+`python3 scripts/adr.py check`; CI also checks the target baseline for historical
+integrity, including decision prose and lifecycle/approval/relationship metadata.
+A validator failure blocks completion. Do not bypass, weaken or silently allowlist
+a finding. A substantive post-migration change to an established record requires a
+reviewed entry in `design/evidence/adr-governance/authorizations.json` that names
+the ADR, the exact baseline and current file hashes, the authorizing authority and
+a durable authorization reference. Governance, validator and allowlist changes
+require the same review as any other architectural change. Tracked legacy
+exceptions are listed in
+`design/evidence/adr-migration/legacy-exceptions.json`; they are restricted to the
+fixed migration set and may not be extended to new records. Automated checks
+establish structure and consistency, not the semantic correctness of a decision or
+the authenticity of an approval; owner and independent review remain required.
 
 ## Documentation
 

@@ -12,7 +12,7 @@ custom_edit_url: null
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
 Versioning for release and contract metadata. The first official release baseline
 is **1.1.0** (the independent-audit corrective candidate; 1.0.0/1.1.0 were never published); the ecosystem policy is recorded in
-[ADR 0010](https://github.com/melodee-project/melodee/blob/main/design/adr/api/0010-ecosystem-versioning.md).
+[ADR-0016](https://github.com/melodee-project/melodee/blob/main/design/ADR/0016-ecosystem-versioning.md).
 
 ## Current release baseline
 

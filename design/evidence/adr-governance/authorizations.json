@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "policy": "Authorizations for substantive post-migration changes to established ADRs. A change to decision prose or to lifecycle/approval/relationship metadata is accepted only when an entry names the ADR, the exact baseline and current file SHA-256 values, the authorizing owner or expressly delegated authority, and a durable authorization reference. Automated validation cannot verify that the claim is authentic; the authorizing review must. An agent MUST NOT add an authorization entry for its own change; an entry requires owner or expressly delegated authority review.",
+  "authorizations": []
+}

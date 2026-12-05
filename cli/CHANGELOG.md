@@ -140,7 +140,7 @@
 ## Unreleased — C3 secured client (2026-11-29)
 
 - Pinned upstream OpenAPI 3.1 contract (initially `1.0.0`; refreshed to `1.1.0`
-  in the C4 entry above), added a gate drift check and ADR 0006 (handwritten
+  in the C4 entry above), added a gate drift check and ADR-0029 (handwritten
   typed client).
 - Added `server status|capabilities`, global `search`, Artist/Release/Track
   listing and inspection, and favorite list/show/add/remove with bounded

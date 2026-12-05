@@ -185,7 +185,7 @@ function rewriteLinkTarget(target, fromFile) {
   const resolved = resolveSourcePath(fromFile, clean);
   if (!resolved) {
     // The target escapes the component's own directory (for example a link
-    // to the repository-root design/adr/ tree). Resolve it against the
+    // to the repository-root design/ADR/ tree). Resolve it against the
     // repository root and publish it as a repository blob URL; when it still
     // escapes the repository, leave it untouched.
     const fromRoot = path.posix.normalize(

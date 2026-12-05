@@ -29,7 +29,7 @@ documented in the remediation report.
 | Version baseline | VERIFIED | `VERSION` 1.0.0; Cargo workspace/packages, `Cargo.lock`, runtime/CLI, OpenAPI and provenance agree; `version` precheck |
 | OpenAPI release baseline | VERIFIED | OpenAPI 1.0.0, 159 paths / 183 operations / 76 administrative / 214 schemas, SHA-256 `98abbf13…`; zero functional change from 1.8.0 |
 | Contract comparison | VERIFIED | [openapi-diff-1.8.0-to-1.0.0](evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) / `.json` |
-| Ecosystem versioning policy | ACCEPTED | [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md), decision D38 |
+| Ecosystem versioning policy | ACCEPTED | [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md), decision D38 |
 | Downstream handoff | PREPARED | [docs/downstream-handoff.md](../docs/downstream-handoff.md) for CLI/Auth UI/Admin UI/Android/MeloAmp |
 | Release automation | PREPARED, NOT EXECUTED | `.github/workflows/release.yml`, `scripts/release-version.py`, OCI labels; no tag/image/release created |
 | Implementation (S0–S5) | COMPLETE / VERIFIED for the independent scope | Preserved from the 1.8.0 candidate; see the previous milestone and master audit |
@@ -44,7 +44,7 @@ The prior completion verdict remains distinct from production readiness.
 
 | Work package | Status | Evidence |
 |---|---|---|
-| AUTH-A1 browser/native session boundary | VERIFIED implementation | ADR 0009, `session_issue.rs`, boundary + schema tests, handoff |
+| AUTH-A1 browser/native session boundary | VERIFIED implementation | ADR-0015, `session_issue.rs`, boundary + schema tests, handoff |
 | AUTH-A2 passkey PG-01–PG-08 | VERIFIED implementation (virtual authenticator; hardware open) | step-up, metadata, flow-cookie cleanup, capability discovery |
 | AUTH-A3 refresh lifecycle | VERIFIED implementation (physical playback open) | browser cookie refresh, origin check, native compatibility |
 | AUTH-A4 Google/account lifecycle | VERIFIED implementation (live Google open) | native ID-token exchange with local JWKS fixture; admin accounts |
@@ -67,7 +67,7 @@ The durable ledger for the completion goal is
 | ADM-02 asset inventory | VERIFIED synthetic | `GET /admin/storage/assets`; 40K/150K/600K p95 measured, safe-path tests |
 | ADM-03 review detail | VERIFIED synthetic | `GET /admin/reviews/{id}`, evidence/prior decisions, bounded inferred catalog text matches, stale-resolution test |
 | ADM-04 admin reconciliation | VERIFIED contract | 68 operations; job/asset/review/notification and inbound browse capabilities |
-| AUTH-01/02 refresh | VERIFIED implementation; independent review open | ADR 0011, `/auth/refresh`, rotation/replay/expiry/concurrency tests |
+| AUTH-01/02 refresh | VERIFIED implementation; independent review open | ADR-0017, `/auth/refresh`, rotation/replay/expiry/concurrency tests |
 | AUTH-03 continuity | PARTIAL | disposable expiry/refresh/stream test; physical devices open |
 | RES-01 subprocess bounds | VERIFIED | `src/subprocess.rs`, six deterministic fixtures, all paths converted |
 | SRCH-01/02 | VERIFIED synthetic | trigram + C-collation prefix indexes, 40K/150K/600K measurements |
@@ -273,7 +273,7 @@ depends on an open item above must repair it first or record a blocker.
 
 ## S0-07 resume plan (written by the S0-06 session)
 
-Read `architecture/05-jobs-and-operations.md`, ADR 0006, V16 and A41–A43. It is the
+Read `architecture/05-jobs-and-operations.md`, ADR-0012, V16 and A41–A43. It is the
 last S0 packet and must remain a spike with tests:
 
 1. Pure contract (`crates/melodee-domain/src/jobs/`): logical job, attempt,
@@ -298,7 +298,7 @@ it in V16 as partial and keep S2-05 (per-type operational controls) and S6-01
 ## S0-05 resume plan (written by the S0-04 session)
 
 Start from the committed tree after S0-04 (`4cb000e`). Read
-`architecture/03-storage-and-media.md` (publication, pins, reclaim), ADR 0003,
+`architecture/03-storage-and-media.md` (publication, pins, reclaim), ADR-0009,
 V04/V11/V12 and A26–A33 before writing code. The packet is a **spike with
 tests**, not production storage.
 

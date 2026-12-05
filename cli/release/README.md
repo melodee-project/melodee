@@ -1,7 +1,7 @@
 # Release preparation
 
 The application uses Calendar Versioning `YYYY.M.PATCH` with an unpadded month and
-a patch sequence starting at zero, per the ecosystem ADR 0010. The application
+a patch sequence starting at zero, per the ecosystem ADR-0016. The application
 version is independent of the native API contract; the supported API contract is
 declared separately in [`metadata.json`](metadata.json).
 

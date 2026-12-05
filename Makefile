@@ -12,7 +12,7 @@
 
 PYTHON ?= python3
 
-.PHONY: help check check-ci check-fast test static lint contracts contracts-check \
+.PHONY: help check check-ci check-fast test static lint adr-check contracts contracts-check \
         contracts-generate versions website website-check legacy-archive
 
 help:
@@ -25,6 +25,7 @@ help:
 	@printf '  make check-fast     quick iteration subset; never the completion gate\n'
 	@printf '  make test           distribution unit tests\n'
 	@printf '  make static         Markdown link and nginx configuration checks\n'
+	@printf '  make adr-check      validate the canonical ADR repository and index\n'
 	@printf '  make lint           ruff and shellcheck over distribution tooling\n'
 	@printf '  make contracts      re-vendor the authoritative OpenAPI artifact\n'
 	@printf '  make contracts-generate  validate, re-vendor and regenerate every consumer artifact\n'
@@ -47,6 +48,9 @@ test:
 
 static:
 	$(PYTHON) scripts/do-static-extras.py
+
+adr-check:
+	$(PYTHON) scripts/adr.py check
 
 lint:
 	ruff check scripts tests

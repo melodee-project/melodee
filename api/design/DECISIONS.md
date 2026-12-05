@@ -1,8 +1,18 @@
 # Accepted decisions and change control
 
+> **Canonical authority.** The architectural decisions for this repository are the
+> records in the single flat [`design/ADR/`](../../design/ADR/README.md) directory.
+> This register is a supporting index of the API design conversation; it does not
+> issue competing decisions. Where an entry here and a canonical ADR differ, the
+> canonical ADR prevails, and a changed decision must be recorded through the ADR
+> workflow in the root [`AGENTS.md`](../../AGENTS.md). The Proposed Dynamic
+> Playlist entries below are not accepted decisions.
+
 These decisions record the user's expressed choices and approved direction from the design conversation. Technical mechanics are specified in [SPEC](SPEC.md) and the architecture documents. Open implementation choices appear in [VALIDATION](VALIDATION.md). Historical attachments provide evidence; they do not reinstate superseded C# or Rust behavior.
 
 ## Decision register
+
+> **Identifier note.** The historical register used the labels D33 and D34 twice. The MQS/catalog-provider rows are renumbered D39 and D40 here without changing their content; the session-lifetime D33 is reconciled to the accepted [ADR-0017](../../design/ADR/0017-session-refresh.md). The canonical architectural authority remains the ADR repository.
 
 | ID | Accepted decision | Consequence |
 |---|---|---|
@@ -38,27 +48,27 @@ These decisions record the user's expressed choices and approved direction from 
 | D30 | Normalize the Catalog and measure performance rather than copying the existing Rust storage model | Keep evidence and operational history purposeful and bounded; prove database footprint, ingestion latency, and cover delivery at scale |
 | D31 | MQS is a foundational capability with mandatory admission validation, separate metadata/audio assessments and independent CMA identity confidence | Required facts must be resolved before accepted publication; incomplete/ambiguous sources enter resolution/review rather than invented placeholders. A high score cannot bypass validation. |
 | D32 | Use independent, versioned integer evidence masks and deterministic quality scoring | Masks represent facts, not numerical priority; actual weights and improvement thresholds require calibration. Identity and deletion authority never come from MQS alone. |
-| D33 | One interactive session lifetime policy: 15-minute token rotation, 30-day absolute family with independent authentication freshness | Bootstrap, magic link, passkey, Google and recovery all issue the same lifetimes. Rotation or refresh never extends freshness; only a genuine authentication or verified step-up advances it. Device grants issue automation credentials (30 days), not interactive families. |
+| D33 | One interactive session lifetime policy: 15-minute access window and 90-day absolute refresh family with independent authentication freshness | The accepted policy is [ADR-0017](../../design/ADR/0017-session-refresh.md): a 15-minute access window and a 90-day family absolute expiry. The earlier 30-day absolute figure in this register was superseded by that accepted decision; it is not current policy. Bootstrap, magic link, passkey, Google and recovery all issue the same lifetimes. Rotation or refresh never extends freshness; only a genuine authentication or verified step-up advances it. Device grants issue automation credentials (30 days), not interactive families. |
 | D34 | Least-privilege automation delegation bounded by account authority | A credential's scopes are its ceiling, set when issued or when a device grant is approved. Administrative scopes (operations, reporting, catalog admin, providers) can only be delegated while the account holds the matching capability; effective authority is the intersection of scopes and current capabilities, so revocation applies immediately. Device approval is bound to the reviewed client and exact scope set. |
-| D33 | Reconcile metadata, audio and memberships independently for equivalent Tracks | Preserve validated/locked metadata and stable Track identity; select preferred audio with verified lineage/quality evidence and avoid lossy re-encoding of existing MP3. Ties/uncertainty retain incumbent or review. |
-| D34 | Melodee Catalog is a first-class metadata provider; MQS data is discoverable | Applicable validated local facts receive highest automated trust; manual locks win. Preserve compact source facts and the legacy C# field inventory in normalized ownership, expose quality through API/MQL/CLI/Admin. |
+| D39 | Reconcile metadata, audio and memberships independently for equivalent Tracks | Preserve validated/locked metadata and stable Track identity; select preferred audio with verified lineage/quality evidence and avoid lossy re-encoding of existing MP3. Ties/uncertainty retain incumbent or review. |
+| D40 | Melodee Catalog is a first-class metadata provider; MQS data is discoverable | Applicable validated local facts receive highest automated trust; manual locks win. Preserve compact source facts and the legacy C# field inventory in normalized ownership, expose quality through API/MQL/CLI/Admin. |
 | D35 | Statistics and Reporting is designed into every applicable subsystem from inception | Capture meaningful committed outcomes and necessary time/identity/coverage facts before real ingestion and playback; reporting is not reconstructed from logs. |
 | D36 | Separate canonical facts, historical aggregates, live metrics and external logs | Bounded retention, replay-safe aggregation, no per-request permanent telemetry, no database binary objects and no mandatory external collector. |
 | D37 | Reporting is a first-class authorized ecosystem capability | Catalog growth, ingestion, CMA/MQS/AIR, listening/Charts, storage, provider and operational metrics through API, CLI and Admin; preserve privacy, define units/coverage, qualify overhead and protect playback. |
-| D38 | Establish `melodee-api` `1.0.0` as the first official API and application release baseline; use Semantic Versioning for the API and `YYYY.M.PATCH` Calendar Versioning for the CLI, Auth UI, Admin UI, Android app and MeloAmp | API releases use `MAJOR.MINOR.PATCH`, preserve `/api/v1`, and reserve MAJOR for breaking contract changes. Applications version from their actual release month, declare API contract/capability compatibility separately, keep Android `versionCode` independent and monotonic, and preserve published upgrade identity. Development-era contract revisions through `1.8.0` remain historical engineering evidence, not supported public API versions. See [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md). |
+| D38 | Establish `melodee-api` `1.0.0` as the first official API and application release baseline; use Semantic Versioning for the API and `YYYY.M.PATCH` Calendar Versioning for the CLI, Auth UI, Admin UI, Android app and MeloAmp | API releases use `MAJOR.MINOR.PATCH`, preserve `/api/v1`, and reserve MAJOR for breaking contract changes. Applications version from their actual release month, declare API contract/capability compatibility separately, keep Android `versionCode` independent and monotonic, and preserve published upgrade identity. Development-era contract revisions through `1.8.0` remain historical engineering evidence, not supported public API versions. See [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md). |
 
 ## Proposed Dynamic Playlist implementation decisions (2026-12-05)
 
 The Dynamic Playlist implementation proposals filed on 2026-12-05 are
 **not accepted decisions** and do not amend the register above until owner
-acceptance. The fixed candidate choices are in API ADRs
-[0014](../../design/adr/api/0014-dynamic-playlist-definitions-and-authority.md)
+acceptance. The fixed candidate choices are in canonical ADRs
+[ADR-0020](../../design/ADR/0020-dynamic-playlist-definitions-and-authority.md)
 (definition/lifecycle/authority),
-[0015](../../design/adr/api/0015-bounded-dynamic-playlist-evaluations.md)
+[ADR-0021](../../design/ADR/0021-bounded-dynamic-playlist-evaluations.md)
 (evaluation sessions),
-[0016](../../design/adr/api/0016-community-rating-membership.md)
+[ADR-0022](../../design/ADR/0022-community-rating-membership.md)
 (community privacy), and
-[0017](../../design/adr/api/0017-dynamic-playlist-interchange.md)
+[ADR-0023](../../design/ADR/0023-dynamic-playlist-interchange.md)
 (interchange). The
 [phase plan](../../design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md)
 records implementation dependencies and tests. No runtime behavior changed
@@ -79,7 +89,7 @@ when these proposals were documented.
 | Calling the current conversion profile 320 VBR | Corrected to the explicit CBR profile in D17 |
 | Putting Webhooks in Core | Superseded by the final notification decision: backlog |
 | Making load testing part of ordinary unit-test execution | Rejected; independent suite and release qualification |
-| Ranking a raw evidence mask as a score or treating a higher MQS as proof of duplicate identity | Rejected by D31–D34; versioned scores and independent CMA evidence govern different decisions |
+| Ranking a raw evidence mask as a score or treating a higher MQS as proof of duplicate identity | Rejected by D31–D32 and D39–D40; versioned scores and independent CMA evidence govern different decisions |
 | Selecting one whole input as winner for both metadata and audio | Rejected; independently reconcile valid fields, memberships and preferred media |
 | Adding statistics after collecting real content or logging every request in PostgreSQL | Rejected by D35–D37; source capture with bounded facts, summaries and separate metrics/logs |
 | Treating examples of MQL JSON, IDs, commands, timers, or thresholds as final API contracts | Examples inform intent; exact contracts and measurable budgets are validated before implementation |

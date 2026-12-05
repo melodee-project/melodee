@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased — ADR governance migration (2026-12-05)
+
+Documentation and governance change only; no application behavior, API contract,
+stored data or deployment change. The owner instruction is recorded in
+`design/evidence/adr-migration/OWNER-DECISION.md`.
+
+- **Single flat repository.** All ADRs now live directly in the case-sensitive
+  `design/ADR/` directory. The former `design/adr/` tree and its `api/`, `cli/`
+  and `auth-ui/` subdirectories, plus their per-component indices, were removed.
+- **Global numbering.** Root `ADR-0001`–`ADR-0005` are preserved. `ADR-0006`
+  records the owner-directed flat-directory governance decision. Former
+  component records are `ADR-0007`–`ADR-0037` in one deterministic sequence
+  (`api`, then `cli`, then `auth-ui`; original component order within each).
+  The durable old-to-new mapping is in
+  `design/evidence/adr-migration/CROSSWALK.md` and `crosswalk.json`.
+- **Normalization without invented history.** Every record follows
+  `design/ADR/0000-template.md`. Decision substance and historical statuses were
+  preserved; recorded dates and approval provenance were preserved where present.
+  Unknown legacy metadata, including unrecorded proposal and acceptance dates, was
+  recorded as null and tracked, not fabricated. 118 unverified approval fields
+  across 26 records are tracked in
+  `design/evidence/adr-migration/legacy-exceptions.json` with an owner resolution
+  path. Unresolved proposals remain `Proposed`.
+- **Complete index and references.** `design/ADR/README.md` is the single
+  complete index and policy. Root and component `AGENTS.md`,
+  `api/design/DECISIONS.md`, active design/user documentation, website generated
+  component docs, the CLI gate script, `api/MANIFEST.sha256` and all active
+  relative links were repointed. Historical evidence retains its original
+  decision wording where links were not affected.
+- **Automated enforcement.** `scripts/adr.py` validates canonical location and
+  case, flat layout, identifiers, schema and sections, approval and lifecycle,
+  legacy exceptions, relationships and reciprocity, relative links, the index and
+  the root/component governance text; it can also check historical integrity
+  against a Git baseline. Positive and negative tests are in `tests/test_adr.py`.
+  The validator is integrated into `scripts/do-prechecks.py` and the distribution
+  CI workflow. It establishes structure and consistency, not semantic
+  correctness or the authenticity of claimed approvals; owner and independent
+  review remain required.
+- **Verification.** `python3 scripts/adr.py check` passes on the migrated tree;
+  `python3 -m unittest tests.test_adr` passes; the root quality gate and
+  distribution workflow include the check. No application behavior changed.
+
 ## Unreleased — outstanding data verification (2026-12-03)
 
 Committed on `work/audit-remediation-102`; not merged, pushed, published or

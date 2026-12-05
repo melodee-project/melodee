@@ -50,7 +50,7 @@ Current authorized work, implementation coverage and remaining qualification are
 | [09 MQS](design/architecture/09-mqs.md) | Required validation, evidence flags, deterministic quality, preferred audio and legacy field mapping |
 | [10 Statistics and reporting](design/architecture/10-statistics-and-reporting.md) | Metric definitions, source capture, replay safety, reporting, privacy and retention |
 
-The [architecture decision records](../design/adr/api/README.md) preserve rationale. The [reference analysis](design/evidence/REFERENCE-ANALYSIS.md) records what the supplied files establish and what they cannot establish. [Technical sources](design/SOURCES.md) identify the official protocol and provider references. The [document validation report](design/DOCUMENT-VALIDATION.md) records checks on this package; application behavior remains to be implemented and tested.
+The [architecture decision records](../design/ADR/README.md) preserve rationale. The [reference analysis](design/evidence/REFERENCE-ANALYSIS.md) records what the supplied files establish and what they cannot establish. [Technical sources](design/SOURCES.md) identify the official protocol and provider references. The [document validation report](design/DOCUMENT-VALIDATION.md) records checks on this package; application behavior remains to be implemented and tested.
 
 ## Implementation status
 
@@ -112,7 +112,7 @@ the API **1.1.0** remediation candidate for the 1.0.0 release baseline. It is no
 * administrative job and Storage Asset inventories, review-evidence detail and
   notification status; bounded Telegram delivery; session refresh with 15-minute
   access and 90-day family lifetime;
-* a browser/native session boundary (ADR 0009): browsers receive only `HttpOnly`
+* a browser/native session boundary (ADR-0015): browsers receive only `HttpOnly`
   cookies with CSRF protection, native clients keep opaque bearers; passkey
   discoverable sign-in and passkey recent-auth step-up; native Google sign-in
   through a one-time nonce; public authentication capability discovery; a local

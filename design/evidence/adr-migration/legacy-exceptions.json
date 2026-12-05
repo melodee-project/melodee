@@ -1,0 +1,308 @@
+{
+  "version": 1,
+  "generated": "2026-12-05",
+  "policy": "Legacy ADRs migrated on 2026-12-05. Missing approval metadata is not fabricated, and historical status is neither reapproved nor automatically demoted.",
+  "owner_resolution": "Each exception is resolved only by an owner-confirmed historical approval artifact or an owner decision recorded in a new ADR or durable decision log.",
+  "exceptions": [
+    {
+      "adr": "ADR-0001",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference"
+      ],
+      "reason": "Pre-consolidation distribution decision; the original acceptance date and approval evidence were not preserved. The record is Superseded and retained for history.",
+      "resolution": "The project owner confirms or supplies the historical acceptance evidence; populate the fields and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0007",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0008",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0009",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0010",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0011",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0012",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0013",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0014",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0015",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0016",
+      "missing": [
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration API ADR index reported an acceptance date but did not preserve the approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0017",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR did not preserve an acceptance date, approving authority or durable approval reference; the original creation date was also not recorded. The record remains Accepted as historically recorded.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0024",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0025",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0026",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0027",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0028",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0029",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0030",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0031",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0032",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0033",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0034",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0035",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0036",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    },
+    {
+      "adr": "ADR-0037",
+      "missing": [
+        "date_accepted",
+        "decision_authority",
+        "decision_reference",
+        "status_authority",
+        "status_reference"
+      ],
+      "reason": "The pre-migration component ADR recorded the status but did not preserve the acceptance date, approving authority or a durable approval reference.",
+      "resolution": "The project owner confirms or supplies the historical approval artifact; populate the missing field(s) and remove this exception in the same reviewed change."
+    }
+  ]
+}

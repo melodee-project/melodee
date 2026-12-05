@@ -31,7 +31,7 @@ surface is unchanged. The API repository has not tagged `1.0.1` (the only tag is
 `v1.0.0`, which peels to `f77dba9e…`), so the pin is the committed revision
 `0267c458`, not a tag. `1.0.1` remains numerically lower than the internal
 development-era revisions through `1.8.0`; that reset is intentional under
-ecosystem ADR 0010. This application adopted `1.0.1` explicitly, regenerated its
+ecosystem ADR-0016. This application adopted `1.0.1` explicitly, regenerated its
 bindings and re-ran the contract gate. Live re-qualification against `1.0.1` is
 pending because it is not published or production-qualified. The application does
 not select the highest visible version and has no permanent downgrade bypass.

@@ -142,7 +142,7 @@ python3 scripts/openapi_diff.py \
 
 ## 5. Versioning policy
 
-[ADR 0010](../../../../design/adr/api/0010-ecosystem-versioning.md) records decision D38:
+[ADR-0016](../../../../design/ADR/0016-ecosystem-versioning.md) records decision D38:
 
 - `melodee-api` uses Semantic Versioning from `1.0.0`; PATCH corrections, MINOR
   compatible additions, MAJOR breaking contract changes; `/api/v1` preserved.
@@ -232,7 +232,7 @@ There were no skipped checks and no warnings.
 ### Manifest
 
 `MANIFEST.sha256` was refreshed only for the intentional edits to `CHANGELOG.md`,
-`README.md`, `VERSION`, `design/DECISIONS.md`, `design/adr/README.md` and
+`README.md`, `VERSION`, `design/DECISIONS.md`, `design/ADR/README.md` and
 `docs/README.md`. No other design-package entry changed; the manifest check
 verified all 40 entries.
 

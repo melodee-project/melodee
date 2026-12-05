@@ -210,7 +210,7 @@ melodee completion bash
 | [ACCEPTANCE](https://github.com/melodee-project/melodee/blob/main/cli/design/ACCEPTANCE.md) | Observable success and failure cases |
 | [STATUS](https://github.com/melodee-project/melodee/blob/main/cli/design/STATUS.md) | Implementation, verification and qualification ledger |
 | [COMPLETION-AUDIT](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/COMPLETION-AUDIT.md) | Master C0–C7 completion audit |
-| [ADRs](https://github.com/melodee-project/melodee/blob/main/design/adr/cli/README.md) | Decisions and rationale |
+| [ADRs](https://github.com/melodee-project/melodee/blob/main/design/ADR/README.md) | Decisions and rationale |
 | [OpenAPI provenance](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md) | Pinned 1.1.0 candidate artifact, digest and refresh policy |
 | [API contract summary](https://github.com/melodee-project/melodee/blob/main/cli/contracts/api-v1.observed.md) | Operations, authentication boundary, wire conventions |
 | [Legacy schema-1 dossier](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/LEGACY-SCHEMA-1.md) | Redacted observed export format |

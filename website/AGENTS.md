@@ -19,6 +19,13 @@ These instructions supplement (never supersede) root repository rules. Scope: we
 
 ## Non-negotiable
 
+- Inherit the root architectural governance: read the authoritative
+  [ADR policy and complete index](../design/ADR/README.md) and the relevant
+  records before changing architecture-affecting website or documentation
+  content. Never create an ADR directory, component index or parallel numbering
+  scheme under `website/`; record any required decision directly in the single
+  flat `design/ADR/` directory through the root workflow.
+
 - Respect existing `docs/` user-facing vs `design/` engineering/evidence convention. Do not publish `design/` automatically, secrets, real media metadata, credentials, local diagnostics, or unreleased private configuration.
 - The official circular logo is `static/img/melodee-badge-original.webp`, supplied by the owner. Preserve its exact seven-bar shape, orientation, palette and ring. Do not generate a substitute equalizer, invert bar heights or alter the badge. Scaling for display is allowed. No unrelated design systems or theme rebrands.
 - `versions.lock.json` and `VERSION` are authoritative for displayed distribution metadata. API, CLI and UI releases remain independently versioned. A source version, digest declaration, tag or successful synthetic test alone does not establish supported installation.

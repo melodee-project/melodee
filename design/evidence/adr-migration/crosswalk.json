@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "migration_date": "2026-12-05",
+  "baseline_ref": "HEAD",
+  "baseline_commit": "2af786a3cdea36a5f7bf67243b7795d327194531",
+  "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006.",
+  "numbering_rule": "Preserve root ADR-0001 through ADR-0005; allocate ADR-0006 to the owner-directed flat-directory governance decision; migrate component records in repository component order api, cli, auth-ui, then by original component number.",
+  "records": [
+    {
+      "old_id": "root/0001",
+      "new_id": "ADR-0001",
+      "old_path": "design/adr/0001-distribution.md",
+      "new_path": "design/ADR/0001-distribution.md",
+      "baseline_sha256": "cf6aa6d5ba30f2fbe44dd5d31502f458646d44502784159f5d0f35a3b71d48fb",
+      "migrated_sha256": "db8e6b22c00775ce14d37f526b4e758581b5240535f9ca75b2bdb9e8ca5e10e2",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "root/0002",
+      "new_id": "ADR-0002",
+      "old_path": "design/adr/0002-origin-and-storage.md",
+      "new_path": "design/ADR/0002-origin-and-storage.md",
+      "baseline_sha256": "8393c1d26f7915c8b5192838fc9e03e6446b30fbbd4d2843eea80e5483da21b4",
+      "migrated_sha256": "102ec393fe25e93c53bb77c50bc597504d004f5410539afff77a9d12ab2cff48",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "root/0003",
+      "new_id": "ADR-0003",
+      "old_path": "design/adr/0003-single-repository-consolidation.md",
+      "new_path": "design/ADR/0003-single-repository-consolidation.md",
+      "baseline_sha256": "15986b95df24bf9b52454207e091f0facce67fb956ad35a3db690459f5cf2115",
+      "migrated_sha256": "85c377263fe2d6218c1ab049889c971d9139cdd08f72bfeaa1fbd9904ec5fd1b",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "root/0004",
+      "new_id": "ADR-0004",
+      "old_path": "design/adr/0004-automatic-ingest.md",
+      "new_path": "design/ADR/0004-automatic-ingest.md",
+      "baseline_sha256": "da7f18bea0ffbb14c8291584cf046988f68c0e84dde3cabccbb9495989a3f839",
+      "migrated_sha256": "ba01aa9a9555bec7a26083426dfce68ca031f378819f7208d173f0ea9e2bfe1a",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "root/0005",
+      "new_id": "ADR-0005",
+      "old_path": "design/adr/0005-dynamic-playlist-management.md",
+      "new_path": "design/ADR/0005-dynamic-playlist-management.md",
+      "baseline_sha256": "ec1326f75f2636e8309eb420941f2456114d797caf640250aa2557cc8c271823",
+      "migrated_sha256": "1e1d47a336f4a8fb57c1760574a3223ad3685a50907a3f40597312079abb49a4",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0001",
+      "new_id": "ADR-0007",
+      "old_path": "design/adr/api/0001-canonical-catalog.md",
+      "new_path": "design/ADR/0007-canonical-catalog.md",
+      "baseline_sha256": "78b9ae870bdb482264e4c07a77084ff2724666bf4a6f99216deee3b4f8fdb11f",
+      "migrated_sha256": "b572d6d01591c039abe1b21b66c598f7eed0e9ccd92281c1235b134283454046",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0002",
+      "new_id": "ADR-0008",
+      "old_path": "design/adr/api/0002-headless-services-and-storage-boundary.md",
+      "new_path": "design/ADR/0008-headless-services-and-storage-boundary.md",
+      "baseline_sha256": "d54e53574f063f4f29b195b13180967d915a51c44ff6815855d2a97fae467e75",
+      "migrated_sha256": "0869359b0d2a80d552430ea3bc8e85af88be57eda998ebd96833b2c65da0cccc",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0003",
+      "new_id": "ADR-0009",
+      "old_path": "design/adr/api/0003-storage-and-ingestion.md",
+      "new_path": "design/ADR/0009-storage-and-ingestion.md",
+      "baseline_sha256": "96cf5e9302d3f9e35ccde907163b903be12be117b6c913ac10fd6160481336f0",
+      "migrated_sha256": "74d9b353a2f3f420f8c03353cfcfe649a578fd17348ae56cb0c4705aadc883c0",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0004",
+      "new_id": "ADR-0010",
+      "old_path": "design/adr/api/0004-native-authentication.md",
+      "new_path": "design/ADR/0010-native-authentication.md",
+      "baseline_sha256": "7d9f0e4f42046328c618d2541718d4731d89fd13c52e2f1be699f43a2023b237",
+      "migrated_sha256": "3c884dc6503de68e4235bc264940f7fb14bfa75f48bb480d572a709a9434a2c6",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0005",
+      "new_id": "ADR-0011",
+      "old_path": "design/adr/api/0005-query-and-user-state.md",
+      "new_path": "design/ADR/0011-query-and-user-state.md",
+      "baseline_sha256": "8a078bca87d31b8a22e5507fef3e0a5eba10cbfc3ae85a672cdf5132c403c1b9",
+      "migrated_sha256": "f82da3545d214ad067e71cd1c710704b234a03a99ce169c93b430846d932d5b7",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0006",
+      "new_id": "ADR-0012",
+      "old_path": "design/adr/api/0006-operations-and-delivery.md",
+      "new_path": "design/ADR/0012-operations-and-delivery.md",
+      "baseline_sha256": "6f4972afbfcaba9fe061966e9110bf85be00da19c4e9b49408c793b878842862",
+      "migrated_sha256": "53a4d5303cb88ee66054aa3e6a1f8a237f8bcf64c58b6382eef5a7d6070a037a",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0007",
+      "new_id": "ADR-0013",
+      "old_path": "design/adr/api/0007-quality-assessment.md",
+      "new_path": "design/ADR/0013-quality-assessment.md",
+      "baseline_sha256": "3ad88861b16d1c3c70320c756743dbc339743c7afc878e2200bd68d726999763",
+      "migrated_sha256": "77749411f19f86483bf10323a7f0392b6b0d3c1a05fd2f21c12ea23ccfa0d4b9",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0008",
+      "new_id": "ADR-0014",
+      "old_path": "design/adr/api/0008-reporting-by-design.md",
+      "new_path": "design/ADR/0014-reporting-by-design.md",
+      "baseline_sha256": "8e36edb2e6e63b6d38d65a694f099f8368b5333e733945c81d8ba6cdacc5a19e",
+      "migrated_sha256": "53dfe094b7cef0a49c6b4e5b2b90eec5208c9a0e1bf7b34b66d2ee92c9bb4583",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0009",
+      "new_id": "ADR-0015",
+      "old_path": "design/adr/api/0009-browser-session-boundary.md",
+      "new_path": "design/ADR/0015-browser-session-boundary.md",
+      "baseline_sha256": "c2d828bcaf550565370ad668fa71b12e3056b0dcc6cb516f0d3aa6bff2c7708c",
+      "migrated_sha256": "74866713696be9dfff9c516379f6e8727ae63be3e4b20053bbf9766de1a5b498",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0010",
+      "new_id": "ADR-0016",
+      "old_path": "design/adr/api/0010-ecosystem-versioning.md",
+      "new_path": "design/ADR/0016-ecosystem-versioning.md",
+      "baseline_sha256": "6cda1e9185e22950b73f3ba425e880e00d37178ad0d5f9dd139b4cff4363cfb0",
+      "migrated_sha256": "a2232de621efbd80a96c2c1bfee9d4db232a9b84c844e04c53f0eb467c3b7c22",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0011",
+      "new_id": "ADR-0017",
+      "old_path": "design/adr/api/0011-session-refresh.md",
+      "new_path": "design/ADR/0017-session-refresh.md",
+      "baseline_sha256": "eef09dedeaa3ed6699508fa19cefcee6efd3d0f76b6ca30d32b61b9d0f03c646",
+      "migrated_sha256": "ef6b12ca2e527e063f4aa5399d5e874fe1e1f4165c6359929ecb9ac168bb10b7",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0012",
+      "new_id": "ADR-0018",
+      "old_path": "design/adr/api/0012-ingestion-pipeline-as-built.md",
+      "new_path": "design/ADR/0018-ingestion-pipeline-as-built.md",
+      "baseline_sha256": "ed61cc2e34a86ea77627015e28595921fd86edee34d65c566ba1673b254cb0bf",
+      "migrated_sha256": "b863879a4d22ab181b5b752b02e561fbe666bf8eee61fa84a45d9416def20424",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0013",
+      "new_id": "ADR-0019",
+      "old_path": "design/adr/api/0013-mql-engine-as-built.md",
+      "new_path": "design/ADR/0019-mql-engine-as-built.md",
+      "baseline_sha256": "334379e8d1a5b2fe5a987252beeecaf8dc66ff23ed123c31708f8b9131a2eda2",
+      "migrated_sha256": "6deefac7eeac24e1a34c9be5ce30cd23b9315d718ed87ee3c61566faaa4462ee",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0014",
+      "new_id": "ADR-0020",
+      "old_path": "design/adr/api/0014-dynamic-playlist-definitions-and-authority.md",
+      "new_path": "design/ADR/0020-dynamic-playlist-definitions-and-authority.md",
+      "baseline_sha256": "3e5c2b27f89cd76e65295b04965aa01fe1b78a6aa4614126c18cfae7364e5266",
+      "migrated_sha256": "d1f9030ced42ff5f70f042346439e48d128a96bb7fea388d963962b368f0b762",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0015",
+      "new_id": "ADR-0021",
+      "old_path": "design/adr/api/0015-bounded-dynamic-playlist-evaluations.md",
+      "new_path": "design/ADR/0021-bounded-dynamic-playlist-evaluations.md",
+      "baseline_sha256": "614442183661ba57d219d7d4802971c6417f0aaf5d821f19f880a5106d9e4182",
+      "migrated_sha256": "d35babcf1e0e5475c04e7e194feccdf768e02dd26c8cca490903fa9cf35aec9a",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0016",
+      "new_id": "ADR-0022",
+      "old_path": "design/adr/api/0016-community-rating-membership.md",
+      "new_path": "design/ADR/0022-community-rating-membership.md",
+      "baseline_sha256": "7e23a583c8437250cd4b17ae7781bcbbd0daca258bdabbf94ae6b4134800ec02",
+      "migrated_sha256": "c8367ef2000e468e86d0530803fc4ebd8aa415cfb1cfb4134d3d1fedf01ecd90",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "api/0017",
+      "new_id": "ADR-0023",
+      "old_path": "design/adr/api/0017-dynamic-playlist-interchange.md",
+      "new_path": "design/ADR/0023-dynamic-playlist-interchange.md",
+      "baseline_sha256": "5d01d8bf1b49908aa4ac7dce0d5c30e647a5580dfdc7ae924126662964be89fe",
+      "migrated_sha256": "244181591eb18ddde1611731708400b7b02ae2d2438218c599285842901e2c75",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0001",
+      "new_id": "ADR-0024",
+      "old_path": "design/adr/cli/0001-api-only.md",
+      "new_path": "design/ADR/0024-api-only.md",
+      "baseline_sha256": "0a2673ce282974bec5583a4a1d43c91996c75e0dc645104a762bd0b4c500c677",
+      "migrated_sha256": "f0e2fc3be85af0b850399848da45a167469e485d8d24a8d8580588d403fcd673",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0002",
+      "new_id": "ADR-0025",
+      "old_path": "design/adr/cli/0002-contract-first.md",
+      "new_path": "design/ADR/0025-contract-first.md",
+      "baseline_sha256": "57c906ca882bf7f0df7f377c4b61a127d843ad873ce821b7a837abbb2ebe93c7",
+      "migrated_sha256": "382cc97de3f090661e2b46f09483979bad0a97d23c253d7cc2bffd0f7051a032",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0003",
+      "new_id": "ADR-0026",
+      "old_path": "design/adr/cli/0003-security-and-portability.md",
+      "new_path": "design/ADR/0026-security-and-portability.md",
+      "baseline_sha256": "3e49f28095706c883ecb44454fb07aacf597a470c9d51e5a4873547e9cb1877a",
+      "migrated_sha256": "3b72e24367785caf5aa1a33220715e745d6eb074b4afc4851ed12689c126cb0e",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0004",
+      "new_id": "ADR-0027",
+      "old_path": "design/adr/cli/0004-native-cli.md",
+      "new_path": "design/ADR/0027-native-cli.md",
+      "baseline_sha256": "a072ddd7d2c837aff988b7bd30325d7e6cb0b00d38aca9923c62e06cdb21cd70",
+      "migrated_sha256": "63a506138c696cbb885ebf30883c4961e6047243dd94b0c9016453e9c95be93f",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0005",
+      "new_id": "ADR-0028",
+      "old_path": "design/adr/cli/0005-legacy-schema-verification.md",
+      "new_path": "design/ADR/0028-legacy-schema-verification.md",
+      "baseline_sha256": "b8d3b45b6d045b9115670c00c5cf2426ea0f294a8e50d5624ce39c372d5a482b",
+      "migrated_sha256": "174fd82f86f73cb89dc16a58104aacbd6dcdfb543510b5b1311dbdb2d6c45068",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0006",
+      "new_id": "ADR-0029",
+      "old_path": "design/adr/cli/0006-openapi-client.md",
+      "new_path": "design/ADR/0029-openapi-client.md",
+      "baseline_sha256": "afbdb1f254679f955920f603011cbe5e2b5b83126503c471e41d2904bac92050",
+      "migrated_sha256": "d7aa6a9dfa03a9756f256e7468486b69cb0fb7a7a397461b34b9d858d2d3f13a",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0007",
+      "new_id": "ADR-0030",
+      "old_path": "design/adr/cli/0007-device-auth-and-credential-store.md",
+      "new_path": "design/ADR/0030-device-auth-and-credential-store.md",
+      "baseline_sha256": "0ded212d38844b67797c89c77f98fc4c0ba62324c520cfc9832b1a6a5fcdc233",
+      "migrated_sha256": "a54d08302e55017995b06c8588bcac4bc0616537a45e1511380f7d87cfb593b7",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "cli/0008",
+      "new_id": "ADR-0031",
+      "old_path": "design/adr/cli/0008-generated-operation-catalog.md",
+      "new_path": "design/ADR/0031-generated-operation-catalog.md",
+      "baseline_sha256": "ab6fa7a4b4fcb2c09a7e1335d65ce5216430d9e1342b83438e7c3fc75d17bbba",
+      "migrated_sha256": "6c05fe5ba982ffba430352cf8e3857abe96512e1364224cf6327832070d0ceac",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "auth-ui/0001",
+      "new_id": "ADR-0032",
+      "old_path": "design/adr/auth-ui/0001-boundary.md",
+      "new_path": "design/ADR/0032-boundary.md",
+      "baseline_sha256": "8a06283c544235a3fc9b34e999f5f8a08633ff24b1046992db67951e3c11dd9e",
+      "migrated_sha256": "1d89349cb8c9f574fd36eda2d845b0a5230f00585d640749120034f61e0d5bfa",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "auth-ui/0002",
+      "new_id": "ADR-0033",
+      "old_path": "design/adr/auth-ui/0002-web-stack.md",
+      "new_path": "design/ADR/0033-web-stack.md",
+      "baseline_sha256": "dedcb1f647e454da5dadefb5c522ae9afa8b1f0b90d3a1a6192456da4abf0f5f",
+      "migrated_sha256": "aa02dd8672dd2227a2fd8d62c7dbceb2727d728c3518586b9e7e3d0d8a295d7c",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "auth-ui/0003",
+      "new_id": "ADR-0034",
+      "old_path": "design/adr/auth-ui/0003-browser-security.md",
+      "new_path": "design/ADR/0034-browser-security.md",
+      "baseline_sha256": "e2e51bb2010d243c896f7b20143852d115d9deb32726be37a85aab95a65bf94d",
+      "migrated_sha256": "eaa69e0a3b0fe59674c7a11d992a52be1b1c407dedf51ca17b78cc00c4606751",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "auth-ui/0004",
+      "new_id": "ADR-0035",
+      "old_path": "design/adr/auth-ui/0004-contract-verification.md",
+      "new_path": "design/ADR/0035-contract-verification.md",
+      "baseline_sha256": "7f3010986a8b0fbe396a77da64ede737fb97f05f9b15449219368bc79ce9d466",
+      "migrated_sha256": "e5d88a20013ee7d78cfa7778e15442b125f1c571eaa414cbe6531e6913a21fab",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "auth-ui/0005",
+      "new_id": "ADR-0036",
+      "old_path": "design/adr/auth-ui/0005-passkey-browser-boundary.md",
+      "new_path": "design/ADR/0036-passkey-browser-boundary.md",
+      "baseline_sha256": "a7756b5592d201b28aedc6453eadd787641761485052551d2e8fca7976396395",
+      "migrated_sha256": "4098e6ee01f733f5a62aa04606f023b9fe31e710e757b630df5a7e94fd1f25ca",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": "auth-ui/0006",
+      "new_id": "ADR-0037",
+      "old_path": "design/adr/auth-ui/0006-release-versioning.md",
+      "new_path": "design/ADR/0037-release-versioning.md",
+      "baseline_sha256": "ff2a00dcbb18de50af7c4adf6470035ca709ca3cb8a3fe25f5abe32318ad8446",
+      "migrated_sha256": "940e03e28130eb96a6be3468b432027125534b292aa0c81c715b6ab3f441fa17",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    },
+    {
+      "old_id": null,
+      "new_id": "ADR-0006",
+      "old_path": null,
+      "new_path": "design/ADR/0006-flat-adr-directory-governance.md",
+      "baseline_sha256": null,
+      "migrated_sha256": "b480c64132664925f3fc67cbff84a57a8ca4ee09c025b58ea1010e9efe83238e",
+      "authorized": true,
+      "authorization": "Owner instruction for the architectural governance remediation, 2026-12-05; see design/evidence/adr-migration/OWNER-DECISION.md and ADR-0006."
+    }
+  ]
+}

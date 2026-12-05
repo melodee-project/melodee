@@ -47,7 +47,7 @@ bounded playback-authorization window reported as `playbackExpiresAtMillis`. A r
 `contracts/openapi/README.md`, `contracts/api-v1.observed.md`, the generated
 operation/scope catalog, and rerun unit + live tests. See
 [contract boundary](../contracts/README.md) and
-[ADR 0006](../../design/adr/cli/0006-openapi-client.md).
+[ADR-0029](../../design/ADR/0029-openapi-client.md).
 
 ## Real-service C3/C4/C5/C6 qualification
 

@@ -283,9 +283,25 @@ def unit_test_suite() -> int:
     return 0
 
 
+def adr_governance() -> int:
+    """Validate the canonical ADR repository; optional Git baseline in CI.
+
+    ADR compliance is a mandatory governance gate, not optional documentation
+    tooling. ``ADR_BASELINE_REF`` (set by the distribution workflow) additionally
+    enforces historical integrity against the target branch.
+    """
+    command = [sys.executable, str(ROOT / "scripts/adr.py"), "check"]
+    baseline = os.environ.get("ADR_BASELINE_REF", "").strip()
+    if baseline:
+        command.extend(["--baseline-ref", baseline])
+    return run_captured("ADR governance", command)
+
+
 def root_checks(args: argparse.Namespace) -> int:
     system.read_lock()
     if unit_test_suite() != 0:
+        return 1
+    if adr_governance() != 0:
         return 1
     if lint_checks() != 0:
         return 1

@@ -15,7 +15,7 @@ Complete and verify A0–A3 in `design/IMPLEMENTATION.md`: transform the committ
 
 ## Inputs and constraints
 
-Read `AGENTS.md`, all design docs/ADRs and upstream API design/ADR 0004, current OpenAPI and CLI C4 evidence. Inspect `git status`, HEAD and package lock. Current observed baseline Auth UI `b5ba2d28…`, API `185adb679…` contract 1.6.0, CLI evidence 1.5.4; re-resolve actual current commits and contract before implementation. Preserve existing code and owner edits. No new auth server or database. API owns identity/grants and access control. Same-origin secure cookies, no secret persistence, no auto-consumption or auto-approval. No production data, credentials, public exposure, deployment, or unauthorized sibling edits. Use official logo if available; otherwise neutral branded text, mark asset dependency. Do not assume a license from another repo.
+Read `AGENTS.md`, all design docs/ADRs and upstream API design/ADR-0010, current OpenAPI and CLI C4 evidence. Inspect `git status`, HEAD and package lock. Current observed baseline Auth UI `b5ba2d28…`, API `185adb679…` contract 1.6.0, CLI evidence 1.5.4; re-resolve actual current commits and contract before implementation. Preserve existing code and owner edits. No new auth server or database. API owns identity/grants and access control. Same-origin secure cookies, no secret persistence, no auto-consumption or auto-approval. No production data, credentials, public exposure, deployment, or unauthorized sibling edits. Use official logo if available; otherwise neutral branded text, mark asset dependency. Do not assume a license from another repo.
 
 ## Required work
 

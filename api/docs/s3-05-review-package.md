@@ -88,5 +88,5 @@ grant cannot be revoked; a non-capability session is `403` on admin accounts.
 
 Independent verification of deployed reverse-proxy header handling, Trusted
 Proxy configuration, HTTPS/HSTS behaviour, and the residual risks listed in
-ADR 0009. Self-review is not independent review; production exposure remains
+ADR-0015. Self-review is not independent review; production exposure remains
 unapproved.

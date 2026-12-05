@@ -1,6 +1,6 @@
 # Melodee contributor and coding agent instructions
 
-Read [the design baseline](README.md), [decisions](design/DECISIONS.md), the [API ADR index](../design/adr/api/README.md), the root [distribution ADR index](../design/adr/README.md), and the relevant architecture document before implementing changes. Name the governing ADRs in the work report for any change that touches a governed area. Preserve the current user's instructions. This file governs implementation and verification of the API component in `api/` of the consolidated `melodee-project/melodee` repository; it does not grant permission to commit, push, publish, deploy, or modify other components or production systems.
+Read [the design baseline](README.md), [decisions](design/DECISIONS.md), the authoritative [ADR policy and complete index](../design/ADR/README.md), the [mandatory ADR template](../design/ADR/0000-template.md), and the relevant architecture document before implementing changes. Name the governing ADRs in the work report for any change that touches a governed area. This component inherits the root ADR policy without weakening it and never keeps its own ADR directory. Preserve the current user's instructions. This file governs implementation and verification of the API component in `api/` of the consolidated `melodee-project/melodee` repository; it does not grant permission to commit, push, publish, deploy, or modify other components or production systems.
 
 **Before any commit or reporting any work as complete, run `python3 scripts/do-prechecks.py` and quote its actual verdict.** Work is not done until the complete, unfiltered gate exits 0 with zero failures and all checks required by the change have passed — see [Definition of done](#definition-of-done--the-pre-commit-gate). A fast or filtered pass is not completion evidence.
 
@@ -77,7 +77,7 @@ change the agreed product architecture to resolve a workflow discrepancy.
 
 **Never store binary objects in any Melodee database. No exceptions.** This includes audio, images, thumbnails, uploads, attachments, compressed payloads, binary cache data, database large objects, and binary objects encoded into text or JSON. Database columns contain metadata, relationships, semantic scalar values, and references to files. Binary objects are managed through the storage boundary.
 
-Do not add a special-case exemption for authentication, fingerprints, provider payloads, or tests. Resolve serialization and ownership within this constraint. Review migrations both for binary column types and for disguised object payloads. See [ADR 0002](../design/adr/api/0002-headless-services-and-storage-boundary.md).
+Do not add a special-case exemption for authentication, fingerprints, provider payloads, or tests. Resolve serialization and ownership within this constraint. Review migrations both for binary column types and for disguised object payloads. See [ADR-0008](../design/ADR/0008-headless-services-and-storage-boundary.md).
 
 ## Architecture and implementation
 
@@ -320,13 +320,16 @@ without new changes. Never place a 600,000-Track load test inside the default
 unit-test command. See [acceptance](design/ACCEPTANCE.md) and
 [implementation](design/IMPLEMENTATION.md).
 
-Use `design/` for engineering decisions and plans. API-internal decisions that
-meet the root `AGENTS.md` ADR criteria (architectural boundaries,
-contract-affecting or versioning choices, supersessions, direction changes) are
-recorded as the next free number in `../design/adr/api/` and indexed in its
-`README.md` in the same change; distribution-level decisions go to the top
-level of `../design/adr/` instead. This component's `design/` tree never holds
-ADRs. Never duplicate or silently renumber a record number.
+Use `design/` for engineering decisions and plans. Every ADR, including an
+API-internal decision that meets the root `AGENTS.md` criteria (architectural
+boundaries, contract-affecting or versioning choices, supersessions, direction
+changes), is recorded directly in the single flat `../design/ADR/` directory with
+the next global identifier and is added to the single index in
+`../design/ADR/README.md` in the same change. This component never creates an ADR
+subdirectory, never keeps a component index, and never restarts numbering.
+Never duplicate or silently renumber a record. Follow
+`../design/ADR/0000-template.md` and the policy in
+`../design/ADR/README.md`.
 Use `docs/` for accurate instructions for working features. Proposed command examples must remain labelled
 until implemented and verified.
 

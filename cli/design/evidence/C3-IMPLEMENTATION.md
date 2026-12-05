@@ -27,7 +27,7 @@ and test-credential documentation were then reconciled before code was added.
 - `server health`, `server status`, `server capabilities`, extended `doctor`.
 - `search QUERY`, `artist list`, `release list|show`, `track list|show`,
   `favorite list|show|add|remove`.
-- Handwritten typed DTOs/transport (ADR 0006), same-major version negotiation,
+- Handwritten typed DTOs/transport (ADR-0029), same-major version negotiation,
   additive-field tolerance, bounded paging, structured server errors preserving
   code/status/`X-Request-Id`.
 - Bearer token from `MELODEE_AUTOMATION_TOKEN` or private `--token-file`; rejected

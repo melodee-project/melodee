@@ -31,7 +31,7 @@ melodee/
 - `README.md` is the policy and complete index. `0000-template.md` is the mandatory template, not an architectural decision. Identifier `0000` is reserved permanently.
 - Scope, affected components, categories and relationships belong in ADR metadata, not in filesystem paths.
 - Component specifications, PRDs, plans, technical design documents and evidence MAY remain in their appropriate `design/` directories. They MUST link to canonical ADRs rather than establish competing architectural decisions. User-facing documentation belongs under `docs/`.
-- Existing historical evidence and test fixtures containing ADR snapshots MUST NOT be treated as active decision records. Preserve necessary evidence without creating another authoritative ADR directory; any necessary noncanonical fixture representation must be explicitly identified and narrowly allowlisted by validation.
+- Existing historical evidence and test fixtures containing ADR snapshots MUST NOT be treated as active decision records. Preserve necessary evidence without creating another authoritative ADR directory; any necessary noncanonical fixture representation must be explicitly identified and narrowly allowlisted by validation. The local validator excludes the gitignored `dev/qualification/` snapshots and `auth-ui/tests/integration/.state/` test state through the ignored-directory scan and the explicit `HISTORICAL_FIXTURE_PREFIXES` allowlist in `scripts/adr.py`; these are evidence, not authoritative records.
 
 | Repository-relative path | Result |
 |---|---|
@@ -171,7 +171,7 @@ When a load-bearing architectural area lacks a recorded decision, document the a
 - Do not claim reconstructed rationale is historical owner intent. Do not infer approval from a passing test or from code existing on `main`.
 - Where observed behavior conflicts with approved requirements or Accepted ADRs, report it as a discrepancy, not a replacement decision.
 
-The previous index identifies two as-built records to preserve and reconcile during migration: legacy API ADR 0012 (ingestion pipeline, `0012-ingestion-pipeline-as-built.md`) and legacy API ADR 0013 (MQL engine, `0013-mql-engine-as-built.md`). Their final global identifiers must come from the actual migration inventory.
+The previous index identifies two as-built records to preserve and reconcile during migration: legacy API ADR 0012 (ingestion pipeline) and legacy API ADR 0013 (MQL engine). Their global identifiers are [ADR-0018](0018-ingestion-pipeline-as-built.md) and [ADR-0019](0019-mql-engine-as-built.md); both remain `Proposed` pending owner confirmation. Their legacy identifiers are preserved in `legacy_ids` and the migration crosswalk.
 
 ## 9. Architectural verification and automated enforcement
 
@@ -194,33 +194,105 @@ ADR compliance is a required repository quality gate, not an optional documentat
 
 New validators MUST include positive and negative tests, including nested folders, incorrect casing, duplicate IDs, invalid status, missing approval, broken references, stale index, forbidden status transition and substantive changes to Accepted records. Integrate with the existing quality gate rather than creating an optional parallel pipeline. Keep validation dependency-light and deterministic; reuse supported project tooling where practical.
 
+**Implemented enforcement.** [`scripts/adr.py`](../../scripts/adr.py) performs the deterministic checks in this section. The root gate [`scripts/do-prechecks.py`](../../scripts/do-prechecks.py) runs `python3 scripts/adr.py check`, and the distribution workflow additionally validates historical integrity with `--baseline-ref` against the target branch. [`tests/test_adr.py`](../../tests/test_adr.py) covers the required positive and negative cases, including the tracked legacy exceptions. `make adr-check` runs the check directly. A validator failure fails the gate; the validator's structure, schema, lifecycle, relationship, index and historical-integrity rules do not establish the semantic correctness of a decision or the authenticity of a claimed approval. The architectural impact assessment is required by the repository pull-request template; it is a human-review artifact, not a deterministic check, and this limitation is reported rather than claimed as automated enforcement.
+
+Historical integrity compares both decision-bearing prose and the lifecycle, approval and relationship metadata against the target baseline. A substantive post-migration change to an established record is accepted only with a reviewed entry in [`design/evidence/adr-governance/authorizations.json`](../evidence/adr-governance/authorizations.json) that names the ADR, the exact baseline and current file SHA-256 values, the authorizing authority and a durable authorization reference. An agent MUST NOT add an authorization entry for its own change; an entry requires owner or expressly delegated authority review. The validator cannot verify that the claimed authorization is authentic, so the authorizing review must. Legacy approval exceptions are restricted to the fixed migration set in `scripts/adr.py`; they cannot be extended to new records.
+
 Automated checks can establish structure, consistency and testable properties, not whether a natural-language decision is semantically correct or a claimed approval is genuine. Use the available trusted owner/reviewer approval mechanism and independent review for these matters. If those controls are unavailable, report the limitation and do not claim full enforcement. Required checks and protection settings must prevent unauthorized bypass where repository configuration supports them.
 
 For each Accepted ADR, identify specific verification evidence: tests, database constraints, contract checks, dependency checks, operational probes or reproducible review procedures. Prefer executable architectural fitness tests wherever feasible. Examples include unattended inbound ingestion, canonical track identity, authentication boundaries and storage mount-loss recovery. An assertion that the code compiles is not sufficient verification of an architectural guarantee.
 
 ## 10. ADR index
 
-The following four entries are preserved from the supplied pre-migration index. **This index is incomplete until all existing component records have been inventoried, migrated and reconciled.** Do not use this initial inventory as proof that there are no other decisions. Do not remove this warning until the actual repository inventory, links, metadata, historical aliases and decision references have been verified. Populate this same table with every migrated record, not additional component tables.
+This is the complete authoritative index. Every real ADR appears exactly once, ordered numerically, regardless of status. The template is excluded. It is checked by `scripts/adr.py`; keep it consistent with the records in the same change.
 
 <!-- ADR-INDEX:BEGIN -->
-| ADR | Subject | Status | Scope / qualification |
+| ADR | Title | Status | Scope / qualification |
 |---|---|---|---|
-| [ADR-0001](0001-distribution.md) | Single official distribution (four separate repositories) | Superseded | Distribution; replaced by ADR-0003; historical record only |
-| [ADR-0002](0002-origin-and-storage.md) | Candidate same-origin edge and storage layout | Proposed | Distribution; open; requires explicit owner decision; not current architecture guidance |
-| [ADR-0003](0003-single-repository-consolidation.md) | Consolidate the four components into one repository | Accepted | Repository; accepted by the owner, 2026-12-01 |
-| [ADR-0004](0004-automatic-ingest.md) | Automatic ingestion from reserved inbound drop directories | Accepted | Automatic ingestion; pre-consolidation decision dated 2026-08-10; record committed with the feature on 2026-12-03 |
+| [ADR-0001](0001-distribution.md) | Single official distribution across four separate repositories | Superseded | platform; distribution, repository; replaced by ADR-0003; historical record only |
+| [ADR-0002](0002-origin-and-storage.md) | Candidate same-origin edge and storage layout | Proposed | platform; distribution, infrastructure, api, admin-ui, auth-ui, cli; open; explicit owner decision required |
+| [ADR-0003](0003-single-repository-consolidation.md) | Consolidate the four components into one repository | Accepted | platform; repository, distribution, api, admin-ui, auth-ui, cli; accepted by the owner 2026-12-01 |
+| [ADR-0004](0004-automatic-ingest.md) | Automatic ingestion from reserved inbound drop directories | Accepted | cross-component; api, infrastructure; accepted 2026-08-10, recorded 2026-12-03 |
+| [ADR-0005](0005-dynamic-playlist-management.md) | Integrated dynamic playlist management | Proposed | cross-component; admin-ui, api, auth-ui, cli; owner acceptance pending |
+| [ADR-0006](0006-flat-adr-directory-governance.md) | Single flat ADR directory and mandatory ADR governance | Accepted | platform; repository, api, admin-ui, auth-ui, cli, distribution; owner-directed governance decision 2026-12-05 |
+| [ADR-0007](0007-canonical-catalog.md) | Canonical Catalog and shared membership | Accepted | platform; api, admin-ui, cli; legacy record; approval provenance exception |
+| [ADR-0008](0008-headless-services-and-storage-boundary.md) | Headless applications and the database boundary | Accepted | platform; api, admin-ui, auth-ui, cli; legacy record; approval provenance exception |
+| [ADR-0009](0009-storage-and-ingestion.md) | Physical storage and recoverable ingestion | Accepted | platform; api, cli; legacy record; amended by ADR-0013 and ADR-0014 |
+| [ADR-0010](0010-native-authentication.md) | Native authentication and separate account UI | Accepted | platform; api, auth-ui, cli; legacy record; protocol implementation gates remain open |
+| [ADR-0011](0011-query-and-user-state.md) | MQL and portable canonical user state | Accepted | platform; api, admin-ui, cli; legacy record; amended by ADR-0014 |
+| [ADR-0012](0012-operations-and-delivery.md) | Durable operations and a practical development cycle | Accepted | platform; api, admin-ui, cli; legacy record; amended by ADR-0014 |
+| [ADR-0013](0013-quality-assessment.md) | Deterministic quality assessment and independent reconciliation | Accepted | platform; api; legacy record; amends ADR-0007 and ADR-0009 |
+| [ADR-0014](0014-reporting-by-design.md) | Statistics and reporting captured at the source | Accepted | platform; api, admin-ui, cli; legacy record; amends ADR-0009, ADR-0011 and ADR-0012 |
+| [ADR-0015](0015-browser-session-boundary.md) | Browser cookie sessions and native bearer sessions | Accepted | cross-component; api, admin-ui, auth-ui; legacy record; refines ADR-0010 |
+| [ADR-0016](0016-ecosystem-versioning.md) | Ecosystem release versioning | Accepted | platform; api, admin-ui, auth-ui, cli, distribution; legacy record |
+| [ADR-0017](0017-session-refresh.md) | Session refresh for long-lived playback | Accepted | cross-component; api, auth-ui, cli; legacy record; approval provenance exception; formerly a duplicate API ADR 0008 |
+| [ADR-0018](0018-ingestion-pipeline-as-built.md) | Ingestion pipeline as built | Proposed | component; api; as-built reconstruction; owner confirmation pending |
+| [ADR-0019](0019-mql-engine-as-built.md) | MQL engine as built | Proposed | component; api; as-built reconstruction; owner confirmation pending |
+| [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) | Dynamic playlist definitions, lifecycle and management authority | Proposed | component; api; owner acceptance pending; depends on ADR-0005 |
+| [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) | Bounded dynamic playlist evaluation sessions | Proposed | component; api; owner acceptance pending; depends on ADR-0005 |
+| [ADR-0022](0022-community-rating-membership.md) | Consent-based community rating membership in MQL | Proposed | component; api; owner acceptance pending; depends on ADR-0005 |
+| [ADR-0023](0023-dynamic-playlist-interchange.md) | Dynamic playlist definition interchange and evaluated snapshots | Proposed | cross-component; api, cli; owner acceptance pending; depends on ADR-0005 |
+| [ADR-0024](0024-api-only.md) | API-only CLI | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0025](0025-contract-first.md) | Upstream contract authority | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0026](0026-security-and-portability.md) | Secure, recoverable portability | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0027](0027-native-cli.md) | Native Rust, minimal runtime surface | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0028](0028-legacy-schema-verification.md) | Legacy schema-1 verification by observed evidence | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0029](0029-openapi-client.md) | Handwritten typed client over the pinned OpenAPI artifact | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0030](0030-device-auth-and-credential-store.md) | C4 device authorization and OS credential storage | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0031](0031-generated-operation-catalog.md) | Generated operation catalog for the pinned surface | Accepted | component; cli; legacy record; approval provenance exception |
+| [ADR-0032](0032-boundary.md) | Independent UI, API-owned identity | Accepted | component; auth-ui; legacy record; approval provenance exception |
+| [ADR-0033](0033-web-stack.md) | Typed React frontend, static same-origin delivery | Accepted | component; auth-ui; legacy record; approval provenance exception |
+| [ADR-0034](0034-browser-security.md) | Deliberate email confirmation and reviewed device consent | Accepted | component; auth-ui; legacy record; approval provenance exception |
+| [ADR-0035](0035-contract-verification.md) | Pinned API artifact and browser-to-CLI proof | Accepted | component; auth-ui; legacy record; approval provenance exception |
+| [ADR-0036](0036-passkey-browser-boundary.md) | Passkey browser boundary | Accepted | component; auth-ui; legacy record; approval provenance exception |
+| [ADR-0037](0037-release-versioning.md) | CalVer release versioning and contract declaration | Accepted | component; auth-ui; legacy record; approval provenance exception |
 <!-- ADR-INDEX:END -->
 
-### Migration and reconciliation requirements (one-time)
+### Migration status (completed 2026-12-05)
 
-The previous layout used `design/adr/` and component directories for API, CLI and Auth UI. These are legacy source locations, not permitted destinations. The following work is required before declaring the policy fully implemented:
+The previous layout used `design/adr/` with component directories for API, CLI and
+Auth UI. The migration required by this policy has been completed:
 
-1. Inventory actual ADR documents and indices in all former locations, including any component-specific `design/` trees; inspect `api/design/DECISIONS.md` and all references. Capture existing IDs, paths, content, status, dates, authority and relationships before moving records. Do not rely solely on this README's inventory.
-2. Preserve the four existing root identifiers where possible. Assign globally unique IDs to migrated component records using deterministic ordering; keep a durable old-path/old-ID to new-ID crosswalk (in migration evidence and each migrated record's `legacy_ids` as applicable). Investigate every collision; do not assume which decision should be merged or discarded.
-3. Normalize records to the template without inventing rationale, dates, approval references, scope or review results. Preserve original decision substance and historical status; record unknown metadata and any validation exceptions explicitly with an owner resolution path. Do not automatically approve unresolved proposals. Use the existing root dates as reported, not as independent proof of approval.
-4. Update all active links, decision references, `AGENTS.md` files, documentation, tests, scripts and index entries. Record the migration and mappings in the root changelog or linked durable migration evidence. Handle case-only renames safely using version control and verify the final path casing.
-5. Remove obsolete active indices and ADR directories after successful migration; preserve historical evidence/fixtures without treating them as authoritative records. Reconcile `api/design/DECISIONS.md` so it refers to the canonical records and cannot issue competing decisions.
-6. Record the explicitly owner-directed flat-directory governance decision as a new ADR using its actual provenance, approval date and next available global ID. The README and template are policy artifacts, not substitutes for the decision record.
-7. Implement and run the local and CI validation requirements, test both permitted and prohibited structures, and obtain independent review of the migration and policy compliance. Report remaining exceptions and blocked work. Only remove the incomplete-index warning when the index is actually complete; do not mark enforcement verified without evidence.
+1. **Inventory and mapping.** All former records and indices were inventoried,
+   including `api/design/DECISIONS.md`, component documentation, scripts, tests
+   and historical evidence. The durable mapping is in
+   [`design/evidence/adr-migration/CROSSWALK.md`](../evidence/adr-migration/CROSSWALK.md)
+   and its machine-readable companion
+   [`crosswalk.json`](../evidence/adr-migration/crosswalk.json). Every migrated
+   component record carries its old component-qualified identifier in
+   `legacy_ids`; the preserved root records carry their old paths.
+2. **Global numbering.** Root identifiers `0001`–`0005` were preserved. The
+   owner-directed flat-directory governance decision is `ADR-0006`. Component
+   records were allocated `0007`–`0037` deterministically in repository component
+   order (`api`, `cli`, `auth-ui`) and then by original component number. No
+   identifier was reused.
+3. **Normalization and history.** Every record now follows
+   [`0000-template.md`](0000-template.md). Original decision substance, historical
+   status, recorded dates and approval provenance were preserved where present.
+   Unknown legacy metadata was recorded as `null`, not fabricated; `118` unverified
+   approval fields across `26` records are tracked in
+   [`legacy-exceptions.json`](../evidence/adr-migration/legacy-exceptions.json)
+   with an owner resolution path. Unresolved proposals remain `Proposed`.
+4. **References.** Active links, decision references, every `AGENTS.md`,
+   documentation, the CLI gate script and the API manifest were repointed to the
+   canonical records. Historical evidence retains its original decision wording;
+   link targets and identifier labels were repointed to the canonical records
+   where necessary. Qualification snapshots remain untouched.
+5. **Old structures removed.** `design/adr/`, its component subdirectories and
+   their per-component indices were removed. No component or alternative ADR
+   directory remains.
+6. **Governance decision.** The owner-directed flat-directory decision is recorded
+   as [ADR-0006](0006-flat-adr-directory-governance.md), with its approval
+   provenance in
+   [`OWNER-DECISION.md`](../evidence/adr-migration/OWNER-DECISION.md).
+7. **Validation and review.** `scripts/adr.py` implements the local checks and is
+   invoked by the root quality gate. Its positive and negative tests are in
+   `tests/test_adr.py`. The remaining limitation is explicit: automated checks
+   verify structure, consistency and testable relationships, not the semantic
+   correctness of a decision or the authenticity of a claimed approval. Owner and
+   independent review remain required.
 
-All future work MUST follow this policy. Migration exceptions must be limited to preserving historical records and evidence, explicitly enumerated and tracked; they do not authorize new noncanonical ADRs, invented history or unapproved architectural changes.
+All future work MUST follow this policy. Migration exceptions are limited to
+preserving historical records and evidence, are explicitly enumerated and
+tracked, and do not authorize new noncanonical ADRs, invented history or
+unapproved architectural changes.

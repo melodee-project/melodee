@@ -2,7 +2,7 @@
 
 **Status:** implemented details for API contract `1.0.1` (the authentication
 surface is unchanged from the `1.0.0` baseline). Authoritative upstream:
-`melodee-api/design/architecture/06-auth-and-security.md`, ADR 0004/0009/0010 and
+`melodee-api/design/architecture/06-auth-and-security.md`, ADR-0010/ADR-0015/ADR-0016 and
 the tagged OpenAPI artifact. [`contracts/API-BASELINE.md`](../contracts/API-BASELINE.md)
 records observed behavior and gaps; nothing described here invents API behavior.
 

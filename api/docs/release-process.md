@@ -7,7 +7,7 @@ remediation candidate. Neither is deployed or production-qualified.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
 
-The normative policy is [ADR 0010](../../design/adr/api/0010-ecosystem-versioning.md).
+The normative policy is [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Version authorities
 

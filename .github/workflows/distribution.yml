@@ -1,9 +1,10 @@
 # Distribution quality gate for the consolidated Melodee repository.
 #
-# Runs the root gate: distribution unit tests, version consistency, authoritative
-# contract drift, Markdown links, nginx template syntax and real Compose
-# interpolation. Component gates run in their own workflows; `make check`
-# locally runs both. This workflow never publishes anything.
+# Runs the root gate: distribution unit tests, ADR governance, version
+# consistency, authoritative contract drift, Markdown links, nginx template
+# syntax and real Compose interpolation. Component gates run in their own
+# workflows; `make check` locally runs both. This workflow never publishes
+# anything.
 
 name: distribution
 
@@ -32,6 +33,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
@@ -47,6 +49,12 @@ jobs:
           python scripts/versions.py check
       - name: Lint
         run: make lint
+      - name: ADR governance against the target baseline
+        env:
+          ADR_BASELINE_REF: origin/${{ github.base_ref || 'main' }}
+        run: |
+          git fetch --no-tags origin "+refs/heads/${{ github.base_ref || 'main' }}:refs/remotes/origin/${{ github.base_ref || 'main' }}"
+          python scripts/adr.py check --baseline-ref "$ADR_BASELINE_REF"
       - name: Distribution, Compose and edge gate
         run: |
           export PATH="/usr/sbin:$PATH"   # nginx is installed in /usr/sbin

@@ -52,7 +52,7 @@ after the backend/editor, or leave later phases as an unspecified follow-up.
 START AND RESUME
 
 1. Read the entire implementation plan before editing. Read root/component
-   AGENTS.md instructions, applicable design/adr indices and governing ADRs,
+   AGENTS.md instructions, applicable design/ADR index and governing ADRs,
    api/design/DECISIONS.md, acceptance criteria and current implementation
    status. Inspect Git status, actual source/tests/contracts and existing
    evidence. Preserve unrelated edits; never reset the working tree.
@@ -176,7 +176,7 @@ C# definitions. An implementation agent executes the choices below. It must
 not choose a different grammar, privacy population, owner model, shuffle
 algorithm, schema, route family or import conflict policy during coding.
 
-Read the root and affected component AGENTS.md files, ADR indices,
+Read the root and affected component AGENTS.md files, the single ADR index,
 [API decision register](../../api/design/DECISIONS.md),
 [query architecture](../../api/design/architecture/02-query-and-playlists.md),
 [execution guide](../../api/design/EXECUTION-GUIDE.md) and
@@ -208,19 +208,19 @@ no write or import authority over that directory.
 
 | Record | Role in this plan | State at plan creation |
 |---|---|---|
-| [Distribution ADR 0003](../adr/0003-single-repository-consolidation.md) | One repository and authoritative contract, separate runtimes | Accepted |
-| [API ADR 0001](../adr/api/0001-canonical-catalog.md) | Canonical Track identities and deduplication | Accepted direction |
-| [API ADR 0002](../adr/api/0002-headless-services-and-storage-boundary.md) | Metadata-only database and API/storage boundary | Accepted direction |
-| [API ADR 0005](../adr/api/0005-query-and-user-state.md) | MQL, requesting listener, permanent portability | Accepted direction |
-| [API ADR 0008](../adr/api/0008-reporting-by-design.md) | Listening facts, historical counts and privacy | Accepted direction |
-| [API ADR 0009](../adr/api/0009-browser-session-boundary.md) and [0011](../adr/api/0011-session-refresh.md) | Browser session, CSRF and refresh boundary | Accepted direction |
-| [API ADR 0010](../adr/api/0010-ecosystem-versioning.md) | Additive v1 changes and release-version rules | Accepted |
-| [API ADR 0013](../adr/api/0013-mql-engine-as-built.md) | Evidence of the current grammar, fields and cursor; preserve that behavior | Proposed as-built reconstruction |
-| [API ADR 0014](../adr/api/0014-dynamic-playlist-definitions-and-authority.md) | Definition, scope, lifecycle and compatibility choices | Proposed |
-| [API ADR 0015](../adr/api/0015-bounded-dynamic-playlist-evaluations.md) | Materialized evaluations, ordering and resource limits | Proposed |
-| [API ADR 0016](../adr/api/0016-community-rating-membership.md) | Opt-in community rating existence and revocation | Proposed |
-| [API ADR 0017](../adr/api/0017-dynamic-playlist-interchange.md) | Native JSON, legacy conversion, import and snapshots | Proposed |
-| [Distribution ADR 0005](../adr/0005-dynamic-playlist-management.md) | Full Admin UI and ecosystem delivery | Proposed |
+| [ADR-0003](../ADR/0003-single-repository-consolidation.md) | One repository and authoritative contract, separate runtimes | Accepted |
+| [ADR-0007](../ADR/0007-canonical-catalog.md) | Canonical Track identities and deduplication | Accepted direction |
+| [ADR-0008](../ADR/0008-headless-services-and-storage-boundary.md) | Metadata-only database and API/storage boundary | Accepted direction |
+| [ADR-0011](../ADR/0011-query-and-user-state.md) | MQL, requesting listener, permanent portability | Accepted direction |
+| [ADR-0014](../ADR/0014-reporting-by-design.md) | Listening facts, historical counts and privacy | Accepted direction |
+| [ADR-0015](../ADR/0015-browser-session-boundary.md) and [ADR-0017](../ADR/0017-session-refresh.md) | Browser session, CSRF and refresh boundary | Accepted direction |
+| [ADR-0016](../ADR/0016-ecosystem-versioning.md) | Additive v1 changes and release-version rules | Accepted |
+| [ADR-0019](../ADR/0019-mql-engine-as-built.md) | Evidence of the current grammar, fields and cursor; preserve that behavior | Proposed as-built reconstruction |
+| [ADR-0020](../ADR/0020-dynamic-playlist-definitions-and-authority.md) | Definition, scope, lifecycle and compatibility choices | Proposed |
+| [ADR-0021](../ADR/0021-bounded-dynamic-playlist-evaluations.md) | Materialized evaluations, ordering and resource limits | Proposed |
+| [ADR-0022](../ADR/0022-community-rating-membership.md) | Opt-in community rating existence and revocation | Proposed |
+| [ADR-0023](../ADR/0023-dynamic-playlist-interchange.md) | Native JSON, legacy conversion, import and snapshots | Proposed |
+| [ADR-0005](../ADR/0005-dynamic-playlist-management.md) | Full Admin UI and ecosystem delivery | Proposed |
 
 These proposals refine existing decisions; none silently supersedes an upstream
 record. The earlier illustrative aggregate.rating_count expression is replaced
@@ -835,7 +835,7 @@ An all-or-nothing transaction writes definition, mapping, audit and receipt.
   Import always creates personal definitions, never imports catalog scope or
   consent, and never increases account authority.
 - No code changes here publish an API version. At the first functional
-  contract increment apply the next additive API MINOR under ADR 0010
+  contract increment apply the next additive API MINOR under ADR-0016
   (1.2.0 if the source is still 1.1.0). Reconcile concurrent version changes
   mechanically; do not reset a version or create tags. Keep component/product
   version declarations consistent through the existing version tooling.
@@ -1433,8 +1433,8 @@ handlers and generated consumers in one reviewable change. No endpoint stubs.
 
 **Status:** planning documented; new decisions not yet accepted.
 
-1. Read current ADR indices and source. Obtain the owner's acceptance record
-   for proposed API ADRs 0014–0017 and distribution ADR 0005. An agent must
+1. Read the current ADR index and source. Obtain the owner's acceptance record
+   for proposed ADR-0020–ADR-0023 and ADR-0005. An agent must
    not change their state to Accepted on the owner's behalf.
 2. Record accepted amendments in the ADR, index and this plan before changing
    behavior. Do not delegate alternative schema/privacy/shuffle choices to
@@ -1528,7 +1528,7 @@ discovery/scopes, compatible native detail, OpenAPI and generated consumers.
 3. Preserve old native create/list/MQL/export and policy-null behavior. New
    evaluated detail never mixes legacy and evaluation cursor families.
 4. Add feature discovery, explicit permissions and all error/success schemas.
-5. Apply the next additive API candidate MINOR under ADR 0010, reconciling the
+5. Apply the next additive API candidate MINOR under ADR-0016, reconciling the
    actual current version. Do not publish or tag.
 6. Generate consumers twice and verify deterministic bytes. Publish no DP-05
    placeholder routes; DP-05 adds functioning interchange operations in a
@@ -1937,10 +1937,10 @@ Before the final gate for a phase, update:
   user-state-portability.md and downstream-handoff.md.
 - Admin UI documentation/design-kit inventory/screens/acceptance; CLI
   docs/README only when the commands work.
-- Component changelogs and applicable ADR drift notes/indices. No rewriting
+- Component changelogs and applicable ADR drift notes and the single index. No rewriting
   old evidence as though new behavior existed earlier.
 - API MANIFEST.sha256 for intentionally changed files/new records, using the
-  canonical design/adr/api paths. Do not rehash unrelated failures to bless
+  canonical design/ADR paths. Do not rehash unrelated failures to bless
   them or discard concurrent owner edits.
 - Contract-generated consumers, operation inventories and website imports
   through the root generator, never by editing generated content.

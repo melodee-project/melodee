@@ -164,7 +164,7 @@ development-era contract pin. No route or field is invented in this repository.
 ## Versioning and releases
 
 Application releases use Calendar Versioning `YYYY.M.PATCH` with an unpadded
-month and a patch sequence starting at zero, as required by ecosystem ADR 0010.
+month and a patch sequence starting at zero, as required by ecosystem ADR-0016.
 The current truthful candidate is `2026.11.0-rc.0`; no release date is assigned.
 `VERSION`, `package.json`, `package-lock.json`, `release-metadata.json`, the
 emitted `version.json`, the UI footer and OCI labels are checked by

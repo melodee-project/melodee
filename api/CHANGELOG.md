@@ -4,14 +4,14 @@ This file records release history. `1.0.0` is the first official API/application
 release baseline; it is prepared and verified but **not published and not
 production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
-supported public API releases. Release policy: [ADR 0010](../design/adr/api/0010-ecosystem-versioning.md).
+supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
 
 ### Dynamic Playlist implementation planning (2026-12-05)
 
-- Added Proposed API ADRs 0014–0017 under the canonical root
-  [API ADR directory](../design/adr/api/README.md): definition/lifecycle and
+- Added Proposed API ADRs ADR-0020–ADR-0023 under the canonical root
+  [ADR policy and complete index](../design/ADR/README.md): definition/lifecycle and
   authority, bounded evaluation sessions, consent-based community rating
   membership, and definition/snapshot interchange.
 - Added the detailed cross-component
@@ -125,24 +125,29 @@ supported public API releases. Release policy: [ADR 0010](../design/adr/api/0010
 - Documentation: the operations runbook and API deployment/development guides
   list the fields and example commands for joining request, job and ingest logs.
 
-### ADR governance and numbering (2026-12-04)
+### ADR governance and numbering (2026-12-04) — superseded 2026-12-05
+
+> Historical entry. The per-component routing and next-free-number-per-directory
+> rule it describes were replaced by the single flat `design/ADR/` global
+> sequence and one index on 2026-12-05. See the root `CHANGELOG.md` ADR
+> governance migration entry and `design/ADR/README.md`.
 
 - Renumbered the session-refresh decision record from a duplicate "ADR 0008"
-  to [ADR 0011](../design/adr/api/0011-session-refresh.md); ADR 0008 remains
+  to [ADR-0017](../design/ADR/0017-session-refresh.md); ADR-0014 remains
   Statistics and reporting captured at the source. The record content is
-  unchanged; `design/IMPLEMENTATION-STATUS.md` now cites ADR 0011. Pre-
+  unchanged; `design/IMPLEMENTATION-STATUS.md` now cites ADR-0017. Pre-
   renumbering evidence snapshots that cite "ADR 0008" for session refresh mean
-  ADR 0011; historical evidence files are preserved unmodified.
-- Extended the ADR index with ADR 0011 and published the shared ADR rules:
+  ADR-0017; historical evidence files are preserved unmodified.
+- Extended the ADR index with ADR-0017 and published the shared ADR rules:
   creation triggers, directory routing, next-free-number numbering and the
   `Proposed`/`Accepted`/`Superseded` status vocabulary are defined in the root
-  `AGENTS.md` and the root [distribution ADR index](../design/adr/README.md).
+  `AGENTS.md` and the root [distribution ADR index](../design/ADR/README.md).
   Component `AGENTS.md` files now require reading the governing ADR indices
   before implementing and recording qualifying decisions in the same change.
 - Added two as-built (reconstructed) records pinning implemented behaviour
-  against drift: [ADR 0012](../design/adr/api/0012-ingestion-pipeline-as-built.md)
+  against drift: [ADR-0018](../design/ADR/0018-ingestion-pipeline-as-built.md)
   (ingestion stages, job fencing, source bounds, auto-ingest consumption)
-  and [ADR 0013](../design/adr/api/0013-mql-engine-as-built.md) (MQL grammar, bounds,
+  and [ADR-0019](../design/ADR/0019-mql-engine-as-built.md) (MQL grammar, bounds,
   field registry, server-owned account injection, keyset cursors). Both cite
   source, tests, commits and design documents, mark inferred rationale as
   inference, and remain `Proposed` pending owner confirmation. The root
@@ -301,7 +306,7 @@ and [release-baseline evidence](design/evidence/implementation/release-baseline-
 - Digest-only durable sessions with rotating families, replay-triggered
   revocation, distinct expiry failures and disabled-account enforcement.
 - Native bearer sessions and a separate browser cookie session boundary
-  (ADR 0009): `HttpOnly` cookies, CSRF/origin protection, no JavaScript-reachable
+  (ADR-0015): `HttpOnly` cookies, CSRF/origin protection, no JavaScript-reachable
   browser bearer.
 - Magic-link, contact verification, recovery, Google linking and native Google
   sign-in with one-time nonce, passkeys (discoverable sign-in, recent-auth
@@ -412,7 +417,7 @@ Release does not imply production approval or public support.
 `melodee-api` uses Semantic Versioning from `1.0.0`; PATCH is a compatible
 correction, MINOR a compatible addition and MAJOR a breaking contract change.
 `/api/v1` is preserved. Applications adopt Calendar Versioning `YYYY.M.PATCH`
-determined at release time. See [ADR 0010](../design/adr/api/0010-ecosystem-versioning.md)
+determined at release time. See [ADR-0016](../design/ADR/0016-ecosystem-versioning.md)
 and [release process](docs/release-process.md).
 
 ## Historical development-era revisions (pre-release; not public releases)
@@ -427,7 +432,7 @@ rewritten by the `1.0.0` baseline reset.
 
 - Browser sign-in (magic link, recovery, passkey, Google, bootstrap) now returns
   `HttpOnly` session cookies and no JavaScript-reachable bearer; native clients
-  keep a bearer and receive no cookies. Decision recorded in ADR 0009.
+  keep a bearer and receive no cookies. Decision recorded in ADR-0015.
 - Passkey discoverable sign-in sets the session cookie; added protected-object-free
   list metadata (label/created/last-used), label editing, one-time flow-cookie
   cleanup and a real passkey recent-auth step-up that refreshes session freshness.

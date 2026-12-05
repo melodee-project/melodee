@@ -1,16 +1,52 @@
 # Status
 
+## ADR governance migration to `design/ADR/` (2026-12-05)
+
+- The owner instruction recorded in
+  [design/evidence/adr-migration/OWNER-DECISION.md](evidence/adr-migration/OWNER-DECISION.md)
+  made [design/ADR/README.md](ADR/README.md) and
+  [design/ADR/0000-template.md](ADR/0000-template.md) the authoritative ADR
+  policy and format. The migration completed:
+  - the single flat, case-sensitive `design/ADR/` directory replaced the former
+    `design/adr/` tree and its `api/`, `cli/` and `auth-ui/` subdirectories;
+  - root records `ADR-0001`–`ADR-0005` were preserved, `ADR-0006` records the
+    owner-directed flat-directory governance decision, and the former component
+    records are `ADR-0007`–`ADR-0037` in one global sequence;
+  - every record follows the mandatory template. Decision substance and historical
+    statuses were preserved; recorded dates and approval provenance were preserved
+    where present. Unknown legacy metadata, including unrecorded proposal and
+    acceptance dates, was recorded as null and tracked, not fabricated;
+  - the complete index is in [design/ADR/README.md](ADR/README.md). The
+    old-to-new mapping is in
+    [design/evidence/adr-migration/CROSSWALK.md](evidence/adr-migration/CROSSWALK.md),
+    and `118` unverified legacy approval fields across `26` records are
+    tracked in
+    [design/evidence/adr-migration/legacy-exceptions.json](evidence/adr-migration/legacy-exceptions.json).
+    Unresolved proposals remain `Proposed`.
+  - root and component `AGENTS.md`, `api/design/DECISIONS.md`, active design and
+    user documentation, the CLI gate script, the API manifest and all active
+    links were repointed to the canonical records; obsolete ADR directories and
+    competing governance instructions were removed.
+- `scripts/adr.py` implements the local structural, schema, lifecycle,
+  relationship, index and historical-baseline checks. It is invoked by the root
+  quality gate; positive and negative tests are in `tests/test_adr.py`. The
+  validator establishes structure and consistency, not semantic correctness or
+  the authenticity of claimed approvals; owner and independent review remain
+  required.
+- Documentation/governance change only: no API behavior, contract, data or
+  deployment change.
+
 ## Dynamic Playlist implementation plan (2026-12-05)
 
 - The [phase plan](prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md) records DP-00–09,
   a status map, fixed proposed contracts/algorithms, three C# example
   conversions, full Admin UI management and mandatory test/qualification
   coverage. Runtime implementation remains incomplete; DP-01–09 are not started.
-- [Distribution ADR 0005](adr/0005-dynamic-playlist-management.md) and API
-  ADRs [0014](adr/api/0014-dynamic-playlist-definitions-and-authority.md),
-  [0015](adr/api/0015-bounded-dynamic-playlist-evaluations.md),
-  [0016](adr/api/0016-community-rating-membership.md) and
-  [0017](adr/api/0017-dynamic-playlist-interchange.md) are Proposed pending
+- [ADR-0005](ADR/0005-dynamic-playlist-management.md) and API
+  ADRs [ADR-0020](ADR/0020-dynamic-playlist-definitions-and-authority.md),
+  [ADR-0021](ADR/0021-bounded-dynamic-playlist-evaluations.md),
+  [ADR-0022](ADR/0022-community-rating-membership.md) and
+  [ADR-0023](ADR/0023-dynamic-playlist-interchange.md) are Proposed pending
   owner acceptance. No agent has accepted them on the owner's behalf.
 - Existing S4 evidence remains backend-scoped. There is no claim that the
   absent management UI, policy/shuffle, import/snapshot or protocol gaps
@@ -23,7 +59,11 @@
   section 14.1. The API full gate passed; the root gate failed. No feature phase
   is marked VERIFIED on this evidence.
 
-## ADR consolidation into `design/adr/` (2026-12-04)
+## ADR consolidation into `design/adr/` (2026-12-04) — superseded 2026-12-05
+
+> Historical entry. Its routing (`design/adr/<component>/` and per-component
+> indices) was replaced by the single flat `design/ADR/` policy on 2026-12-05.
+> See the ADR governance migration entry above.
 
 - Owner direction: the root `design/adr/` directory is now the single home
   for **all** ADRs. The component ADR directories moved here:
@@ -43,7 +83,11 @@
   until a first component-specific record justifies `design/adr/admin-ui/`.
 - Documentation-only change; no API behaviour, contract or migration impact.
 
-## ADR governance and numbering (2026-12-04)
+## ADR governance and numbering (2026-12-04) — superseded 2026-12-05
+
+> Historical entry. Its component routing and next-free-number-per-directory rule
+> were replaced by the single flat `design/ADR/` global sequence on 2026-12-05.
+> See the ADR governance migration entry above.
 
 - The root `AGENTS.md` now defines when an ADR is required, where it is
   recorded (root `design/adr/` for distribution-level decisions, the owning
@@ -51,22 +95,22 @@
   and the `Proposed`/`Accepted`/`Superseded` status vocabulary. All four
   component `AGENTS.md` files require reading the governing ADR indices before
   implementing and naming them in the work report.
-- Added the missing root [adr/README.md](adr/README.md) index; it records that
-  ADR 0002 (same-origin edge and storage layout) is the only open proposed
-  record and needs an explicit owner decision, and clarifies that ADR 0004's
+- Added the missing root [design/ADR/README.md](ADR/README.md) index; it records that
+  ADR-0002 (same-origin edge and storage layout) is the only open proposed
+  record and needs an explicit owner decision, and clarifies that ADR-0004's
   2026-08-10 acceptance date predates the 2026-12-01 consolidation.
 - Fixed the `api/design/adr/` numbering collision: the session-refresh record
   was a duplicate "ADR 0008" and is now
-  [ADR 0011](adr/api/0011-session-refresh.md), indexed in the API
+  [ADR-0017](ADR/0017-session-refresh.md), indexed in the API
   ADR README; `IMPLEMENTATION-STATUS.md` cites the new number. Historical
   evidence files keep their original wording.
 - Added the as-built (reconstructed) record convention and the
   amend-on-contact obligation to the root `AGENTS.md`, with the matching rule
   in the root ADR index.
 - First as-built records filed for the highest-drift-risk areas:
-  [API ADR 0012](adr/api/0012-ingestion-pipeline-as-built.md)
+  [ADR-0018](ADR/0018-ingestion-pipeline-as-built.md)
   (ingestion) and
-  [API ADR 0013](adr/api/0013-mql-engine-as-built.md) (MQL). Both
+  [ADR-0019](ADR/0019-mql-engine-as-built.md) (MQL). Both
   are evidence-cited reconstructions, remain `Proposed` pending owner review,
   and note that `src/mql/` has no pre-baseline history in this repository.
 - Documentation-only change; no API behaviour, contract or migration impact.
@@ -100,7 +144,7 @@
   (`consumeReason=job.source.permission`), never partially deleted. The dev
   launcher repairs its disposable drop tree on startup, and empty parent
   directories left by a consumed nested release are pruned.
-- Design updated in ADR [0004](adr/0004-automatic-ingest.md) and
+- Design updated in ADR [ADR-0004](ADR/0004-automatic-ingest.md) and
   `docs/operations.md`; covered by `api/src/job_handlers.rs` unit tests,
   `api/tests/auto_ingest.rs` and the end-to-end
   `watcher_consumes_a_fully_ingested_drop_directory` ingest test.
@@ -108,7 +152,7 @@
 ## Automatic ingestion on `main` (2026-08-10)
 
 - Branch `main` carries the automatic-ingestion feature (ADR
-  [0004](adr/0004-automatic-ingest.md)): new `auto_ingest` job kind, watcher
+  [ADR-0004](ADR/0004-automatic-ingest.md)): new `auto_ingest` job kind, watcher
   self-seeding, `auto_ingest_album_state` (migration 0076), zero contract
   change — OpenAPI remains 1.1.0 with byte-identical vendored copies.
 - Migrations: 69 forward files, applied max version 76.
