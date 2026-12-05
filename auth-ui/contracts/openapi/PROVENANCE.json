@@ -12,12 +12,12 @@
   "contractVersion": "1.1.0",
   "contractStatus": "remediation-candidate",
   "apiMajor": "1",
-  "artifactSha256": "d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d",
-  "artifactBytes": 514344,
+  "artifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
+  "artifactBytes": 521599,
   "surface": {
-    "paths": 177,
-    "operations": 202,
-    "schemas": 247,
+    "paths": 179,
+    "operations": 204,
+    "schemas": 251,
     "administrativeOperations": 90
   },
   "generatedTypes": "src/api/schema.d.ts",

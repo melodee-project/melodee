@@ -30,6 +30,7 @@ mod artworks;
 mod auth_tokens;
 mod bootstrap;
 mod catalog;
+mod charts;
 mod compat_credentials;
 mod contacts;
 mod cookies;
@@ -774,6 +775,8 @@ pub fn router() -> Router<AppState> {
             "/api/v1/user-state/unresolved/{unresolved_id}/resolve",
             post(portability::resolve),
         )
+        .route("/api/v1/charts", get(charts::list))
+        .route("/api/v1/charts/{slug}", get(charts::detail))
         .route("/api/v1/history", get(history::history_page))
         .route("/api/v1/history/recent", get(history::recent))
         .route("/api/v1/stats/listening", get(history::listening_stats))
@@ -1598,6 +1601,8 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path == "/api/v1/playlists"
         || path.starts_with("/api/v1/playlists/")
         || path.starts_with("/api/v1/mql/")
+        || path == "/api/v1/charts"
+        || path.starts_with("/api/v1/charts/")
         || path == "/api/v1/history"
         || path.starts_with("/api/v1/history/")
         || path == "/api/v1/notifications"

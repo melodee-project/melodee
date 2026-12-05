@@ -3719,6 +3719,99 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
 
     let harness = Harness::create("artwork", 1, 1).await;
     let release = harness.release_id.to_hyphenated();
+
+    // A valid owner without artwork gets the built-in placeholder, not a 404.
+    let (status, headers, placeholder) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(&placeholder[..2], &[0xFF, 0xD8], "placeholder JPEG magic");
+    let placeholder_cache = headers["cache-control"].to_str().expect("cache");
+    assert!(
+        placeholder_cache.contains("max-age=300"),
+        "{placeholder_cache}"
+    );
+    assert!(
+        !placeholder_cache.contains("immutable"),
+        "the owner URL is stable, so it must not be cached as immutable"
+    );
+    let placeholder_etag = headers["etag"].to_str().expect("etag").to_owned();
+    let (status, conditional_headers, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[("if-none-match", placeholder_etag.as_str())],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert_eq!(conditional_headers["etag"], placeholder_etag);
+
+    // Artist owners resolve to the Artist-specific placeholder.
+    let (_, release_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let artist = release_detail["mainArtist"]["id"]
+        .as_str()
+        .expect("main artist")
+        .to_owned();
+    let (status, headers, artist_placeholder) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/artist/{artist}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(
+        &artist_placeholder[..2],
+        &[0xFF, 0xD8],
+        "artist placeholder JPEG magic"
+    );
+    assert_ne!(
+        artist_placeholder, placeholder,
+        "artist and release placeholders are distinct reviewed assets"
+    );
+
+    // Unknown owners still 404: a typo must not look like placeholder artwork.
+    let unknown = PublicId::<kind::Release>::generate();
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{}", unknown.to_hyphenated()),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/album/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
     let (status, _, _) = harness
         .call_raw(
             "POST",
@@ -3814,6 +3907,27 @@ async fn artwork_upload_precomputes_immutable_square_variants() {
     assert_eq!(dto["sizes"], json!([100, 250, 500]));
     assert_eq!(headers["content-type"], "application/json");
     let base = dto["basePath"].as_str().expect("base path").to_owned();
+
+    // The stable owner route now resolves to the uploaded 500px derivative.
+    let (status, headers, owner_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(&owner_cover[..2], &[0xFF, 0xD8], "owner JPEG magic");
+    assert!(
+        !headers["cache-control"]
+            .to_str()
+            .expect("cache")
+            .contains("immutable"),
+        "new artwork must be observable through the stable owner URL"
+    );
 
     let (status, headers, cover) = harness
         .call_raw("GET", &format!("{base}/100"), None, "image/png", Vec::new())
@@ -9393,6 +9507,43 @@ async fn opensubsonic_adapter_uses_canonical_services_and_revocable_credentials(
         album["subsonic-response"]["album"]["songCount"], 1,
         "{album}"
     );
+    // coverArt is always a requestable owner id: the Album cover is the Release
+    // id and the Artist cover is the Artist id, with or without stored artwork.
+    assert_eq!(
+        album["subsonic-response"]["album"]["coverArt"], release,
+        "{album}"
+    );
+    assert_eq!(
+        artist["subsonic-response"]["artist"]["coverArt"], artist_id,
+        "{artist}"
+    );
+    let (status, headers, _) = harness
+        .call(
+            "GET",
+            &format!("/rest/getCoverArt.view?c=test&v=1.16.1&id={release}&size=300&{auth}"),
+            None,
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FOUND,
+        "a missing cover must redirect to the placeholder, not return 404"
+    );
+    let cover_location = headers["location"]
+        .to_str()
+        .expect("cover location")
+        .to_owned();
+    assert_eq!(
+        cover_location,
+        format!("/api/v1/artworks/release/{release}"),
+        "an unregistered cover resolves to the owner placeholder route"
+    );
+    let (status, headers, body) = harness.call("GET", &cover_location, None, None, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(&body[..2], &[0xFF, 0xD8], "placeholder JPEG magic");
     let (_, search) = harness
         .call_json(&format!(
             "/rest/search3.view?c=test&v=1.16.1&query=Api&{auth}"
@@ -9788,20 +9939,30 @@ async fn jellyfin_music_surface_uses_canonical_items_and_revocable_credentials()
     assert_eq!(item["Id"], track32);
     assert_eq!(item["AlbumId"], release32);
     assert_eq!(item["UserData"]["IsFavorite"], false);
-    assert_eq!(
-        harness
-            .call(
-                "GET",
-                &format!("/Items/{track32}/Images/Primary"),
-                None,
-                None,
-                &auth
-            )
-            .await
-            .0,
-        StatusCode::NOT_FOUND,
-        "no artwork is registered in this fixture"
+    // The fixture registers no artwork, so the adapter must answer with the
+    // placeholder redirect instead of a 404 that aborts the client image load.
+    let (status, headers, _) = harness
+        .call(
+            "GET",
+            &format!("/Items/{track32}/Images/Primary"),
+            None,
+            None,
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FOUND);
+    let placeholder = headers["location"]
+        .to_str()
+        .expect("placeholder location")
+        .to_owned();
+    assert!(
+        placeholder.starts_with("/api/v1/artworks/track/"),
+        "{placeholder}"
     );
+    let (status, headers, body) = harness.call("GET", &placeholder, None, None, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(&body[..2], &[0xFF, 0xD8], "placeholder JPEG magic");
 
     let (status, _, stream) = harness
         .call(

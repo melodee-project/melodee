@@ -3163,8 +3163,42 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current artwork for an artist, release, track or playlist */
+        /** Current artwork, or the built-in placeholder, for a catalog owner */
         get: operations["getOwnerArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Curated release charts */
+        get: operations["listCharts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/charts/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One curated release chart with ranked items */
+        get: operations["getChart"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5148,6 +5182,47 @@ export interface components {
             /** @enum {string} */
             state: "active" | "awaiting_refresh";
             current: boolean;
+        };
+        ChartSummary: {
+            id: string;
+            slug: string;
+            title: string;
+            sourceName?: string | null;
+            sourceUrl?: string | null;
+            year?: number | null;
+            description?: string | null;
+            tags: string[];
+            /** Format: int64 */
+            itemCount: number;
+            isGeneratedPlaylistEnabled: boolean;
+        };
+        ChartItem: {
+            rank: number;
+            artistName: string;
+            albumTitle: string;
+            releaseYear?: number | null;
+            /** Format: uuid */
+            releaseId?: string | null;
+            releaseTitle?: string | null;
+            artworkUrl?: string | null;
+        };
+        ChartPage: {
+            items: components["schemas"]["ChartSummary"][];
+            nextCursor?: string | null;
+        };
+        ChartDetail: {
+            id: string;
+            slug: string;
+            title: string;
+            sourceName?: string | null;
+            sourceUrl?: string | null;
+            year?: number | null;
+            description?: string | null;
+            tags: string[];
+            /** Format: int64 */
+            itemCount: number;
+            isGeneratedPlaylistEnabled: boolean;
+            items: components["schemas"]["ChartItem"][];
         };
     };
     responses: never;
@@ -15688,7 +15763,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Current immutable JPEG artwork variant */
+            /** @description Current immutable JPEG artwork variant, or the built-in owner placeholder when no artwork is registered */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -15704,12 +15779,101 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No artwork for the owner, or a private playlist the caller may not see */
+            /** @description The owner does not exist, or the playlist is private to the caller */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listCharts: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Charts ordered by title */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartPage"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getChart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Chart */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChartDetail"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Chart not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

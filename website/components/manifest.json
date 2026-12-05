@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "2434122fc70f0d249ba85a0e2d3b1e9d1c608dcebc1a51e7577a4d21ca1924f7",
-          "outputSha256": "44925dfc71e32f2b23d68b325a61c318d5f3545fc94a12e1e0ba91122249fa72",
+          "sourceSha256": "1ff5ed1196710ecd22fd5e55af25b694582acf77ca84ff51d2d76c24b0aee023",
+          "outputSha256": "bd17304f9f55f8b47fc1677d1ee1cee73be9f2bed38ee47045c8e9773dfa8136",
           "assets": []
         },
         {
@@ -70,8 +70,8 @@
           "slug": "opensubsonic",
           "title": "OpenSubsonic compatibility adapter",
           "sidebarLabel": "OpenSubsonic adapter",
-          "sourceSha256": "93664356b51fff82c407494d435973fca8c6b620a2c760bedcbc0bc281b3a05b",
-          "outputSha256": "5227fd1f5c7db376bc3150733f5c352a04460ba1f49ead909e1d6238c73cd54e",
+          "sourceSha256": "4552eb749105edff441eabd8750a0fb68b8a6316cf469b5e4ce8037e18cfab62",
+          "outputSha256": "e291124fb488b1c8a2fc73e476ccc6a553e776c9aaf4e98d22b8be054ddea1af",
           "assets": []
         },
         {
@@ -80,8 +80,8 @@
           "slug": "jellyfin",
           "title": "Jellyfin compatibility adapter (music only)",
           "sidebarLabel": "Jellyfin adapter",
-          "sourceSha256": "4a22824986a5ddd766fdacb2cfc6b64541baf6947a51da6c3864bd694822ac0f",
-          "outputSha256": "67a610930e9cc2f9dd204cb19c2a7a45cf0723789179ad9ba68521a324a8792c",
+          "sourceSha256": "c079ad5a85658207d2d81849382062dbfbdbabb377f8d20041bfeb50e91d8c89",
+          "outputSha256": "884c2fffc5bc65537ef6dfbac1a031273f036faff320ade89069e5ddc3091eef",
           "assets": []
         },
         {

@@ -32,6 +32,7 @@ use serde_json::{Value, json};
 use sqlx::types::Uuid;
 use sqlx::{PgPool, Row};
 
+use crate::artwork;
 use crate::http::AppState;
 use crate::store::compat::{self, CompatIdentity};
 use crate::store::playlists::{self, NewPlaylist, PlaylistKind, Visibility};
@@ -824,22 +825,28 @@ pub async fn primary_image(
     let Some(id) = parse32(&item_id) else {
         return fail(StatusCode::NOT_FOUND, "image not found");
     };
-    let row: Option<(Uuid, i32)> = sqlx::query_as(
-        "SELECT public_id, revision FROM artwork WHERE owner_public_id = $1 \
-          AND retired_at IS NULL ORDER BY revision DESC LIMIT 1",
-    )
-    .bind(id)
-    .fetch_optional(api.pool())
-    .await
-    .ok()
-    .flatten();
-    let Some((artwork, revision)) = row else {
+    let Ok(resolved) = artwork::resolve_owner(api.pool(), id).await else {
+        return fail(StatusCode::INTERNAL_SERVER_ERROR, "image lookup failed");
+    };
+    let Some((kind, owner)) = resolved else {
         return fail(StatusCode::NOT_FOUND, "image not found");
     };
-    let size = library_query(&params, "maxHeight", 512).clamp(32, 2048);
-    let location = format!(
-        "/api/v1/artworks/{}/{revision}/{size}",
-        PublicId::<kind::Artwork>::from_uuid(artwork).to_hyphenated()
+    let requested = library_query(&params, "maxHeight", 500).clamp(32, 2048);
+    let size = artwork::delivery_size(u32::try_from(requested).unwrap_or(500));
+    let Ok(current) = artwork::current(api.pool(), kind, owner).await else {
+        return fail(StatusCode::INTERNAL_SERVER_ERROR, "image lookup failed");
+    };
+    // A known item without artwork resolves to the built-in placeholder instead
+    // of a 404, so clients render a cover rather than an image error.
+    let location = current.map_or_else(
+        || format!("/api/v1/artworks/{}/{}", kind.as_str(), owner.hyphenated()),
+        |current| {
+            format!(
+                "/api/v1/artworks/{}/{}/{size}",
+                current.public_id.to_hyphenated(),
+                current.revision
+            )
+        },
     );
     let mut response = StatusCode::FOUND.into_response();
     if let Ok(value) = HeaderValue::from_str(&location) {

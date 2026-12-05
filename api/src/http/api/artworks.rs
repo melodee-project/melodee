@@ -1,5 +1,7 @@
 //! Artwork upload and immutable derivative delivery (S2-05).
 
+use std::sync::OnceLock;
+
 use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
@@ -8,6 +10,7 @@ use axum::response::{IntoResponse, Response};
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
 use crate::artwork::{self, ArtworkError, OwnerKind};
@@ -16,6 +19,9 @@ use crate::store::StoreError;
 
 const CAPABILITY: &str = "admin_catalog";
 const MAX_UPLOAD: usize = 10 * 1024 * 1024;
+/// The owner route is a stable URL, so a newly uploaded cover must become
+/// visible without waiting for an "immutable" cache entry to expire.
+const OWNER_CACHE_CONTROL: &str = "public, max-age=300";
 
 /// Stored artwork DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -203,15 +209,28 @@ pub async fn variant(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let artwork_id = path_id::<kind::Artwork>(&artwork_id, "artwork")?;
-    serve_variant(&state, authenticated, artwork_id, revision, size, &headers).await
+    serve_variant(
+        &state,
+        authenticated,
+        artwork_id,
+        revision,
+        size,
+        &headers,
+        true,
+    )
+    .await
 }
 
 /// `GET /api/v1/artworks/{owner_kind}/{owner_id}`
 ///
 /// Serves the owner's current artwork so a client that knows only an Artist,
 /// Release, Track or Playlist public id can render a cover without reading the
-/// administrative artwork inventory. Playlist privacy is the same rule as the
-/// variant route: a private playlist's artwork is served only to its owner.
+/// administrative artwork inventory. When the owner exists but has no artwork,
+/// the built-in placeholder is returned instead of `404`: several clients render
+/// an image error as a fatal page/app failure. Playlist privacy is the same rule
+/// as the variant route: a private playlist's artwork is served only to its
+/// owner, while its placeholder is never used to disclose that the playlist
+/// exists.
 pub async fn owner_variant(
     State(state): State<AppState>,
     authenticated: Option<Extension<Authenticated>>,
@@ -224,17 +243,92 @@ pub async fn owner_variant(
     let (kind, owner_public_id) = owner_from_path(&owner_kind, &owner_id)?;
     let current = artwork::current(api.pool(), kind, owner_public_id)
         .await
+        .map_err(artwork_error)?;
+    if let Some(current) = current {
+        return serve_variant(
+            &state,
+            authenticated,
+            current.public_id,
+            current.revision,
+            OWNER_VARIANT_SIZE,
+            &headers,
+            false,
+        )
+        .await;
+    }
+    if kind == OwnerKind::Playlist {
+        let access = playlist_artwork_access(
+            api.pool(),
+            owner_public_id,
+            authenticated
+                .as_ref()
+                .map(|Extension(authenticated)| authenticated.account_key),
+        )
+        .await?;
+        if access.is_none() {
+            return Err(ApiError::not_found("artwork"));
+        }
+    }
+    if !artwork::owner_exists(api.pool(), kind, owner_public_id)
+        .await
         .map_err(artwork_error)?
-        .ok_or_else(|| ApiError::not_found("artwork"))?;
-    serve_variant(
-        &state,
-        authenticated,
-        current.public_id,
-        current.revision,
-        OWNER_VARIANT_SIZE,
-        &headers,
-    )
-    .await
+    {
+        return Err(ApiError::not_found("artwork"));
+    }
+    Ok(default_owner_artwork(kind, &headers))
+}
+
+/// Return the embedded placeholder for an owner kind with validators.
+fn default_owner_artwork(kind: OwnerKind, headers: &HeaderMap) -> Response {
+    let bytes = artwork::default_artwork(kind);
+    let etag = default_artwork_etag(kind);
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        == Some(etag)
+    {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        set_placeholder_headers(&mut response, etag);
+        return response;
+    }
+    let mut response = (StatusCode::OK, bytes).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("image/jpeg"),
+    );
+    set_placeholder_headers(&mut response, etag);
+    response
+}
+
+/// Stable strong validator for the embedded placeholder bytes.
+fn default_artwork_etag(kind: OwnerKind) -> &'static str {
+    static RELEASE_ETAG: OnceLock<String> = OnceLock::new();
+    static ARTIST_ETAG: OnceLock<String> = OnceLock::new();
+    static PLAYLIST_ETAG: OnceLock<String> = OnceLock::new();
+    let cell = match kind {
+        OwnerKind::Artist => &ARTIST_ETAG,
+        OwnerKind::Playlist => &PLAYLIST_ETAG,
+        OwnerKind::Release | OwnerKind::Track => &RELEASE_ETAG,
+    };
+    cell.get_or_init(|| {
+        let digest = Sha256::digest(artwork::default_artwork(kind));
+        let mut hex = String::with_capacity(64);
+        for byte in digest {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+        }
+        format!("\"sha256:{hex}\"")
+    })
+}
+
+fn set_placeholder_headers(response: &mut Response, etag: &str) {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static(OWNER_CACHE_CONTROL),
+    );
+    if let Ok(value) = header::HeaderValue::from_str(etag) {
+        response.headers_mut().insert(header::ETAG, value);
+    }
 }
 
 /// Shared variant delivery used by both artwork routes.
@@ -245,6 +339,7 @@ async fn serve_variant(
     revision: i32,
     size: u32,
     headers: &HeaderMap,
+    immutable: bool,
 ) -> Result<Response, ApiError> {
     let api = state
         .api()
@@ -275,6 +370,13 @@ async fn serve_variant(
     let record = artwork::variant(api.pool(), artwork_id, revision, size)
         .await
         .map_err(artwork_error)?;
+    let cache_control = if private {
+        "private, no-store"
+    } else if immutable {
+        "public, max-age=31536000, immutable"
+    } else {
+        OWNER_CACHE_CONTROL
+    };
     let etag = format!("\"sha256:{}\"", record.digest);
     if headers
         .get(header::IF_NONE_MATCH)
@@ -286,11 +388,7 @@ async fn serve_variant(
         let mut response = StatusCode::NOT_MODIFIED.into_response();
         response.headers_mut().insert(
             header::CACHE_CONTROL,
-            header::HeaderValue::from_static(if private {
-                "private, no-store"
-            } else {
-                "public, max-age=31536000, immutable"
-            }),
+            header::HeaderValue::from_static(cache_control),
         );
         if let Ok(value) = header::HeaderValue::from_str(&etag) {
             response.headers_mut().insert(header::ETAG, value);
@@ -315,11 +413,7 @@ async fn serve_variant(
     );
     response.headers_mut().insert(
         header::CACHE_CONTROL,
-        header::HeaderValue::from_static(if private {
-            "private, no-store"
-        } else {
-            "public, max-age=31536000, immutable"
-        }),
+        header::HeaderValue::from_static(cache_control),
     );
     if let Ok(value) = header::HeaderValue::from_str(&etag) {
         response.headers_mut().insert(header::ETAG, value);

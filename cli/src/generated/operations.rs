@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.1.0";
 pub const CONTRACT_SHA256: &str =
-    "d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d";
-pub const OPERATION_COUNT: usize = 202;
+    "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f";
+pub const OPERATION_COUNT: usize = 204;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -2147,6 +2147,34 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("Capabilities"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "listCharts",
+        method: "GET",
+        path: "/api/v1/charts",
+        tag: "catalog",
+        scope: None,
+        path_params: &[],
+        query_params: &["limit"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("ChartPage"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "getChart",
+        method: "GET",
+        path: "/api/v1/charts/{slug}",
+        tag: "catalog",
+        scope: None,
+        path_params: &["slug"],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("ChartDetail"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

@@ -36,9 +36,15 @@ credentials per account/protocol. The secret is never returned again.
 | Library | `getMusicFolders`, `getArtists`, `getArtist`, `getAlbum`, `getAlbumList2` (`newest`, `recent`, `frequent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`), `getRandomSongs` |
 | Search | `search3` (artists, albums, songs) |
 | Genres | `getGenres`, `getSongsByGenre` |
-| Playback | `stream` (HTTP Range, `206`, strong SHA-256 ETag), `getCoverArt` (302 to the public artwork variant; clients must follow redirects) |
+| Playback | `stream` (HTTP Range, `206`, strong SHA-256 ETag), `getCoverArt` (302 to the public artwork variant, or to the built-in owner placeholder when no artwork exists; clients must follow redirects) |
 | Listener state | `star`/`unstar` (songs), `setRating` (0 clears), `scrobble`, `getStarred2` (songs) |
 | Playlists | `getPlaylists`, `getPlaylist`, `createPlaylist`, `updatePlaylist` (rename, comment, add, remove by index), `deletePlaylist` |
+
+`coverArt` values are requestable catalog owner ids (the Release for an Album or
+song, the Artist for an artist) rather than internal artwork row ids. An owner
+with no registered image resolves to the built-in placeholder, so a missing cover
+never becomes a client-side image failure. Submitted `size` values are mapped to
+the nearest stored derivative (100/250/500) before redirecting.
 
 Responses honour `f=json` or default XML (`subsonic-response` envelope with
 `status`, `version`, `type`, `serverVersion`, `openSubsonic`). Protocol errors use

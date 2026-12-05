@@ -6,6 +6,7 @@ import {
   getArtworkVariant,
   getOwnerArtwork,
   listOwnerArtworks,
+  ownerArtworkUrl,
 } from "../../api/endpoints";
 import { ApiError } from "../../api/errors";
 import { useApiResource } from "../../shared/useApiResource";
@@ -108,17 +109,31 @@ export function OwnerArtworkPanel({
     );
   }
   return (
-    <div className="empty" role="status">
-      <IconPhoto size={28} aria-hidden />
-      <p style={{ margin: "6px 0 0" }}>
-        No artwork found for this{" "}
+    <figure style={{ margin: 0 }} role="status">
+      <img
+        src={ownerArtworkUrl(ownerKind, ownerId)}
+        alt=""
+        aria-hidden="true"
+        width={250}
+        height={250}
+        style={{
+          width: "100%",
+          maxWidth: 250,
+          height: "auto",
+          border: "1px solid var(--border)",
+          borderRadius: 8,
+        }}
+      />
+      <figcaption className="tiny subtle" style={{ marginTop: 4 }}>
+        <IconPhoto size={14} aria-hidden /> No artwork is registered for this{" "}
         {ownerKind === "artist"
           ? "artist"
           : ownerKind === "release"
             ? "Release"
             : "Track"}
-        . Upload one or let ingestion attach a detected cover.
-      </p>
-    </div>
+        . The default placeholder is shown. Upload one or let ingestion attach a
+        detected cover.
+      </figcaption>
+    </figure>
   );
 }

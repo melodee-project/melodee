@@ -582,6 +582,17 @@ const server = createServer(async (request, response) => {
       else respond(200, detail);
       return;
     }
+    if (method === "GET" && /^\/api\/v1\/artworks\/[^/]+\/[^/]+$/.test(pathname)) {
+      // Stable owner artwork: the real API answers with the current cover or its
+      // built-in placeholder, never a 404 for a valid owner.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="#334155"/><circle cx="50" cy="42" r="16" fill="#94a3b8"/><rect x="20" y="68" width="60" height="10" rx="5" fill="#94a3b8"/></svg>`;
+      response.writeHead(200, {
+        "Content-Type": "image/svg+xml",
+        "Content-Length": Buffer.byteLength(svg),
+      });
+      response.end(svg);
+      return;
+    }
     if (
       method === "GET" &&
       /^\/api\/v1\/artworks\/[^/]+\/[^/]+\/[^/]+$/.test(pathname)

@@ -8,6 +8,13 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 
 ## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
 
+### Curated charts
+
+- New read-only `GET /api/v1/charts` and `GET /api/v1/charts/{slug}` expose
+  visible editorial charts: ranked releases with the printed artist/album, the
+  linked Release when one exists, and its artwork. The `chart`/`chart_item`
+  tables mirror the legacy curation model; hidden charts are never listed.
+
 ### Listener artwork delivery
 
 - New `GET /api/v1/artworks/{owner_kind}/{owner_id}` serves the current 500px
@@ -15,6 +22,15 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
   render a cover from an entity id without the administrative artwork inventory.
   Device credentials may read artwork with `catalog.read`; private playlist
   artwork keeps its owner/public/share rule.
+- A valid owner with no registered artwork now receives the built-in Artist,
+  Release/Track or Playlist placeholder with a strong ETag instead of `404`; an
+  unknown owner and a private playlist the caller may not see still return `404`.
+  The stable owner URL revalidates after five minutes so a newly uploaded cover
+  becomes visible.
+- OpenSubsonic `coverArt` values are now requestable owner ids (Release for
+  albums/songs, Artist for artists) and compatibility image requests map an
+  arbitrary `size`/`maxHeight` to a stored 100/250/500 derivative. A missing
+  cover redirects to the placeholder instead of failing the client image load.
 
 ### Corrective implementation (2026-12-02)
 

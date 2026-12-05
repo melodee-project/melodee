@@ -27,6 +27,17 @@ const MAX_DIMENSION: u32 = 12_000;
 /// Maximum accepted source pixels.
 const MAX_PIXELS: u64 = 80_000_000;
 
+/// Built-in Release/Track placeholder, derived from the legacy Melodee cover.
+///
+/// A client that asks for artwork for an owner without a registered image must
+/// still receive an image rather than a 404; several players treat an image
+/// failure as a fatal display error.
+const DEFAULT_RELEASE_ARTWORK: &[u8] = include_bytes!("../assets/artwork/release.jpg");
+/// Built-in Artist placeholder, derived from the legacy Melodee artist image.
+const DEFAULT_ARTIST_ARTWORK: &[u8] = include_bytes!("../assets/artwork/artist.jpg");
+/// Built-in Playlist placeholder, derived from the legacy Melodee playlist image.
+const DEFAULT_PLAYLIST_ARTWORK: &[u8] = include_bytes!("../assets/artwork/playlist.jpg");
+
 type OwnerRevisions = std::collections::BTreeMap<(String, Uuid), (i32, Vec<(i64, i32)>)>;
 
 /// Artwork owner kind.
@@ -54,6 +65,18 @@ impl OwnerKind {
         }
     }
 
+    /// Parse a stable owner name.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "artist" => Some(Self::Artist),
+            "release" => Some(Self::Release),
+            "track" => Some(Self::Track),
+            "playlist" => Some(Self::Playlist),
+            _ => None,
+        }
+    }
+
     fn table(self) -> &'static str {
         match self {
             Self::Artist => "artist",
@@ -62,6 +85,34 @@ impl OwnerKind {
             Self::Playlist => "playlist",
         }
     }
+}
+
+/// Built-in placeholder bytes used when an owner has no registered artwork.
+///
+/// Track artwork falls back to the Release cover because a Track's visual
+/// identity is its Release.
+#[must_use]
+pub fn default_artwork(kind: OwnerKind) -> &'static [u8] {
+    match kind {
+        OwnerKind::Artist => DEFAULT_ARTIST_ARTWORK,
+        OwnerKind::Release | OwnerKind::Track => DEFAULT_RELEASE_ARTWORK,
+        OwnerKind::Playlist => DEFAULT_PLAYLIST_ARTWORK,
+    }
+}
+
+/// Nearest served derivative size that does not exceed a client request.
+///
+/// The immutable derivative route only stores 100/250/500. Compatibility
+/// clients may ask for any `size`/`maxHeight`; mapping it here prevents a
+/// perfectly present cover from becoming a 404 for an unlisted width.
+#[must_use]
+pub fn delivery_size(requested: u32) -> u32 {
+    SIZES
+        .iter()
+        .copied()
+        .filter(|size| *size <= requested)
+        .max()
+        .unwrap_or(SIZES[0])
 }
 
 /// Artwork failure.
@@ -481,6 +532,68 @@ pub async fn variant(
     })
 }
 
+/// Whether an artwork owner exists in the catalog.
+///
+/// Distinguishes a real catalog entity with no picture (serve the placeholder)
+/// from an invalid public id (still 404), so a typo never looks like a valid
+/// object with default art.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for database failure.
+pub async fn owner_exists(
+    pool: &PgPool,
+    owner_kind: OwnerKind,
+    owner_public_id: Uuid,
+) -> Result<bool, ArtworkError> {
+    let query = format!(
+        "SELECT 1 FROM {} WHERE public_id = $1 AND retired_at IS NULL",
+        owner_kind.table()
+    );
+    let row: Option<(i32,)> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(owner_public_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.is_some())
+}
+
+/// Resolve any catalog/artwork public id to its artwork owner.
+///
+/// Compatibility clients receive owner public ids as `coverArt`/image tags, but
+/// older clients may still hold an artwork public id. Both resolve here so an
+/// image request never depends on which representation the client cached.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for database failure.
+pub async fn resolve_owner(
+    pool: &PgPool,
+    public_id: Uuid,
+) -> Result<Option<(OwnerKind, Uuid)>, ArtworkError> {
+    let artwork_owner: Option<(String, Uuid)> =
+        sqlx::query_as("SELECT owner_kind, owner_public_id FROM artwork WHERE public_id = $1")
+            .bind(public_id)
+            .fetch_optional(pool)
+            .await?;
+    if let Some((kind, owner)) = artwork_owner
+        && let Some(kind) = OwnerKind::parse(&kind)
+    {
+        return Ok(Some((kind, owner)));
+    }
+    let owner: Option<(String, Uuid)> = sqlx::query_as(
+        "SELECT 'artist', public_id FROM artist WHERE public_id = $1 AND retired_at IS NULL \
+         UNION ALL SELECT 'release', public_id FROM release \
+             WHERE public_id = $1 AND retired_at IS NULL \
+         UNION ALL SELECT 'track', public_id FROM track \
+             WHERE public_id = $1 AND retired_at IS NULL \
+         UNION ALL SELECT 'playlist', public_id FROM playlist \
+             WHERE public_id = $1 AND retired_at IS NULL \
+         LIMIT 1",
+    )
+    .bind(public_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(owner.and_then(|(kind, owner)| OwnerKind::parse(&kind).map(|kind| (kind, owner))))
+}
+
 /// Current artwork id for an owner, if any.
 ///
 /// # Errors
@@ -666,4 +779,36 @@ pub async fn prune_variants_to_budget(
         total = cache_bytes(pool).await?;
     }
     Ok(removed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OwnerKind, default_artwork, delivery_size};
+
+    #[test]
+    fn delivery_size_maps_client_requests_to_a_stored_derivative() {
+        assert_eq!(delivery_size(32), 100);
+        assert_eq!(delivery_size(99), 100);
+        assert_eq!(delivery_size(100), 100);
+        assert_eq!(delivery_size(249), 100);
+        assert_eq!(delivery_size(250), 250);
+        assert_eq!(delivery_size(499), 250);
+        assert_eq!(delivery_size(500), 500);
+        assert_eq!(delivery_size(512), 500);
+        assert_eq!(delivery_size(2048), 500);
+    }
+
+    #[test]
+    fn default_artwork_is_a_jpeg_and_artist_release_differ() {
+        let release = default_artwork(OwnerKind::Release);
+        let artist = default_artwork(OwnerKind::Artist);
+        let playlist = default_artwork(OwnerKind::Playlist);
+        assert_eq!(&release[..2], &[0xFF, 0xD8]);
+        assert_eq!(&artist[..2], &[0xFF, 0xD8]);
+        assert_eq!(&playlist[..2], &[0xFF, 0xD8]);
+        assert_ne!(release, artist);
+        assert_ne!(release, playlist);
+        assert_ne!(artist, playlist);
+        assert_eq!(default_artwork(OwnerKind::Track), release);
+    }
 }

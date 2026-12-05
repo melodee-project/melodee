@@ -11,12 +11,20 @@ import { formatCount, humanizeToken } from "../../shared/format";
 import { PageHeader, Panel, StatusPill } from "../../design-system/layout";
 import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { CatalogTabs } from "./CatalogTabs";
+import { ArtworkThumbnail } from "./ArtworkThumbnail";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
 
 const COLUMNS: ReadonlyArray<Column<Release>> = [
+  {
+    key: "artwork",
+    header: "Artwork",
+    srOnlyHeader: true,
+    width: "48px",
+    render: (release) => <ArtworkThumbnail ownerKind="release" ownerId={release.id} />,
+  },
   {
     key: "title",
     header: "Release",
@@ -183,7 +191,7 @@ export function ReleasesPage() {
               selectedKey={effectiveSelectedId}
               onSelect={(release) => setSelectedId(release.id)}
               onOpen={(release) => navigate(`/library/releases/${release.id}`)}
-              minWidth={900}
+              minWidth={950}
               empty={
                 <EmptyState
                   title="No Release matches the filter"
@@ -218,6 +226,7 @@ export function ReleasesPage() {
           {selected ? (
             <>
               <div className="detail-hero">
+                <ArtworkThumbnail ownerKind="release" ownerId={selected.id} large />
                 <div>
                   <h2>{selected.title}</h2>
                   <div className="hero-meta">

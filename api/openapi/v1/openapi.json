@@ -7449,6 +7449,195 @@
             "type": "boolean"
           }
         }
+      },
+      "ChartSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "tags",
+          "itemCount",
+          "isGeneratedPlaylistEnabled"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "isGeneratedPlaylistEnabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ChartItem": {
+        "type": "object",
+        "required": [
+          "rank",
+          "artistName",
+          "albumTitle"
+        ],
+        "properties": {
+          "rank": {
+            "type": "integer"
+          },
+          "artistName": {
+            "type": "string"
+          },
+          "albumTitle": {
+            "type": "string"
+          },
+          "releaseYear": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "releaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "releaseTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artworkUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChartPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ChartDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "tags",
+          "itemCount",
+          "isGeneratedPlaylistEnabled",
+          "items"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sourceName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "itemCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "isGeneratedPlaylistEnabled": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartItem"
+            }
+          }
+        }
       }
     }
   },
@@ -20905,14 +21094,14 @@
     "/api/v1/artworks/{owner_kind}/{owner_id}": {
       "get": {
         "operationId": "getOwnerArtwork",
-        "summary": "Current artwork for an artist, release, track or playlist",
+        "summary": "Current artwork, or the built-in placeholder, for a catalog owner",
         "tags": [
           "artwork"
         ],
         "security": [],
         "responses": {
           "200": {
-            "description": "Current immutable JPEG artwork variant",
+            "description": "Current immutable JPEG artwork variant, or the built-in owner placeholder when no artwork is registered",
             "content": {
               "image/jpeg": {
                 "schema": {
@@ -20926,7 +21115,7 @@
             "description": "Invalid owner kind or public id"
           },
           "404": {
-            "description": "No artwork for the owner, or a private playlist the caller may not see"
+            "description": "The owner does not exist, or the playlist is private to the caller"
           }
         },
         "parameters": [
@@ -20954,6 +21143,137 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/charts": {
+      "get": {
+        "operationId": "listCharts",
+        "summary": "Curated release charts",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Charts ordered by title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/charts/{slug}": {
+      "get": {
+        "operationId": "getChart",
+        "summary": "One curated release chart with ranked items",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chart",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChartDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Chart not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },

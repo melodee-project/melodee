@@ -414,6 +414,16 @@ export const getArtworkVariant = (
 export const artworkVariantBase = (artworkId: string, revision: number): string =>
   `/api/v1/artworks/${enc(artworkId)}/${revision}`;
 
+/**
+ * Stable current-artwork URL for a catalog owner. The API serves the owner's
+ * cover or its built-in placeholder, so an `<img>` source never produces a 404
+ * just because no artwork has been registered yet.
+ */
+export const ownerArtworkUrl = (
+  ownerKind: "artist" | "release" | "track" | "playlist",
+  ownerId: string,
+): string => `/api/v1/artworks/${enc(ownerKind)}/${enc(ownerId)}`;
+
 export const pruneArtwork = (keepRevisions: number) =>
   postJson<{ keepRevisions: number; removed: number; filesRemoved: number }>(
     "adminPruneArtwork",

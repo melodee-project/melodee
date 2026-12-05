@@ -11,12 +11,20 @@ import { formatCount } from "../../shared/format";
 import { PageHeader, Panel } from "../../design-system/layout";
 import { MetricGrid, type Metric } from "../../design-system/MetricGrid";
 import { CatalogTabs } from "./CatalogTabs";
+import { ArtworkThumbnail } from "./ArtworkThumbnail";
 import { AsyncBoundary, EmptyState } from "../../design-system/AsyncBoundary";
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { CursorFooter } from "../../design-system/Pagination";
 import { Button, LinkButton } from "../../design-system/Button";
 
 const COLUMNS: ReadonlyArray<Column<Artist>> = [
+  {
+    key: "artwork",
+    header: "Artwork",
+    srOnlyHeader: true,
+    width: "48px",
+    render: (artist) => <ArtworkThumbnail ownerKind="artist" ownerId={artist.id} />,
+  },
   {
     key: "name",
     header: "Artist",
@@ -158,7 +166,7 @@ export function ArtistsPage() {
               onOpen={(artist) =>
                 navigate(`/library/artists/${artist.id}`, { state: { artist } })
               }
-              minWidth={680}
+              minWidth={730}
               empty={
                 <EmptyState
                   title="No Artist matches the filter"
@@ -193,6 +201,7 @@ export function ArtistsPage() {
           {selected ? (
             <>
               <div className="detail-hero">
+                <ArtworkThumbnail ownerKind="artist" ownerId={selected.id} large />
                 <div>
                   <h2>{selected.name}</h2>
                   <div className="hero-meta">

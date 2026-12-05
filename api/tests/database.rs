@@ -180,8 +180,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        70,
-        "seventy embedded forward migrations expected (through 0077 auto-ingest artwork source)"
+        71,
+        "seventy-one embedded forward migrations expected (through 0078 curated charts)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");

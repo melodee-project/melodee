@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d"
+    "sha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f"
   },
   "servers": [
     {
@@ -51,12 +51,12 @@
       "count": 37
     },
     {
-      "name": "playback",
-      "count": 8
+      "name": "catalog",
+      "count": 9
     },
     {
-      "name": "catalog",
-      "count": 7
+      "name": "playback",
+      "count": 8
     },
     {
       "name": "search",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 177,
-  "operationCount": 202,
+  "pathCount": 179,
+  "operationCount": 204,
   "operations": [
     {
       "method": "GET",
@@ -5703,7 +5703,7 @@
       "operationId": "getOwnerArtwork",
       "anchor": "operation-getownerartwork",
       "tag": "artwork",
-      "summary": "Current artwork for an artist, release, track or playlist",
+      "summary": "Current artwork, or the built-in placeholder, for a catalog owner",
       "description": null,
       "deprecated": false,
       "security": "",
@@ -5731,7 +5731,7 @@
       "responses": [
         {
           "status": "200",
-          "description": "Current immutable JPEG artwork variant",
+          "description": "Current immutable JPEG artwork variant, or the built-in owner placeholder when no artwork is registered",
           "contentTypes": [
             "image/jpeg"
           ]
@@ -5743,7 +5743,7 @@
         },
         {
           "status": "404",
-          "description": "No artwork for the owner, or a private playlist the caller may not see",
+          "description": "The owner does not exist, or the playlist is private to the caller",
           "contentTypes": []
         }
       ]
@@ -8408,6 +8408,105 @@
         {
           "status": "404",
           "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/charts",
+      "operationId": "listCharts",
+      "anchor": "operation-listcharts",
+      "tag": "catalog",
+      "summary": "Curated release charts",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Charts ordered by title",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/charts/{slug}",
+      "operationId": "getChart",
+      "anchor": "operation-getchart",
+      "tag": "catalog",
+      "summary": "One curated release chart with ranked items",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "slug",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Chart",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Chart not found",
           "contentTypes": [
             "application/json"
           ]

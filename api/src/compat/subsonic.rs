@@ -97,6 +97,15 @@ impl From<StoreError> for Fault {
     }
 }
 
+impl From<crate::artwork::ArtworkError> for Fault {
+    fn from(error: crate::artwork::ArtworkError) -> Self {
+        match error {
+            crate::artwork::ArtworkError::Store(error) => Self::from(error),
+            other => Self::generic(other.to_string()),
+        }
+    }
+}
+
 fn now() -> Timestamp {
     Timestamp::from_millis(crate::http::api::system_now_ms())
 }
@@ -393,7 +402,10 @@ fn song_json(row: &sqlx::postgres::PgRow) -> Value {
         .unwrap_or(0)
         / 1000;
     let track_id = uuid_text(row, "track_id");
-    let cover = uuid_text(row, "artwork_id");
+    // OpenSubsonic song covers conventionally resolve to the Album cover. Using
+    // the Release public id also keeps the value requestable by `getCoverArt`
+    // even when the Track itself has no artwork.
+    let cover = uuid_text(row, "release_id");
     let starred = row
         .try_get::<Option<bool>, _>("starred")
         .ok()
@@ -440,7 +452,6 @@ const SONG_SELECT: &str = "SELECT t.public_id AS track_id, t.title, \
      ar.public_id AS artist_id, ar.display_name AS artist_name, mbr.position, \
      (SELECT g.name FROM track_genre tg JOIN genre g ON g.id = tg.genre_id \
        WHERE tg.track_id = t.id ORDER BY g.name LIMIT 1) AS genre, \
-     aw.public_id AS artwork_id, \
      (f.track_id IS NOT NULL) AS starred, \
      (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint::text AS favorited_at, \
      tr.rating \
@@ -451,8 +462,6 @@ const SONG_SELECT: &str = "SELECT t.public_id AS track_id, t.title, \
      LEFT JOIN release r ON r.id = mbr.release_id \
      LEFT JOIN artist ar ON ar.id = r.main_artist_id \
      LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
-     LEFT JOIN artwork aw ON aw.owner_kind = 'track' \
-          AND aw.owner_public_id = t.public_id AND aw.retired_at IS NULL \
      LEFT JOIN track_favorite f ON f.track_id = t.id AND f.account_id = $1 \
      LEFT JOIN track_rating tr ON tr.track_id = t.id AND tr.account_id = $1 \
      WHERE t.retired_at IS NULL";
@@ -491,7 +500,9 @@ fn album_json(row: &sqlx::postgres::PgRow) -> Value {
         "duration": row.try_get::<i64, _>("duration_seconds").unwrap_or(0),
         "created": opt_text(row, "created"),
         "year": row.try_get::<Option<i32>, _>("year").ok().flatten().unwrap_or(0),
-        "coverArt": uuid_text(row, "artwork_id"),
+        // The Release public id is the requestable cover identity; `getCoverArt`
+        // resolves it to the current artwork or the built-in placeholder.
+        "coverArt": uuid_text(row, "release_id"),
     })
 }
 
@@ -501,9 +512,7 @@ const ALBUM_SELECT: &str = "SELECT r.public_id AS release_id, r.title, r.origina
      (SELECT COALESCE(sum(m.duration_ms), 0)::bigint / 1000 FROM release_membership mbr \
         JOIN media_asset m ON m.id = (SELECT preferred_asset_id FROM track WHERE id = mbr.track_id) \
         WHERE mbr.release_id = r.id) AS duration_seconds, \
-     (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint::text AS created, \
-     (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'release' \
-        AND aw.owner_public_id = r.public_id AND aw.retired_at IS NULL LIMIT 1) AS artwork_id \
+     (EXTRACT(EPOCH FROM r.created_at) * 1000)::bigint::text AS created \
      FROM release r LEFT JOIN artist ar ON ar.id = r.main_artist_id \
      WHERE r.retired_at IS NULL";
 
@@ -525,7 +534,9 @@ fn artist_json(row: &sqlx::postgres::PgRow) -> Value {
         "id": uuid_text(row, "artist_id"),
         "name": text(row, "display_name"),
         "albumCount": row.try_get::<i64, _>("album_count").unwrap_or(0),
-        "coverArt": uuid_text(row, "artwork_id"),
+        // The Artist public id is the requestable cover identity; the route
+        // returns the Artist image or the built-in placeholder.
+        "coverArt": uuid_text(row, "artist_id"),
     })
 }
 
@@ -539,10 +550,7 @@ async fn artist_indexes(pool: &PgPool) -> Result<Vec<Value>, Fault> {
     let rows = sqlx::query(
         "SELECT ar.public_id AS artist_id, ar.display_name, \
                 (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
-                  AND r2.retired_at IS NULL) AS album_count, \
-                (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
-                  AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL \
-                  LIMIT 1) AS artwork_id \
+                  AND r2.retired_at IS NULL) AS album_count \
          FROM artist ar WHERE ar.retired_at IS NULL AND ar.kind <> 'system' \
          ORDER BY ar.name_key, ar.id",
     )
@@ -1241,21 +1249,30 @@ async fn dispatch(
                 return Err(Fault::missing("id"));
             };
             let public = Uuid::parse_str(raw).map_err(|_| Fault::not_found("cover art"))?;
-            let row: Option<(Uuid, i32)> = sqlx::query_as(
-                "SELECT public_id, revision FROM artwork WHERE owner_public_id = $1 \
-                  AND retired_at IS NULL ORDER BY revision DESC LIMIT 1",
-            )
-            .bind(public)
-            .fetch_optional(pool)
-            .await
-            .map_err(|error| Fault::from(StoreError::Database(error)))?;
-            let Some((artwork, revision)) = row else {
+            let resolved = crate::artwork::resolve_owner(pool, public)
+                .await
+                .map_err(Fault::from)?;
+            let Some((kind, owner)) = resolved else {
                 return Err(Fault::not_found("cover art"));
             };
-            let location = format!(
-                "/api/v1/artworks/{}/{revision}/{}",
-                PublicId::<kind::Artwork>::from_uuid(artwork).to_hyphenated(),
-                page(params, "size", 512).clamp(32, 2048)
+            let requested = page(params, "size", 500).clamp(32, 2048);
+            let size = crate::artwork::delivery_size(u32::try_from(requested).unwrap_or(500));
+            let current = crate::artwork::current(pool, kind, owner)
+                .await
+                .map_err(Fault::from)?;
+            // Stable owner ids resolve to the current immutable derivative. With
+            // no registered artwork, redirect to the owner route so the client
+            // receives the built-in placeholder rather than a 404 that aborts
+            // the image load.
+            let location = current.map_or_else(
+                || format!("/api/v1/artworks/{}/{}", kind.as_str(), owner.hyphenated()),
+                |current| {
+                    format!(
+                        "/api/v1/artworks/{}/{}/{size}",
+                        current.public_id.to_hyphenated(),
+                        current.revision
+                    )
+                },
             );
             let mut response = StatusCode::FOUND.into_response();
             response.headers_mut().insert(

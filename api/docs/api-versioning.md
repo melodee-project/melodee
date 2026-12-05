@@ -19,7 +19,7 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.1.0` |
 | URL major | `1` |
-| SHA-256 | d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d |
+| SHA-256 | a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f |
 | Artifact bytes | 512,724 |
 | Paths / operations | 176 / 201 |
 | Administrative operations | 90 |
@@ -80,7 +80,7 @@ authoritative baseline. The reset changes only release metadata:
 - [human-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
 - [machine-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json)
 
-The comparison proves that all 177 paths, 202 operations, 247 schemas, security,
+The comparison proves that all 179 paths, 204 operations, 251 schemas, security,
 pagination, error and streaming behavior are unchanged. Clients pinned to a
 development-era revision must adopt the 1.0.0 artifact explicitly. A client must
 not auto-select the numerically highest version, reject 1.0.0 because

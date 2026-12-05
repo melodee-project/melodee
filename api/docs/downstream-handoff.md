@@ -2,11 +2,11 @@
 
 - **Authoritative artifact:** `openapi/v1/openapi.json`
 - **Contract:** OpenAPI 3.1.0, version `1.1.0`, URL major `1`
-- **SHA-256:** d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d
-- **Artifact bytes:** 514,344
+- **SHA-256:** a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f
+- **Artifact bytes:** 521,599
 - **Source development revision:** `f77dba9ea1b85bece26cb72b19088f3f41087371`
-- **Surface:** 177 paths / 202 operations / 90 administrative operations /
-  247 schemas
+- **Surface:** 179 paths / 204 operations / 90 administrative operations /
+  251 schemas
 - **Status:** independent-review remediation candidate for the unpublished
   1.0.0 baseline — **not published, not production-qualified**
 - **Policy:** [ADR 0010](../design/adr/0010-ecosystem-versioning.md) ·
@@ -61,7 +61,7 @@ development-era pin from the release baseline.
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.1.0` |
 | URL major | `1` |
-| SHA-256 | d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d |
+| SHA-256 | a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f |
 | Previous development version | `1.8.0` |
 | Previous development SHA-256 | `95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0` |
 | Previous source revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
@@ -250,7 +250,7 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d and its
+   a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f and its
    `info.version` is `1.0.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.

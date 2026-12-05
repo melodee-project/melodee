@@ -33,12 +33,17 @@ is immediate and disabled accounts are blocked.
 | System | `GET /System/Info/Public` |
 | Authentication | `POST /Users/AuthenticateByName`, `GET /Users/Me`, `GET /Users/{id}` |
 | Library | `GET /Users/{id}/Views` (one music library), `GET /Items`, `GET /Items/{id}` |
-| Artwork | `GET /Items/{id}/Images/Primary` (302 to the public artwork variant) |
+| Artwork | `GET /Items/{id}/Images/Primary` (302 to the public artwork variant, or to the built-in owner placeholder when no artwork exists) |
 | Playback | `GET /Audio/{id}/stream`, `GET /Audio/{id}/universal` (HTTP Range, `206`, ETag) |
 | Favorites | `POST`/`DELETE /Users/{id}/FavoriteItems/{itemId}` |
 | Ratings | `POST /Users/{id}/Items/{itemId}/Rating?likes=true|false` (maps to rating 5 / cleared) |
 | Playback reporting | `POST /Sessions/Playing`, `POST /Sessions/Playing/Stopped` (Stop records a canonical Jellyfin listening event under central qualification) |
 | Playlists | `GET /Playlists`, `GET /Playlists/{id}`, `POST /Playlists`, `DELETE /Playlists/{id}`, `POST /Playlists/{id}/Items?ids=` |
+
+Artwork requests resolve an item id to its canonical owner and redirect to the
+current immutable variant; when the owner has no registered image, the redirect
+target serves the built-in placeholder. Requested `maxHeight` values map to the
+nearest stored derivative (100/250/500), so an unlisted height is not a 404.
 
 `GET /Items` supports `parentId` (library, artist, album), `includeItemTypes`
 (`MusicAlbum`, `MusicArtist`, `Audio`), `searchTerm`, `limit` (≤500) and

@@ -16,6 +16,7 @@ pub mod artworks;
 pub mod auto_ingest;
 pub mod bootstrap;
 pub mod catalog;
+pub mod charts;
 pub mod compat;
 pub mod correction;
 pub mod editing;

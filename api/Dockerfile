@@ -12,6 +12,7 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION ./
 COPY crates ./crates
 COPY src ./src
+COPY assets ./assets
 COPY migrations ./migrations
 COPY openapi ./openapi
 RUN test "$(cat VERSION)" = "${VERSION}" \

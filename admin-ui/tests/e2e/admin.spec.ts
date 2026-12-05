@@ -287,6 +287,24 @@ test.describe("data states and permissions", () => {
     ).toBeVisible();
   });
 
+  test("Releases and Artists list rows render artwork thumbnails", async ({ page }) => {
+    for (const { path, kind, caption } of [
+      { path: "/library/releases", kind: "release", caption: "Releases on this page" },
+      { path: "/library/artists", kind: "artist", caption: "Artists on this page" },
+    ]) {
+      await go(page, path);
+      const table = page.getByRole("table", { name: caption });
+      await expect(table).toBeVisible();
+      const thumbnail = table
+        .locator(`img.cover[src^="/api/v1/artworks/${kind}/"]`)
+        .first();
+      await expect(thumbnail).toBeVisible();
+      await expect
+        .poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+  });
+
   test("Track detail tabs support arrow-key navigation", async ({ page }) => {
     await go(page, `/library/tracks/${T}`);
     const overview = page.getByRole("tab", { name: "Overview" });

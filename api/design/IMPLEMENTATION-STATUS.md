@@ -357,6 +357,7 @@ Keep this log compact: one entry per material checkpoint or session. Link to ind
 
 | Date/session | Packet | Result / exact resume action |
 |---|---|---|
+| 2026-12-04 | S2-05 owner artwork/thumbnails | Owner artwork route now serves embedded Artist/Release placeholders for valid owners with no art (404 only for unknown owners/private playlists); stable owner URLs revalidate at five minutes. OpenSubsonic/Jellyfin cover ids are requestable owner ids, sizes map to 100/250/500, and missing covers redirect to the placeholder. Admin Releases and Artists lists/inspectors render artwork thumbnails. Evidence in [s2-05](evidence/implementation/s2-05.md); full API/Admin gates recorded in the handoff. |
 | 2026-11-29 initial | S0-01 | Pasted report states locally verified and uncommitted; inspect actual tree, confirm relevant checks, checkpoint as authorized, then start S0-02. |
 | 2026-11-29 session 2 | S0-01 | Re-verified in the actual worktree: bootstrap record matched the tree, gate ran. Fixed the docs-link false positive and integrated the execution guide into `AGENTS.md` with cross-links. Status → VERIFIED. |
 | 2026-12-01 session 16 | Concurrent quality-assessment fix | Found and fixed a real concurrent-ingestion defect (`quality_assessment_current_track` duplicate): the retire+insert sequence is now advisory-locked per Track; parallel original/reissue test passed 5 consecutive runs. |
