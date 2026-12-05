@@ -5,7 +5,7 @@ use axum::body::Bytes;
 use axum::extract::{Extension, Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use melodee_domain::public_id::kind;
+use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
 use serde::Serialize;
 
@@ -192,6 +192,9 @@ pub async fn prune(
     }))
 }
 
+/// Default variant width for the owner-addressable artwork route.
+const OWNER_VARIANT_SIZE: u32 = 500;
+
 /// `GET /api/v1/artworks/{artwork_id}/{revision}/{size}`
 pub async fn variant(
     State(state): State<AppState>,
@@ -199,10 +202,53 @@ pub async fn variant(
     Path((artwork_id, revision, size)): Path<(String, i32, u32)>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
+    let artwork_id = path_id::<kind::Artwork>(&artwork_id, "artwork")?;
+    serve_variant(&state, authenticated, artwork_id, revision, size, &headers).await
+}
+
+/// `GET /api/v1/artworks/{owner_kind}/{owner_id}`
+///
+/// Serves the owner's current artwork so a client that knows only an Artist,
+/// Release, Track or Playlist public id can render a cover without reading the
+/// administrative artwork inventory. Playlist privacy is the same rule as the
+/// variant route: a private playlist's artwork is served only to its owner.
+pub async fn owner_variant(
+    State(state): State<AppState>,
+    authenticated: Option<Extension<Authenticated>>,
+    Path((owner_kind, owner_id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     let api = state
         .api()
         .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
-    let artwork_id = path_id::<kind::Artwork>(&artwork_id, "artwork")?;
+    let (kind, owner_public_id) = owner_from_path(&owner_kind, &owner_id)?;
+    let current = artwork::current(api.pool(), kind, owner_public_id)
+        .await
+        .map_err(artwork_error)?
+        .ok_or_else(|| ApiError::not_found("artwork"))?;
+    serve_variant(
+        &state,
+        authenticated,
+        current.public_id,
+        current.revision,
+        OWNER_VARIANT_SIZE,
+        &headers,
+    )
+    .await
+}
+
+/// Shared variant delivery used by both artwork routes.
+async fn serve_variant(
+    state: &AppState,
+    authenticated: Option<Extension<Authenticated>>,
+    artwork_id: PublicId<kind::Artwork>,
+    revision: i32,
+    size: u32,
+    headers: &HeaderMap,
+) -> Result<Response, ApiError> {
+    let api = state
+        .api()
+        .ok_or_else(|| ApiError::unavailable("native API is not configured"))?;
     // Playlist artwork is owner-private unless the playlist is published or an
     // explicit share is active. Catalog artwork stays public and cacheable.
     let owner: Option<(String, sqlx::types::Uuid)> =

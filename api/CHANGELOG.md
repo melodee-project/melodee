@@ -8,6 +8,14 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 
 ## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
 
+### Listener artwork delivery
+
+- New `GET /api/v1/artworks/{owner_kind}/{owner_id}` serves the current 500px
+  variant for an artist, release, track or playlist, so a listener client can
+  render a cover from an entity id without the administrative artwork inventory.
+  Device credentials may read artwork with `catalog.read`; private playlist
+  artwork keeps its owner/public/share rule.
+
 ### Corrective implementation (2026-12-02)
 
 - Storage: every media, artwork, passkey and probe read resolves through the

@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "0c014b14b6b43359c6410e8b5517fcb421fdaa24a53a232873e5c1a0a6d128b7",
-          "outputSha256": "cbfefef1e278a388f0f45f86421976c92f8e81aca5ef2021b3e484c52b91e931",
+          "sourceSha256": "2434122fc70f0d249ba85a0e2d3b1e9d1c608dcebc1a51e7577a4d21ca1924f7",
+          "outputSha256": "44925dfc71e32f2b23d68b325a61c318d5f3545fc94a12e1e0ba91122249fa72",
           "assets": []
         },
         {
@@ -90,8 +90,8 @@
           "slug": "deployment",
           "title": "Deployment candidate (container-first)",
           "sidebarLabel": "Deployment candidate",
-          "sourceSha256": "27cd5a53f8f86aef043e6f2ffc09b85f73eabdca8d2e8889a41cf9b123c061ec",
-          "outputSha256": "46c43cea1040f60f62b88223d70b6a1d6c2293cb8d457aee3262d3c4ede113b0",
+          "sourceSha256": "4c2eda9013761679cee6edeb56c2e3204a751da9a795a4128aac598e38bc3957",
+          "outputSha256": "186695841974c883d3e98e2858c02227b962d236bdd0aee35e0626cb7287d4c2",
           "assets": []
         },
         {

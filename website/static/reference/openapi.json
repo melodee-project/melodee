@@ -20901,6 +20901,60 @@
           }
         }
       }
+    },
+    "/api/v1/artworks/{owner_kind}/{owner_id}": {
+      "get": {
+        "operationId": "getOwnerArtwork",
+        "summary": "Current artwork for an artist, release, track or playlist",
+        "tags": [
+          "artwork"
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Current immutable JPEG artwork variant",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid owner kind or public id"
+          },
+          "404": {
+            "description": "No artwork for the owner, or a private playlist the caller may not see"
+          }
+        },
+        "parameters": [
+          {
+            "name": "owner_kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "artist",
+                "release",
+                "track",
+                "playlist"
+              ]
+            }
+          },
+          {
+            "name": "owner_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "x-melodee-contract-provenance": {

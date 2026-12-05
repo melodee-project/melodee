@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.1.0";
 pub const CONTRACT_SHA256: &str =
-    "7954592022bb68688cf70248bd4cf9e1200e0403852bc954151561adf1076146";
-pub const OPERATION_COUNT: usize = 201;
+    "d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d";
+pub const OPERATION_COUNT: usize = 202;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1359,6 +1359,20 @@ pub const OPERATIONS: &[Operation] = &[
         tag: "artwork",
         scope: None,
         path_params: &["artwork_id", "revision", "size"],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: None,
+        response_content: &["image/jpeg"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "getOwnerArtwork",
+        method: "GET",
+        path: "/api/v1/artworks/{owner_kind}/{owner_id}",
+        tag: "artwork",
+        scope: None,
+        path_params: &["owner_kind", "owner_id"],
         query_params: &[],
         request_schema: None,
         request_content: &[],

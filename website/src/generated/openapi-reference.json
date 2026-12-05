@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "7954592022bb68688cf70248bd4cf9e1200e0403852bc954151561adf1076146"
+    "sha256": "d7c3b0a021bba4601d9c66e6ffbff2f49bd77a3a328febe0be108a6440e0077d"
   },
   "servers": [
     {
@@ -68,11 +68,11 @@
     },
     {
       "name": "artwork",
-      "count": 1
+      "count": 2
     }
   ],
-  "pathCount": 176,
-  "operationCount": 201,
+  "pathCount": 177,
+  "operationCount": 202,
   "operations": [
     {
       "method": "GET",
@@ -5693,6 +5693,57 @@
         {
           "status": "404",
           "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/artworks/{owner_kind}/{owner_id}",
+      "operationId": "getOwnerArtwork",
+      "anchor": "operation-getownerartwork",
+      "tag": "artwork",
+      "summary": "Current artwork for an artist, release, track or playlist",
+      "description": null,
+      "deprecated": false,
+      "security": "",
+      "parameters": [
+        {
+          "name": "owner_kind",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "owner_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Current immutable JPEG artwork variant",
+          "contentTypes": [
+            "image/jpeg"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid owner kind or public id",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "No artwork for the owner, or a private playlist the caller may not see",
           "contentTypes": []
         }
       ]

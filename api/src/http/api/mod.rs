@@ -1125,6 +1125,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/artworks/{artwork_id}/{revision}/{size}",
             get(artworks::variant),
         )
+        .route(
+            "/api/v1/artworks/{owner_kind}/{owner_id}",
+            get(artworks::owner_variant),
+        )
         .route("/api/v1/auth/identities", get(identities::list))
         .route(
             "/api/v1/auth/identities/{identity_id}",
@@ -1497,6 +1501,12 @@ fn auth_failure(error: &durable::DurableAuthError) -> Response {
 pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     if path.starts_with("/api/v1/auth/") {
         return None;
+    }
+    if path.starts_with("/api/v1/artworks/") {
+        // Artwork delivery is public; a device credential may still read it with
+        // its catalog scope. Private playlist artwork stays owner-authorized in
+        // the handler from the same credential.
+        return (method == "GET").then_some("catalog.read");
     }
     if path.starts_with("/api/v1/admin/reports/") {
         // Snapshot creation and other report mutations are interactive-only:
