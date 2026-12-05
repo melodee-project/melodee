@@ -37,6 +37,8 @@ test("catalog dynamic playlist create, preview, activate and distinct exports ar
   const csrf = decodeURIComponent(
     cookies.find((cookie) => cookie.name === "melodee_csrf")?.value ?? "",
   );
+  const origin = new URL(process.env.INTEGRATION_BASE_URL ?? "http://localhost:5174")
+    .origin;
 
   // The seeded tracks contain the word Integration; a title predicate gives a
   // nonempty, synthetic membership without depending on listener preferences.
@@ -56,7 +58,7 @@ test("catalog dynamic playlist create, preview, activate and distinct exports ar
         "content-type": "application/json",
         "idempotency-key": crypto.randomUUID(),
         "x-csrf-token": csrf,
-        origin: "http://localhost:5174",
+        origin,
         cookie: cookieHeader,
       },
       data: definition,
@@ -127,7 +129,7 @@ test("catalog dynamic playlist create, preview, activate and distinct exports ar
     {
       headers: {
         "x-csrf-token": csrf,
-        origin: "http://localhost:5174",
+        origin,
         cookie: cookieHeader,
       },
     },

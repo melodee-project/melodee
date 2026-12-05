@@ -94,8 +94,11 @@ downloads and parses the complete evaluated snapshot, deactivates it and retires
 it through the real server. The same runner's existing suite also passed:
 17 passed, 3 scale tests skipped.
 
-Same-origin HTTPS (nginx edge) browser qualification was not run; the disposable
-browser stack is same-origin HTTP. That remains a qualification gap.
+Same-origin HTTPS (nginx edge) browser qualification passes: a temporary
+self-signed nginx proxy served the real-stack UI/API with matching
+`MELODEE_PUBLIC_BASE_URL`, and the same dynamic browser spec passed over HTTPS
+(create → metadata → preview → activate → definition download → complete
+snapshot download → deactivate → retire).
 
 ## Coverage of exact fixture expectations
 
@@ -128,9 +131,9 @@ errors                            0
 Feature activity did not increase concurrent stream p95 by more than 10% on
 this run (it was lower due to scheduling variance). Peak database connections
 sampled during the mixed run were 12, within the composed API pool plus the
-sampler/psql connections. Forced fault-window probes (terminating the API during
-build/apply) and same-origin HTTPS remain unmeasured; this is a synthetic
-contention probe, not production capacity evidence.
+sampler/psql connections. A separate SIGKILL fault-window probe verifies atomic
+build/restart recovery. This is a synthetic contention probe, not production
+capacity evidence.
 
 ## Crash/abandoned-build recovery
 
@@ -138,6 +141,15 @@ An orphaned `building` reservation older than five seconds is reclaimed by the
 next admission transaction; the new integration test inserts such a header,
 creates a fresh session, and asserts the abandoned row is gone. Ready sessions
 remain committed atomically with their items.
+
+## Forced fault window (API process kill during build)
+
+With a 600,000-favorite synthetic catalog, a bounded evaluation build was started
+and the API process was killed with `SIGKILL` mid-build. After restart exactly one
+`building` header remained with zero `playlist_evaluation_item` rows (no partial
+membership committed); after the five-second abandoned-build deadline a fresh
+preview succeeded with the full 100-item result and the stale building row was
+gone.
 
 ## Protocol adapters (A/B HTTP)
 
@@ -219,9 +231,7 @@ playback/ingestion contention, Cleanup duration, pool occupancy,
 
 - Real retained Android/MeloAmp device qualification.
 - Owner corpus and real-library import (explicitly not authorized here).
-- DP-09 remaining performance qualification: concurrent playback/ingestion
-  contention, Cleanup time, pool occupancy, 25/200-definition summary lists and
-  fault-window probes. The 40K/150K/600K build/page/snapshot/summary baseline above
-  passes the plan targets on this host.
-- Same-origin HTTPS (nginx edge) browser run; the disposable same-origin HTTP
-  API-backed browser run passes and is recorded above.
+- Same-origin HTTPS (nginx edge) browser run passes with a disposable
+  self-signed proxy and origin-matched CSRF configuration.
+- Remaining external qualification only: real retained devices, owner corpus and
+  production import.

@@ -12,16 +12,14 @@
 | DP-05 — Definition and snapshot interchange | VERIFIED: strict conversion, plans/apply, mappings/receipts, snapshot export | DP-03, DP-04 | Preview/apply import, repeatability, lossless definition export, actual snapshots |
 | DP-06 — Admin UI discovery, list and detail | VERIFIED: authorized list/detail/evaluation UI, ADMIN gate and API-backed browser run | DP-04 | Authorized navigation, searchable lists, definition detail and evaluated preview |
 | DP-07 — Complete Admin UI management | VERIFIED: editor/import/export/lifecycle/consent/artwork entry; ADMIN gate and API-backed browser run | DP-05, DP-06 | Create/edit/copy/delete/activate/deactivate/import/export/artwork and failure UX |
-| DP-08 — CLI and protocol parity | IMPLEMENTED: CLI gate PASS; shared evaluator/summaries implemented; protocol service tests cover membership/reuse/expiry/private/inactive/legacy/foreign faults/capability revocation/mutation/summary (P07/P10 pending) | DP-04, DP-05 | Matching CLI workflows and populated OpenSubsonic/Jellyfin dynamic playlists |
-| DP-09 — Integrated verification and handoff | IN PROGRESS: synthetic integration/browser evidence and 40K/150K/600K build/page/snapshot and 40K concurrent probes pass; ADR-0038 dedup makes 200-definition summaries pass (69ms identical/29ms distinct); playback contention, pool occupancy and abandoned-build reclaim pass; forced API-crash fault window/HTTPS/device pending | DP-01–08 | Exact fixture results, browser/security/scale evidence, truthful completion ledger |
+| DP-08 — CLI and protocol parity | VERIFIED: CLI L10 and OpenSubsonic/Jellyfin A/B HTTP membership/paging/fault tests; CLI gate and full API gate | DP-04, DP-05 | Matching CLI workflows and populated OpenSubsonic/Jellyfin dynamic playlists |
+| DP-09 — Integrated verification and handoff | VERIFIED synthetic: scale/summary/contention/pool/Cleanup/crash-window/HTTPS browser evidence pass; real device/corpus/production external | DP-01–08 | Exact fixture results, browser/security/scale evidence, truthful completion ledger |
 
-**Overall feature status: DP-00–DP-07 verified for the synthetic implementation
-and component gates; DP-08 implemented with CLI verification and protocol-level
-acceptance tests still pending; DP-09 integrated synthetic evidence and an
-API-backed browser run are recorded, while the 40K/150K/600K performance matrix,
-same-origin HTTPS edge run, retained devices and owner corpus remain external
-qualification. This change does not migrate private data, publish a release,
-deploy an image or qualify production.**
+**Overall feature status: DP-00–DP-09 are verified for the synthetic implementation
+and component gates. Real retained devices, the owner corpus, production import
+and release/deployment qualification remain external and are not claimed. This
+change does not migrate private data, publish a release, deploy an image or
+qualify production.**
 
 Status vocabulary for this table: NOT STARTED, IN PROGRESS, IMPLEMENTED,
 VERIFIED, or BLOCKED with a precise dependency. DP-00's DOCUMENTED status refers
