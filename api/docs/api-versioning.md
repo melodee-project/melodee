@@ -2,7 +2,7 @@
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
 Versioning for release and contract metadata. The first official release baseline
-is **1.1.0** (the independent-audit corrective candidate; 1.0.0/1.1.0 were never published); the ecosystem policy is recorded in
+is **1.2.0** (the additive Dynamic Playlist feature candidate; 1.0.0/1.1.0/1.2.0 were never published); the ecosystem policy is recorded in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current release baseline
@@ -11,22 +11,23 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.1.0`
-- `ETag: "openapi-1.1.0"`
+- `X-Melodee-API-Version: 1.2.0`
+- `ETag: "openapi-1.2.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.1.0` |
+| Contract version | `1.2.0` |
 | URL major | `1` |
-| SHA-256 | a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f |
+| SHA-256 | 67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af |
 | Artifact bytes | 512,724 |
 | Paths / operations | 176 / 201 |
 | Administrative operations | 90 |
 | Schemas | 247 |
 | Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
 
-1.0.0 is preserved unchanged as the prepared baseline. 1.1.0 is the
+1.0.0 is preserved unchanged as the prepared baseline. 1.2.0 is the additive
+Dynamic Playlist feature candidate over the unpublished 1.1.0 correction; 1.1.0 remains the
 independent-audit corrective candidate. It restores legacy request compatibility
 (device approval without `clientId`/`scopes`, optional prune bodies, legacy Track
 UUID cursors), documents search continuation and the session-list response, and

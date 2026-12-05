@@ -8,7 +8,7 @@ product data and is not served by the application.
 | `implementation/route-operation-capability.md` | Screen → operation → method/path → capability → documentation status |
 | `implementation/operation-contracts.json` | Machine-readable operation parameters/bodies/responses from the pinned artifact |
 | `implementation/contract-gaps.md` | Exact unresolved contract conflicts, disabled states and upstream corrections |
-| `implementation/screen-coverage.md` | All 63 design references accounted for |
+| `implementation/screen-coverage.md` | All 68 design references accounted for |
 | `implementation/visual-review.md` | Reference comparison, deliberate deviations, corrected issues |
 | `implementation/test-results.md` | Commands and actual outcomes |
 | `implementation/scale-evidence.md` | 500,002-Track synthetic bounded-read evidence |

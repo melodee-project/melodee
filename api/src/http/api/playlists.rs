@@ -239,6 +239,10 @@ pub struct UpdateBody {
     pub mql_query: Option<String>,
     /// Replacement concert metadata.
     pub concert: Option<ConcertBody>,
+    /// Replacement explicit result policy (dynamic only). Omission keeps it;
+    /// null is not accepted by the new definition operations, but this legacy
+    /// personal compatibility route keeps its prior partial semantics.
+    pub result_policy: Option<super::dynamic_playlists::ResultPolicyDto>,
 }
 
 #[allow(clippy::option_option)]
@@ -508,6 +512,9 @@ pub async fn create(
             visibility,
             mql_query: body.mql_query,
             concert,
+            management_scope: crate::store::playlists::ManagementScope::Personal,
+            is_active: true,
+            result_policy: None,
         },
     )
     .await
@@ -636,6 +643,21 @@ pub async fn update(
         None => None,
         Some(concert) => Some(concert_from(Some(concert))?),
     };
+    let result_policy = match &body.result_policy {
+        None => None,
+        Some(policy) => Some(
+            crate::store::playlists::ResultPolicy::parse(
+                &policy.order,
+                i64::from(policy.max_tracks),
+            )
+            .map_err(|_| {
+                ApiError::bad_request(
+                    "invalid_result_policy",
+                    "resultPolicy requires a known order and maxTracks 1-1000",
+                )
+            })?,
+        ),
+    };
     let updated = playlists::update(
         api.pool(),
         authenticated.account.public_id().as_uuid(),
@@ -648,6 +670,7 @@ pub async fn update(
             visibility,
             mql_query: body.mql_query,
             concert,
+            result_policy,
         },
     )
     .await
@@ -883,6 +906,9 @@ pub async fn import(
                 visibility: visibility_from(playlist.visibility.as_deref())?,
                 mql_query: None,
                 concert: concert_from(playlist.concert.clone())?,
+                management_scope: crate::store::playlists::ManagementScope::Personal,
+                is_active: true,
+                result_policy: None,
             })
         }
         (ImportMode::Create, None) => {

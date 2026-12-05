@@ -131,3 +131,32 @@ export type OwnerArtworkDetail = Schemas["OwnerArtworkDetail"];
 export type ArtworkDerivative = Schemas["ArtworkDerivative"];
 export type ArtworkPruneResult = Schemas["ArtworkPruneResult"];
 export type ArtworkCachePruneResult = Schemas["ArtworkCachePruneResult"];
+
+// DP-06/DP-07 — dynamic playlist definitions, evaluation and interchange.
+export type DynamicPlaylistDefinition = Schemas["DynamicPlaylistDefinition"];
+export type DynamicPlaylistPage = Schemas["DynamicPlaylistPage"];
+export type DynamicPlaylistCreate = Schemas["DynamicPlaylistCreate"];
+export type DynamicPlaylistUpdate = Schemas["DynamicPlaylistUpdate"];
+export type DynamicPlaylistActive = Schemas["DynamicPlaylistActive"];
+export type DynamicPlaylistRevision = Schemas["DynamicPlaylistRevision"];
+export type DynamicPlaylistCreated = Schemas["DynamicPlaylistCreated"];
+export type DynamicPlaylistResultPolicy = Schemas["DynamicPlaylistResultPolicy"];
+export type DynamicPlaylistPermissions = Schemas["DynamicPlaylistPermissions"];
+export type PlaylistEvaluationItem = Schemas["PlaylistEvaluationItem"];
+export type PlaylistEvaluationPage = Schemas["PlaylistEvaluationPage"];
+export type PlaylistPreviewRequest = Schemas["PlaylistPreviewRequest"];
+export type PlaylistEvaluationCreate = Schemas["PlaylistEvaluationCreate"];
+export type DynamicPlaylistDefinitionSource =
+  Schemas["DynamicPlaylistDefinitionSource"];
+export type DynamicPlaylistDefinitionDocument =
+  Schemas["DynamicPlaylistDefinitionDocument"];
+export type PlaylistSnapshot = Schemas["PlaylistSnapshot"];
+export type PlaylistSnapshotTrack = Schemas["PlaylistSnapshotTrack"];
+export type DefinitionImportPreview = Schemas["DefinitionImportPreview"];
+export type DefinitionImportApplyResult = Schemas["DefinitionImportApplyResult"];
+export type DefinitionImportMode = "create" | "replace" | "copy";
+export type CommunitySharing = Schemas["CommunitySharing"];
+export type MqlField = Schemas["MqlField"];
+export type MqlRegistry = Schemas["MqlRegistry"];
+export type MqlError = Schemas["MqlError"];
+export type MqlValidation = Schemas["MqlValidation"];

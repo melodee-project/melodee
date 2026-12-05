@@ -181,6 +181,11 @@ pub async fn set_status(
             }
         }
     }
+    // Consent/status changes share the privacy-epoch lock order: epoch row lock
+    // first, then the affected account row, then increment the epoch.
+    sqlx::query("SELECT revision FROM playlist_privacy_epoch WHERE id = 1 FOR UPDATE")
+        .execute(&mut *tx)
+        .await?;
     let updated =
         sqlx::query("UPDATE account SET status = $2, updated_at = now() WHERE public_id = $1")
             .bind(account.as_uuid())
@@ -190,6 +195,11 @@ pub async fn set_status(
     if updated.rows_affected() == 0 {
         return Err(StoreError::NotFound);
     }
+    sqlx::query(
+        "UPDATE playlist_privacy_epoch SET revision = revision + 1, updated_at = now() WHERE id = 1",
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query(
         "INSERT INTO operations_audit (actor, action, target, detail) \
          VALUES ($1, 'account.status', $2, $3)",

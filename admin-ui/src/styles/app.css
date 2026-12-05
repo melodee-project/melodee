@@ -1439,3 +1439,170 @@ p a,
   border: 0;
   background: transparent;
 }
+
+/* Dynamic Playlists: shared layout primitives for the list, editor, detail and
+   import screens. Values come only from the Operations tokens. */
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.toolbar-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.toolbar-inline select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+.field-inline {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.field-inline select {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+}
+.field .field-inline {
+  color: var(--muted);
+}
+.field-required {
+  color: var(--danger);
+}
+.field-help {
+  font-size: 11px;
+  color: var(--muted);
+}
+.field-ok {
+  color: var(--success);
+  font-size: 12px;
+}
+.mono-textarea {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  tab-size: 2;
+}
+.diagnostic-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--danger);
+  display: grid;
+  gap: 4px;
+}
+.mql-help {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px;
+  background: var(--surface-alt);
+}
+.mql-help table {
+  font-size: 12px;
+}
+.mql-help th,
+.mql-help td {
+  height: auto;
+  padding: 4px 8px;
+}
+.mql-help ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.playlist-mode {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  margin: 0;
+}
+.playlist-mode label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 550;
+}
+.playlist-mode legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.playlist-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.playlist-card .coverrow {
+  margin-bottom: 8px;
+}
+.playlist-card-meta {
+  margin: 10px 0;
+}
+.playlist-card .row-actions {
+  margin-top: 8px;
+}
+.playlist-track-preview {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  background: var(--surface-alt);
+}
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.form-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.code-block {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.list-plain {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .toolbar-inline {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

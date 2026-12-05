@@ -34,7 +34,7 @@ npm run contract:check
 
 - artifact SHA/size/version mismatch;
 - a changed path/operation/schema/administrative-operation count;
-- any of the 102 operation ids referenced by the screen inventory disappearing;
+- any of the 130 operation ids referenced by the screen inventory disappearing;
 - a stale generated type file;
 - missing required schemas.
 

@@ -493,3 +493,26 @@ Keep this log compact: one entry per material checkpoint or session. Link to ind
 | 2026-11-29 session 2 | S0-04 | Implemented and verified: reporting grain/effect identity, milestones, histograms, replay-safe capture (pure + migration 0002), playback event identity/qualification and metric dictionary v1. 17 database tests, 109 domain tests. Status → VERIFIED; V25/V26 PARTIAL. Next exact action: start S0-05 (storage spike: volumes, deterministic refs, atomic publication, fencing, pins). |
 | 2026-11-29 session 2 | S0-03 | Implemented and verified: admission/registry/rubric/preferred-selection contracts plus an executable labelled-vector corpus (77 domain tests). Status → VERIFIED; V22/V23 PARTIAL. Next exact action: start S0-04 (metric dictionary and capture contracts), then S0-05 (storage spike). |
 | 2026-11-29 session 2 | S0-02 | Implemented and verified: domain crate (38 unit tests), migration + repository-owned runner, catalog store paths, 13 database tests on a disposable cluster, footprint/EXPLAIN evidence, gate extensions (`migrations`, `layering`, configured `suite:database`). Status → VERIFIED; V02–V05 PARTIAL. Next exact action: start S0-03 (`architecture/09-mqs.md` §3–§7, V22–V24, A55–A63). |
+
+## Dynamic Playlist implementation (2026-12-05)
+
+The Dynamic Playlist feature is implemented additively against the accepted
+ADR-0005 and ADR-0020–ADR-0023 decisions:
+
+- migrations 0079–0082 add definition metadata, bounded evaluation headers/items,
+  community consent/privacy epoch and interchange plan/mapping/receipt storage;
+- `src/playlist/` provides typed validation, centralized resource authority,
+  lifecycle operations, bounded evaluation sessions, interchange and export;
+- native/admin routes, generated contract 1.2.0 and consumers are wired;
+- OpenSubsonic/Jellyfin adapters reuse the shared service for policy-backed
+  dynamic definitions and reject membership mutation.
+
+Automated evidence lives in `tests/dynamic_playlists.rs` (new required
+disposable-database suite), `tests/api_v1.rs` and co-located unit tests. The
+as-built ADR-0019 baseline is retained as historical evidence; the additive
+`community.has_rating` field and registry metadata are recorded in user
+documentation rather than rewriting that accepted record.
+
+Remaining external qualification: real retained Android/MeloAmp devices, the
+owner's corpus, and production-scale DP-09 benchmarks. None of those is claimed
+here.

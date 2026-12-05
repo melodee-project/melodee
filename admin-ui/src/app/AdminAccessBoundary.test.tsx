@@ -217,6 +217,21 @@ describe("administration authority", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("denies a dynamic playlist deep link without catalog authority and reads no playlist data", async () => {
+    const api = installApi({ capabilities: ["admin_reports"] });
+    renderBoundary("/library/playlists");
+    expect(await screen.findByText("Access restricted")).toBeInTheDocument();
+    expect(screen.queryByText("Dashboard Overview")).not.toBeInTheDocument();
+    expect(
+      api.calls.some(
+        (url) =>
+          url.includes("dynamic-playlists") ||
+          url.includes("/playlists") ||
+          url.includes("/mql/"),
+      ),
+    ).toBe(false);
+  });
+
   it("keeps the provider-only provider URL allowed", async () => {
     installApi({ capabilities: ["admin_providers"] });
     renderBoundary("/integrations/providers");

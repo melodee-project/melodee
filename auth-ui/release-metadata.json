@@ -7,10 +7,10 @@
   "releaseDate": null,
   "supportedApiContract": ">=1.0.0 <2.0.0",
   "contractBaseline": {
-    "version": "1.1.0",
+    "version": "1.2.0",
     "tag": null,
     "commit": null,
-    "artifactSha256": "7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988"
+    "artifactSha256": "67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af"
   },
   "requiredCapabilities": [
     "auth.capabilities",

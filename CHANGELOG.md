@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — Dynamic Playlist feature (2026-12-05)
+
+Additive product work under accepted ADR-0005 and ADR-0020–ADR-0023. No release,
+tag, image publication, deployment, production import or independent client
+repository change is authorized or implied.
+
+- **API.** Definition lifecycle/authority, bounded materialized evaluation
+  sessions, consent-based community rating membership, validated MQL community
+  field/registry metadata, strict legacy/native interchange, complete snapshot
+  export, and additive contract 1.2.0 (197 paths, 228 operations, 278 schemas).
+  Migrations 0079–0082; new required disposable-database suite
+  `dynamic_playlists`; OpenSubsonic/Jellyfin reuse the shared evaluator.
+- **Admin UI.** Authorized Dynamic Playlists Library screens: list (catalog,
+  mine, shared), metadata detail with explicit preview and stable paging,
+  revision-bound editor with MQL assistance and templates, import review/apply,
+  definition/snapshot export, duplicate, lifecycle, artwork entry and
+  current-account rating-sharing. Added component/unit and browser-fixture
+  coverage; the API-backed browser acceptance spec remains conditional on a
+  disposable stack.
+- **CLI.** Definition create/edit/validate/preview/activate/deactivate/export/
+  snapshot/import and current-account consent commands over the API, with the old
+  static/concert behavior preserved.
+- **Baseline repairs.** Auth UI release-metadata contract baseline and the CLI
+  generated-operation assertion were reconciled to the authoritative contract
+  without weakening contract authority.
+- **Qualification.** Synthetic API/UI/CLI evidence is registered in the component
+  gates. Real retained devices, the owner's corpus, production-scale performance
+  and a real same-origin HTTPS API-backed browser run remain external.
+
 ## Unreleased — ADR governance migration (2026-12-05)
 
 Documentation and governance change only; no application behavior, API contract,

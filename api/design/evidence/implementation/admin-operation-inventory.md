@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.1.0** by `scripts/admin_inventory.py`.
-Total: **90** administrative operations.
+Generated from OpenAPI **1.2.0** by `scripts/admin_inventory.py`.
+Total: **100** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 14 |
-| `catalog.admin.write` | 28 |
+| `catalog.admin.read` | 18 |
+| `catalog.admin.write` | 34 |
 | `interactive-only` | 20 |
 | `operations.read` | 7 |
 | `operations.write` | 11 |
@@ -39,6 +39,16 @@ Total: **90** administrative operations.
 | `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `interactive-only` | `admin_accounts` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
+| `adminListDynamicPlaylists` | GET | `/api/v1/admin/dynamic-playlists` | `catalog.admin.read` | `admin_catalog` |
+| `adminCreateDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/preview` | `catalog.admin.write` | `admin_catalog` |
+| `adminApplyDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/{plan_id}/apply` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists/preview` | `catalog.admin.read` | `admin_catalog` |
+| `adminDeleteDynamicPlaylist` | DELETE | `/api/v1/admin/dynamic-playlists/{playlist_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminGetDynamicPlaylist` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}` | `catalog.admin.read` | `admin_catalog` |
+| `adminUpdateDynamicPlaylist` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | `catalog.admin.write` | `admin_catalog` |
+| `adminExportDynamicPlaylistDefinition` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}/definition` | `catalog.admin.read` | `admin_catalog` |
 | `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin_catalog` |
 | `adminListJobControls` | GET | `/api/v1/admin/job-controls` | `operations.read` | `admin_jobs` |
 | `adminUpdateJobControl` | PUT | `/api/v1/admin/job-controls/{kind}` | `operations.write` | `admin_jobs` |

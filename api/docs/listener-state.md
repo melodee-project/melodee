@@ -65,3 +65,16 @@ covers independence, account isolation, the closed registry, exact canonical gen
 assignment, autoplay exclusion/short-circuit, and that explicit search/streaming
 remain available. MQL can query these facts (`preference.*`, `history.*`,
 `genre.name`) — see [MQL](mql.md).
+
+
+## Community rating-sharing consent
+
+`GET /api/v1/listener/community-sharing` returns
+`{shareRatingsWithCommunity, revision, updatedAtMillis}` for the authenticated
+account. `PUT` accepts the desired Boolean and the expected revision; a first
+write uses revision `0`. The resource is current-account only, requires
+`listener.read`/`listener.write`, and retains cookie/origin/CSRF requirements.
+A repeated equal value at the current revision is a no-op; a stale revision is
+`409 revision_conflict`. Consent writes and account status changes increment the
+singleton privacy epoch in the same transaction so older community-dependent
+evaluations return `409 evaluation_privacy_changed` on their next read.

@@ -92,6 +92,56 @@ fn fail(status: StatusCode, message: &str) -> Response {
     (status, Json(json!({"error": message}))).into_response()
 }
 
+/// Translate a dynamic evaluation failure into the Jellyfin fault envelope.
+///
+/// Dynamic membership is never silently replaced by an empty playlist or a
+/// different shuffle at a nonzero offset.
+fn dynamic_fault(error: &crate::playlist::evaluation::SessionError) -> (StatusCode, &'static str) {
+    use crate::playlist::evaluation::SessionError;
+    match error {
+        SessionError::NotFound | SessionError::Inactive => {
+            (StatusCode::NOT_FOUND, "playlist not found")
+        }
+        SessionError::Forbidden => (StatusCode::FORBIDDEN, "playlist is not accessible"),
+        SessionError::PolicyRequired => (
+            StatusCode::CONFLICT,
+            "result policy required for this dynamic playlist",
+        ),
+        SessionError::Building => (
+            StatusCode::CONFLICT,
+            "playlist evaluation is building; retry",
+        ),
+        SessionError::Expired => (
+            StatusCode::CONFLICT,
+            "evaluation expired; restart from StartIndex=0",
+        ),
+        SessionError::PrivacyChanged => (
+            StatusCode::CONFLICT,
+            "community rating consent changed; reopen the playlist",
+        ),
+        SessionError::DefinitionChanged => (
+            StatusCode::CONFLICT,
+            "playlist definition changed; reopen the playlist",
+        ),
+        SessionError::CatalogChanged => (
+            StatusCode::CONFLICT,
+            "playlist catalog changed; reopen the playlist",
+        ),
+        SessionError::Timeout => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "evaluation timed out; retry",
+        ),
+        SessionError::Quota => (
+            StatusCode::TOO_MANY_REQUESTS,
+            "evaluation limit reached; retry",
+        ),
+        _ => (
+            StatusCode::CONFLICT,
+            crate::playlist::evaluation::error_code(error),
+        ),
+    }
+}
+
 fn api(state: &AppState) -> Result<std::sync::Arc<crate::http::api::NativeApi>, Response> {
     state.api().cloned().ok_or_else(|| {
         fail(
@@ -1155,16 +1205,70 @@ pub async fn playlists_list(
         Ok(list) => list,
         Err(error) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     };
+    let workspace_actor = crate::playlist::authorization::Actor {
+        account: PublicId::<kind::Account>::from_uuid(identity.account),
+        account_key: match crate::store::community_sharing::resolve_account_key(
+            api.pool(),
+            identity.account,
+        )
+        .await
+        {
+            Ok(key) => key,
+            Err(error) => {
+                return fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string());
+            }
+        },
+        admin_catalog: false,
+        scopes: None,
+    };
+    let targets: Vec<_> = list
+        .iter()
+        .filter(|summary| {
+            summary.kind == PlaylistKind::Dynamic
+                && summary.result_policy.is_some()
+                && summary.mql_query.is_some()
+        })
+        .filter_map(|summary| {
+            let program = summary
+                .mql_query
+                .as_deref()
+                .and_then(|query| crate::mql::parse(query).ok())?;
+            Some((summary.public_id, program, summary.result_policy?))
+        })
+        .collect();
+    let summaries = match crate::playlist::evaluation::bounded_summaries(
+        api.pool(),
+        &workspace_actor,
+        &targets,
+    )
+    .await
+    {
+        Ok(summaries) => summaries,
+        Err(error) => {
+            return fail(
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::playlist::evaluation::error_code(&error),
+            );
+        }
+    };
     let items: Vec<Value> = list
         .into_iter()
+        .filter(|summary| summary.kind != PlaylistKind::Dynamic || summary.result_policy.is_some())
         .map(|summary| {
+            let child_count = if summary.kind == PlaylistKind::Dynamic {
+                summaries
+                    .get(&summary.public_id)
+                    .map_or(0, |row| row.result_count)
+            } else {
+                summary.entry_count
+            };
             json!({
                 "Id": id32(summary.public_id.as_uuid()),
                 "Name": summary.title,
                 "ServerId": MUSIC_LIBRARY_ID,
                 "Type": "Playlist",
                 "IsFolder": true,
-                "ChildCount": summary.entry_count,
+                "ChildCount": child_count,
                 "MediaType": "Audio",
                 "UserData": user_data(false, 0, None),
             })
@@ -1197,11 +1301,90 @@ pub async fn playlist_detail(
         return fail(StatusCode::NOT_FOUND, "playlist not found");
     };
     let _ = id;
+    let start = usize::try_from(library_query(&params, "startIndex", 0)).unwrap_or(0);
+    let limit = usize::try_from(library_query(&params, "limit", 200)).unwrap_or(200);
     let detail = match playlists::detail(api.pool(), identity.account, playlist).await {
         Ok(Some(detail)) => detail,
         Ok(None) => return fail(StatusCode::NOT_FOUND, "playlist not found"),
         Err(error) => return fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
     };
+    if detail.summary.kind == PlaylistKind::Dynamic {
+        let actor = crate::playlist::authorization::Actor {
+            account: PublicId::<kind::Account>::from_uuid(identity.account),
+            account_key: match crate::store::community_sharing::resolve_account_key(
+                api.pool(),
+                identity.account,
+            )
+            .await
+            {
+                Ok(key) => key,
+                Err(error) => {
+                    return fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string());
+                }
+            },
+            admin_catalog: false,
+            scopes: None,
+        };
+        let evaluation = match crate::playlist::evaluation::compat_saved(
+            api.pool(),
+            &actor,
+            i64::try_from(now().as_millis()).unwrap_or(i64::MAX),
+            detail.summary.public_id,
+            "explicit",
+            start == 0,
+        )
+        .await
+        {
+            Ok(Some(evaluation)) => evaluation,
+            Ok(None) => return fail(StatusCode::NOT_FOUND, "playlist not found"),
+            Err(crate::playlist::evaluation::SessionError::Expired) if start > 0 => {
+                return fail(
+                    StatusCode::CONFLICT,
+                    "evaluation expired; restart from StartIndex=0",
+                );
+            }
+            Err(error) => {
+                let (status, message) = dynamic_fault(&error);
+                return fail(status, message);
+            }
+        };
+        let total = i64::try_from(evaluation.items.len()).unwrap_or(0);
+        let selected: Vec<_> = evaluation.items.iter().skip(start).take(limit).collect();
+        let ids: Vec<Uuid> = selected.iter().map(|item| item.track.as_uuid()).collect();
+        let songs_by_id = match songs_by_track_ids(api.pool(), identity.account, &ids).await {
+            Ok(songs) => songs,
+            Err(response) => return response,
+        };
+        let songs: Vec<Value> = selected
+            .iter()
+            .map(|item| {
+                songs_by_id
+                    .get(&item.track.as_uuid())
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        json!({
+                            "Id": id32(item.track.as_uuid()),
+                            "Name": item.title,
+                            "Type": "Audio",
+                            "MediaType": "Audio",
+                        })
+                    })
+            })
+            .collect();
+        return Json(json!({
+            "Id": id32(detail.summary.public_id.as_uuid()),
+            "Name": detail.summary.title,
+            "ServerId": MUSIC_LIBRARY_ID,
+            "Type": "Playlist",
+            "IsFolder": true,
+            "ChildCount": total,
+            "MediaType": "Audio",
+            "Items": songs,
+            "TotalRecordCount": total,
+            "StartIndex": i64::try_from(start).unwrap_or(0),
+        }))
+        .into_response();
+    }
     let ids: Vec<Uuid> = detail
         .entries
         .iter()
@@ -1217,6 +1400,8 @@ pub async fn playlist_detail(
     let songs: Vec<Value> = detail
         .entries
         .iter()
+        .skip(start)
+        .take(limit)
         .filter_map(|entry| songs_by_id.get(&entry.track.as_uuid()).cloned())
         .collect();
     Json(json!({
@@ -1229,6 +1414,7 @@ pub async fn playlist_detail(
         "MediaType": "Audio",
         "Items": songs,
         "TotalRecordCount": detail.summary.entry_count,
+        "StartIndex": i64::try_from(start).unwrap_or(0),
     }))
     .into_response()
 }
@@ -1263,6 +1449,9 @@ pub async fn playlist_create(
             visibility: Visibility::Private,
             mql_query: None,
             concert: crate::store::playlists::ConcertInfo::default(),
+            management_scope: crate::store::playlists::ManagementScope::Personal,
+            is_active: true,
+            result_policy: None,
         },
     )
     .await
@@ -1368,4 +1557,48 @@ pub async fn playlist_add_items(
         }
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+#[cfg(test)]
+mod dynamic_playlist_fault_tests {
+    use super::*;
+    use crate::playlist::evaluation::SessionError;
+
+    #[test]
+    fn jellyfin_dynamic_faults_are_explicit_and_actionable() {
+        assert_eq!(
+            dynamic_fault(&SessionError::PolicyRequired),
+            (
+                StatusCode::CONFLICT,
+                "result policy required for this dynamic playlist"
+            )
+        );
+        assert_eq!(
+            dynamic_fault(&SessionError::Expired),
+            (
+                StatusCode::CONFLICT,
+                "evaluation expired; restart from StartIndex=0"
+            )
+        );
+        assert_eq!(
+            dynamic_fault(&SessionError::NotFound).0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            dynamic_fault(&SessionError::Inactive).0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            dynamic_fault(&SessionError::Building).0,
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            dynamic_fault(&SessionError::Quota).0,
+            StatusCode::TOO_MANY_REQUESTS
+        );
+        assert_eq!(
+            dynamic_fault(&SessionError::Timeout).0,
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
 }

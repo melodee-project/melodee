@@ -108,6 +108,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
       { label: "Shares", to: "/library/shares", match: ["/library/shares"] },
       {
+        label: "Dynamic Playlists",
+        to: "/library/playlists",
+        match: ["/library/playlists"],
+        requires: ["admin_catalog"],
+      },
+      {
         label: "Virtual Releases",
         to: "/library/releases/virtual",
         match: ["/library/releases/virtual"],
@@ -445,7 +451,7 @@ export function pathRequirement(pathname: string): PathRequirement {
   }
   const leafRequires = bestLeaf?.leaf.requires ?? [];
   return {
-    allOf: [...(bestGroup.group.requires ?? []), ...leafRequires],
+    allOf: [...new Set([...(bestGroup.group.requires ?? []), ...leafRequires])],
     groupLabel: bestGroup.group.label,
     leafLabel: bestLeaf?.leaf.label ?? null,
   };

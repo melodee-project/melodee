@@ -246,6 +246,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0035](0035-contract-verification.md) | Pinned API artifact and browser-to-CLI proof | Accepted | component; auth-ui; legacy record; approval provenance exception |
 | [ADR-0036](0036-passkey-browser-boundary.md) | Passkey browser boundary | Accepted | component; auth-ui; legacy record; approval provenance exception |
 | [ADR-0037](0037-release-versioning.md) | CalVer release versioning and contract declaration | Accepted | component; auth-ui; legacy record; approval provenance exception |
+| [ADR-0038](0038-per-request-summary-deduplication.md) | Per-request summary deduplication for dynamic playlist protocol lists | Accepted | component; api; amends ADR-0021 summary planning |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

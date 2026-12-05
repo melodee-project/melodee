@@ -3,7 +3,7 @@
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.1.0-2f6f44)](contracts/openapi/README.md)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.2.0-2f6f44)](contracts/openapi/README.md)
 [![Version](https://img.shields.io/badge/CLI-2026.11.0--rc.1-6f42c1)](VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,7 @@ production-qualified.** The executable is `melodee`; it never accesses the Catal
 database or media volumes directly and never evaluates MQL or canonical identity
 locally.
 
-The CLI implements the native API **1.1.0** candidate surface authorized for a client:
+The CLI implements the native API **1.2.0** candidate surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1
@@ -28,7 +28,7 @@ The CLI implements the native API **1.1.0** candidate surface authorized for a c
   concert playlists (occurrence-preserving, revision-bound, import/export),
   independent favorites/ratings/dislikes, preferences and genre exclusions,
   autoplay, listening history/statistics, and two-phase user-state portability.
-- **C6** all **89** administrative operations: reports/CSV, jobs/schedules/SSE and
+- **C6** all **100** administrative operations: reports/CSV, jobs/schedules/SSE and
   inventory, storage volumes/assets/inbound/moves/quarantine, catalog admin and
   review evidence, corrections/legacy/quality, artwork, providers, account
   lifecycle/capabilities/sessions, notifications, metrics and generic typed
@@ -119,6 +119,25 @@ melodee playlist add-entry <playlist-id> --track <track-id> --revision 2   # del
 melodee playlist export <playlist-id> --out playlist.json
 melodee playlist import playlist.json --mode create --idempotency-key import-1
 
+# Dynamic definitions: personal native routes or catalog administration.
+melodee playlist create --title "Your Favorites" --kind dynamic \
+  --mql "preference.favorite = true" --scope personal \
+  --order random --max-tracks 100 --active true
+melodee playlist list --scope personal --state active
+melodee playlist show <playlist-id> --scope personal          # metadata, no evaluation
+melodee playlist preview <playlist-id> --revision 3 --mode explicit --page-size 25
+melodee playlist preview --file definition.json --scope personal --mode automatic
+melodee playlist activate <playlist-id> --revision 3
+melodee playlist deactivate <playlist-id> --revision 4
+melodee playlist export <playlist-id> --format definition --revision 4 --out definition.json
+melodee playlist snapshot <playlist-id> --evaluation <evaluation-id> --out snapshot.json
+melodee playlist import definition.json --format definition --scope personal --mode create --preview
+melodee playlist import --format definition --scope personal --plan <plan-id> --apply \
+  --idempotency-key import-1 --ack default_result_policy
+melodee playlist import snapshot.json --format snapshot --mode create --preview
+melodee listener community-sharing show
+melodee listener community-sharing set true --revision 0
+
 melodee listener rating set <track-id> 5
 melodee listener dislike set <track-id>
 melodee listener preferences exclude-genre <genre-id>
@@ -185,7 +204,7 @@ melodee completion bash
 | [Installation](docs/installation.md) | Binary/source install, completions, credential-store prerequisite, upgrade/rollback |
 | [Configuration](docs/configuration.md) | Profiles, credential families, session rotation, transport security |
 | [Commands](docs/commands.md) | Complete command surface, output and exit codes |
-| [Administration](docs/administration.md) | All 89 admin operations, scopes/capabilities, safeguards |
+| [Administration](docs/administration.md) | All 100 admin operations, scopes/capabilities, safeguards |
 | [Migration](docs/migration.md) | Portable user-state workflow and historical archive verification |
 | [Development](docs/development.md) | Gate, contract pinning, live harness, packaging |
 | [Release preparation](release/README.md) | CalVer, artifacts, reproducibility, signing preparation |
@@ -202,7 +221,7 @@ melodee completion bash
 | [STATUS](design/STATUS.md) | Implementation, verification and qualification ledger |
 | [COMPLETION-AUDIT](design/evidence/COMPLETION-AUDIT.md) | Master C0–C7 completion audit |
 | [ADRs](../design/ADR/README.md) | Decisions and rationale |
-| [OpenAPI provenance](contracts/openapi/README.md) | Pinned 1.1.0 candidate artifact, digest and refresh policy |
+| [OpenAPI provenance](contracts/openapi/README.md) | Pinned artifact, digest and refresh policy |
 | [API contract summary](contracts/api-v1.observed.md) | Operations, authentication boundary, wire conventions |
 | [Legacy schema-1 dossier](design/evidence/LEGACY-SCHEMA-1.md) | Redacted observed export format |
 | [Agent instructions](AGENTS.md) | Repository rules and completion gate |

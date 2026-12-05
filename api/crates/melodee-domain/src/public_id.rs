@@ -87,6 +87,12 @@ pub mod kind {
     /// Qualified listening event identity (S4 C5).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct ListeningEvent;
+    /// Bounded dynamic playlist evaluation session identity (DP-03).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct PlaylistEvaluation;
+    /// One frozen evaluation occurrence identity (DP-03).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct PlaylistEvaluationItem;
 }
 
 /// A marker type naming the entity a [`PublicId`] belongs to.
@@ -181,6 +187,14 @@ impl EntityKind for kind::Playlist {
 
 impl EntityKind for kind::PlaylistEntry {
     const NAME: &'static str = "playlist_entry";
+}
+
+impl EntityKind for kind::PlaylistEvaluation {
+    const NAME: &'static str = "playlist_evaluation";
+}
+
+impl EntityKind for kind::PlaylistEvaluationItem {
+    const NAME: &'static str = "playlist_evaluation_item";
 }
 
 impl EntityKind for kind::ListeningEvent {

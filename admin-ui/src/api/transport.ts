@@ -241,10 +241,13 @@ export async function postJson<T>(
   operationId: string,
   url: string,
   body: unknown,
+  options: { signal?: AbortSignal; headers?: Record<string, string> } = {},
 ): Promise<T> {
   const response = await ensureOk(
     await execute("POST", url, {
       body: JSON.stringify(body),
+      signal: options.signal,
+      headers: options.headers,
       onUnauthorizedRefresh: true,
     }),
   );

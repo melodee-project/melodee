@@ -2728,6 +2728,22 @@ fn coverage_command(id: &str) -> &'static str {
             "admin accounts invite --display-name NAME --out FILE --yes"
         }
         "cancelAdminAccountInvitation" => "admin accounts cancel-invitation ID --yes",
+        "adminListDynamicPlaylists" => "playlist list --scope catalog ...",
+        "adminCreateDynamicPlaylist" => "playlist create --scope catalog ...",
+        "adminPreviewDynamicPlaylistImport" => {
+            "playlist import FILE --format definition --scope catalog --preview"
+        }
+        "adminApplyDynamicPlaylistImport" => {
+            "playlist import --format definition --scope catalog --plan ID --apply ..."
+        }
+        "adminPreviewDynamicPlaylist" => "playlist preview --file FILE --scope catalog ...",
+        "adminDeleteDynamicPlaylist" => "playlist delete ID --revision N --yes",
+        "adminGetDynamicPlaylist" => "playlist show ID --scope catalog",
+        "adminUpdateDynamicPlaylist" => "playlist update ID --scope catalog ...",
+        "adminSetDynamicPlaylistActive" => "playlist activate ID --revision N --scope catalog",
+        "adminExportDynamicPlaylistDefinition" => {
+            "playlist export ID --format definition --scope catalog"
+        }
         _ => "admin api OPERATION_ID ...",
     }
 }

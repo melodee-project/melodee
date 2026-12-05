@@ -1,0 +1,16 @@
+{
+  "schema": "melodee-dynamic-playlist/1",
+  "source": {
+    "namespace": "legacy-csharp",
+    "instance": "dynamic-playlist-example-fixture",
+    "id": "0c9047e1-a886-4089-ab61-fa7c31bf668d"
+  },
+  "title": "Your Rated Tracks",
+  "description": "Tracks you have rated.",
+  "kind": "dynamic",
+  "visibility": "public",
+  "isActive": true,
+  "mqlVersion": "mql/1",
+  "mqlQuery": "preference.rating > 0",
+  "resultPolicy": { "order": "random", "maxTracks": 100 }
+}

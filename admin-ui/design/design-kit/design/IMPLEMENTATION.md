@@ -50,7 +50,7 @@ Catalog, storage, provider, jobs, quality and ingestion reports map to their doc
 
 ### Access and authentication
 
-Account inventory, details, status and capability grant/revoke, account session revoke, current-user sessions, automation and compatibility credentials, device-consent handoff. Account scopes/capabilities are not interchangeable. Don't create a global all-pending-device requests list without verified endpoint and permissions; approval/denial belongs to Auth UI with exact user code, immutable snapshot, recent-auth step-up, expiry/denial/rate-limit handling. Do not duplicate magic link forms or token storage. Issue automation token only with supported scopes and purpose/expiration if required. One-time result never persisted; confirm revocation and refresh actual list. Notification preference and current-user inbox actions are separate from admin delivery controls. Admin UI is not listener playback, playlist editing, or server setup by assumption; deferred product features require explicit authorization and contract.
+Account inventory, details, status and capability grant/revoke, account session revoke, current-user sessions, automation and compatibility credentials, device-consent handoff. Account scopes/capabilities are not interchangeable. Don't create a global all-pending-device requests list without verified endpoint and permissions; approval/denial belongs to Auth UI with exact user code, immutable snapshot, recent-auth step-up, expiry/denial/rate-limit handling. Do not duplicate magic link forms or token storage. Issue automation token only with supported scopes and purpose/expiration if required. One-time result never persisted; confirm revocation and refresh actual list. Notification preference and current-user inbox actions are separate from admin delivery controls. Admin UI is not listener playback or server setup by assumption; deferred product features require explicit authorization and contract. Dynamic Playlist management is authorized by ADR-0005 and the DP-06/DP-07 packet: definition list, detail, editor, import/export, lifecycle and current-account rating sharing are implemented against the pinned 1.2.0 contract. Audio playback remains out of scope; the only audio control is the existing administrator TrackPreview aid.
 
 ## Phases and implementation gates
 
@@ -64,3 +64,58 @@ Account inventory, details, status and capability grant/revoke, account session 
 | D5 — qualification | All applicable routes, failure states, visual comparisons, accessibility, scale/performance, docs | Acceptance matrix passes or explicit external blockers; no production deploy/publish |
 
 Finish each phase with evidence, tests, screenshots and update to readiness register. Integrate all applicable screens; never classify an unsupported endpoint as implemented by stubbing it. If design or contract requires product-owner decision, preserve mockup and document exact blocker, not a new unilateral API design. Do not alter upstream repository, production system or credentials without separate authorization. Do not commit, push, publish or deploy unless owner explicitly requests it.
+
+## Dynamic Playlists (DP-06/DP-07)
+
+The Library group exposes a `Dynamic Playlists` leaf requiring `admin_catalog`,
+with lazy routes below `/library/playlists`: list, new (query scope), import
+(query scope), definition detail and revision-bound editor. Metadata is read
+without evaluating MQL; evaluation begins only from an explicit Preview.
+
+- List: Catalog templates use `adminListDynamicPlaylists`; My/Shared use
+  `listDynamicPlaylistDefinitions` with `view=mine|shared`. Search is debounced
+  300 ms with aborted superseded reads, and every filter change resets the
+  cursor. Row actions are derived from the server permissions object. An empty
+  catalog, a no-match filter, an inactive-only result, a legacy policy and a
+  service failure are distinct truthful states. Rows are never evaluated.
+- Detail: metadata-first with badges, revision, MQL, policy and effective
+  actions. Preview uses one bounded evaluation (`createPlaylistEvaluation` or
+  the draft preview routes), pages with the same evaluation id and requires an
+  explicit refresh after expiry, privacy, revision or canonical invalidation.
+  An inactive definition offers a draft preview, never "Play". Snapshot export
+  reuses the displayed evaluation and is distinct from definition export.
+- Editor: title, description, immutable scope (New/Copy only), visibility,
+  active state, mql/1 source, order and maximum. New defaults are private,
+  inactive, random, 100 and the selected scope. Four templates insert the exact
+  section 2.1 predicates; replacing a nonempty source asks for local
+  confirmation. Diagnostics convert server UTF-8 byte spans to JavaScript
+  offsets safely. Server validation is debounced 400 ms, ignores stale
+  responses, and a prior valid query never authorizes an edited save. Create
+  retries retain one idempotency key; revision conflicts retain the draft and
+  require Reload or Reapply-to-reviewed-revision. Drafts live only in component
+  memory; in-app navigation and browser unload warn before discarding.
+- Management: duplicate produces a private inactive copy in the chosen scope;
+  activate/deactivate send an explicit desired state and displayed revision;
+  retirement is explained separately from deactivation. Cover management links
+  to the existing `/library/artwork/playlist/:ownerId` pipeline; no image bytes
+  enter definition JSON or browser storage. Definition downloads end in
+  `.dynamic-playlist.json`; snapshot downloads end in
+  `.playlist-snapshot.json` and label the static Track count.
+- Import: one file or pasted JSON, capped at 256 KiB. Preview shows source
+  identity, conversion, differences, warnings, required acknowledgements and
+  destination scope. Editing input or changing scope/decision invalidates the
+  plan; apply uses one stable idempotency key. Replace uses the reviewed target
+  revision and Copy creates a new identity. A detected static snapshot is
+  explained and directed to the CLI snapshot import.
+- Rating sharing: a current-account dialog, unchecked while loading, guarded by
+  the resource revision, with an explicit withdrawal explanation. Import never
+  preselects consent.
+
+The existing API-backed integration and Playwright acceptance suites remain the
+authority for real-stack qualification. The Playwright Dynamic Playlist spec is
+skipped unless an API-backed disposable stack is supplied; the static UI fixture
+is not accepted as B05–B12 evidence. The personal compatibility update route
+(`updatePlaylist`) now carries an optional result policy, so an existing
+personal definition can be upgraded or revised in the editor under the same
+revision guard as its other editable fields. The legacy contract
+operation exists; Copy can create a new personal definition with a new policy.

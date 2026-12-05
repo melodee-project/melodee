@@ -1,6 +1,6 @@
 # Screen coverage inventory
 
-All 63 design references are accounted for. Status meanings:
+All 68 design references are accounted for. Status meanings:
 
 - **Implemented** — route/action state is wired to the pinned API with the stated states.
 - **Implemented / limited** — implemented with a documented upstream read or filter limitation.
@@ -75,6 +75,11 @@ test-only and is not production data.
 | `legacy-reconcile` | Legacy Reconciliation | `/system/legacy/reconcile` | Core | Implemented / partial | [light](../screenshots/light/legacy-reconcile.png) · [dark](../screenshots/dark/legacy-reconcile.png) | Read-only report; client-side download of returned JSON; no writes. |
 | `system` | System Status | `/system/status` | Core | Implemented | [light](../screenshots/light/system.png) · [dark](../screenshots/dark/system.png) | Liveness, capabilities, auth methods, bounded metrics, served-contract hash; no restart/log/backup. |
 | `appearance` | Appearance & Preferences | `/settings/appearance` | Local | Implemented | [light](../screenshots/light/appearance.png) · [dark](../screenshots/dark/appearance.png) | System/light/dark persisted locally; pre-paint application. |
+| `dynamic-playlists` | Library · Dynamic Playlists | `/library/playlists` | Core | Implemented | Vitest component coverage (fixture); screenshot capture pending | Catalog admin list vs native definitions list; server filters, debounced search, cursor reset, permission-derived row actions, truthful empty/error states; rows never evaluated. |
+| `dynamic-playlist-detail` | Dynamic Playlist · Definition | `/library/playlists/:playlistId` | Core | Implemented | Vitest component coverage (fixture); screenshot capture pending | Metadata read without evaluation; explicit preview/evaluation session, stable paging and explicit refresh; legacy policy/invalidated states; distinct snapshot export. |
+| `dynamic-playlist-editor` | Dynamic Playlist · Editor | `/library/playlists/new?scope=…`, `/library/playlists/:playlistId/edit` | Core | Implemented | Vitest component coverage (fixture); screenshot capture pending | Revision-bound form, exact templates, registry picker, UTF-8 diagnostics, debounced/stale-safe validation, stable create key, conflict reapply, unsaved guard; personal policy limited by compatibility route. |
+| `dynamic-playlist-import` | Dynamic Playlist · Import | `/library/playlists/import?scope=…` | Core | Implemented | Vitest component coverage (fixture); screenshot capture pending | 256 KiB limit, snapshot detection, plan invalidation, acknowledgements, replace/copy, expiry re-preview and stable apply key. |
+| `dynamic-playlist-rating-sharing` | Dynamic Playlist · Rating sharing | `/library/playlists?action=sharing` | Core | Implemented | Vitest component coverage (fixture); screenshot capture pending | Current-account consent, revision guard, withdrawal explanation; never preselected by import. |
 | authentication boundary | Automatic boundary (superseded handoff) | not a route | Boundary | Implemented / real local-installation verified | [light](../auth-boundary/admin-access-denied-light.png) · [dark](../auth-boundary/admin-access-denied-dark.png) | Automatic Auth UI redirect with validated continuation, standalone loading/Access Denied/service-unavailable, no shell or protected read before authorization. |
 | `states` | Interaction States | `—` | Design-only | Design-only mapped | [design kit reference](../../design-kit/mockups/light/states.png) | No production route; state patterns implemented in AsyncBoundary/DataTable/forms/tests. |
 | `components` | Component Reference | `—` | Design-only | Design-only mapped | [design kit reference](../../design-kit/mockups/light/components.png) | No production route; shared component family implemented under src/design-system. |

@@ -29,7 +29,7 @@ authority: Melodee Operations v1.0.0.
 | Gate | Result | Evidence / limitation |
 |---|---|---|
 | Contract provenance | **PASS** | Pinned commit/blob/SHA/version; generated types; drift check; served-contract SHA comparison exercised on real stack |
-| Screen coverage | **PASS** | All 63 references accounted in `screen-coverage.md`; 61 product/action views implemented, 2 design-only boards mapped; gated actions explicit |
+| Screen coverage | **PASS** | All 68 references accounted in `screen-coverage.md`; 66 product/action views implemented, 2 design-only boards mapped; gated actions explicit. The five DP-06/DP-07 screens are covered by component tests; visual capture for them remains pending |
 | Visual parity | **PASS with documented deviations** | 1440×1080 light/dark screenshots for 62 states; `visual-review.md`; no screenshots embedded as app UI |
 | Responsive | **PASS** | 61 states × 3 viewports (183 checks) with 0 overflow/page errors; representative 12 routes × 5 viewports; internal table scroll; mobile drawer; stacked inspectors/forms; dialogs usable |
 | Theme | **PASS** | System default, light/dark persisted, pre-paint application, OS change listener, identical state mapping, dark axe/screenshot coverage |

@@ -49,6 +49,14 @@ def classify(path: str, method: str) -> tuple[str, str]:
             if method == "GET"
             else ("operations.write", "admin_jobs")
         )
+    if path == "/api/v1/admin/dynamic-playlists" or path.startswith(
+        "/api/v1/admin/dynamic-playlists/"
+    ):
+        # Draft preview and definition reads are semantic reads.
+        read = method == "GET" or (
+            method == "POST" and path == "/api/v1/admin/dynamic-playlists/preview"
+        )
+        return ("catalog.admin.read" if read else "catalog.admin.write", "admin_catalog")
     if path.startswith("/api/v1/admin/accounts"):
         return ("interactive-only", "admin_accounts")
     if path.startswith("/api/v1/admin/storage/"):

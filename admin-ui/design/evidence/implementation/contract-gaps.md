@@ -19,7 +19,7 @@ reason. No endpoint, field or permission was invented.
 
 ## 1. Undocumented success bodies
 
-53 of 183 operations publish no 2xx response content. 28 of the 102 operations
+53 of 183 operations publish no 2xx response content. 28 of the 130 operations
 referenced by the screen inventory are affected. Most are documented as 204
 (no body); several publish `200` while the committed handler returns `204`.
 The transport accepts `200/201/202/204` for no-body mutations so it does not

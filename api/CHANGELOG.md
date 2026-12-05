@@ -6,6 +6,56 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.2.0 — Dynamic Playlist feature candidate — NOT PUBLISHED
+
+Governing records: [ADR-0005](../design/ADR/0005-dynamic-playlist-management.md),
+[ADR-0020](../design/ADR/0020-dynamic-playlist-definitions-and-authority.md),
+[ADR-0021](../design/ADR/0021-bounded-dynamic-playlist-evaluations.md),
+[ADR-0022](../design/ADR/0022-community-rating-membership.md) and
+[ADR-0023](../design/ADR/0023-dynamic-playlist-interchange.md).
+
+### Definition model and lifecycle
+- Additive migrations 0079–0082 add immutable `management_scope`, `is_active`
+  and the explicit `result_order`/`result_max_tracks` policy; existing rows keep
+  `personal`, active and a null legacy policy.
+- Personal and catalog definition routes with server-derived permissions,
+  revision-guarded update/activate/retire, bounded filtered keyset lists,
+  atomic catalog audit of field names (never query text), and native-route
+  prohibition of catalog mutation.
+- New definitions require an explicit policy; legacy null-policy definitions
+  keep the title-ordered detail path and receive `409 result_policy_required`
+  from bounded-session operations and protocol adapters.
+
+### Evaluation sessions and privacy
+- Materialized `playlist_evaluation` headers/items and a short admission budget:
+  fixed 15-minute lifetime, 5 live/200 global, 10 stored/400 global, page 1–100,
+  candidate SQL 3 s, build 5 s, page 1 s.
+- Server-seeded stable random order, canonical dedup before cap, `maxTracks+1`
+  candidate for `hasMoreMatches`, frozen titles/durations and current
+  availability, strict base64url cursors and idempotent cancellation.
+- Canonical merge/split invalidates affected frozen sessions with
+  `evaluation_catalog_changed`; definition writes invalidate with
+  `evaluation_definition_changed`; media loss keeps `available=false`.
+- `community.has_rating`, current-account consent and a privacy epoch;
+  withdrawal/disable invalidates older community pages.
+- Compatibility adapters reuse one account/source/mode evaluation and compute
+  bounded list summaries without allocating sessions; dynamic entry mutation is
+  rejected explicitly.
+
+### Interchange
+- `melodee-dynamic-playlist/1` definition export, complete
+  `melodee-playlist-snapshot/1` snapshot export from one frozen session, and
+  strict convert/review/apply for the three documented legacy SQL/draft forms.
+- Normalized import plans (10 minutes), required acknowledgements, explicit
+  create/noop/conflict/replace/copy, durable source mappings with retirement
+  tombstones, idempotent receipts and atomic apply.
+- Legacy C# SQL is never executed; only the documented token sequences convert.
+
+### Contract
+- Additive OpenAPI 1.2.0 operations for definition/lifecycle, preview,
+  evaluation, snapshot, import/export and community consent, with regenerated
+  Admin UI/CLI/website consumers. Not published and not production-qualified.
+
 ## 1.1.0 — independent-audit corrective candidate — NOT PUBLISHED
 
 ### Dynamic Playlist implementation planning (2026-12-05)

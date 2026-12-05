@@ -461,7 +461,22 @@ impl ApiClient {
         query: &[(String, String)],
         body: Option<&Value>,
     ) -> Result<Value> {
-        let response = self.admin_response(method, path, query, body, "application/json")?;
+        self.admin_request_headers(method, path, query, body, &[])
+    }
+
+    /// Execute an administrative JSON request with explicit request headers
+    /// (for example `Idempotency-Key`). Header values are supplied by the
+    /// command layer and never logged.
+    pub(crate) fn admin_request_headers(
+        &self,
+        method: &str,
+        path: &str,
+        query: &[(String, String)],
+        body: Option<&Value>,
+        headers: &[(&str, &str)],
+    ) -> Result<Value> {
+        let response =
+            self.admin_response_headers(method, path, query, body, "application/json", headers)?;
         let status = response.status();
         if status == reqwest::StatusCode::NO_CONTENT {
             return Ok(Value::Null);
@@ -485,14 +500,16 @@ impl ApiClient {
         })
     }
 
-    /// Execute a request whose success body is empty (`204`) or ignored.
-    pub(crate) fn admin_response(
+    /// Execute a request with explicit headers whose success body is empty
+    /// (`204`) or ignored.
+    pub(crate) fn admin_response_headers(
         &self,
         method: &str,
         path: &str,
         query: &[(String, String)],
         body: Option<&Value>,
         accept: &str,
+        headers: &[(&str, &str)],
     ) -> Result<Response> {
         let method = reqwest::Method::from_bytes(method.as_bytes())
             .map_err(|_| CliError::config("invalid HTTP method"))?;
@@ -504,6 +521,13 @@ impl ApiClient {
             .http
             .request(method, url)
             .header(header::ACCEPT, accept);
+        for (name, value) in headers {
+            let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+                .map_err(|_| CliError::config("invalid request header name"))?;
+            let value = reqwest::header::HeaderValue::from_str(value)
+                .map_err(|_| CliError::config("invalid request header value"))?;
+            request = request.header(name, value);
+        }
         if let Some(token) = self.token.as_ref() {
             request = request.bearer_auth(token.expose());
         }

@@ -289,11 +289,39 @@ fn playlist_import_preserves_repeated_tracks_and_requires_an_idempotency_key() {
 }
 
 #[test]
-fn playlist_export_and_dynamic_snapshot_use_the_same_point_in_time_contract() {
-    let mock = serve(vec![Response::json(
-        r#"{"schema":"melodee-playlist/1","playlistId":"33333333-3333-4333-8333-333333333333","revision":4,"title":"Mix","kind":"dynamic","visibility":"private","mqlQuery":"genre.name = 'Rock'","exportedAtMillis":1,"entries":[]}"#,
-    )]);
-    let out = run_with_env(
+fn definition_export_and_evaluated_snapshot_use_distinct_operations() {
+    let evaluation = "99999999-9999-4999-8999-999999999999";
+    let mock = serve(vec![
+        Response::json(
+            r#"{"schema":"melodee-dynamic-playlist/1","source":{"namespace":"melodee","instance":"server-a","id":"33333333-3333-4333-8333-333333333333"},"title":"Mix","kind":"dynamic","visibility":"private","isActive":true,"mqlVersion":"mql/1","mqlQuery":"genre.name = 'Rock'","resultPolicy":{"order":"random","maxTracks":100}}"#,
+        ),
+        Response::json(&format!(
+            r#"{{"schema":"melodee-playlist-snapshot/1","kind":"static","source":{{"namespace":"melodee","instance":"server-a","id":"{PLAYLIST}","revision":4}},"evaluationId":"{evaluation}","evaluatedAtMillis":1,"exportedAtMillis":2,"selectionMode":"explicit","resultPolicy":{{"order":"random","maxTracks":2}},"entries":[{{"occurrenceId":"44444444-4444-4444-8444-444444444444","ordinal":1,"available":true,"track":{{"namespace":"melodee","instance":"server-a","id":"{TRACK}","capturedTitle":"One"}}}},{{"occurrenceId":"55555555-5555-4555-8555-555555555555","ordinal":2,"available":false,"track":{{"namespace":"melodee","instance":"server-a","id":"{TRACK}","capturedTitle":"One"}}}}]}}"#
+        )),
+    ]);
+    let exported = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "playlist",
+            "export",
+            PLAYLIST,
+            "--format",
+            "definition",
+            "--revision",
+            "4",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(exported.status.code(), Some(0), "{}", stderr(&exported));
+    assert_eq!(
+        json_stdout(&exported)["schema"],
+        "melodee-dynamic-playlist/1"
+    );
+    let snapshot = run_with_env(
         &[
             "--server",
             &mock.url,
@@ -302,18 +330,30 @@ fn playlist_export_and_dynamic_snapshot_use_the_same_point_in_time_contract() {
             "playlist",
             "snapshot",
             PLAYLIST,
-            "--revision",
-            "4",
+            "--evaluation",
+            evaluation,
         ],
         &env(),
         &[],
     );
-    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
-    assert_eq!(json_stdout(&out)["schema"], "melodee-playlist/1");
+    assert_eq!(snapshot.status.code(), Some(0), "{}", stderr(&snapshot));
+    let value = json_stdout(&snapshot);
+    assert_eq!(value["schema"], "melodee-playlist-snapshot/1");
+    assert_eq!(value["entries"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        value["entries"][0]["track"]["id"],
+        value["entries"][1]["track"]["id"]
+    );
     let requests = mock.requests();
     assert!(request_text(&requests, 0).contains(&format!(
-        "GET /api/v1/playlists/{PLAYLIST}/export?revision=4"
+        "GET /api/v1/playlists/{PLAYLIST}/definition?revision=4"
     )));
+    assert!(request_text(&requests, 1).contains(&format!(
+        "GET /api/v1/playlist-evaluations/{evaluation}/snapshot"
+    )));
+    assert!(
+        !request_text(&requests, 0).contains(&format!("GET /api/v1/playlists/{PLAYLIST}/export"))
+    );
 }
 
 #[test]

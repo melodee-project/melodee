@@ -312,7 +312,7 @@ async fn load_plan(
     Ok(summary)
 }
 
-fn instance_id(public_base: &str) -> String {
+pub(crate) fn instance_id(public_base: &str) -> String {
     let mut hasher = Sha256::new();
     hasher.update(public_base.as_bytes());
     let digest = hasher.finalize();

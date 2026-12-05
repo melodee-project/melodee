@@ -38,6 +38,26 @@ pub enum Command {
     },
     /// List the closed, versioned canonical genre registry.
     Genres,
+    /// Inspect or change this account's community rating-sharing consent.
+    CommunitySharing {
+        #[command(subcommand)]
+        command: CommunitySharingCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum CommunitySharingCommand {
+    /// Show the current account's rating-sharing consent and revision.
+    Show,
+    /// Set the current account's consent with an expected revision guard.
+    Set {
+        /// Desired consent; the change affects only the current account.
+        #[arg(action = clap::ArgAction::Set, value_parser = clap::value_parser!(bool))]
+        value: bool,
+        /// Expected current revision; use 0 before the first write.
+        #[arg(long, allow_hyphen_values = true)]
+        revision: i64,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -233,6 +253,30 @@ pub fn run(command: &Command, client: &ApiClient, _output: Output) -> Result<Out
             &[],
             None,
         )?)),
+        Command::CommunitySharing { command } => match command {
+            CommunitySharingCommand::Show => Ok(Outcome::Report(command::call(
+                client,
+                "GET",
+                "api/v1/listener/community-sharing",
+                &[],
+                None,
+            )?)),
+            CommunitySharingCommand::Set { value, revision } => {
+                if *revision < 0 {
+                    return Err(CliError::input("revision must be non-negative"));
+                }
+                Ok(Outcome::Report(command::call(
+                    client,
+                    "PUT",
+                    "api/v1/listener/community-sharing",
+                    &[],
+                    Some(&json!({
+                        "shareRatingsWithCommunity": value,
+                        "revision": revision
+                    })),
+                )?))
+            }
+        },
     }
 }
 

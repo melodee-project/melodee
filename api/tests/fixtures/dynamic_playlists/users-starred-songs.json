@@ -1,0 +1,11 @@
+{
+  "id": "d2d78711-bd46-46a3-8c6d-c9633ee300bc",
+  "isEnabled": true,
+  "name": "Your Favorite Tracks",
+  "comment": "Tracks you have favorited (starred).",
+  "isPublic": true,
+  "forUserId": null,
+  "songSelectionWhere": "us.\"UserId\" = %userId% AND us.\"IsStarred\"",
+  "songSelectionOrder": "RANDOM()",
+  "songLimit": 100
+}

@@ -101,3 +101,12 @@ cross-account revocation denial, immediate revocation, expiry and invalid tokens
 occurrences, multi-disc ordering, exact page boundaries and malformed cursors;
 `one_use_share_authorizes_bounded_playback_and_revocation` covers concurrent opens,
 one-use playback, ranges, exhaustion, revocation and window expiry.
+
+
+## Dynamic playlist sharing boundary
+
+"Public" on a dynamic definition means visible to authenticated accounts; it
+does not create an anonymous share. Anonymous share creation continues to reject
+dynamic definitions. An explicit evaluated snapshot is a static artifact and may
+use normal static playlist sharing policy if the operator separately imports it;
+exporting a snapshot never creates a static playlist or an anonymous share.

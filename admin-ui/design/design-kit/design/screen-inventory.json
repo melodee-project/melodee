@@ -1154,5 +1154,105 @@
     "light": "mockups/light/components.png",
     "dark": "mockups/dark/components.png",
     "html": "preview/components.html"
+  },
+  {
+    "id": "dynamic-playlists",
+    "title": "Library \u00b7 Dynamic Playlists",
+    "group": "Library",
+    "subtitle": "Catalog templates, personal definitions and shared definitions with server-side search and permissions-driven actions.",
+    "ops": [
+      "adminListDynamicPlaylists",
+      "listDynamicPlaylistDefinitions",
+      "adminSetDynamicPlaylistActive",
+      "setDynamicPlaylistActive",
+      "adminDeleteDynamicPlaylist",
+      "retirePlaylist",
+      "adminExportDynamicPlaylistDefinition",
+      "exportDynamicPlaylistDefinition",
+      "createPlaylistEvaluation",
+      "getPlaylistEvaluation",
+      "deletePlaylistEvaluation",
+      "exportPlaylistEvaluationSnapshot"
+    ],
+    "route": "/library/playlists",
+    "scope": "Core",
+    "state": "ready",
+    "note": "Rows are never evaluated. Catalog uses the admin list; My/Shared use the native definitions list with view=mine|shared."
+  },
+  {
+    "id": "dynamic-playlist-detail",
+    "title": "Dynamic Playlist \u00b7 Definition",
+    "group": "Library",
+    "subtitle": "Metadata-first definition detail with an explicit bounded evaluation preview and distinct snapshot export.",
+    "ops": [
+      "getPlaylistMetadata",
+      "createPlaylistEvaluation",
+      "getPlaylistEvaluation",
+      "deletePlaylistEvaluation",
+      "exportPlaylistEvaluationSnapshot",
+      "adminSetDynamicPlaylistActive",
+      "setDynamicPlaylistActive",
+      "adminDeleteDynamicPlaylist",
+      "retirePlaylist",
+      "adminExportDynamicPlaylistDefinition",
+      "exportDynamicPlaylistDefinition"
+    ],
+    "route": "/library/playlists/:playlistId",
+    "scope": "Core",
+    "state": "ready",
+    "note": "Reading metadata never executes MQL. Paging reuses one evaluation id; refresh cancels and starts a new evaluation explicitly."
+  },
+  {
+    "id": "dynamic-playlist-editor",
+    "title": "Dynamic Playlist \u00b7 Editor",
+    "group": "Library",
+    "subtitle": "Revision-bound new/copy/edit form with server MQL validation, positioned diagnostics and draft preview.",
+    "ops": [
+      "listMqlFields",
+      "validateMql",
+      "adminCreateDynamicPlaylist",
+      "createDynamicPlaylistDefinition",
+      "adminGetDynamicPlaylist",
+      "getPlaylistMetadata",
+      "adminUpdateDynamicPlaylist",
+      "updatePlaylist",
+      "adminPreviewDynamicPlaylist",
+      "previewDynamicPlaylist",
+      "deletePlaylistEvaluation"
+    ],
+    "route": "/library/playlists/:playlistId/edit",
+    "scope": "Core",
+    "state": "ready",
+    "note": "Scope is immutable after creation; Copy changes it. Personal compatibility update carries the optional result policy under the same revision guard."
+  },
+  {
+    "id": "dynamic-playlist-import",
+    "title": "Dynamic Playlist \u00b7 Import",
+    "group": "Library",
+    "subtitle": "Definition JSON import with server-owned conversion, acknowledgements, replace-or-copy conflict decisions and stable apply keys.",
+    "ops": [
+      "adminPreviewDynamicPlaylistImport",
+      "previewDynamicPlaylistImport",
+      "adminApplyDynamicPlaylistImport",
+      "applyDynamicPlaylistImport"
+    ],
+    "route": "/library/playlists/import",
+    "scope": "Core",
+    "state": "ready",
+    "note": "Snapshot artifacts are detected and directed to the CLI; no dynamic definition is created from captured Tracks."
+  },
+  {
+    "id": "dynamic-playlist-rating-sharing",
+    "title": "Dynamic Playlist \u00b7 Rating sharing",
+    "group": "Library",
+    "subtitle": "Current-account community rating-sharing consent with revision guard and explicit withdrawal explanation.",
+    "ops": [
+      "getCommunityPlaylistSharing",
+      "setCommunityPlaylistSharing"
+    ],
+    "route": "/library/playlists?action=sharing",
+    "scope": "Core",
+    "state": "ready",
+    "note": "A dialog state on the list route; never preselected by import and never targetable to another account."
   }
 ]

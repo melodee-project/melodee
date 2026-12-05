@@ -78,8 +78,21 @@ pub fn call(
     query: &[(String, String)],
     body: Option<&Value>,
 ) -> Result<Value> {
+    call_headers(client, method, path, query, body, &[])
+}
+
+/// Execute one JSON API operation with explicit request headers (for example
+/// `Idempotency-Key`) while preserving the server error contract.
+pub fn call_headers(
+    client: &ApiClient,
+    method: &str,
+    path: &str,
+    query: &[(String, String)],
+    body: Option<&Value>,
+    headers: &[(&str, &str)],
+) -> Result<Value> {
     client
-        .admin_request(method, path, query, body)
+        .admin_request_headers(method, path, query, body, headers)
         .map_err(forbidden_context)
 }
 
@@ -124,40 +137,70 @@ pub fn read_json_file(path: &Path, limit: u64) -> Result<Value> {
     serde_json::from_slice(&bytes).map_err(|_| CliError::input("JSON input is malformed"))
 }
 
-pub(crate) fn create_output(path: &Path) -> Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+/// Create a private temporary file in the destination directory. The file is
+/// renamed onto the destination only after a complete, flushed write, so a
+/// partial artifact is never visible under the requested name.
+fn private_temp_output(path: &Path) -> Result<tempfile::NamedTempFile> {
+    let parent = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    };
+    let file = tempfile::Builder::new()
+        .prefix(".melodee-output-")
+        .tempfile_in(parent)
+        .map_err(|_| CliError::io("cannot create private output file"))?;
     #[cfg(unix)]
     {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+        use std::os::unix::fs::PermissionsExt;
+        file.as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|_| CliError::io("cannot secure private output file"))?;
     }
-    options
-        .open(path)
-        .map_err(|_| CliError::io("cannot create output file"))
+    Ok(file)
+}
+
+fn persist_output(file: tempfile::NamedTempFile, path: &Path) -> Result<()> {
+    file.persist(path)
+        .map(|_| ())
+        .map_err(|_| CliError::io("cannot commit output file"))
 }
 
 pub(crate) fn write_value_file(path: &Path, value: &Value, format: Output) -> Result<()> {
-    let file = create_output(path)?;
-    let mut writer = io::BufWriter::new(file);
-    output::write(value, format, &mut writer)
+    let mut file = private_temp_output(path)?;
+    {
+        let mut writer = io::BufWriter::new(file.as_file_mut());
+        output::write(value, format, &mut writer)?;
+        writer
+            .flush()
+            .map_err(|_| CliError::io("cannot flush output file"))?;
+    }
+    file.as_file()
+        .sync_all()
+        .map_err(|_| CliError::io("cannot sync output file"))?;
+    persist_output(file, path)
 }
 
 pub(crate) fn write_stream(mut response: impl Read, destination: Option<&Path>) -> Result<()> {
     match destination {
         Some(path) => {
-            let file = create_output(path)?;
-            let mut writer = io::BufWriter::new(file);
-            io::copy(&mut response, &mut writer).map_err(|error| {
-                if error.kind() == std::io::ErrorKind::BrokenPipe {
-                    CliError::broken_pipe()
-                } else {
-                    CliError::io("cannot write streamed report")
-                }
-            })?;
-            writer
-                .flush()
-                .map_err(|_| CliError::io("cannot flush streamed report"))
+            let mut file = private_temp_output(path)?;
+            {
+                let mut writer = io::BufWriter::new(file.as_file_mut());
+                io::copy(&mut response, &mut writer).map_err(|error| {
+                    if error.kind() == std::io::ErrorKind::BrokenPipe {
+                        CliError::broken_pipe()
+                    } else {
+                        CliError::io("cannot write streamed report")
+                    }
+                })?;
+                writer
+                    .flush()
+                    .map_err(|_| CliError::io("cannot flush streamed report"))?;
+            }
+            file.as_file()
+                .sync_all()
+                .map_err(|_| CliError::io("cannot sync streamed report"))?;
+            persist_output(file, path)
         }
         None => {
             let stdout = io::stdout();

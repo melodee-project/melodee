@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.1.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.2.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 MQL is the server-owned query language for canonical Tracks. Clients (CLI, Admin
@@ -147,3 +147,24 @@ binding, cursor round-trips and placeholder numbering.
 proves registry/validate/execute behaviour, account isolation, null semantics,
 genre and artist matching, injection-shaped literals, deterministic pagination,
 invalid cursors/limits and complexity rejection against disposable PostgreSQL.
+
+
+## Registry metadata and community membership
+
+`GET /api/v1/mql/fields` now also reports `scope` (`catalog`,
+`current_listener`, `community`), `cost` (`indexed`, `related`, `aggregate`) and
+`sortable` for each field. Validation responses may include inferred scopes
+without changing the existing success/error shape. SQL names are never exposed.
+
+Field 19 is `community.has_rating` (Boolean, not null). It is true when at least
+one current positive rating exists from an active account that explicitly opted
+into community rating sharing. It never exposes a rating count, value or
+identity, is false by default, and cannot be enabled by importing a definition,
+favorite, rating or account preference. Negative or cleared ratings do not
+contribute.
+
+The fixed result-order allowlist used by dynamic playlists is:
+`title_asc`, `title_desc`, `random`, `play_count_desc`, `last_played_desc`,
+`rating_desc`. Ordering is not part of the MQL grammar: it is carried by the
+definition's `resultPolicy`. `random` uses a server-owned seed and a canonical
+UUID tie-breaker, so Releases/credits cannot weight a Track twice.

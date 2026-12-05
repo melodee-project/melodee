@@ -383,6 +383,26 @@ const MIGRATIONS: &[Migration] = &[
         description: "curated_charts",
         sql: include_str!("../../migrations/0078_curated_charts.sql"),
     },
+    Migration {
+        version: 79,
+        description: "dynamic_playlist_definition",
+        sql: include_str!("../../migrations/0079_dynamic_playlist_definition.sql"),
+    },
+    Migration {
+        version: 80,
+        description: "playlist_evaluations",
+        sql: include_str!("../../migrations/0080_playlist_evaluations.sql"),
+    },
+    Migration {
+        version: 81,
+        description: "playlist_community_privacy",
+        sql: include_str!("../../migrations/0081_playlist_community_privacy.sql"),
+    },
+    Migration {
+        version: 82,
+        description: "dynamic_playlist_interchange",
+        sql: include_str!("../../migrations/0082_dynamic_playlist_interchange.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

@@ -75,6 +75,7 @@ impl CleanupHandler {
 }
 
 impl JobHandler for CleanupHandler {
+    #[allow(clippy::too_many_lines)]
     async fn handle(&self, context: &JobContext) -> HandlerOutcome {
         let now = Timestamp::from_millis(
             std::time::SystemTime::now()
@@ -115,6 +116,35 @@ impl JobHandler for CleanupHandler {
             Ok(count) => count,
             Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
         };
+        let now_ms = i64::try_from(now.as_millis()).unwrap_or(i64::MAX);
+        let mut evaluations = 0u64;
+        let mut definition_plans = 0u64;
+        for _ in 0..10 {
+            match crate::store::playlist_evaluations::cleanup(
+                context.pool(),
+                now_ms,
+                crate::store::playlist_evaluations::CLEANUP_BATCH,
+            )
+            .await
+            {
+                Ok(count) => evaluations = evaluations.saturating_add(count),
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(match error {
+                        crate::store::playlist_evaluations::EvaluationError::Database(error) => {
+                            error.to_string()
+                        }
+                        _ => "playlist evaluation cleanup failed".to_owned(),
+                    });
+                }
+            }
+            match crate::store::playlist_imports::cleanup_plans(context.pool(), now_ms, 20).await {
+                Ok(count) => definition_plans = definition_plans.saturating_add(count),
+                Err(error) => return HandlerOutcome::TransientFailure(error.to_string()),
+            }
+            if evaluations == 0 && definition_plans == 0 {
+                break;
+            }
+        }
         let import_plans = match crate::store::portability::cleanup_plans(context.pool(), 365).await
         {
             Ok(count) => count,
@@ -154,6 +184,8 @@ impl JobHandler for CleanupHandler {
             .saturating_add(share_access)
             .saturating_add(share_rows)
             .saturating_add(import_plans)
+            .saturating_add(evaluations)
+            .saturating_add(definition_plans)
             .saturating_add(ceremonies)
             .saturating_add(retention);
         let _ = context

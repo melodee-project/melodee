@@ -99,3 +99,13 @@ can be listed through `GET /api/v1/user-state/imports`.
   explicitly; this API never reaches out for one.
 * Deleting local facts because the document lacks them.
 * Merging cumulative play counts into dated listening events.
+
+
+## Dynamic definition fields
+
+Personal user-state export/import carries optional dynamic `resultPolicy` and
+`isActive` fields. Historical documents without them keep the legacy null-policy,
+active defaults. Import always creates personal definitions: it never imports
+catalog management scope, owner authority, permissions or community consent, and
+never increases account authority. Imported cumulative play summaries remain
+separate from qualified listening events used by `history.play_count`.

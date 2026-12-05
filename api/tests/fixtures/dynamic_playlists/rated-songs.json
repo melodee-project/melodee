@@ -1,0 +1,11 @@
+{
+  "id": "0e56d606-8b8f-4f29-b724-f9aab42634f2",
+  "isEnabled": true,
+  "name": "Rated Tracks",
+  "comment": "Tracks participating listeners have rated.",
+  "isPublic": true,
+  "forUserId": null,
+  "songSelectionWhere": "us.\"Rating\" > 0",
+  "songSelectionOrder": "RANDOM()",
+  "songLimit": 100
+}

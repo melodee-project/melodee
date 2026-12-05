@@ -1,10 +1,9 @@
 # Commands
 
-Implemented against the pinned native API contract **1.1.0** candidate. The
-recorded live verification used the never-published `1.0.0` baseline, whose
-operation surface is unchanged; `1.1.0` re-qualification is pending. Run
-`melodee --help` for the exact current surface. There are no placeholder commands
-for unavailable contracts.
+Implemented against the pinned native API contract **1.2.0** candidate. The
+recorded live verification used the never-published `1.0.0` baseline; `1.2.0`
+live re-qualification is pending. Run `melodee --help` for the exact current
+surface. There are no placeholder commands for unavailable contracts.
 
 The CLI is an API client: it never opens PostgreSQL, reads a Storage Volume
 directly, resolves canonical identity itself, evaluates MQL or invents a server
@@ -16,7 +15,7 @@ route. Administrative and listener-state commands use only published operations.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.1.0 contract, and the CLI does not call unpublished routes) |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.2.0 contract, and the CLI does not call unpublished routes) |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
@@ -72,21 +71,41 @@ always comes from the server.
 
 | Command | Behavior |
 |---|---|
-| `playlist list` / `show ID` | Bounded playlist inventory / detail with ordered occurrences and dynamic evaluation |
-| `playlist create --title ... --kind static\|dynamic\|concert [--mql] [--concert-*]` | Static, dynamic (saved MQL) or concert playlist |
-| `playlist update ID --revision N [--title] [--description\|--clear-description] [--visibility] [--mql] [--concert-*]` | Metadata/MQL/concert edits at the current revision |
+| `playlist list [--limit] [--cursor]` | Legacy all-playlist inventory with ordered occurrences |
+| `playlist list --scope personal\|catalog [--view mine\|shared] [--q TEXT] [--state] [--visibility] [--order] [--list-sort]` | Dynamic definition metadata only; never evaluates |
+| `playlist show ID [--limit] [--cursor]` | Definition metadata without evaluation for dynamic playlists; static/concert keep the historical detail response |
+| `playlist show ID --scope personal\|catalog [--evaluate]` | Explicit metadata scope; `--evaluate` starts a server session for a dynamic definition |
+| `playlist create --title ... --kind static\|dynamic\|concert [--mql] [--concert-*]` | Historical static/dynamic/concert create shape |
+| `playlist create --kind dynamic --mql ... --order ORDER --max-tracks N [--active BOOL] [--scope personal\|catalog] [--idempotency-key KEY]` | Bounded dynamic definition create; personal native or catalog admin route |
+| `playlist update ID --revision N [--title] [--description\|--clear-description] [--visibility] [--mql] [--concert-*]` | Historical personal/concert update shape |
+| `playlist update ID --revision N --scope catalog [--title] [--description\|--clear-description] [--visibility] [--mql] [--order] [--max-tracks] [--active BOOL]` | Complete catalog definition edit merged from current metadata; `--active` uses the explicit state route |
+| `playlist activate\|deactivate ID --revision N [--scope personal\|catalog]` | Explicit desired lifecycle state |
 | `playlist delete ID --revision N --yes` | Retire the playlist; history is retained |
-| `playlist add-entry ID --track TRACK --revision N [--position] [--section] [--note]` | Append or insert one occurrence |
+| `playlist add-entry ID --track TRACK --revision N [--position] [--section] [--note]` | Append or insert one occurrence (static/concert) |
 | `playlist move-entry ID ENTRY --revision N --position P [...]` | Move an occurrence; update section/note |
 | `playlist remove-entry ID ENTRY --revision N` | Remove one occurrence and close the gap |
 | `playlist order ID --revision N --entry-id E ...` | Full reorder naming every occurrence once |
-| `playlist export ID [--revision N] [--out FILE]` / `playlist snapshot ...` | Point-in-time `melodee-playlist/1` snapshot; dynamic playlists carry their MQL |
-| `playlist import FILE --mode create\|append\|replace --idempotency-key KEY [--playlist ID --revision N] [--yes]` | `melodee-playlist/1` or published import body; replay-safe and atomic |
+| `playlist preview ID [--revision N] [--mode explicit\|automatic] [--page-size 1..100] [--scope]` | Begin an explicit server evaluation of a saved definition; revision defaults to current metadata |
+| `playlist preview --file FILE [--scope personal\|catalog] [--mode] [--page-size]` | Server-validated unsaved draft preview; the CLI never parses MQL |
+| `playlist export ID [--revision N] [--out FILE]` | Historical `melodee-playlist/1` point-in-time export |
+| `playlist export ID --format definition [--revision N] [--scope personal\|catalog] [--out FILE]` | `melodee-dynamic-playlist/1` definition document |
+| `playlist snapshot ID --evaluation EVAL [--out FILE]` | Complete ordered `melodee-playlist-snapshot/1` for that session |
+| `playlist snapshot ID [--revision N] [--mode] [--page-size] [--scope] [--out FILE]` | Explicitly builds one evaluation at the current revision, then exports its complete membership and reports mode/cap |
+| `playlist import FILE --mode create\|append\|replace --idempotency-key KEY [--playlist ID --revision N] [--yes]` | Historical `melodee-playlist/1` or published import body; replay-safe and atomic |
+| `playlist import FILE --format definition --scope personal\|catalog --mode create\|replace\|copy --preview [--playlist ID --revision N] [--source-namespace NS --source-instance INST]` | Server import plan with decision, differences, warnings, acknowledgements and `canApply`; legacy documents require an explicit source |
+| `playlist import --format definition --scope personal\|catalog --plan PLAN --apply --idempotency-key KEY [--ack CODE ...]` | Applies a reviewed plan; apply rechecks authority, revision and acknowledgements |
+| `playlist import FILE --format snapshot --mode create --preview [--idempotency-key KEY] [--out FILE]` | Adapts a snapshot into the user-state reconciliation preview as a create-only static playlist |
+| `playlist import --format snapshot --mode create --plan PLAN --apply [--revision PLAN_REVISION]` | Applies the user-state plan; plan revision is read from the plan when omitted |
 | `playlist validate FILE` | Local draft structure only |
 
 Entry ids are stable **occurrence** ids, never Track ids. Deliberate repeated
 Tracks are preserved and never deduplicated. A stale mutation is a server `409
 revision_conflict`; the CLI does not retry it blindly.
+
+The personal definition route does not accept a result-policy edit; upgrade or
+replace a personal policy with `playlist import --format definition --mode
+replace`. Definition and snapshot exports are written atomically to a private
+`0600` file; progress and errors stay on stderr.
 
 ## Listener state, history and playback
 
@@ -99,6 +118,8 @@ revision_conflict`; the CLI does not retry it blindly.
 | `listener preferences set --autoplay-enabled BOOL --prefer-lossless BOOL --scrobble-enabled BOOL [--exclude-genre ID ...]` | Complete replacement |
 | `listener preferences exclude-genre ID ...` / `include-genre ID ...` | Targeted read-modify-write; preserves other facts |
 | `listener genres` | Closed, versioned canonical genre registry |
+| `listener community-sharing show` | Current account's community rating-sharing consent and revision |
+| `listener community-sharing set true\|false --revision N` | Current-account consent with a revision guard; there is no targeting flag |
 | `playback autoplay [--limit] [--seed]` | Deterministic bounded automatic-playback candidates and policy |
 | `playback report --track TRACK --event-id ID --played-ms N --completion --occurred-at-millis` | Explicit play fact; qualification is server-owned and idempotent by event id |
 | `history list [--from-millis] [--to-millis] [--limit] [--cursor]` | Qualified personal plays, newest first |
@@ -136,7 +157,7 @@ applies the owner's real archive.
 | `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
 | `notification subscriptions` / `set-subscriptions FILE` / `subscribe ...` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
-## Administration (all 89 published admin operations)
+## Administration (all 100 published admin operations)
 
 | Command | Behavior |
 |---|---|
@@ -162,7 +183,7 @@ applies the owner's real archive.
 
 Administrative commands require the credential scope **and** the matching account
 capability. A 403 is surfaced as `SCOPE_REQUIRED`, `CAPABILITY_REQUIRED`,
-`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.1.0 transport
+`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.2.0 transport
 permits automation credentials on catalog/favorite/playback, administrative,
 provider and listener routes. The listener scopes (`listener.read|write`) cover
 the owning account's MQL, playlists, preferences/ratings/dislikes, user state,

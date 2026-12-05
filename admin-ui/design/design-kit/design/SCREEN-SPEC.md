@@ -13,6 +13,11 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 | [releases](../preview/releases.html) | `/library/releases` | Core | `listReleases`, `search`, `getRelease`, `adminReportCatalog` |
 | [release-detail](../preview/release-detail.html) | `/library/releases/:releaseId` | Core | `getRelease`, `adminSetReleaseClassification`, `adminReleaseLocks`, `adminSetReleaseLock`, `adminReleaseReleaseLock`, `adminUploadArtwork` |
 | [virtual-releases](../preview/virtual-releases.html) | `/library/releases/virtual` | Core / limited | `listReleases`, `getRelease`, `search` |
+| dynamic-playlists | `/library/playlists` | Core | `adminListDynamicPlaylists`, `listDynamicPlaylistDefinitions`, `adminSetDynamicPlaylistActive`, `setDynamicPlaylistActive`, `adminDeleteDynamicPlaylist`, `retirePlaylist`, `adminExportDynamicPlaylistDefinition`, `exportDynamicPlaylistDefinition`, `createPlaylistEvaluation`, `getPlaylistEvaluation`, `deletePlaylistEvaluation`, `exportPlaylistEvaluationSnapshot` |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | `getPlaylistMetadata`, `createPlaylistEvaluation`, `getPlaylistEvaluation`, `deletePlaylistEvaluation`, `exportPlaylistEvaluationSnapshot`, `adminSetDynamicPlaylistActive`, `setDynamicPlaylistActive`, `adminDeleteDynamicPlaylist`, `retirePlaylist`, `adminExportDynamicPlaylistDefinition`, `exportDynamicPlaylistDefinition` |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | `listMqlFields`, `validateMql`, `adminCreateDynamicPlaylist`, `createDynamicPlaylistDefinition`, `adminGetDynamicPlaylist`, `getPlaylistMetadata`, `adminUpdateDynamicPlaylist`, `updatePlaylist`, `adminPreviewDynamicPlaylist`, `previewDynamicPlaylist`, `deletePlaylistEvaluation` |
+| dynamic-playlist-import | `/library/playlists/import?scope=catalog-or-personal` | Core | `adminPreviewDynamicPlaylistImport`, `previewDynamicPlaylistImport`, `adminApplyDynamicPlaylistImport`, `applyDynamicPlaylistImport` |
+| dynamic-playlist-rating-sharing | `/library/playlists?action=sharing` | Core | `getCommunityPlaylistSharing`, `setCommunityPlaylistSharing` |
 | [reviews](../preview/reviews.html) | `/corrections/reviews` | Core | `adminListReviews`, `adminGetReview`, `adminReportQuality` |
 | [review-detail](../preview/review-detail.html) | `/corrections/reviews/:reviewId` | Core | `adminGetReview`, `adminRecordMatchDecision`, `adminResolveReview`, `adminTrackLocks` |
 | [metadata-locks](../preview/metadata-locks.html) | `/corrections/locks/:entityKind/:entityId` | Core | `adminTrackLocks`, `adminSetTrackLock`, `adminReleaseTrackLock`, `adminLockTrackAsset`, `adminReleaseTrackAsset`, `adminReleaseLocks`, `adminSetReleaseLock`, `adminReleaseReleaseLock`, `adminArtistLocks`, `adminSetArtistLock`, `adminReleaseArtistLock` |
@@ -132,6 +137,41 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Visual references: [light](../mockups/light/virtual-releases.png) · [dark](../mockups/dark/virtual-releases.png) · [HTML](../preview/virtual-releases.html).
 - Contract and interaction rule: No separate Virtual Release endpoint verified; filter on returned results only. No direct arbitrary create/membership editor unless API adds operation.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### dynamic-playlists — Dynamic Playlists
+- Route: `/library/playlists` · scope: **Core** · requires `admin_catalog`
+- Purpose: Catalog templates (default), My playlists and Shared with me, filtered and paged by the server.
+- Visual references: none; implemented from the Operations tokens with the same table, tabs, chips and state blocks as other Library lists.
+- Contract and interaction rule: Catalog uses `adminListDynamicPlaylists`; My/Shared use `listDynamicPlaylistDefinitions?view=mine|shared`. Server filters own the result; the UI never downloads all definitions or evaluates a row to populate counts. Search is debounced 300 ms, superseded reads are aborted and any filter change resets the cursor. Row actions follow the server permissions object. Shared hides inactive/private controls. A legacy policy is labeled; `entryCount` is never shown as a dynamic result count.
+- Required states: loading, ready, no definitions (with New/Import where permitted), no filter matches (Clear filters), inactive-only empty, service failure with retry, stale read. Desktop table and narrow stacked cards expose the same data and actions.
+
+### dynamic-playlist-detail — Dynamic Playlist · Definition
+- Route: `/library/playlists/:playlistId` · scope: **Core**
+- Purpose: Metadata-first definition review with an explicit bounded evaluation preview and distinct snapshot export.
+- Visual references: none; Operations panels, chips, key/value rows and table.
+- Contract and interaction rule: Reading metadata never executes MQL. Preview calls `createPlaylistEvaluation` for an active saved definition or the draft preview route for an inactive one, defaults to explicit selection, and explains the automatic-exclusions mode. Result pages reuse the evaluation id; Next/Previous never start a new shuffle. Refresh cancels the old session and starts a new one; random order is labeled "New shuffle". Expiry, privacy, revision or canonical invalidation keeps the explanation and requires explicit refresh. An empty community result explains the opt-in population; unknown duration is not zero. Legacy policy offers the editor upgrade instead of an empty Track table. Snapshot export labels "Static snapshot of N evaluated Tracks" and uses `.playlist-snapshot.json`; definition download uses `.dynamic-playlist.json`.
+- Required states: loading metadata, ready, not found, permission denied, service failure, legacy policy, inactive, empty personal/community result, invalidated evaluation, expired evaluation, snapshot unavailable.
+
+### dynamic-playlist-editor — Dynamic Playlist · Editor
+- Route: `/library/playlists/new?scope=catalog|personal` and `/library/playlists/:playlistId/edit` · scope: **Core**
+- Purpose: Create, copy and edit a revision-bound definition with server MQL validation, diagnostics and draft preview.
+- Visual references: none; Operations form, chips, notices and dialogs.
+- Contract and interaction rule: Fields are title, description, management scope (New/Copy only), visibility, active state, mql/1 source, order and maximum Tracks. New defaults are catalog scope, private, inactive, random and 100; personal New chooses personal. Four templates insert the exact section 2.1 predicates; replacing a nonempty source asks for local confirmation. The field picker inserts at the caret and does not parse MQL. Server byte-offset diagnostics are converted to safe JavaScript offsets. Server validation is debounced 400 ms, stale responses are discarded and a prior valid query never authorizes an edited save. Save is available only after current-draft validation; duplicate submissions are blocked. Create retries keep one idempotency key. `revision_conflict` keeps the draft, shows server differences and offers Reload or Reapply to the reviewed revision; a removed resource offers Copy draft to new. Unsaved in-app navigation and browser unload warn; drafts are never stored in localStorage, sessionStorage, URL or console. Scope changes require Copy.
+- Required states: loading copy source, ready, invalid local fields, validating, invalid MQL, save pending, save error, revision conflict, removed resource, unsaved-change guard. Personal existing policy is editable through the revision-guarded compatibility update field.
+
+### dynamic-playlist-import — Dynamic Playlist · Import
+- Route: `/library/playlists/import?scope=catalog|personal` · scope: **Core**
+- Purpose: Preview and apply one JSON definition with server-owned conversion and conflict decisions.
+- Visual references: none; Operations panel, key/value rows, notices and acknowledgement checklist.
+- Contract and interaction rule: One `.json` file or pasted UTF-8 JSON, maximum 256 KiB. The displayed filename is an untrusted basename. Preview shows source identity, converted MQL/policy, destination scope, differences, warnings, errors and required acknowledgements. Applying requires `canApply`, an unexpired plan and every acknowledgement; apply uses one stable idempotency key. Editing input or changing scope/decision invalidates the plan and Apply. Conflict offers explicitly named Replace with the reviewed revision or Import as copy. A static snapshot is detected, explained and directed to the CLI; this screen never creates a dynamic definition from captured Tracks. Success navigates to the returned identity.
+- Required states: empty input, invalid JSON, oversized input, snapshot artifact, previewing, invalid/partial conversion, conflict, noop, expired plan, apply pending, apply error, success.
+
+### dynamic-playlist-rating-sharing — Dynamic Playlist · Rating sharing
+- Route: `/library/playlists?action=sharing` (dialog) · scope: **Core**
+- Purpose: Current-account community rating-sharing consent with a revision guard.
+- Visual references: none; Operations modal and checkbox field.
+- Contract and interaction rule: Starts unchecked while the authoritative value loads. Opt-in shares only whether Tracks have ratings, never identity, value or count. Save uses the self-service revision and cannot target another account. Withdrawal explains that community results/evaluations may change. Import never preselects or combines this consent.
+- Required states: loading, ready on/off, pending save, revision conflict with re-read, saved, withdrawal explanation.
 
 ### reviews — Catalog Corrections
 - Route: `/corrections/reviews` · scope: **Core**

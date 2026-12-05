@@ -34,12 +34,93 @@ pub mod compile;
 pub mod parser;
 
 pub use compile::{
-    BindValue, CompiledQuery, Cursor, MqlPage, decode_cursor, encode_cursor, execute, plan_sql,
+    BindValue, CompiledQuery, Cursor, MqlPage, decode_cursor, encode_cursor, execute, plan_bounded,
+    plan_sql,
 };
 pub use parser::{
     CompareOp, Expr, FIELDS, Field, FieldSpec, MQL_VERSION, MqlError, Program, Registry, Value,
     ValueKind, parse, registry,
 };
+
+/// The scope a registry field depends on.
+#[must_use]
+pub fn field_scope(field: Field) -> &'static str {
+    match field {
+        Field::Favorite
+        | Field::Rating
+        | Field::Disliked
+        | Field::HistoryPlayCount
+        | Field::HistoryLastPlayed
+        | Field::HistoryPlayedTotal => "current_listener",
+        Field::CommunityHasRating => "community",
+        _ => "catalog",
+    }
+}
+
+/// The cost class of a registry field.
+#[must_use]
+pub fn field_cost(field: Field) -> &'static str {
+    match field {
+        Field::HistoryPlayCount
+        | Field::HistoryLastPlayed
+        | Field::HistoryPlayedTotal
+        | Field::CommunityHasRating => "aggregate",
+        Field::ReleaseTitle
+        | Field::ReleaseYear
+        | Field::ReleaseClassification
+        | Field::ArtistName
+        | Field::ArtistRole
+        | Field::GenreName
+        | Field::QualityScore
+        | Field::QualityEligible
+        | Field::AssetFormat
+        | Field::AssetBitrate => "related",
+        _ => "indexed",
+    }
+}
+
+/// Infer the current-listener/community/catalog inputs a parsed program needs.
+///
+/// The result is ordered `catalog`, `current_listener`, `community` and
+/// de-duplicated so callers can plan hydration. It performs no I/O.
+#[must_use]
+pub fn dependency_profile(program: &Program) -> (Vec<&'static str>, &'static str) {
+    fn walk(expr: &Expr, scopes: &mut Vec<&'static str>, cost: &mut usize) {
+        match expr {
+            Expr::And(left, right) | Expr::Or(left, right) => {
+                walk(left, scopes, cost);
+                walk(right, scopes, cost);
+            }
+            Expr::Not(inner) => walk(inner, scopes, cost),
+            Expr::Compare { field, .. } | Expr::NullCheck { field, .. } => {
+                let scope = field_scope(*field);
+                if !scopes.contains(&scope) {
+                    scopes.push(scope);
+                }
+                let field_cost = match field_cost(*field) {
+                    "aggregate" => 3,
+                    "related" => 2,
+                    _ => 1,
+                };
+                *cost = (*cost).max(field_cost);
+            }
+        }
+    }
+    let mut scopes = Vec::new();
+    let mut cost = 1;
+    walk(&program.root, &mut scopes, &mut cost);
+    scopes.sort_by_key(|scope| match *scope {
+        "catalog" => 0,
+        "current_listener" => 1,
+        _ => 2,
+    });
+    let cost = match cost {
+        3 => "aggregate",
+        2 => "related",
+        _ => "indexed",
+    };
+    (scopes, cost)
+}
 
 /// Maximum query length in bytes.
 pub const MAX_QUERY_BYTES: usize = 2_000;

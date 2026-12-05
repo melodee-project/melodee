@@ -199,6 +199,40 @@ editor exists.
   readiness; uptime is not reported. No restart, update, log tail, audit feed or
   backup control exists.
 
+### Dynamic Playlists
+
+`/library/playlists` is the authorized management surface for MQL-backed
+definitions (requiring `admin_catalog`). The three tabs use different server
+sources: **Catalog templates** reads the catalog management list, **My
+playlists** reads the caller's personal definitions, and **Shared with me**
+reads other accounts' active public personal definitions read-only. Search,
+state, visibility, saved order and list sort are server filters; changing any
+filter resets the cursor, and the page never evaluates a row to invent a count.
+
+`/library/playlists/:playlistId` reads metadata without executing MQL. The
+**Preview results** action starts one bounded evaluation for the current
+account. Next/Previous reuse the same evaluation, and refresh is explicit:
+random order is labeled **New shuffle**. Expiry, privacy or revision
+invalidation is explained and requires a new evaluation. Snapshot export is a
+separate static artifact download; it does not create a static playlist.
+
+`/library/playlists/new` and `/library/playlists/:playlistId/edit` form the
+revision-bound editor. New definitions default to private, inactive, random
+order and 100 Tracks. Save requires successful validation of the current MQL
+source; a lost create retries the same idempotency key, and a revision conflict
+keeps the local draft for an explicit Reload or Reapply decision. Drafts never
+leave component memory. The current personal compatibility update route does
+not carry a result policy, so an existing personal definition's policy is
+read-only in the editor; copy it to a new personal definition to change the
+policy.
+
+`/library/playlists/import` previews one JSON definition (maximum 256 KiB) with
+server-owned conversion, acknowledgements and a replace-or-copy conflict
+decision. A detected static snapshot is directed to the documented CLI snapshot
+import rather than being turned into a dynamic definition. The **My rating
+sharing** dialog manages only the current account's opt-in community rating
+existence; it is never enabled by an import.
+
 ## Gated actions
 
 | Action                                             | State     | Why                                                         |

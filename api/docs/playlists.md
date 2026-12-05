@@ -21,7 +21,7 @@ revision and return it.
 | Operation | Notes |
 |---|---|
 | `POST /playlists` | `kind` is `static`, `dynamic` or `concert`; dynamic requires `mqlQuery` |
-| `PUT /playlists/{id}` | Title, description, visibility, MQL (dynamic only), concert metadata |
+| `PUT /playlists/{id}` | Title, description, visibility, MQL and explicit `resultPolicy` (dynamic only), concert metadata; omitted fields keep their value |
 | `DELETE /playlists/{id}?revision=` | Retires the playlist (history is retained) |
 | `POST /playlists/{id}/entries` | Append, or insert at `position` (later entries shift) |
 | `PUT /playlists/{id}/entries/{entryId}` | Move to a position; optionally replace section/note |
@@ -80,3 +80,54 @@ revision conflicts, removal gaps, export and stale export, idempotent replace wi
 conflicting-key rejection, create import (concert metadata), public visibility and
 foreign-account denial, unavailable Track marking, cover upload, merge/split
 occurrence preservation and retirement.
+
+
+## Dynamic playlist definitions, lifecycle and evaluation
+
+The definition is the saved `mql/1` predicate, an immutable management scope
+(`personal` or `catalog`), visibility, active state and an explicit
+`resultPolicy` (`order` plus `maxTracks` 1–1,000). A definition never stores a
+manual membership list. Existing definitions keep a null policy and the legacy
+title-ordered detail path until an explicit revisioned upgrade.
+
+| Route | Purpose |
+|---|---|
+| `GET/POST /api/v1/playlists/definitions` | Personal definitions; `view=mine\|shared`, cursor filters |
+| `GET /api/v1/playlists/{id}/metadata` | Metadata and server permissions; never evaluates MQL |
+| `PUT /api/v1/playlists/{id}/active` | Explicit personal active state with revision |
+| `GET /api/v1/playlists/{id}/definition` | Portable `melodee-dynamic-playlist/1` export |
+| `POST /api/v1/playlists/preview` | Unsaved personal draft evaluation |
+| `POST /api/v1/playlists/{id}/evaluations` | Begin a bounded saved evaluation |
+| `GET/DELETE /api/v1/playlist-evaluations/{id}` | Ordered page; cancel caller-owned session |
+| `GET /api/v1/playlist-evaluations/{id}/snapshot` | Complete ordered static snapshot |
+| `POST /api/v1/playlists/definition-imports/preview` | Review a personal import plan |
+| `POST /api/v1/playlists/definition-imports/{plan}/apply` | Apply with acknowledgements and idempotency |
+| `GET/PUT /api/v1/listener/community-sharing` | Current-account rating-sharing consent |
+| Admin `/api/v1/admin/dynamic-playlists…` | Catalog template list/create/read/update/active/retire/preview/export/import |
+
+Evaluation sessions freeze membership and order for 15 minutes (never sliding),
+cap the complete result at `maxTracks`, and expose paging through an opaque
+base64url cursor bound to the session. Random order uses a server-owned seed and
+is stable across pages; `Refresh`/`New shuffle` begins a new session. Pages
+recheck ownership, source revision, active state, expiry, canonical correction
+and the community privacy epoch. Private/no-store caching applies to every
+evaluation and export response.
+
+Admins can maintain any catalog template; catalog authority never exposes
+another account's private personal definition. Personal public definitions
+evaluate with the requesting listener's own favorites, ratings and history.
+
+Community `community.has_rating` is true only when at least one active account
+with explicit rating-sharing consent has a positive current rating. Consent is
+false by default, current-account only and revision-guarded; withdrawal
+invalidates older community-dependent sessions with
+`409 evaluation_privacy_changed`.
+
+Import preview is a review, not apply authorization. The native document schema
+`melodee-dynamic-playlist/1` carries source namespace/instance/id, title,
+description, kind, visibility, active state, `mql/1` and `resultPolicy`; it never
+carries owner, scope, permissions or consent. Legacy C# SQL/draft conversion is
+limited to the documented forms. Apply requires every required acknowledgement,
+an `Idempotency-Key`, and a fresh actor/plan/expiry/revision check; the effect is
+all-or-nothing.
+

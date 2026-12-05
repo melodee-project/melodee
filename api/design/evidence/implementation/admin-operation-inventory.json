@@ -1,10 +1,10 @@
 {
-  "contractVersion": "1.1.0",
-  "artifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
-  "totalAdminOperations": 90,
+  "contractVersion": "1.2.0",
+  "artifactSha256": "67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af",
+  "totalAdminOperations": 100,
   "byScope": {
-    "catalog.admin.read": 14,
-    "catalog.admin.write": 28,
+    "catalog.admin.read": 18,
+    "catalog.admin.write": 34,
     "interactive-only": 20,
     "operations.read": 7,
     "operations.write": 11,
@@ -238,6 +238,106 @@
       "method": "POST",
       "path": "/api/v1/admin/corrections/import",
       "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListDynamicPlaylists",
+      "method": "GET",
+      "path": "/api/v1/admin/dynamic-playlists",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminCreateDynamicPlaylist",
+      "method": "POST",
+      "path": "/api/v1/admin/dynamic-playlists",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewDynamicPlaylistImport",
+      "method": "POST",
+      "path": "/api/v1/admin/dynamic-playlists/imports/preview",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminApplyDynamicPlaylistImport",
+      "method": "POST",
+      "path": "/api/v1/admin/dynamic-playlists/imports/{plan_id}/apply",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewDynamicPlaylist",
+      "method": "POST",
+      "path": "/api/v1/admin/dynamic-playlists/preview",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminDeleteDynamicPlaylist",
+      "method": "DELETE",
+      "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetDynamicPlaylist",
+      "method": "GET",
+      "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminUpdateDynamicPlaylist",
+      "method": "PUT",
+      "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminSetDynamicPlaylistActive",
+      "method": "PUT",
+      "path": "/api/v1/admin/dynamic-playlists/{playlist_id}/active",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminExportDynamicPlaylistDefinition",
+      "method": "GET",
+      "path": "/api/v1/admin/dynamic-playlists/{playlist_id}/definition",
+      "scope": "catalog.admin.read",
       "capability": "admin_catalog",
       "tags": [
         "admin"

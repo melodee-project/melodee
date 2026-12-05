@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.1.0",
-  "contractStatus": "remediation-candidate",
+  "contractVersion": "1.2.0",
+  "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
-  "artifactBytes": 521599,
+  "artifactSha256": "67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af",
+  "artifactBytes": 605664,
   "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
   "sourceDevelopmentRevisionShort": "f77dba9",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -21,10 +21,10 @@
     "status": "internal development-era pre-release contract revision; never published as a supported public API version"
   },
   "counts": {
-    "paths": 179,
-    "operations": 204,
-    "administrativeOperations": 90,
-    "schemas": 251
+    "paths": 197,
+    "operations": 228,
+    "administrativeOperations": 100,
+    "schemas": 278
   },
   "note": "1.1.0 is the independent-audit remediation contract for the unpublished 1.0.0/1.0.1 baseline. It restores legacy request compatibility (device approval, optional prune bodies, legacy Track UUID cursor), documents search continuation and the session list response, and marks additive response fields optional. The 12-value AutomationScope vocabulary and the additive paths/schemas remain; exhaustive clients must treat unknown scope values as unsupported. Not published and not production-qualified.",
   "comparison": {
@@ -32,9 +32,9 @@
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.0.0",
-    "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
-    "status": "release baseline prepared but never published; superseded by this remediation candidate"
+    "contractVersion": "1.1.0",
+    "artifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
+    "status": "corrective candidate prepared but never published; superseded by the additive 1.2.0 feature candidate"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",
@@ -44,5 +44,12 @@
     "componentPath": "api",
     "baselineTag": "v1.0.0",
     "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
+  },
+  "previousArtifactVersion": "1.1.0",
+  "previousArtifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
+  "previousPreparedBaseline": {
+    "contractVersion": "1.0.0",
+    "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
+    "status": "release baseline prepared but never published; superseded by this remediation candidate"
   }
 }

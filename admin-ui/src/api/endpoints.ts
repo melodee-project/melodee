@@ -81,6 +81,7 @@ import type {
   ReviewPage,
   Revision,
   PlaylistPage,
+  Playlist,
   SearchResponse,
   ShareCreated,
   ShareSummary,
@@ -92,6 +93,22 @@ import type {
   StorageVolume,
   TrackDetail,
   TrackLocks,
+  DynamicPlaylistDefinition,
+  DynamicPlaylistPage,
+  DynamicPlaylistCreate,
+  DynamicPlaylistResultPolicy,
+  DynamicPlaylistCreated,
+  DynamicPlaylistRevision,
+  PlaylistEvaluationPage,
+  PlaylistPreviewRequest,
+  DynamicPlaylistDefinitionDocument,
+  PlaylistSnapshot,
+  DefinitionImportPreview,
+  DefinitionImportApplyResult,
+  DefinitionImportMode,
+  CommunitySharing,
+  MqlRegistry,
+  MqlValidation,
 } from "./types";
 
 const enc = encodeURIComponent;
@@ -1174,3 +1191,309 @@ export const getOwnerArtwork = (
   signal?: AbortSignal,
 ): Promise<OwnerArtworkDetail> =>
   getJson("adminGetOwnerArtwork", `/api/v1/admin/artworks/${enc(artworkId)}`, signal);
+
+// ---------------------------------------------------------------------------
+// DP-06/DP-07 — dynamic playlist definitions, evaluation and interchange
+// ---------------------------------------------------------------------------
+
+export type DynamicPlaylistListFilters = {
+  q?: string;
+  state?: "active" | "inactive" | "all";
+  visibility?: "private" | "public";
+  order?: DynamicPlaylistResultPolicy["order"];
+  listSort?: "title_asc" | "updated_desc";
+  limit?: number;
+  cursor?: string | null;
+};
+
+const playlistFilterQuery = (filters: DynamicPlaylistListFilters): string =>
+  query({ ...filters });
+
+/** Catalog-scope management list. The server owns filtering and ordering. */
+export const listAdminDynamicPlaylists = (
+  filters: DynamicPlaylistListFilters,
+  signal?: AbortSignal,
+): Promise<DynamicPlaylistPage> =>
+  getJson(
+    "adminListDynamicPlaylists",
+    `/api/v1/admin/dynamic-playlists${playlistFilterQuery(filters)}`,
+    signal,
+  );
+
+/** Personal definitions visible to the caller; `view` selects mine or shared. */
+export const listDynamicPlaylistDefinitions = (
+  filters: DynamicPlaylistListFilters & { view?: "mine" | "shared" },
+  signal?: AbortSignal,
+): Promise<DynamicPlaylistPage> =>
+  getJson(
+    "listDynamicPlaylistDefinitions",
+    `/api/v1/playlists/definitions${playlistFilterQuery(filters)}`,
+    signal,
+  );
+
+const idempotent = (key: string): { headers: Record<string, string> } => ({
+  headers: { "Idempotency-Key": key },
+});
+
+export const adminCreateDynamicPlaylist = (
+  body: DynamicPlaylistCreate,
+  idempotencyKey: string,
+): Promise<DynamicPlaylistCreated> =>
+  postJson(
+    "adminCreateDynamicPlaylist",
+    "/api/v1/admin/dynamic-playlists",
+    body,
+    idempotent(idempotencyKey),
+  );
+
+export const createDynamicPlaylistDefinition = (
+  body: DynamicPlaylistCreate,
+  idempotencyKey: string,
+): Promise<DynamicPlaylistCreated> =>
+  postJson(
+    "createDynamicPlaylistDefinition",
+    "/api/v1/playlists/definitions",
+    body,
+    idempotent(idempotencyKey),
+  );
+
+/** Readable definition metadata. This route never evaluates the query. */
+export const getPlaylistMetadata = (
+  playlistId: string,
+  signal?: AbortSignal,
+): Promise<DynamicPlaylistDefinition> =>
+  getJson(
+    "getPlaylistMetadata",
+    `/api/v1/playlists/${enc(playlistId)}/metadata`,
+    signal,
+  );
+
+export const adminGetDynamicPlaylist = (
+  playlistId: string,
+  signal?: AbortSignal,
+): Promise<DynamicPlaylistDefinition> =>
+  getJson(
+    "adminGetDynamicPlaylist",
+    `/api/v1/admin/dynamic-playlists/${enc(playlistId)}`,
+    signal,
+  );
+
+export const adminUpdateDynamicPlaylist = (
+  playlistId: string,
+  body: DynamicPlaylistCreate & { revision: number },
+): Promise<DynamicPlaylistDefinition> =>
+  putJson(
+    "adminUpdateDynamicPlaylist",
+    `/api/v1/admin/dynamic-playlists/${enc(playlistId)}`,
+    body,
+  );
+
+/** Personal compatibility mutation. It carries only the fields the existing
+ * owner route defines; the result policy and lifecycle use their own routes. */
+export const updateDynamicPlaylistDefinition = (
+  playlistId: string,
+  body: {
+    revision: number;
+    title?: string;
+    description?: string | null;
+    visibility?: "private" | "public";
+    mqlQuery?: string;
+    resultPolicy?: { order: string; maxTracks: number };
+  },
+): Promise<Playlist> =>
+  putJson("updatePlaylist", `/api/v1/playlists/${enc(playlistId)}`, body);
+
+export const setDynamicPlaylistActive = (
+  playlistId: string,
+  body: { revision: number; isActive: boolean },
+): Promise<DynamicPlaylistRevision> =>
+  putJson(
+    "setDynamicPlaylistActive",
+    `/api/v1/playlists/${enc(playlistId)}/active`,
+    body,
+  );
+
+export const adminSetDynamicPlaylistActive = (
+  playlistId: string,
+  body: { revision: number; isActive: boolean },
+): Promise<DynamicPlaylistRevision> =>
+  putJson(
+    "adminSetDynamicPlaylistActive",
+    `/api/v1/admin/dynamic-playlists/${enc(playlistId)}/active`,
+    body,
+  );
+
+export const adminDeleteDynamicPlaylist = (
+  playlistId: string,
+  revision: number,
+): Promise<void> =>
+  deleteNoContent(
+    `/api/v1/admin/dynamic-playlists/${enc(playlistId)}${query({ revision })}`,
+  );
+
+export const retireDynamicPlaylistDefinition = (
+  playlistId: string,
+  revision: number,
+): Promise<void> =>
+  deleteNoContent(`/api/v1/playlists/${enc(playlistId)}${query({ revision })}`);
+
+export const adminExportDynamicPlaylistDefinition = (
+  playlistId: string,
+  revision: number | null,
+  signal?: AbortSignal,
+): Promise<DynamicPlaylistDefinitionDocument> =>
+  getJson(
+    "adminExportDynamicPlaylistDefinition",
+    `/api/v1/admin/dynamic-playlists/${enc(playlistId)}/definition${query({ revision })}`,
+    signal,
+  );
+
+export const exportDynamicPlaylistDefinition = (
+  playlistId: string,
+  revision: number | null,
+  signal?: AbortSignal,
+): Promise<DynamicPlaylistDefinitionDocument> =>
+  getJson(
+    "exportDynamicPlaylistDefinition",
+    `/api/v1/playlists/${enc(playlistId)}/definition${query({ revision })}`,
+    signal,
+  );
+
+export const previewDynamicPlaylist = (
+  body: PlaylistPreviewRequest,
+  signal?: AbortSignal,
+): Promise<PlaylistEvaluationPage> =>
+  postJson("previewDynamicPlaylist", "/api/v1/playlists/preview", body, { signal });
+
+export const adminPreviewDynamicPlaylist = (
+  body: PlaylistPreviewRequest,
+  signal?: AbortSignal,
+): Promise<PlaylistEvaluationPage> =>
+  postJson(
+    "adminPreviewDynamicPlaylist",
+    "/api/v1/admin/dynamic-playlists/preview",
+    body,
+    {
+      signal,
+    },
+  );
+
+export const createPlaylistEvaluation = (
+  playlistId: string,
+  body: { revision: number; mode?: "explicit" | "automatic"; pageSize?: number },
+  idempotencyKey?: string,
+  signal?: AbortSignal,
+): Promise<PlaylistEvaluationPage> =>
+  postJson(
+    "createPlaylistEvaluation",
+    `/api/v1/playlists/${enc(playlistId)}/evaluations`,
+    body,
+    { ...(idempotencyKey ? idempotent(idempotencyKey) : {}), signal },
+  );
+
+export const getPlaylistEvaluation = (
+  evaluationId: string,
+  pageSize: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<PlaylistEvaluationPage> =>
+  getJson(
+    "getPlaylistEvaluation",
+    `/api/v1/playlist-evaluations/${enc(evaluationId)}${query({ pageSize, cursor })}`,
+    signal,
+  );
+
+export const deletePlaylistEvaluation = (evaluationId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/playlist-evaluations/${enc(evaluationId)}`);
+
+export const exportPlaylistEvaluationSnapshot = (
+  evaluationId: string,
+  signal?: AbortSignal,
+): Promise<PlaylistSnapshot> =>
+  getJson(
+    "exportPlaylistEvaluationSnapshot",
+    `/api/v1/playlist-evaluations/${enc(evaluationId)}/snapshot`,
+    signal,
+  );
+
+export type DefinitionImportPreviewInput = {
+  document: Record<string, unknown>;
+  mode?: DefinitionImportMode;
+  targetPlaylistId?: string | null;
+  revision?: number | null;
+  sourceOverride?: { namespace: string; instance: string } | null;
+};
+
+export const previewDynamicPlaylistImport = (
+  body: DefinitionImportPreviewInput,
+  signal?: AbortSignal,
+): Promise<DefinitionImportPreview> =>
+  postJson(
+    "previewDynamicPlaylistImport",
+    "/api/v1/playlists/definition-imports/preview",
+    body,
+    {
+      signal,
+    },
+  );
+
+export const adminPreviewDynamicPlaylistImport = (
+  body: DefinitionImportPreviewInput,
+  signal?: AbortSignal,
+): Promise<DefinitionImportPreview> =>
+  postJson(
+    "adminPreviewDynamicPlaylistImport",
+    "/api/v1/admin/dynamic-playlists/imports/preview",
+    body,
+    { signal },
+  );
+
+export const applyDynamicPlaylistImport = (
+  planId: string,
+  acknowledgements: string[],
+  idempotencyKey: string,
+): Promise<DefinitionImportApplyResult> =>
+  postJson(
+    "applyDynamicPlaylistImport",
+    `/api/v1/playlists/definition-imports/${enc(planId)}/apply`,
+    { acknowledgements },
+    idempotent(idempotencyKey),
+  );
+
+export const adminApplyDynamicPlaylistImport = (
+  planId: string,
+  acknowledgements: string[],
+  idempotencyKey: string,
+): Promise<DefinitionImportApplyResult> =>
+  postJson(
+    "adminApplyDynamicPlaylistImport",
+    `/api/v1/admin/dynamic-playlists/imports/${enc(planId)}/apply`,
+    { acknowledgements },
+    idempotent(idempotencyKey),
+  );
+
+export const getCommunityPlaylistSharing = (
+  signal?: AbortSignal,
+): Promise<CommunitySharing> =>
+  getJson("getCommunityPlaylistSharing", "/api/v1/listener/community-sharing", signal);
+
+export const setCommunityPlaylistSharing = (
+  shareRatingsWithCommunity: boolean,
+  revision: number,
+): Promise<CommunitySharing> =>
+  putJson("setCommunityPlaylistSharing", "/api/v1/listener/community-sharing", {
+    shareRatingsWithCommunity,
+    revision,
+  });
+
+export const listMqlFields = (signal?: AbortSignal): Promise<MqlRegistry> =>
+  getJson("listMqlFields", "/api/v1/mql/fields", signal);
+
+export const validateMql = (
+  query: string,
+  signal?: AbortSignal,
+): Promise<MqlValidation> =>
+  postJson("validateMql", "/api/v1/mql/validate", { query }, { signal });
+
+export const trackStreamUrl = (trackId: string): string =>
+  `/api/v1/tracks/${enc(trackId)}/stream`;

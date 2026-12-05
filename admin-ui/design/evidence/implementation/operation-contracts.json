@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.1.0",
-    "artifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
+    "contractVersion": "1.2.0",
+    "artifactSha256": "67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -130,6 +130,16 @@
                     },
                     "playMinimumFractionBasisPoints": {
                       "type": "integer"
+                    },
+                    "dynamicPlaylists": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistCapabilities"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -17139,6 +17149,16 @@
                     },
                     "playMinimumFractionBasisPoints": {
                       "type": "integer"
+                    },
+                    "dynamicPlaylists": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistCapabilities"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -17366,7 +17386,4870 @@
       "scope": "Design-only",
       "state": "ready",
       "ops": []
+    },
+    {
+      "id": "dynamic-playlists",
+      "title": "Library · Dynamic Playlists",
+      "route": "/library/playlists",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "adminListDynamicPlaylists",
+          "method": "GET",
+          "path": "/api/v1/admin/dynamic-playlists",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List catalog dynamic playlist templates",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "q",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "state",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive",
+                  "all"
+                ]
+              }
+            },
+            {
+              "name": "visibility",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "public"
+                ]
+              }
+            },
+            {
+              "name": "order",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "title_asc",
+                  "title_desc",
+                  "random",
+                  "play_count_desc",
+                  "last_played_desc",
+                  "rating_desc"
+                ]
+              }
+            },
+            {
+              "name": "listSort",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "title_asc",
+                  "updated_desc"
+                ]
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistPage",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "DynamicPlaylistDefinition"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "listDynamicPlaylistDefinitions",
+          "method": "GET",
+          "path": "/api/v1/playlists/definitions",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "List personal dynamic definitions visible to the caller",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "view",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "mine",
+                  "shared"
+                ]
+              }
+            },
+            {
+              "name": "q",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "state",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "inactive",
+                  "all"
+                ]
+              }
+            },
+            {
+              "name": "visibility",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "private",
+                  "public"
+                ]
+              }
+            },
+            {
+              "name": "order",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "title_asc",
+                  "title_desc",
+                  "random",
+                  "play_count_desc",
+                  "last_played_desc",
+                  "rating_desc"
+                ]
+              }
+            },
+            {
+              "name": "listSort",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "title_asc",
+                  "updated_desc"
+                ]
+              }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistPage",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "DynamicPlaylistDefinition"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSetDynamicPlaylistActive",
+          "method": "PUT",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}/active",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Set explicit catalog definition active state",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistActive",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "isActive": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "revision",
+                "isActive"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistRevision",
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "revision"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "setDynamicPlaylistActive",
+          "method": "PUT",
+          "path": "/api/v1/playlists/{playlist_id}/active",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Set explicit personal definition active state",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistActive",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "isActive": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "revision",
+                "isActive"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistRevision",
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "revision"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminDeleteDynamicPlaylist",
+          "method": "DELETE",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Retire a catalog definition",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        },
+        {
+          "operationId": "retirePlaylist",
+          "method": "DELETE",
+          "path": "/api/v1/playlists/{playlist_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Retire a playlist under a revision check",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        },
+        {
+          "operationId": "adminExportDynamicPlaylistDefinition",
+          "method": "GET",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}/definition",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Export catalog definition document",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinitionDocument",
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "enum": [
+                        "melodee-dynamic-playlist/1"
+                      ]
+                    },
+                    "source": {
+                      "$ref": "DynamicPlaylistDefinitionSource",
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "instance",
+                        "id"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": "string"
+                    },
+                    "resultPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "source",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "exportDynamicPlaylistDefinition",
+          "method": "GET",
+          "path": "/api/v1/playlists/{playlist_id}/definition",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Export a readable definition document",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinitionDocument",
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "enum": [
+                        "melodee-dynamic-playlist/1"
+                      ]
+                    },
+                    "source": {
+                      "$ref": "DynamicPlaylistDefinitionSource",
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "instance",
+                        "id"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": "string"
+                    },
+                    "resultPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "source",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "createPlaylistEvaluation",
+          "method": "POST",
+          "path": "/api/v1/playlists/{playlist_id}/evaluations",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Begin a bounded saved evaluation for the current listener",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "PlaylistEvaluationCreate",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "explicit",
+                    "automatic"
+                  ]
+                },
+                "pageSize": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "revision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "201",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistEvaluationPage",
+                  "type": "object",
+                  "properties": {
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourcePlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "draftDigest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "expiresAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "appliedPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "resultCount": {
+                      "type": "integer"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
+                    },
+                    "knownDurationMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "unknownDurationCount": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistEvaluationItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "expiresAtMillis",
+                    "mode",
+                    "appliedPolicy",
+                    "resultCount",
+                    "hasMoreMatches",
+                    "knownDurationMillis",
+                    "unknownDurationCount",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "getPlaylistEvaluation",
+          "method": "GET",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Read one ordered evaluation page",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "pageSize",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistEvaluationPage",
+                  "type": "object",
+                  "properties": {
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourcePlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "draftDigest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "expiresAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "appliedPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "resultCount": {
+                      "type": "integer"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
+                    },
+                    "knownDurationMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "unknownDurationCount": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistEvaluationItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "expiresAtMillis",
+                    "mode",
+                    "appliedPolicy",
+                    "resultCount",
+                    "hasMoreMatches",
+                    "knownDurationMillis",
+                    "unknownDurationCount",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "deletePlaylistEvaluation",
+          "method": "DELETE",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Cancel the caller-owned transient evaluation",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        },
+        {
+          "operationId": "exportPlaylistEvaluationSnapshot",
+          "method": "GET",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}/snapshot",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Export the complete bounded ordered static snapshot",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistSnapshot",
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "enum": [
+                        "melodee-playlist-snapshot/1"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "static"
+                      ]
+                    },
+                    "source": {
+                      "$ref": "PlaylistSnapshotSource",
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "instance",
+                        "id"
+                      ]
+                    },
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "exportedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "selectionMode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "resultPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistSnapshotEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "kind",
+                    "source",
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "exportedAtMillis",
+                    "selectionMode",
+                    "resultPolicy",
+                    "entries"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
+    },
+    {
+      "id": "dynamic-playlist-detail",
+      "title": "Dynamic Playlist · Definition",
+      "route": "/library/playlists/:playlistId",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "getPlaylistMetadata",
+          "method": "GET",
+          "path": "/api/v1/playlists/{playlist_id}/metadata",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Read definition metadata without evaluation",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinition",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "managementScope": {
+                      "type": "string",
+                      "enum": [
+                        "personal",
+                        "catalog"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "resultPolicy": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistResultPolicy"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "artworkUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "permissions": {
+                      "$ref": "DynamicPlaylistPermissions",
+                      "type": "object",
+                      "properties": {
+                        "canEdit": {
+                          "type": "boolean"
+                        },
+                        "canDelete": {
+                          "type": "boolean"
+                        },
+                        "canActivate": {
+                          "type": "boolean"
+                        },
+                        "canEvaluate": {
+                          "type": "boolean"
+                        },
+                        "canPreviewDraft": {
+                          "type": "boolean"
+                        },
+                        "canExportDefinition": {
+                          "type": "boolean"
+                        },
+                        "canExportSnapshot": {
+                          "type": "boolean"
+                        },
+                        "canCopy": {
+                          "type": "boolean"
+                        },
+                        "canManageArtwork": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "canEdit",
+                        "canDelete",
+                        "canActivate",
+                        "canEvaluate",
+                        "canPreviewDraft",
+                        "canExportDefinition",
+                        "canExportSnapshot",
+                        "canCopy",
+                        "canManageArtwork"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerId",
+                    "managementScope",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy",
+                    "revision",
+                    "updatedAtMillis",
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "createPlaylistEvaluation",
+          "method": "POST",
+          "path": "/api/v1/playlists/{playlist_id}/evaluations",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Begin a bounded saved evaluation for the current listener",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "PlaylistEvaluationCreate",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "explicit",
+                    "automatic"
+                  ]
+                },
+                "pageSize": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "revision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "201",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistEvaluationPage",
+                  "type": "object",
+                  "properties": {
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourcePlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "draftDigest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "expiresAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "appliedPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "resultCount": {
+                      "type": "integer"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
+                    },
+                    "knownDurationMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "unknownDurationCount": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistEvaluationItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "expiresAtMillis",
+                    "mode",
+                    "appliedPolicy",
+                    "resultCount",
+                    "hasMoreMatches",
+                    "knownDurationMillis",
+                    "unknownDurationCount",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "getPlaylistEvaluation",
+          "method": "GET",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Read one ordered evaluation page",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "pageSize",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistEvaluationPage",
+                  "type": "object",
+                  "properties": {
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourcePlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "draftDigest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "expiresAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "appliedPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "resultCount": {
+                      "type": "integer"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
+                    },
+                    "knownDurationMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "unknownDurationCount": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistEvaluationItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "expiresAtMillis",
+                    "mode",
+                    "appliedPolicy",
+                    "resultCount",
+                    "hasMoreMatches",
+                    "knownDurationMillis",
+                    "unknownDurationCount",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "deletePlaylistEvaluation",
+          "method": "DELETE",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Cancel the caller-owned transient evaluation",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        },
+        {
+          "operationId": "exportPlaylistEvaluationSnapshot",
+          "method": "GET",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}/snapshot",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Export the complete bounded ordered static snapshot",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistSnapshot",
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "enum": [
+                        "melodee-playlist-snapshot/1"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "static"
+                      ]
+                    },
+                    "source": {
+                      "$ref": "PlaylistSnapshotSource",
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "revision": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "instance",
+                        "id"
+                      ]
+                    },
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "exportedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "selectionMode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "resultPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistSnapshotEntry"
+                      }
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "kind",
+                    "source",
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "exportedAtMillis",
+                    "selectionMode",
+                    "resultPolicy",
+                    "entries"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminSetDynamicPlaylistActive",
+          "method": "PUT",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}/active",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Set explicit catalog definition active state",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistActive",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "isActive": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "revision",
+                "isActive"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistRevision",
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "revision"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "setDynamicPlaylistActive",
+          "method": "PUT",
+          "path": "/api/v1/playlists/{playlist_id}/active",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Set explicit personal definition active state",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistActive",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "isActive": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "revision",
+                "isActive"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistRevision",
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "revision"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminDeleteDynamicPlaylist",
+          "method": "DELETE",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Retire a catalog definition",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        },
+        {
+          "operationId": "retirePlaylist",
+          "method": "DELETE",
+          "path": "/api/v1/playlists/{playlist_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Retire a playlist under a revision check",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        },
+        {
+          "operationId": "adminExportDynamicPlaylistDefinition",
+          "method": "GET",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}/definition",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Export catalog definition document",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinitionDocument",
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "enum": [
+                        "melodee-dynamic-playlist/1"
+                      ]
+                    },
+                    "source": {
+                      "$ref": "DynamicPlaylistDefinitionSource",
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "instance",
+                        "id"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": "string"
+                    },
+                    "resultPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "source",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "exportDynamicPlaylistDefinition",
+          "method": "GET",
+          "path": "/api/v1/playlists/{playlist_id}/definition",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Export a readable definition document",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "revision",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer",
+                "format": "int64"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinitionDocument",
+                  "type": "object",
+                  "properties": {
+                    "schema": {
+                      "type": "string",
+                      "enum": [
+                        "melodee-dynamic-playlist/1"
+                      ]
+                    },
+                    "source": {
+                      "$ref": "DynamicPlaylistDefinitionSource",
+                      "type": "object",
+                      "properties": {
+                        "namespace": {
+                          "type": "string"
+                        },
+                        "instance": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "namespace",
+                        "instance",
+                        "id"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": "string"
+                    },
+                    "resultPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "schema",
+                    "source",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
+    },
+    {
+      "id": "dynamic-playlist-editor",
+      "title": "Dynamic Playlist · Editor",
+      "route": "/library/playlists/:playlistId/edit",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "listMqlFields",
+          "method": "GET",
+          "path": "/api/v1/mql/fields",
+          "tags": [
+            "search"
+          ],
+          "summary": "Published MQL field registry",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "MqlRegistry",
+                  "type": "object",
+                  "properties": {
+                    "version": {
+                      "type": "string"
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "MqlField"
+                      }
+                    }
+                  },
+                  "required": [
+                    "version",
+                    "fields"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "validateMql",
+          "method": "POST",
+          "path": "/api/v1/mql/validate",
+          "tags": [
+            "search"
+          ],
+          "summary": "Validate MQL without executing it",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "MqlValidateRequest",
+              "type": "object",
+              "properties": {
+                "query": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "query"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "MqlValidation",
+                  "type": "object",
+                  "properties": {
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "string"
+                    },
+                    "nodeCount": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "MqlError"
+                      }
+                    }
+                  },
+                  "required": [
+                    "valid",
+                    "version",
+                    "errors"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminCreateDynamicPlaylist",
+          "method": "POST",
+          "path": "/api/v1/admin/dynamic-playlists",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Create a catalog dynamic playlist template",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistCreate",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                },
+                "isActive": {
+                  "type": "boolean"
+                },
+                "mqlVersion": {
+                  "type": "string",
+                  "enum": [
+                    "mql/1"
+                  ]
+                },
+                "mqlQuery": {
+                  "type": "string"
+                },
+                "resultPolicy": {
+                  "$ref": "DynamicPlaylistResultPolicy",
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "type": "string",
+                      "enum": [
+                        "title_asc",
+                        "title_desc",
+                        "random",
+                        "play_count_desc",
+                        "last_played_desc",
+                        "rating_desc"
+                      ]
+                    },
+                    "maxTracks": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "order",
+                    "maxTracks"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "mqlQuery",
+                "resultPolicy"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "201",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistCreated",
+                  "type": "object",
+                  "properties": {
+                    "playlistId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "playlistId",
+                    "revision",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "createDynamicPlaylistDefinition",
+          "method": "POST",
+          "path": "/api/v1/playlists/definitions",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Create a personal dynamic definition",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistCreate",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                },
+                "isActive": {
+                  "type": "boolean"
+                },
+                "mqlVersion": {
+                  "type": "string",
+                  "enum": [
+                    "mql/1"
+                  ]
+                },
+                "mqlQuery": {
+                  "type": "string"
+                },
+                "resultPolicy": {
+                  "$ref": "DynamicPlaylistResultPolicy",
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "type": "string",
+                      "enum": [
+                        "title_asc",
+                        "title_desc",
+                        "random",
+                        "play_count_desc",
+                        "last_played_desc",
+                        "rating_desc"
+                      ]
+                    },
+                    "maxTracks": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "order",
+                    "maxTracks"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "mqlQuery",
+                "resultPolicy"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "201",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistCreated",
+                  "type": "object",
+                  "properties": {
+                    "playlistId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "playlistId",
+                    "revision",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminGetDynamicPlaylist",
+          "method": "GET",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Read catalog definition metadata",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinition",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "managementScope": {
+                      "type": "string",
+                      "enum": [
+                        "personal",
+                        "catalog"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "resultPolicy": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistResultPolicy"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "artworkUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "permissions": {
+                      "$ref": "DynamicPlaylistPermissions",
+                      "type": "object",
+                      "properties": {
+                        "canEdit": {
+                          "type": "boolean"
+                        },
+                        "canDelete": {
+                          "type": "boolean"
+                        },
+                        "canActivate": {
+                          "type": "boolean"
+                        },
+                        "canEvaluate": {
+                          "type": "boolean"
+                        },
+                        "canPreviewDraft": {
+                          "type": "boolean"
+                        },
+                        "canExportDefinition": {
+                          "type": "boolean"
+                        },
+                        "canExportSnapshot": {
+                          "type": "boolean"
+                        },
+                        "canCopy": {
+                          "type": "boolean"
+                        },
+                        "canManageArtwork": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "canEdit",
+                        "canDelete",
+                        "canActivate",
+                        "canEvaluate",
+                        "canPreviewDraft",
+                        "canExportDefinition",
+                        "canExportSnapshot",
+                        "canCopy",
+                        "canManageArtwork"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerId",
+                    "managementScope",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy",
+                    "revision",
+                    "updatedAtMillis",
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "getPlaylistMetadata",
+          "method": "GET",
+          "path": "/api/v1/playlists/{playlist_id}/metadata",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Read definition metadata without evaluation",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinition",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "managementScope": {
+                      "type": "string",
+                      "enum": [
+                        "personal",
+                        "catalog"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "resultPolicy": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistResultPolicy"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "artworkUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "permissions": {
+                      "$ref": "DynamicPlaylistPermissions",
+                      "type": "object",
+                      "properties": {
+                        "canEdit": {
+                          "type": "boolean"
+                        },
+                        "canDelete": {
+                          "type": "boolean"
+                        },
+                        "canActivate": {
+                          "type": "boolean"
+                        },
+                        "canEvaluate": {
+                          "type": "boolean"
+                        },
+                        "canPreviewDraft": {
+                          "type": "boolean"
+                        },
+                        "canExportDefinition": {
+                          "type": "boolean"
+                        },
+                        "canExportSnapshot": {
+                          "type": "boolean"
+                        },
+                        "canCopy": {
+                          "type": "boolean"
+                        },
+                        "canManageArtwork": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "canEdit",
+                        "canDelete",
+                        "canActivate",
+                        "canEvaluate",
+                        "canPreviewDraft",
+                        "canExportDefinition",
+                        "canExportSnapshot",
+                        "canCopy",
+                        "canManageArtwork"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerId",
+                    "managementScope",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy",
+                    "revision",
+                    "updatedAtMillis",
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminUpdateDynamicPlaylist",
+          "method": "PUT",
+          "path": "/api/v1/admin/dynamic-playlists/{playlist_id}",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Replace editable catalog definition fields",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DynamicPlaylistUpdate",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                },
+                "isActive": {
+                  "type": "boolean"
+                },
+                "mqlVersion": {
+                  "type": "string",
+                  "enum": [
+                    "mql/1"
+                  ]
+                },
+                "mqlQuery": {
+                  "type": "string"
+                },
+                "resultPolicy": {
+                  "$ref": "DynamicPlaylistResultPolicy"
+                },
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "title",
+                "mqlQuery",
+                "resultPolicy",
+                "revision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DynamicPlaylistDefinition",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "managementScope": {
+                      "type": "string",
+                      "enum": [
+                        "personal",
+                        "catalog"
+                      ]
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "dynamic"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "isActive": {
+                      "type": "boolean"
+                    },
+                    "mqlVersion": {
+                      "type": "string",
+                      "enum": [
+                        "mql/1"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "resultPolicy": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistResultPolicy"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "artworkUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "permissions": {
+                      "$ref": "DynamicPlaylistPermissions",
+                      "type": "object",
+                      "properties": {
+                        "canEdit": {
+                          "type": "boolean"
+                        },
+                        "canDelete": {
+                          "type": "boolean"
+                        },
+                        "canActivate": {
+                          "type": "boolean"
+                        },
+                        "canEvaluate": {
+                          "type": "boolean"
+                        },
+                        "canPreviewDraft": {
+                          "type": "boolean"
+                        },
+                        "canExportDefinition": {
+                          "type": "boolean"
+                        },
+                        "canExportSnapshot": {
+                          "type": "boolean"
+                        },
+                        "canCopy": {
+                          "type": "boolean"
+                        },
+                        "canManageArtwork": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "canEdit",
+                        "canDelete",
+                        "canActivate",
+                        "canEvaluate",
+                        "canPreviewDraft",
+                        "canExportDefinition",
+                        "canExportSnapshot",
+                        "canCopy",
+                        "canManageArtwork"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerId",
+                    "managementScope",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "isActive",
+                    "mqlVersion",
+                    "mqlQuery",
+                    "resultPolicy",
+                    "revision",
+                    "updatedAtMillis",
+                    "permissions"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "updatePlaylist",
+          "method": "PUT",
+          "path": "/api/v1/playlists/{playlist_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Update playlist metadata under a revision check",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "playlist_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "PlaylistUpdate",
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                },
+                "mqlQuery": {
+                  "type": "string"
+                },
+                "concert": {
+                  "$ref": "PlaylistConcert",
+                  "type": "object",
+                  "properties": {
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "date": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "venue": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "city": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "resultPolicy": {
+                  "oneOf": [
+                    {
+                      "$ref": "DynamicPlaylistResultPolicy"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "revision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "Playlist",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "ownerId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "static",
+                        "dynamic",
+                        "concert"
+                      ]
+                    },
+                    "visibility": {
+                      "type": "string",
+                      "enum": [
+                        "private",
+                        "public"
+                      ]
+                    },
+                    "mqlQuery": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concert": {
+                      "oneOf": [
+                        {
+                          "$ref": "PlaylistConcert"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "entryCount": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "owned": {
+                      "type": "boolean"
+                    },
+                    "artworkUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ownerId",
+                    "title",
+                    "kind",
+                    "visibility",
+                    "revision",
+                    "entryCount",
+                    "updatedAtMillis",
+                    "owned"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminPreviewDynamicPlaylist",
+          "method": "POST",
+          "path": "/api/v1/admin/dynamic-playlists/preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Evaluate an unsaved catalog draft",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "PlaylistPreviewRequest",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                },
+                "isActive": {
+                  "type": "boolean"
+                },
+                "mqlVersion": {
+                  "type": "string",
+                  "enum": [
+                    "mql/1"
+                  ]
+                },
+                "mqlQuery": {
+                  "type": "string"
+                },
+                "resultPolicy": {
+                  "$ref": "DynamicPlaylistResultPolicy",
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "type": "string",
+                      "enum": [
+                        "title_asc",
+                        "title_desc",
+                        "random",
+                        "play_count_desc",
+                        "last_played_desc",
+                        "rating_desc"
+                      ]
+                    },
+                    "maxTracks": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "order",
+                    "maxTracks"
+                  ]
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "explicit",
+                    "automatic"
+                  ]
+                },
+                "pageSize": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "title",
+                "mqlQuery",
+                "resultPolicy"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistEvaluationPage",
+                  "type": "object",
+                  "properties": {
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourcePlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "draftDigest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "expiresAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "appliedPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "resultCount": {
+                      "type": "integer"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
+                    },
+                    "knownDurationMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "unknownDurationCount": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistEvaluationItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "expiresAtMillis",
+                    "mode",
+                    "appliedPolicy",
+                    "resultCount",
+                    "hasMoreMatches",
+                    "knownDurationMillis",
+                    "unknownDurationCount",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "previewDynamicPlaylist",
+          "method": "POST",
+          "path": "/api/v1/playlists/preview",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Evaluate an unsaved personal draft",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "PlaylistPreviewRequest",
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visibility": {
+                  "type": "string",
+                  "enum": [
+                    "private",
+                    "public"
+                  ]
+                },
+                "isActive": {
+                  "type": "boolean"
+                },
+                "mqlVersion": {
+                  "type": "string",
+                  "enum": [
+                    "mql/1"
+                  ]
+                },
+                "mqlQuery": {
+                  "type": "string"
+                },
+                "resultPolicy": {
+                  "$ref": "DynamicPlaylistResultPolicy",
+                  "type": "object",
+                  "properties": {
+                    "order": {
+                      "type": "string",
+                      "enum": [
+                        "title_asc",
+                        "title_desc",
+                        "random",
+                        "play_count_desc",
+                        "last_played_desc",
+                        "rating_desc"
+                      ]
+                    },
+                    "maxTracks": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "order",
+                    "maxTracks"
+                  ]
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "explicit",
+                    "automatic"
+                  ]
+                },
+                "pageSize": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "title",
+                "mqlQuery",
+                "resultPolicy"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "PlaylistEvaluationPage",
+                  "type": "object",
+                  "properties": {
+                    "evaluationId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "sourcePlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "draftDigest": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "evaluatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "expiresAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "explicit",
+                        "automatic"
+                      ]
+                    },
+                    "appliedPolicy": {
+                      "$ref": "DynamicPlaylistResultPolicy",
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "type": "string",
+                          "enum": [
+                            "title_asc",
+                            "title_desc",
+                            "random",
+                            "play_count_desc",
+                            "last_played_desc",
+                            "rating_desc"
+                          ]
+                        },
+                        "maxTracks": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "maxTracks"
+                      ]
+                    },
+                    "resultCount": {
+                      "type": "integer"
+                    },
+                    "hasMoreMatches": {
+                      "type": "boolean"
+                    },
+                    "knownDurationMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "unknownDurationCount": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "PlaylistEvaluationItem"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "evaluationId",
+                    "evaluatedAtMillis",
+                    "expiresAtMillis",
+                    "mode",
+                    "appliedPolicy",
+                    "resultCount",
+                    "hasMoreMatches",
+                    "knownDurationMillis",
+                    "unknownDurationCount",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "deletePlaylistEvaluation",
+          "method": "DELETE",
+          "path": "/api/v1/playlist-evaluations/{evaluation_id}",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Cancel the caller-owned transient evaluation",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "evaluation_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "204",
+              "content": {}
+            }
+          ],
+          "documentedSuccessBody": false
+        }
+      ]
+    },
+    {
+      "id": "dynamic-playlist-import",
+      "title": "Dynamic Playlist · Import",
+      "route": "/library/playlists/import",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "adminPreviewDynamicPlaylistImport",
+          "method": "POST",
+          "path": "/api/v1/admin/dynamic-playlists/imports/preview",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Preview a catalog definition import",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DefinitionImportPreviewRequest",
+              "type": "object",
+              "properties": {
+                "document": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "replace",
+                    "copy"
+                  ]
+                },
+                "targetPlaylistId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "revision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                },
+                "sourceOverride": {
+                  "oneOf": [
+                    {
+                      "$ref": "DefinitionImportSourceOverride"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "document"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DefinitionImportPreview",
+                  "type": "object",
+                  "properties": {
+                    "planId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "expiresAtMillis": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "normalizedDefinition": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true
+                    },
+                    "source": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistDefinitionSource"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "create",
+                        "noop",
+                        "conflict",
+                        "replace",
+                        "copy"
+                      ]
+                    },
+                    "differences": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requiredAcknowledgements": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ]
+                      }
+                    },
+                    "canApply": {
+                      "type": "boolean"
+                    },
+                    "targetPlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "targetRevision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "differences",
+                    "warnings",
+                    "requiredAcknowledgements",
+                    "errors",
+                    "canApply"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "previewDynamicPlaylistImport",
+          "method": "POST",
+          "path": "/api/v1/playlists/definition-imports/preview",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Preview a personal definition import",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DefinitionImportPreviewRequest",
+              "type": "object",
+              "properties": {
+                "document": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "create",
+                    "replace",
+                    "copy"
+                  ]
+                },
+                "targetPlaylistId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "revision": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "int64"
+                },
+                "sourceOverride": {
+                  "oneOf": [
+                    {
+                      "$ref": "DefinitionImportSourceOverride"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "document"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DefinitionImportPreview",
+                  "type": "object",
+                  "properties": {
+                    "planId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "expiresAtMillis": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    },
+                    "normalizedDefinition": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": true
+                    },
+                    "source": {
+                      "oneOf": [
+                        {
+                          "$ref": "DynamicPlaylistDefinitionSource"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "enum": [
+                        "create",
+                        "noop",
+                        "conflict",
+                        "replace",
+                        "copy"
+                      ]
+                    },
+                    "differences": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "warnings": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "requiredAcknowledgements": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "message"
+                        ]
+                      }
+                    },
+                    "canApply": {
+                      "type": "boolean"
+                    },
+                    "targetPlaylistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "targetRevision": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "decision",
+                    "differences",
+                    "warnings",
+                    "requiredAcknowledgements",
+                    "errors",
+                    "canApply"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "adminApplyDynamicPlaylistImport",
+          "method": "POST",
+          "path": "/api/v1/admin/dynamic-playlists/imports/{plan_id}/apply",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Apply a catalog definition import plan",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "plan_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DefinitionImportApplyRequest",
+              "type": "object",
+              "properties": {
+                "acknowledgements": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "acknowledgements"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DefinitionImportApplyResult",
+                  "type": "object",
+                  "properties": {
+                    "playlistId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "playlistId",
+                    "revision",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "applyDynamicPlaylistImport",
+          "method": "POST",
+          "path": "/api/v1/playlists/definition-imports/{plan_id}/apply",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Apply the current actor personal plan",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "plan_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            },
+            {
+              "name": "Idempotency-Key",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": {
+            "application/json": {
+              "$ref": "DefinitionImportApplyRequest",
+              "type": "object",
+              "properties": {
+                "acknowledgements": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "acknowledgements"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "DefinitionImportApplyResult",
+                  "type": "object",
+                  "properties": {
+                    "playlistId": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "replayed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "playlistId",
+                    "revision",
+                    "replayed"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
+    },
+    {
+      "id": "dynamic-playlist-rating-sharing",
+      "title": "Dynamic Playlist · Rating sharing",
+      "route": "/library/playlists?action=sharing",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "getCommunityPlaylistSharing",
+          "method": "GET",
+          "path": "/api/v1/listener/community-sharing",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Read current-account rating-sharing consent",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "CommunitySharing",
+                  "type": "object",
+                  "properties": {
+                    "shareRatingsWithCommunity": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "shareRatingsWithCommunity",
+                    "revision",
+                    "updatedAtMillis"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "setCommunityPlaylistSharing",
+          "method": "PUT",
+          "path": "/api/v1/listener/community-sharing",
+          "tags": [
+            "favorites"
+          ],
+          "summary": "Set current-account rating-sharing consent with revision guard",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [],
+          "requestBody": {
+            "application/json": {
+              "$ref": "CommunitySharingUpdate",
+              "type": "object",
+              "properties": {
+                "shareRatingsWithCommunity": {
+                  "type": "boolean"
+                },
+                "revision": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "required": [
+                "shareRatingsWithCommunity",
+                "revision"
+              ]
+            }
+          },
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "CommunitySharing",
+                  "type": "object",
+                  "properties": {
+                    "shareRatingsWithCommunity": {
+                      "type": "boolean"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "updatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    }
+                  },
+                  "required": [
+                    "shareRatingsWithCommunity",
+                    "revision",
+                    "updatedAtMillis"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
     }
   ],
-  "referencedOperationCount": 102
+  "referencedOperationCount": 130
 }

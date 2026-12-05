@@ -6222,12 +6222,17 @@ async fn mql_validates_types_with_positions_and_executes_parameterized_queries()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(registry["version"], "mql/1");
     let fields = registry["fields"].as_array().expect("fields");
-    assert_eq!(fields.len(), 18);
+    assert_eq!(fields.len(), 19);
     assert!(
         fields
             .iter()
             .any(|field| field["name"] == "preference.rating")
     );
+    assert!(fields.iter().any(|field| {
+        field["name"] == "community.has_rating"
+            && field["scope"] == "community"
+            && field["sortable"] == false
+    }));
     validate_against_published(&document, "/api/v1/mql/fields", "get", 200, &registry)
         .unwrap_or_else(|errors| panic!("registry schema: {errors:?}"));
 
@@ -15409,4 +15414,276 @@ async fn published_contract_documents_search_and_session_shapes() {
             "{path} request body must be optional"
         );
     }
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn dynamic_playlist_definition_evaluation_and_export_http_contract() {
+    let harness = Harness::create("dynamic_playlist", 1, 1).await;
+    let token_a = harness.token_a.as_str();
+    let token_b = harness.token_b.as_str();
+    let track = &harness.track_ids[0];
+    let (status, _, _) = harness
+        .call(
+            "PUT",
+            &format!("/api/v1/tracks/{}/favorite", track.to_hyphenated()),
+            Some(token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let body = json!({
+        "title": "HTTP favorites",
+        "description": "synthetic contract",
+        "visibility": "public",
+        "mqlVersion": "mql/1",
+        "mqlQuery": "preference.favorite = true",
+        "resultPolicy": {"order": "title_asc", "maxTracks": 10}
+    });
+    let (status, headers, bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/playlists/definitions",
+            Some(token_a),
+            Some(body),
+            &[("idempotency-key", "http-create-1")],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    let created: Value = serde_json::from_slice(&bytes).expect("created");
+    let id = created["playlistId"].as_str().expect("id").to_owned();
+    assert_eq!(created["revision"], 1);
+    assert_eq!(created["replayed"], false);
+    assert!(
+        headers
+            .get("cache-control")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.contains("no-store")),
+        "definition responses are private and no-store"
+    );
+    // An identical replay returns the recorded identity, not a second definition.
+    let (status, _replay) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists/definitions",
+            Some(token_a),
+            Some(json!({
+                "title": "HTTP favorites",
+                "description": "synthetic contract",
+                "visibility": "public",
+                "mqlVersion": "mql/1",
+                "mqlQuery": "preference.favorite = true",
+                "resultPolicy": {"order": "title_asc", "maxTracks": 10}
+            })),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "missing Idempotency-Key is rejected"
+    );
+    let (status, _, replay_bytes) = harness
+        .call(
+            "POST",
+            "/api/v1/playlists/definitions",
+            Some(token_a),
+            Some(json!({
+                "title": "HTTP favorites",
+                "description": "synthetic contract",
+                "visibility": "public",
+                "mqlVersion": "mql/1",
+                "mqlQuery": "preference.favorite = true",
+                "resultPolicy": {"order": "title_asc", "maxTracks": 10}
+            })),
+            &[("idempotency-key", "http-create-1")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let replay: Value = serde_json::from_slice(&replay_bytes).expect("replay");
+    assert_eq!(replay["playlistId"], id);
+    assert_eq!(replay["replayed"], true);
+    // Owner metadata exposes edit authority; another reader is read-only.
+    let (status, owner) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{id}/metadata"),
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(owner["permissions"]["canEdit"], true);
+    let (status, stranger) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{id}/metadata"),
+            Some(token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(stranger["permissions"]["canEdit"], false);
+    assert_eq!(stranger["permissions"]["canCopy"], true);
+    // Anonymous and non-catalog administration are denied.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{id}/metadata"),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/dynamic-playlists",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    // Evaluation membership is the requesting listener's, not the creator's.
+    let evaluation_body = json!({"revision": 1, "mode": "explicit", "pageSize": 25});
+    let (status, headers, bytes) = harness
+        .call(
+            "POST",
+            &format!("/api/v1/playlists/{id}/evaluations"),
+            Some(token_a),
+            Some(evaluation_body.clone()),
+            &[],
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    assert_eq!(
+        headers
+            .get("cache-control")
+            .and_then(|value| value.to_str().ok()),
+        Some("private, no-store")
+    );
+    let page: Value = serde_json::from_slice(&bytes).expect("page");
+    assert_eq!(page["resultCount"], 1);
+    assert_eq!(page["items"].as_array().expect("items").len(), 1);
+    let evaluation_id = page["evaluationId"]
+        .as_str()
+        .expect("evaluation")
+        .to_owned();
+    let (status, _other_page) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlist-evaluations/{evaluation_id}"),
+            Some(token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "another account cannot read the session"
+    );
+    let (status, snapshot) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlist-evaluations/{evaluation_id}/snapshot"),
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(snapshot["schema"], "melodee-playlist-snapshot/1");
+    assert_eq!(snapshot["entries"].as_array().expect("entries").len(), 1);
+    // B has no favorite, so its evaluation is a valid empty result.
+    let (status, b_page) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{id}/evaluations"),
+            Some(token_b),
+            Some(evaluation_body),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(b_page["resultCount"], 0);
+    assert_eq!(b_page["items"].as_array().expect("items").len(), 0);
+    // Definition export is portable and distinguishes the snapshot.
+    let (status, document) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{id}/definition"),
+            Some(token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(document["schema"], "melodee-dynamic-playlist/1");
+    assert_eq!(document["mqlQuery"], "preference.favorite = true");
+    assert_eq!(document["resultPolicy"]["maxTracks"], 10);
+    // The personal compatibility update accepts an explicit policy under the
+    // same revision guard, so personal definitions can leave the legacy path.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/playlists/{id}"),
+            Some(token_a),
+            Some(json!({
+                "revision": 1,
+                "resultPolicy": {"order": "title_desc", "maxTracks": 5}
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, metadata) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{id}/metadata"),
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(metadata["resultPolicy"]["order"], "title_desc");
+    assert_eq!(metadata["resultPolicy"]["maxTracks"], 5);
+    assert_eq!(metadata["revision"], 2);
+    // Consent is current-account only and starts opted out.
+    let (status, sharing) = harness
+        .json(
+            "GET",
+            "/api/v1/listener/community-sharing",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(sharing["shareRatingsWithCommunity"], false);
+    assert_eq!(sharing["revision"], 0);
+    let (status, updated) = harness
+        .json(
+            "PUT",
+            "/api/v1/listener/community-sharing",
+            Some(token_a),
+            Some(json!({"shareRatingsWithCommunity": true, "revision": 0})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(updated["shareRatingsWithCommunity"], true);
+    assert_eq!(updated["revision"], 1);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            "/api/v1/listener/community-sharing",
+            Some(token_a),
+            Some(json!({"shareRatingsWithCommunity": false, "revision": 0})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    harness.cleanup().await;
 }

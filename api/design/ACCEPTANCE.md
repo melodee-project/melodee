@@ -142,3 +142,22 @@ The release report identifies the client/version matrix, database/media corpus, 
 
 The default development cycle runs the fast suite and targeted tests justified by the change. Complete media/security/contract/operations/scale qualification remains a release responsibility without turning every local edit into a 45-minute test run.
 
+
+## Dynamic Playlist implementation evidence (DP-01–DP-05)
+
+Accepted decisions: [ADR-0020](../../design/ADR/0020-dynamic-playlist-definitions-and-authority.md),
+[ADR-0021](../../design/ADR/0021-bounded-dynamic-playlist-evaluations.md),
+[ADR-0022](../../design/ADR/0022-community-rating-membership.md),
+[ADR-0023](../../design/ADR/0023-dynamic-playlist-interchange.md) and
+[ADR-0005](../../design/ADR/0005-dynamic-playlist-management.md).
+
+| Acceptance | Implementation packet | Automated evidence |
+|---|---|---|
+| A15 | DP-02/DP-04 | MQL registry/parser unit tests; `dynamic_playlists` suite; HTTP `dynamic_playlist_definition_evaluation_and_export_http_contract` |
+| A16 | DP-01–DP-04 | `personal_favorites_are_evaluated_for_the_requesting_listener_and_page_stably`; permission matrix unit test |
+| A17 | DP-03 | `cap_one_hundred_across_four_pages_with_more_matches_and_top_played_order`; `canonical_merge_invalidates_a_frozen_evaluation_and_fresh_identity_deduplicates` |
+| A21 | DP-05 | definition/snapshot export assertions; `import_preview_apply_replay_noop_conflict_and_acknowledgement`; fixture conversion unit tests |
+| A77 | DP-01–DP-04 | `migration_lifecycle_authority_and_one_winner_concurrency`; HTTP anonymous/non-admin denial; private/no-store middleware |
+
+The implementation is synthetic-fixture verified. Real corpus, retained client
+devices and production qualification remain separate and are not claimed.

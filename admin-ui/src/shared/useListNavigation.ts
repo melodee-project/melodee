@@ -11,6 +11,11 @@ export type ListNavigation = {
   next: (nextCursor: string) => void;
   previous: () => void;
   setFilter: (name: string, value: string | null) => void;
+  /** Apply several filters in one commit. Cursor and Previous are always reset. */
+  setFilters: (
+    values: Record<string, string | null>,
+    clearKeys?: readonly string[],
+  ) => void;
   setLimit: (limit: number) => void;
   reset: (keys?: readonly string[]) => void;
 };
@@ -75,6 +80,20 @@ export function useListNavigation(defaultLimit = 50): ListNavigation {
     [commit],
   );
 
+  const setFilters = useCallback(
+    (values: Record<string, string | null>, clearKeys: readonly string[] = []) => {
+      commit((nextParams) => {
+        for (const key of clearKeys) nextParams.delete(key);
+        for (const [name, value] of Object.entries(values)) {
+          if (value === null || value === "") nextParams.delete(name);
+          else nextParams.set(name, value);
+        }
+        nextParams.delete("cursor");
+      }, true);
+    },
+    [commit],
+  );
+
   const setLimit = useCallback(
     (nextLimit: number) => {
       commit((nextParams) => {
@@ -103,6 +122,7 @@ export function useListNavigation(defaultLimit = 50): ListNavigation {
     next,
     previous,
     setFilter,
+    setFilters,
     setLimit,
     reset,
   };

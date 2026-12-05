@@ -7,7 +7,7 @@ A design screenshot passing rendering checks does not prove a functioning applic
 | Gate | Evidence required |
 |---|---|
 | Contract provenance | Pinned upstream commit, OpenAPI version/hash, generated types, drift check, actual served contract comparison |
-| Screen coverage | Inventory row for all 63 references; each route/action state implemented, design-only mapped, or explicitly blocked/deferred with reason and endpoint evidence |
+| Screen coverage | Inventory row for all 68 references; each route/action state implemented, design-only mapped, or explicitly blocked/deferred with reason and endpoint evidence |
 | Visual parity | Desktop screenshots of applicable views in both themes; compare against matching reference. Same shell, typography hierarchy, token colors, layout and component family. Document justified contract-related deviations. No screenshot as app UI. |
 | Responsive | 1440×1080 baseline, 1280×800, 1024×768, 768×1024, 390×844; no document horizontal overflow; tables scroll internally; dialogs usable; actual mobile menu and inspector UX |
 | Theme | System default, light/dark selection, persisted preference, no flash, system changes respected, state mapping identical, no hardcoded feature colors |

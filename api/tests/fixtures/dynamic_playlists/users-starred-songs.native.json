@@ -1,0 +1,16 @@
+{
+  "schema": "melodee-dynamic-playlist/1",
+  "source": {
+    "namespace": "legacy-csharp",
+    "instance": "dynamic-playlist-example-fixture",
+    "id": "d2d78711-bd46-46a3-8c6d-c9633ee300bc"
+  },
+  "title": "Your Favorite Tracks",
+  "description": "Tracks you have favorited (starred).",
+  "kind": "dynamic",
+  "visibility": "public",
+  "isActive": true,
+  "mqlVersion": "mql/1",
+  "mqlQuery": "preference.favorite = true",
+  "resultPolicy": { "order": "random", "maxTracks": 100 }
+}

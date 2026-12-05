@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { activeGroup, activeLeaf, NAV_GROUPS, TOP_TABS } from "./navigation";
+import {
+  activeGroup,
+  activeLeaf,
+  buildNavigation,
+  NAV_GROUPS,
+  pathRequirement,
+  satisfiesRequirement,
+  TOP_TABS,
+} from "./navigation";
+import type { AccountCapability } from "../api/types";
+import type { CapabilityState } from "../features/access/access-context";
+
+function capabilities(
+  granted: AccountCapability[],
+): Record<AccountCapability, CapabilityState> {
+  const map = {} as Record<AccountCapability, CapabilityState>;
+  for (const capability of [
+    "admin_catalog",
+    "admin_jobs",
+    "admin_storage",
+    "admin_accounts",
+    "admin_providers",
+    "admin_reports",
+  ] as AccountCapability[]) {
+    map[capability] = granted.includes(capability) ? "granted" : "denied";
+  }
+  return map;
+}
 
 describe("navigation", () => {
   it("marks the longest matching group, including corrections under Library", () => {
@@ -69,5 +96,52 @@ describe("product language", () => {
     expect(labels).toContain("Approve a device");
     expect(labels).not.toContain("My Sessions");
     expect(labels).not.toContain("Device Consent");
+  });
+});
+
+describe("dynamic playlist route capability", () => {
+  it("places Dynamic Playlists as a Library leaf requiring admin_catalog", () => {
+    const library = NAV_GROUPS.find((group) => group.key === "library");
+    const leaf = library?.leaves.find((item) => item.label === "Dynamic Playlists");
+    expect(leaf?.to).toBe("/library/playlists");
+    expect(leaf?.requires).toEqual(["admin_catalog"]);
+    expect(activeGroup("/library/playlists")?.key).toBe("library");
+    expect(activeGroup("/library/playlists/abc/edit")?.key).toBe("library");
+    expect(activeLeaf("/library/playlists")?.label).toBe("Dynamic Playlists");
+    expect(activeLeaf("/library/playlists/abc/edit")?.label).toBe("Dynamic Playlists");
+  });
+
+  it("requires admin_catalog for list, new, import, detail and edit deep links", () => {
+    for (const path of [
+      "/library/playlists",
+      "/library/playlists/new",
+      "/library/playlists/import",
+      "/library/playlists/11111111-1111-4111-8111-111111111111",
+      "/library/playlists/11111111-1111-4111-8111-111111111111/edit",
+    ]) {
+      const requirement = pathRequirement(path);
+      expect(requirement.allOf).toContain("admin_catalog");
+      expect(satisfiesRequirement(capabilities(["admin_catalog"]), requirement)).toBe(
+        true,
+      );
+      expect(satisfiesRequirement(capabilities(["admin_reports"]), requirement)).toBe(
+        false,
+      );
+    }
+  });
+
+  it("shows the Library leaf only with catalog authority", () => {
+    const allowed = buildNavigation(capabilities(["admin_catalog"]));
+    const denied = buildNavigation(capabilities(["admin_reports"]));
+    expect(
+      allowed.groups
+        .flatMap((group) => group.leaves)
+        .some((leaf) => leaf.label === "Dynamic Playlists"),
+    ).toBe(true);
+    expect(
+      denied.groups
+        .flatMap((group) => group.leaves)
+        .some((leaf) => leaf.label === "Dynamic Playlists"),
+    ).toBe(false);
   });
 });

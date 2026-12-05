@@ -28,122 +28,190 @@ pub struct FieldSpec {
     pub kind: ValueKind,
     /// Whether the field can be missing (`is null` is meaningful).
     pub nullable: bool,
+    /// Dependency scope: `catalog`, `current_listener` or `community`.
+    pub scope: &'static str,
+    /// Cost class: indexed, related or aggregate.
+    pub cost: &'static str,
+    /// Whether the fixed result-order allowlist uses this field.
+    pub sortable: bool,
     /// One-line semantics.
     pub description: &'static str,
 }
 
 /// The versioned web-facing registry.
-pub const FIELDS: [FieldSpec; 18] = [
+pub const FIELDS: [FieldSpec; 19] = [
     FieldSpec {
         name: "track.title",
         kind: ValueKind::String,
         nullable: false,
+        scope: "catalog",
+        cost: "indexed",
+        sortable: true,
         description: "Canonical Track title, case-insensitive.",
     },
     FieldSpec {
         name: "track.duration_ms",
         kind: ValueKind::Int,
         nullable: true,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Preferred asset duration; null when unknown.",
     },
     FieldSpec {
         name: "release.title",
         kind: ValueKind::String,
         nullable: false,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Title of any Release containing the Track.",
     },
     FieldSpec {
         name: "release.year",
         kind: ValueKind::Int,
         nullable: false,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Original year of any containing Release.",
     },
     FieldSpec {
         name: "release.classification",
         kind: ValueKind::String,
         nullable: false,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "studio, live, compilation, soundtrack, original_cast, classical, spoken_word or other.",
     },
     FieldSpec {
         name: "artist.name",
         kind: ValueKind::String,
         nullable: false,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Display name of any structured Artist credit on the Track.",
     },
     FieldSpec {
         name: "artist.role",
         kind: ValueKind::String,
         nullable: false,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Any structured credit role on the Track (primary_artist, featured_artist, composer, …).",
     },
     FieldSpec {
         name: "genre.name",
         kind: ValueKind::String,
         nullable: false,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Canonical genre name from the closed registry.",
     },
     FieldSpec {
         name: "quality.score",
         kind: ValueKind::Int,
         nullable: true,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Current combined MQS/AQS score; null when no assessment exists.",
     },
     FieldSpec {
         name: "quality.eligible",
         kind: ValueKind::Bool,
         nullable: true,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Current assessment eligibility; null when no assessment exists.",
     },
     FieldSpec {
         name: "asset.format",
         kind: ValueKind::String,
         nullable: true,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Preferred asset media format; null when no preferred asset.",
     },
     FieldSpec {
         name: "asset.bitrate_kbps",
         kind: ValueKind::Int,
         nullable: true,
+        scope: "catalog",
+        cost: "related",
+        sortable: false,
         description: "Preferred asset measured bitrate; null when unknown.",
     },
     FieldSpec {
         name: "preference.favorite",
         kind: ValueKind::Bool,
         nullable: false,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: false,
         description: "The requesting account's favorite fact.",
     },
     FieldSpec {
         name: "preference.rating",
         kind: ValueKind::Int,
         nullable: true,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: true,
         description: "The requesting account's rating (1–5); null when unrated.",
     },
     FieldSpec {
         name: "preference.disliked",
         kind: ValueKind::Bool,
         nullable: false,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: false,
         description: "The requesting account's dislike fact.",
     },
     FieldSpec {
         name: "history.play_count",
         kind: ValueKind::Int,
         nullable: false,
+        scope: "current_listener",
+        cost: "aggregate",
+        sortable: true,
         description: "Qualified plays by the requesting account.",
     },
     FieldSpec {
         name: "history.last_played_ms",
         kind: ValueKind::Int,
         nullable: true,
+        scope: "current_listener",
+        cost: "aggregate",
+        sortable: true,
         description: "Last qualified play instant for the requesting account.",
     },
     FieldSpec {
         name: "history.played_total_ms",
         kind: ValueKind::Int,
         nullable: false,
+        scope: "current_listener",
+        cost: "aggregate",
+        sortable: false,
         description: "Total qualified played milliseconds for the requesting account.",
     },
+    FieldSpec {
+        name: "community.has_rating",
+        kind: ValueKind::Bool,
+        nullable: false,
+        scope: "community",
+        cost: "aggregate",
+        sortable: false,
+        description: "At least one current positive rating by an active, opted-in account.",
+    },
 ];
-
 /// The registry as a serializable document.
 #[must_use]
 pub fn registry() -> Registry {
@@ -160,7 +228,7 @@ pub struct Registry {
     /// MQL version.
     pub version: &'static str,
     /// Fields.
-    pub fields: [FieldSpec; 18],
+    pub fields: [FieldSpec; 19],
 }
 
 /// A registered field.
@@ -202,6 +270,8 @@ pub enum Field {
     HistoryLastPlayed,
     /// `history.played_total_ms`
     HistoryPlayedTotal,
+    /// `community.has_rating`
+    CommunityHasRating,
 }
 
 impl Field {
@@ -225,6 +295,7 @@ impl Field {
             "history.play_count" => Self::HistoryPlayCount,
             "history.last_played_ms" => Self::HistoryLastPlayed,
             "history.played_total_ms" => Self::HistoryPlayedTotal,
+            "community.has_rating" => Self::CommunityHasRating,
             _ => return None,
         })
     }

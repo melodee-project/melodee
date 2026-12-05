@@ -92,6 +92,37 @@ impl From<StoreError> for Fault {
         match error {
             StoreError::NotFound => Self::not_found("object"),
             StoreError::InvalidInput(message) => Self::generic(message),
+            StoreError::InvalidState {
+                entity: "playlist",
+                ref state,
+            } if state == "dynamic" => {
+                Self::unsupported("operation not supported for a dynamic playlist")
+            }
+            other => Self::generic(other.to_string()),
+        }
+    }
+}
+
+impl From<crate::playlist::evaluation::SessionError> for Fault {
+    fn from(error: crate::playlist::evaluation::SessionError) -> Self {
+        use crate::playlist::evaluation::SessionError;
+        match error {
+            SessionError::NotFound | SessionError::Inactive => Self::not_found("playlist"),
+            SessionError::PolicyRequired => {
+                Self::unsupported("result policy required for this dynamic playlist")
+            }
+            SessionError::Forbidden => Self::auth("playlist is not accessible"),
+            SessionError::Building => Self::generic("playlist evaluation is still building; retry"),
+            SessionError::Expired => {
+                Self::generic("playlist evaluation expired; reopen the playlist")
+            }
+            SessionError::PrivacyChanged => {
+                Self::generic("community rating consent changed; reopen the playlist")
+            }
+            SessionError::DefinitionChanged => {
+                Self::generic("playlist definition changed; reopen the playlist")
+            }
+            SessionError::Timeout => Self::generic("playlist evaluation timed out; retry"),
             other => Self::generic(other.to_string()),
         }
     }
@@ -584,6 +615,69 @@ async fn playlist_json(
     account_key: i64,
     summary: &playlists::PlaylistSummary,
 ) -> Result<Value, Fault> {
+    if summary.kind == PlaylistKind::Dynamic {
+        let actor = crate::playlist::authorization::Actor {
+            account: PublicId::<kind::Account>::from_uuid(account),
+            account_key,
+            admin_catalog: false,
+            scopes: None,
+        };
+        let evaluation = crate::playlist::evaluation::compat_saved(
+            pool,
+            &actor,
+            i64::try_from(now().as_millis()).unwrap_or(i64::MAX),
+            summary.public_id,
+            "explicit",
+            true,
+        )
+        .await
+        .map_err(Fault::from)?
+        .ok_or_else(|| Fault::not_found("playlist"))?;
+        let ids: Vec<Uuid> = evaluation
+            .items
+            .iter()
+            .map(|item| item.track.as_uuid())
+            .collect();
+        let songs = songs_by_ids(pool, account_key, &ids).await?;
+        let by_track: std::collections::HashMap<Uuid, Value> =
+            ids.iter().copied().zip(songs.iter().cloned()).collect();
+        let entries: Vec<Value> = evaluation
+            .items
+            .iter()
+            .map(|item| {
+                let mut song = by_track
+                    .get(&item.track.as_uuid())
+                    .cloned()
+                    .unwrap_or_else(|| {
+                        json!({
+                            "id": item.track.to_hyphenated(),
+                            "title": item.title,
+                            "isDir": false,
+                            "duration": item.duration_ms.unwrap_or(0) / 1000,
+                        })
+                    });
+                song["id"] = json!(item.track.to_hyphenated());
+                song["title"] = json!(item.title);
+                song
+            })
+            .collect();
+        let duration: i64 = entries
+            .iter()
+            .map(|song| song["duration"].as_i64().unwrap_or(0))
+            .sum();
+        return Ok(json!({
+            "id": summary.public_id.to_hyphenated(),
+            "name": summary.title,
+            "comment": summary.description,
+            "owner": summary.owner.to_hyphenated(),
+            "public": matches!(summary.visibility, Visibility::Public),
+            "songCount": entries.len(),
+            "duration": duration,
+            "created": summary.updated_at_ms,
+            "changed": summary.updated_at_ms,
+            "entry": entries,
+        }));
+    }
     let detail = playlists::detail(pool, account, summary.public_id)
         .await
         .map_err(Fault::from)?
@@ -1072,16 +1166,54 @@ async fn dispatch(
             let list = playlists::list(pool, account, None, 200)
                 .await
                 .map_err(Fault::from)?;
+            let targets: Vec<_> = list
+                .iter()
+                .filter(|summary| {
+                    summary.kind == PlaylistKind::Dynamic
+                        && summary.result_policy.is_some()
+                        && summary.mql_query.is_some()
+                })
+                .filter_map(|summary| {
+                    let program = summary
+                        .mql_query
+                        .as_deref()
+                        .and_then(|query| crate::mql::parse(query).ok())?;
+                    Some((summary.public_id, program, summary.result_policy?))
+                })
+                .collect();
+            let actor = crate::playlist::authorization::Actor {
+                account: PublicId::<kind::Account>::from_uuid(account),
+                account_key: key,
+                admin_catalog: false,
+                scopes: None,
+            };
+            let summaries = crate::playlist::evaluation::bounded_summaries(pool, &actor, &targets)
+                .await
+                .map_err(Fault::from)?;
             let mut items = Vec::new();
             for summary in list {
+                let dynamic = summary.kind == PlaylistKind::Dynamic;
+                if dynamic && summary.result_policy.is_none() {
+                    // A legacy null-policy definition has no bounded protocol
+                    // projection; detail returns the actionable policy fault.
+                    continue;
+                }
+                let (song_count, duration) = if dynamic {
+                    let Some(row) = summaries.get(&summary.public_id) else {
+                        continue;
+                    };
+                    (row.result_count, row.known_duration_ms / 1_000)
+                } else {
+                    (summary.entry_count, 0)
+                };
                 items.push(json!({
                     "id": summary.public_id.to_hyphenated(),
                     "name": summary.title,
                     "comment": summary.description,
                     "owner": summary.owner.to_hyphenated(),
                     "public": matches!(summary.visibility, Visibility::Public),
-                    "songCount": summary.entry_count,
-                    "duration": 0,
+                    "songCount": song_count,
+                    "duration": duration,
                     "created": summary.updated_at_ms,
                     "changed": summary.updated_at_ms,
                 }));
@@ -1117,6 +1249,9 @@ async fn dispatch(
                     visibility: Visibility::Private,
                     mql_query: None,
                     concert: ConcertInfo::default(),
+                    management_scope: crate::store::playlists::ManagementScope::Personal,
+                    is_active: true,
+                    result_policy: None,
                 },
             )
             .await
@@ -1327,4 +1462,30 @@ async fn dispatch(
         }
     }
     Ok(success(empty, format))
+}
+
+#[cfg(test)]
+mod dynamic_playlist_fault_tests {
+    use super::*;
+
+    #[test]
+    fn dynamic_playlist_faults_are_actionable_and_never_empty_success() {
+        let policy = Fault::from(crate::playlist::evaluation::SessionError::PolicyRequired);
+        assert!(policy.message.contains("result policy required"));
+        let inactive = Fault::from(crate::playlist::evaluation::SessionError::Inactive);
+        assert_eq!(inactive.code, 70);
+        let building = Fault::from(crate::playlist::evaluation::SessionError::Building);
+        assert!(building.message.contains("retry"));
+        let privacy = Fault::from(crate::playlist::evaluation::SessionError::PrivacyChanged);
+        assert!(privacy.message.contains("consent changed"));
+        let mutation = Fault::from(StoreError::InvalidState {
+            entity: "playlist",
+            state: "dynamic".to_owned(),
+        });
+        assert!(mutation.message.contains("dynamic playlist"));
+        assert_ne!(
+            mutation.code, 70,
+            "mutation is a protocol fault, not a missing item"
+        );
+    }
 }

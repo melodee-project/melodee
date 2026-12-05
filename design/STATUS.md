@@ -56,28 +56,40 @@
   [design/evidence/adr-governance/POST-MIGRATION-APPROVALS.md](evidence/adr-governance/POST-MIGRATION-APPROVALS.md).
 - No application behavior changed.
 
-## Dynamic Playlist implementation plan (2026-12-05)
+## Dynamic Playlist implementation (2026-12-05)
 
-- The [phase plan](prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md) records DP-00–09,
-  a status map, fixed proposed contracts/algorithms, three C# example
-  conversions, full Admin UI management and mandatory test/qualification
-  coverage. Runtime implementation remains incomplete; DP-01–09 are not started.
 - [ADR-0005](ADR/0005-dynamic-playlist-management.md) and API
   ADRs [ADR-0020](ADR/0020-dynamic-playlist-definitions-and-authority.md),
   [ADR-0021](ADR/0021-bounded-dynamic-playlist-evaluations.md),
   [ADR-0022](ADR/0022-community-rating-membership.md) and
-  [ADR-0023](ADR/0023-dynamic-playlist-interchange.md) are Proposed pending
-  owner acceptance. No agent has accepted them on the owner's behalf.
-- Existing S4 evidence remains backend-scoped. There is no claim that the
-  absent management UI, policy/shuffle, import/snapshot or protocol gaps
-  have been implemented. No real NAS definition, private listener state,
-  independent client, production system or release was changed.
-- Planning validation found existing root-gate blockers: Auth UI release
-  metadata/contract-provenance disagreement and a CLI generated-operation
-  assertion expecting 201 rather than the pinned 204 operations. Exact
-  commands/results and remaining browser coverage are recorded in the plan's
-  section 14.1. The API full gate passed; the root gate failed. No feature phase
-  is marked VERIFIED on this evidence.
+  [ADR-0023](ADR/0023-dynamic-playlist-interchange.md) are **Accepted** by the
+  project owner on 2026-12-05; each record carries the owner instruction as its
+  `decision_reference`.
+- DP-01–DP-05 are implemented additively in the API: definition lifecycle and
+  authority (migrations 0079–0082), `community.has_rating` and consent/privacy
+  epoch, bounded materialized evaluation sessions, native/admin contract 1.2.0,
+  and strict definition/snapshot interchange. The new required
+  `dynamic_playlists` disposable-database suite and the HTTP contract test are
+  registered in the API gate.
+- The Admin UI provides the authorized Dynamic Playlists Library screens
+  (catalog/mine/shared list, metadata detail + explicit preview, revision-bound
+  editor, import review/apply, distinct definition/snapshot downloads, duplicate,
+  lifecycle, artwork entry and current-account rating-sharing). The full Admin UI
+  gate passes (209 unit tests, 41 fixture Playwright tests) and a separate
+  API-backed disposable-stack browser spec creates, previews, activates,
+  exports both documents, deactivates and retires a definition.
+- The CLI implements definition create/edit/validate/preview/activate/
+  deactivate/export/snapshot/import and current-account consent; `cli`
+  prechecks pass (17/17) with 169 tests.
+- OpenSubsonic/Jellyfin reuse the shared evaluator and bounded summary query;
+  dynamic entry mutation is rejected explicitly. Protocol-specific acceptance
+  tests and the DP-09 scale/HTTPS/device matrix remain pending.
+- The baseline Auth UI contract-provenance disagreement and the CLI generated
+  operation-count assertion were repaired without weakening contract authority.
+- Remaining external qualification: real retained devices, the owner's corpus,
+  production-scale DP-09 performance and owner-library import. No release,
+  image, deployment, production migration or independent client repository was
+  changed.
 
 ## ADR consolidation into `design/adr/` (2026-12-04) — superseded 2026-12-05
 

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "id": "0c9047e1-a886-4089-ab61-fa7c31bf668d",
+  "isEnabled": true,
+  "name": "Your Rated Tracks",
+  "comment": "Tracks you have rated.",
+  "isPublic": true,
+  "forUserId": null,
+  "entityType": "songs",
+  "mqlQuery": "rating:>0",
+  "orderBy": "random",
+  "songLimit": 100
+}

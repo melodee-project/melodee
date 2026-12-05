@@ -31,11 +31,13 @@ mod auth_tokens;
 mod bootstrap;
 mod catalog;
 mod charts;
+mod community_sharing;
 mod compat_credentials;
 mod contacts;
 mod cookies;
 mod corrections;
 mod device;
+mod dynamic_playlists;
 mod editing;
 mod favorites;
 mod google;
@@ -52,6 +54,9 @@ pub mod openapi;
 mod operations;
 mod owner_artworks;
 mod passkeys;
+mod playlist_definitions;
+mod playlist_evaluations;
+mod playlist_import;
 mod playlists;
 mod plays;
 mod portability;
@@ -785,6 +790,82 @@ pub fn router() -> Router<AppState> {
             get(playlists::list).post(playlists::create),
         )
         .route("/api/v1/playlists/import", post(playlists::import))
+        .route(
+            "/api/v1/playlists/definitions",
+            get(playlist_definitions::list_definitions)
+                .post(playlist_definitions::create_definition),
+        )
+        .route(
+            "/api/v1/playlists/preview",
+            post(playlist_evaluations::preview_personal),
+        )
+        .route(
+            "/api/v1/playlists/definition-imports/preview",
+            post(playlist_import::preview_personal),
+        )
+        .route(
+            "/api/v1/playlists/definition-imports/{plan_id}/apply",
+            post(playlist_import::apply_personal),
+        )
+        .route(
+            "/api/v1/playlists/{playlist_id}/metadata",
+            get(playlist_definitions::get_metadata),
+        )
+        .route(
+            "/api/v1/playlists/{playlist_id}/active",
+            put(playlist_definitions::set_active),
+        )
+        .route(
+            "/api/v1/playlists/{playlist_id}/definition",
+            get(playlist_definitions::export_definition),
+        )
+        .route(
+            "/api/v1/playlists/{playlist_id}/evaluations",
+            post(playlist_evaluations::create_evaluation),
+        )
+        .route(
+            "/api/v1/playlist-evaluations/{evaluation_id}",
+            get(playlist_evaluations::get_evaluation)
+                .delete(playlist_evaluations::delete_evaluation),
+        )
+        .route(
+            "/api/v1/playlist-evaluations/{evaluation_id}/snapshot",
+            get(playlist_evaluations::export_snapshot),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists",
+            get(dynamic_playlists::admin_list).post(dynamic_playlists::admin_create),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists/preview",
+            post(dynamic_playlists::admin_preview),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists/imports/preview",
+            post(playlist_import::preview_catalog),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists/imports/{plan_id}/apply",
+            post(playlist_import::apply_catalog),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists/{playlist_id}",
+            get(dynamic_playlists::admin_get)
+                .put(dynamic_playlists::admin_update)
+                .delete(dynamic_playlists::admin_delete),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists/{playlist_id}/active",
+            put(dynamic_playlists::admin_set_active),
+        )
+        .route(
+            "/api/v1/admin/dynamic-playlists/{playlist_id}/definition",
+            get(playlist_definitions::admin_export_definition),
+        )
+        .route(
+            "/api/v1/listener/community-sharing",
+            get(community_sharing::get_sharing).put(community_sharing::set_sharing),
+        )
         .route(
             "/api/v1/playlists/{playlist_id}",
             get(playlists::detail)
@@ -1570,6 +1651,48 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
             _ => None,
         };
     }
+    if path == "/api/v1/admin/dynamic-playlists"
+        || path.starts_with("/api/v1/admin/dynamic-playlists/")
+    {
+        // Draft preview and the admin definition read are semantic reads; import
+        // preview prepares an import and therefore needs the write scope.
+        let read = method == "GET"
+            || (method == "POST" && path == "/api/v1/admin/dynamic-playlists/preview");
+        return Some(if read {
+            "catalog.admin.read"
+        } else {
+            "catalog.admin.write"
+        });
+    }
+    if path == "/api/v1/playlists/preview"
+        || (path.starts_with("/api/v1/playlists/") && path.ends_with("/evaluations"))
+    {
+        // Draft evaluation and saved evaluation construction are semantic reads.
+        return (method == "POST").then_some("listener.read");
+    }
+    if path.starts_with("/api/v1/playlist-evaluations/") {
+        return matches!(method, "GET" | "DELETE").then_some("listener.read");
+    }
+    if path == "/api/v1/playlists/definitions" {
+        return match method {
+            "GET" => Some("listener.read"),
+            "POST" => Some("listener.write"),
+            _ => None,
+        };
+    }
+    if path == "/api/v1/playlists/definition-imports/preview" {
+        return (method == "POST").then_some("listener.write");
+    }
+    if path.starts_with("/api/v1/playlists/definition-imports/") {
+        return (method == "POST").then_some("listener.write");
+    }
+    if path == "/api/v1/listener/community-sharing" {
+        return match method {
+            "GET" => Some("listener.read"),
+            "PUT" => Some("listener.write"),
+            _ => None,
+        };
+    }
     if path.starts_with("/api/v1/tracks/")
         && (path.ends_with("/listener-state")
             || path.ends_with("/rating")
@@ -1666,6 +1789,11 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     }
     if path.starts_with("/api/v1/admin/providers/") {
         return Some("admin_providers");
+    }
+    if path == "/api/v1/admin/dynamic-playlists"
+        || path.starts_with("/api/v1/admin/dynamic-playlists/")
+    {
+        return Some("admin_catalog");
     }
     if path.starts_with("/api/v1/admin/auth/") {
         return Some("admin_accounts");
@@ -1810,6 +1938,7 @@ pub struct ApiError {
     code: &'static str,
     message: String,
     fields: Vec<FieldError>,
+    retry_after_seconds: Option<u64>,
 }
 
 impl ApiError {
@@ -1821,6 +1950,7 @@ impl ApiError {
             code,
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1832,6 +1962,7 @@ impl ApiError {
             code: "unauthenticated",
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1843,6 +1974,7 @@ impl ApiError {
             code,
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: Some(60),
         }
     }
 
@@ -1854,6 +1986,7 @@ impl ApiError {
             code: "reauthentication_required",
             message: "sign in again to perform this sensitive action".to_owned(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1865,6 +1998,7 @@ impl ApiError {
             code: "forbidden",
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1883,6 +2017,7 @@ impl ApiError {
                     message: error.message,
                 })
                 .collect(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1894,6 +2029,19 @@ impl ApiError {
             code: "not_found",
             message: format!("{what} not found"),
             fields: Vec::new(),
+            retry_after_seconds: None,
+        }
+    }
+
+    /// An explicit status with a stable code.
+    #[must_use]
+    pub fn with_status(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+            fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1905,6 +2053,7 @@ impl ApiError {
             code,
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1916,6 +2065,7 @@ impl ApiError {
             code,
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1927,6 +2077,7 @@ impl ApiError {
             code: "unavailable",
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1938,6 +2089,7 @@ impl ApiError {
             code: "internal",
             message: message.into(),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1949,6 +2101,7 @@ impl ApiError {
             code: "invalid_id",
             message: format!("{what} id is not a valid public identifier"),
             fields: Vec::new(),
+            retry_after_seconds: None,
         }
     }
 
@@ -1992,7 +2145,7 @@ impl ApiError {
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
-        (
+        let mut response = (
             self.status,
             Json(ErrorResponse {
                 error: ErrorDetail {
@@ -2002,7 +2155,15 @@ impl IntoResponse for ApiError {
                 },
             }),
         )
-            .into_response()
+            .into_response();
+        if let Some(seconds) = self.retry_after_seconds
+            && let Ok(value) = axum::http::HeaderValue::from_str(&seconds.to_string())
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, value);
+        }
+        response
     }
 }
 
@@ -2106,6 +2267,28 @@ pub struct Capabilities {
     pub play_minimum_played_ms: u64,
     /// Minimum played fraction in basis points.
     pub play_minimum_fraction_basis_points: u32,
+    /// Dynamic playlist feature availability. This describes the published
+    /// feature shape, never account authority.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dynamic_playlists: Option<DynamicPlaylistCapabilities>,
+}
+
+/// Dynamic playlist feature discovery.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct DynamicPlaylistCapabilities {
+    /// Native definition document schema.
+    pub definition_schema_version: &'static str,
+    /// Evaluated snapshot document schema.
+    pub snapshot_schema_version: &'static str,
+    /// Fixed result-order allowlist.
+    pub supported_orders: Vec<&'static str>,
+    /// Maximum whole-evaluation cap.
+    pub max_tracks: u32,
+    /// Maximum evaluation page size.
+    pub max_page_size: u32,
+    /// Fixed session lifetime in seconds.
+    pub evaluation_ttl_seconds: u32,
 }
 
 /// The signed-in principal and its effective authority.
@@ -2245,6 +2428,21 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         play_policy_revision: policy.revision,
         play_minimum_played_ms: policy.minimum_played_ms,
         play_minimum_fraction_basis_points: policy.minimum_fraction_basis_points,
+        dynamic_playlists: Some(DynamicPlaylistCapabilities {
+            definition_schema_version: "melodee-dynamic-playlist/1",
+            snapshot_schema_version: "melodee-playlist-snapshot/1",
+            supported_orders: vec![
+                "title_asc",
+                "title_desc",
+                "random",
+                "play_count_desc",
+                "last_played_desc",
+                "rating_desc",
+            ],
+            max_tracks: 1_000,
+            max_page_size: 100,
+            evaluation_ttl_seconds: 900,
+        }),
     }))
 }
 

@@ -50,6 +50,7 @@ pub mod metadata;
 pub mod metrics;
 pub mod mql;
 pub mod notify;
+pub mod playlist;
 pub mod provider_artwork;
 pub mod storage;
 pub mod storage_cli;

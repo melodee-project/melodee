@@ -150,6 +150,15 @@ impl Builder {
                   WHERE e.track_id = t.id AND e.listener_namespace = 'account' \
                     AND e.listener_id = $2 AND e.qualification = 'qualified')"
             }
+            Field::CommunityHasRating => {
+                "EXISTS (SELECT 1 FROM track_rating tr \
+                  JOIN account_playlist_rating_sharing sharing \
+                    ON sharing.account_id = tr.account_id AND sharing.opted_in \
+                  JOIN account community_account \
+                    ON community_account.id = tr.account_id \
+                   AND community_account.status = 'active' \
+                  WHERE tr.track_id = t.id)"
+            }
             Field::ReleaseTitle
             | Field::ReleaseYear
             | Field::ReleaseClassification
@@ -423,6 +432,70 @@ pub async fn execute(
         });
     }
     Ok(MqlPage { items, next_cursor })
+}
+
+/// Plan a bounded, policy-ordered candidate set for one evaluation session.
+///
+/// The plan selects at most `policy.max_tracks + 1` distinct canonical Tracks
+/// (the base relation is the canonical Track, so Release/credit multiplicity can
+/// never weight a Track twice). All literals, the account identity and the random
+/// seed are bound parameters; the sort expression comes from the fixed allowlist.
+#[must_use]
+pub fn plan_bounded(
+    program: &Program,
+    policy: &crate::store::playlists::ResultPolicy,
+    seed: Option<&str>,
+    automatic_exclusions: bool,
+) -> CompiledQuery {
+    use crate::store::playlists::ResultOrder;
+
+    let mut builder = Builder { params: Vec::new() };
+    let predicate = builder.expression(&program.root);
+    let mut sql = format!(
+        "SELECT t.public_id, t.title, pd.duration_ms, t.title_key, t.id \
+         FROM track t \
+         LEFT JOIN media_asset pd ON pd.id = t.preferred_asset_id \
+         WHERE t.retired_at IS NULL AND ({predicate})"
+    );
+    if automatic_exclusions {
+        sql.push_str(
+            " AND NOT EXISTS (SELECT 1 FROM track_dislike td \
+                  WHERE td.track_id = t.id AND td.account_id = $1) \
+              AND NOT EXISTS (SELECT 1 FROM track_genre tg \
+                  JOIN account_genre_exclusion ge ON ge.genre_id = tg.genre_id \
+                  WHERE tg.track_id = t.id AND ge.account_id = $1)",
+        );
+    }
+    let order = match policy.order {
+        ResultOrder::TitleAsc => "t.title_key ASC, t.id ASC".to_owned(),
+        ResultOrder::TitleDesc => "t.title_key DESC, t.id ASC".to_owned(),
+        ResultOrder::Random => {
+            let seed_placeholder =
+                builder.placeholder(BindValue::Text(seed.unwrap_or_default().to_owned()));
+            format!("md5({seed_placeholder} || t.public_id::text) ASC, t.id ASC")
+        }
+        ResultOrder::PlayCountDesc => "(SELECT count(*)::bigint FROM listening_event e \
+               WHERE e.track_id = t.id AND e.listener_namespace = 'account' \
+                 AND e.listener_id = $2 AND e.qualification = 'qualified') DESC, \
+              t.title_key ASC, t.id ASC"
+            .to_owned(),
+        ResultOrder::LastPlayedDesc => "(SELECT max(e.occurred_at) FROM listening_event e \
+               WHERE e.track_id = t.id AND e.listener_namespace = 'account' \
+                 AND e.listener_id = $2 AND e.qualification = 'qualified') \
+              DESC NULLS LAST, t.title_key ASC, t.id ASC"
+            .to_owned(),
+        ResultOrder::RatingDesc => "(SELECT tr.rating FROM track_rating tr \
+               WHERE tr.track_id = t.id AND tr.account_id = $1) \
+              DESC NULLS LAST, t.title_key ASC, t.id ASC"
+            .to_owned(),
+    };
+    let limit_placeholder = builder.placeholder(BindValue::Int(i64::from(policy.max_tracks) + 1));
+    let _ = write!(sql, " ORDER BY {order} LIMIT {limit_placeholder}");
+    CompiledQuery {
+        sql,
+        params: builder.params,
+        source_len: program.source_len,
+    }
 }
 
 #[cfg(test)]

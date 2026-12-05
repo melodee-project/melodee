@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.1.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.2.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 An account owner can explicitly share **one** static or concert playlist, one
@@ -110,3 +110,12 @@ cross-account revocation denial, immediate revocation, expiry and invalid tokens
 occurrences, multi-disc ordering, exact page boundaries and malformed cursors;
 `one_use_share_authorizes_bounded_playback_and_revocation` covers concurrent opens,
 one-use playback, ranges, exhaustion, revocation and window expiry.
+
+
+## Dynamic playlist sharing boundary
+
+"Public" on a dynamic definition means visible to authenticated accounts; it
+does not create an anonymous share. Anonymous share creation continues to reject
+dynamic definitions. An explicit evaluated snapshot is a static artifact and may
+use normal static playlist sharing policy if the operator separately imports it;
+exporting a snapshot never creates a static playlist or an anonymous share.

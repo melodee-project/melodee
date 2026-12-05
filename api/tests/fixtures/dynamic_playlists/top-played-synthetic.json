@@ -1,0 +1,16 @@
+{
+  "schema": "melodee-dynamic-playlist/1",
+  "source": {
+    "namespace": "melodee",
+    "instance": "dynamic-playlist-example-fixture",
+    "id": "7f3f0f7a-2c5e-4c1e-9b0c-6d5f7a1e2b3c"
+  },
+  "title": "Your Top Played Tracks",
+  "description": "Qualified plays by the requesting account.",
+  "kind": "dynamic",
+  "visibility": "private",
+  "isActive": false,
+  "mqlVersion": "mql/1",
+  "mqlQuery": "history.play_count > 0",
+  "resultPolicy": { "order": "play_count_desc", "maxTracks": 100 }
+}

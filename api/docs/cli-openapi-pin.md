@@ -1,18 +1,18 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.1.0`**, URL major
+The authoritative native contract is **OpenAPI 3.1, contract `1.2.0`**, URL major
 `1`. It is the independent-review remediation candidate for the unpublished 1.0.0
 baseline; the policy is in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f |
+| SHA-256 | 67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af |
 | Artifact bytes | 512,724 |
 | Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.1.0` |
-| ETag | `"openapi-1.1.0"` |
+| Version header | `X-Melodee-API-Version: 1.2.0` |
+| ETag | `"openapi-1.2.0"` |
 | URL major | `/api/v1` |
 | Paths / operations | 176 / 201 (90 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |

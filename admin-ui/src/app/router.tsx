@@ -25,6 +25,22 @@ const SharesPage = lazyPage(
   () => import("../features/sharing/SharesPage"),
   "SharesPage",
 );
+const DynamicPlaylistsPage = lazyPage(
+  () => import("../features/playlists/DynamicPlaylistsPage"),
+  "DynamicPlaylistsPage",
+);
+const DynamicPlaylistDetailPage = lazyPage(
+  () => import("../features/playlists/DynamicPlaylistDetailPage"),
+  "DynamicPlaylistDetailPage",
+);
+const DynamicPlaylistEditorPage = lazyPage(
+  () => import("../features/playlists/DynamicPlaylistEditorPage"),
+  "DynamicPlaylistEditorPage",
+);
+const DynamicPlaylistImportPage = lazyPage(
+  () => import("../features/playlists/DynamicPlaylistImportPage"),
+  "DynamicPlaylistImportPage",
+);
 const TrackDetailPage = lazyPage(
   () => import("../features/catalog/TrackDetailPage"),
   "TrackDetailPage",
@@ -238,6 +254,20 @@ export const router = createBrowserRouter(
         { path: "search", element: <SearchPage /> },
         { path: "library/tracks", element: <TracksPage /> },
         { path: "library/shares", element: <SharesPage /> },
+        { path: "library/playlists", element: <DynamicPlaylistsPage /> },
+        { path: "library/playlists/new", element: <DynamicPlaylistEditorPage /> },
+        {
+          path: "library/playlists/import",
+          element: <DynamicPlaylistImportPage />,
+        },
+        {
+          path: "library/playlists/:playlistId",
+          element: <DynamicPlaylistDetailPage />,
+        },
+        {
+          path: "library/playlists/:playlistId/edit",
+          element: <DynamicPlaylistEditorPage />,
+        },
         { path: "library/tracks/:trackId", element: <TrackDetailPage /> },
         { path: "library/tracks/:trackId/quality", element: <TrackQualityPage /> },
         { path: "library/artists", element: <ArtistsPage /> },

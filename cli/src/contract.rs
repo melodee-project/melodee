@@ -9,7 +9,7 @@
 /// Contract major implemented by the CLI.
 pub const API_MAJOR: u32 = 1;
 /// Pinned contract version.
-pub const CONTRACT_VERSION: &str = "1.1.0";
+pub const CONTRACT_VERSION: &str = "1.2.0";
 /// Supported API contract range, declared independently of the CLI CalVer.
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact (generated with the operation catalog).
@@ -54,6 +54,30 @@ pub const REQUIRED_OPERATIONS: &[&str] = &[
     "listPlaylists",
     "createPlaylist",
     "getPlaylist",
+    "listDynamicPlaylistDefinitions",
+    "createDynamicPlaylistDefinition",
+    "getPlaylistMetadata",
+    "setDynamicPlaylistActive",
+    "exportDynamicPlaylistDefinition",
+    "previewDynamicPlaylist",
+    "createPlaylistEvaluation",
+    "getPlaylistEvaluation",
+    "deletePlaylistEvaluation",
+    "exportPlaylistEvaluationSnapshot",
+    "previewDynamicPlaylistImport",
+    "applyDynamicPlaylistImport",
+    "adminListDynamicPlaylists",
+    "adminCreateDynamicPlaylist",
+    "adminGetDynamicPlaylist",
+    "adminUpdateDynamicPlaylist",
+    "adminSetDynamicPlaylistActive",
+    "adminDeleteDynamicPlaylist",
+    "adminExportDynamicPlaylistDefinition",
+    "adminPreviewDynamicPlaylist",
+    "adminPreviewDynamicPlaylistImport",
+    "adminApplyDynamicPlaylistImport",
+    "getCommunityPlaylistSharing",
+    "setCommunityPlaylistSharing",
     "updatePlaylist",
     "retirePlaylist",
     "addPlaylistEntry",
@@ -229,9 +253,10 @@ mod tests {
             patch,
         };
         assert!(ensure_compatible(&version(1, 0, 1)).is_err());
-        assert!(ensure_compatible(&version(1, 1, 0)).is_ok());
-        assert!(ensure_compatible(&version(1, 1, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 1, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 1, 1)).is_err());
         assert!(ensure_compatible(&version(1, 2, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 2, 1)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }
@@ -247,9 +272,9 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 201);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 228);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 90);
+        assert_eq!(admin.len(), 100);
         // The current authorization table permits scoped automation credentials for
         // every administrative route except delivery-notification inspection and
         // testing, which the API restricts to an interactive session.
@@ -284,6 +309,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 201);
+        assert_eq!(ids.len(), 228);
     }
 }

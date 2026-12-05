@@ -57,11 +57,11 @@ These decisions record the user's expressed choices and approved direction from 
 | D37 | Reporting is a first-class authorized ecosystem capability | Catalog growth, ingestion, CMA/MQS/AIR, listening/Charts, storage, provider and operational metrics through API, CLI and Admin; preserve privacy, define units/coverage, qualify overhead and protect playback. |
 | D38 | Establish `melodee-api` `1.0.0` as the first official API and application release baseline; use Semantic Versioning for the API and `YYYY.M.PATCH` Calendar Versioning for the CLI, Auth UI, Admin UI, Android app and MeloAmp | API releases use `MAJOR.MINOR.PATCH`, preserve `/api/v1`, and reserve MAJOR for breaking contract changes. Applications version from their actual release month, declare API contract/capability compatibility separately, keep Android `versionCode` independent and monotonic, and preserve published upgrade identity. Development-era contract revisions through `1.8.0` remain historical engineering evidence, not supported public API versions. See [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md). |
 
-## Proposed Dynamic Playlist implementation decisions (2026-12-05)
+## Accepted Dynamic Playlist implementation decisions (2026-12-05)
 
-The Dynamic Playlist implementation proposals filed on 2026-12-05 are
-**not accepted decisions** and do not amend the register above until owner
-acceptance. The fixed candidate choices are in canonical ADRs
+The Dynamic Playlist decisions were accepted by the project owner on 2026-12-05
+(owner instruction recorded in each record's `decision_reference`). The fixed
+choices are in canonical ADRs
 [ADR-0020](../../design/ADR/0020-dynamic-playlist-definitions-and-authority.md)
 (definition/lifecycle/authority),
 [ADR-0021](../../design/ADR/0021-bounded-dynamic-playlist-evaluations.md)
@@ -69,10 +69,11 @@ acceptance. The fixed candidate choices are in canonical ADRs
 [ADR-0022](../../design/ADR/0022-community-rating-membership.md)
 (community privacy), and
 [ADR-0023](../../design/ADR/0023-dynamic-playlist-interchange.md)
-(interchange). The
+(interchange), with the Admin UI scope in
+[ADR-0005](../../design/ADR/0005-dynamic-playlist-management.md). The
 [phase plan](../../design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md)
-records implementation dependencies and tests. No runtime behavior changed
-when these proposals were documented.
+records implementation dependencies and tests. Implementation is additive and
+does not publish a release, migrate private data or qualify production.
 
 ## Superseded or rejected alternatives
 

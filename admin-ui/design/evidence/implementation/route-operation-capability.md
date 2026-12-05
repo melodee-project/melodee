@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.1.0 artifact (`a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f`, consolidated content origin).
+Generated from the pinned OpenAPI 1.2.0 artifact (`67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -225,10 +225,50 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | system | `/system/status` | Core | session | `getAuthCapabilities` | GET | `/api/v1/auth/capabilities` | yes |
 | system | `/system/status` | Core | admin_jobs | `getMetrics` | GET | `/api/v1/admin/metrics` | yes |
 | system | `/system/status` | Core | session | `getOpenApi` | GET | `/api/v1/openapi.json` | yes |
+| dynamic-playlists | `/library/playlists` | Core | admin_catalog | `adminListDynamicPlaylists` | GET | `/api/v1/admin/dynamic-playlists` | yes |
+| dynamic-playlists | `/library/playlists` | Core | session | `listDynamicPlaylistDefinitions` | GET | `/api/v1/playlists/definitions` | yes |
+| dynamic-playlists | `/library/playlists` | Core | admin_catalog | `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | yes |
+| dynamic-playlists | `/library/playlists` | Core | session | `setDynamicPlaylistActive` | PUT | `/api/v1/playlists/{playlist_id}/active` | yes |
+| dynamic-playlists | `/library/playlists` | Core | admin_catalog | `adminDeleteDynamicPlaylist` | DELETE | `/api/v1/admin/dynamic-playlists/{playlist_id}` | **no** |
+| dynamic-playlists | `/library/playlists` | Core | session | `retirePlaylist` | DELETE | `/api/v1/playlists/{playlist_id}` | **no** |
+| dynamic-playlists | `/library/playlists` | Core | admin_catalog | `adminExportDynamicPlaylistDefinition` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}/definition` | yes |
+| dynamic-playlists | `/library/playlists` | Core | session | `exportDynamicPlaylistDefinition` | GET | `/api/v1/playlists/{playlist_id}/definition` | yes |
+| dynamic-playlists | `/library/playlists` | Core | session | `createPlaylistEvaluation` | POST | `/api/v1/playlists/{playlist_id}/evaluations` | yes |
+| dynamic-playlists | `/library/playlists` | Core | session | `getPlaylistEvaluation` | GET | `/api/v1/playlist-evaluations/{evaluation_id}` | yes |
+| dynamic-playlists | `/library/playlists` | Core | session | `deletePlaylistEvaluation` | DELETE | `/api/v1/playlist-evaluations/{evaluation_id}` | **no** |
+| dynamic-playlists | `/library/playlists` | Core | session | `exportPlaylistEvaluationSnapshot` | GET | `/api/v1/playlist-evaluations/{evaluation_id}/snapshot` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `getPlaylistMetadata` | GET | `/api/v1/playlists/{playlist_id}/metadata` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `createPlaylistEvaluation` | POST | `/api/v1/playlists/{playlist_id}/evaluations` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `getPlaylistEvaluation` | GET | `/api/v1/playlist-evaluations/{evaluation_id}` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `deletePlaylistEvaluation` | DELETE | `/api/v1/playlist-evaluations/{evaluation_id}` | **no** |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `exportPlaylistEvaluationSnapshot` | GET | `/api/v1/playlist-evaluations/{evaluation_id}/snapshot` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | admin_catalog | `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `setDynamicPlaylistActive` | PUT | `/api/v1/playlists/{playlist_id}/active` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | admin_catalog | `adminDeleteDynamicPlaylist` | DELETE | `/api/v1/admin/dynamic-playlists/{playlist_id}` | **no** |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `retirePlaylist` | DELETE | `/api/v1/playlists/{playlist_id}` | **no** |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | admin_catalog | `adminExportDynamicPlaylistDefinition` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}/definition` | yes |
+| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | session | `exportDynamicPlaylistDefinition` | GET | `/api/v1/playlists/{playlist_id}/definition` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `listMqlFields` | GET | `/api/v1/mql/fields` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `validateMql` | POST | `/api/v1/mql/validate` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | admin_catalog | `adminCreateDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `createDynamicPlaylistDefinition` | POST | `/api/v1/playlists/definitions` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | admin_catalog | `adminGetDynamicPlaylist` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `getPlaylistMetadata` | GET | `/api/v1/playlists/{playlist_id}/metadata` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | admin_catalog | `adminUpdateDynamicPlaylist` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `updatePlaylist` | PUT | `/api/v1/playlists/{playlist_id}` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | admin_catalog | `adminPreviewDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists/preview` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `previewDynamicPlaylist` | POST | `/api/v1/playlists/preview` | yes |
+| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | session | `deletePlaylistEvaluation` | DELETE | `/api/v1/playlist-evaluations/{evaluation_id}` | **no** |
+| dynamic-playlist-import | `/library/playlists/import` | Core | admin_catalog | `adminPreviewDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/preview` | yes |
+| dynamic-playlist-import | `/library/playlists/import` | Core | session | `previewDynamicPlaylistImport` | POST | `/api/v1/playlists/definition-imports/preview` | yes |
+| dynamic-playlist-import | `/library/playlists/import` | Core | admin_catalog | `adminApplyDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/{plan_id}/apply` | yes |
+| dynamic-playlist-import | `/library/playlists/import` | Core | session | `applyDynamicPlaylistImport` | POST | `/api/v1/playlists/definition-imports/{plan_id}/apply` | yes |
+| dynamic-playlist-rating-sharing | `/library/playlists?action=sharing` | Core | session | `getCommunityPlaylistSharing` | GET | `/api/v1/listener/community-sharing` | yes |
+| dynamic-playlist-rating-sharing | `/library/playlists?action=sharing` | Core | session | `setCommunityPlaylistSharing` | PUT | `/api/v1/listener/community-sharing` | yes |
 
 ## Operations without documented success bodies
 
-25 of 102 referenced operations publish no 2xx response content.
+28 of 130 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.
@@ -260,3 +300,6 @@ verified by disposable real-stack integration; see `contract-gaps.md`.
 | `revokeCompatibilityCredential` | DELETE | `/api/v1/auth/compatibility-credentials/{credential_id}` | 204 |
 | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | 204 |
 | `markNotificationRead` | PUT | `/api/v1/notifications/{notification_id}/read` | 204 |
+| `adminDeleteDynamicPlaylist` | DELETE | `/api/v1/admin/dynamic-playlists/{playlist_id}` | 204 |
+| `retirePlaylist` | DELETE | `/api/v1/playlists/{playlist_id}` | 204 |
+| `deletePlaylistEvaluation` | DELETE | `/api/v1/playlist-evaluations/{evaluation_id}` | 204 |

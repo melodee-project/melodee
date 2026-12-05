@@ -703,6 +703,25 @@ pub async fn match_decision(
 // Track merge / split
 // ------------------------------------------------------------------------- //
 
+/// Mark frozen dynamic evaluations that selected either affected identity as
+/// catalog-changed. This runs inside the merge/split transaction, so a committed
+/// correction cannot leave a paged session silently resolving stale identities.
+async fn invalidate_affected_evaluations(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    track_public_ids: &[sqlx::types::Uuid],
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE playlist_evaluation SET invalidated_reason = 'evaluation_catalog_changed' \
+         WHERE invalidated_reason IS NULL AND state IN ('building', 'ready') \
+           AND id IN (SELECT DISTINCT evaluation_id FROM playlist_evaluation_item \
+                      WHERE track_public_id = ANY($1))",
+    )
+    .bind(track_public_ids)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 /// Merge one Track identity into another with an auditable, reversible journal.
 ///
 /// # Errors
@@ -876,6 +895,11 @@ pub async fn merge_tracks(
         .execute(&mut *tx)
         .await?;
 
+    invalidate_affected_evaluations(
+        &mut tx,
+        &[from_row.public_id.as_uuid(), to_row.public_id.as_uuid()],
+    )
+    .await?;
     tx.commit().await?;
     Ok(TrackMergeSummary {
         merge: merge_public,
@@ -1010,6 +1034,7 @@ pub async fn split_track_merge(
     .execute(&mut *tx)
     .await?;
 
+    invalidate_affected_evaluations(&mut tx, &[from_public.0, to_public.0]).await?;
     tx.commit().await?;
     Ok(TrackSplitSummary {
         merge,
@@ -2050,6 +2075,12 @@ pub const TRACK_REFERENCE_POLICY: &[TrackReferencePolicy] = &[
         column: "resolved_track_id",
         disposition: TrackMergeDisposition::Move,
         rationale: "A resolved legacy reference follows canonical identity.",
+    },
+    TrackReferencePolicy {
+        table: "playlist_evaluation_item",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Retain,
+        rationale: "A frozen evaluation occurrence retains the selected identity it captured; the session is invalidated on canonical correction rather than rewritten.",
     },
     TrackReferencePolicy {
         table: "quality_assessment",

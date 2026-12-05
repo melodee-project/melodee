@@ -78,6 +78,130 @@ impl Visibility {
     }
 }
 
+/// Immutable management scope of a dynamic playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManagementScope {
+    /// Owner-only definition managed through the native personal routes.
+    Personal,
+    /// Installation template managed through catalog administration.
+    Catalog,
+}
+
+impl ManagementScope {
+    /// Stable name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Personal => "personal",
+            Self::Catalog => "catalog",
+        }
+    }
+
+    /// Parse a stored scope.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "personal" => Some(Self::Personal),
+            "catalog" => Some(Self::Catalog),
+            _ => None,
+        }
+    }
+}
+
+/// Fixed result ordering for a bounded dynamic playlist evaluation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResultOrder {
+    /// Canonical title key ascending.
+    TitleAsc,
+    /// Canonical title key descending.
+    TitleDesc,
+    /// Seeded deterministic shuffle.
+    Random,
+    /// Requesting account's qualified play count descending.
+    PlayCountDesc,
+    /// Requesting account's last qualified play descending.
+    LastPlayedDesc,
+    /// Requesting account's rating descending.
+    RatingDesc,
+}
+
+impl ResultOrder {
+    /// Stable name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TitleAsc => "title_asc",
+            Self::TitleDesc => "title_desc",
+            Self::Random => "random",
+            Self::PlayCountDesc => "play_count_desc",
+            Self::LastPlayedDesc => "last_played_desc",
+            Self::RatingDesc => "rating_desc",
+        }
+    }
+
+    /// Parse a stored order.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "title_asc" => Some(Self::TitleAsc),
+            "title_desc" => Some(Self::TitleDesc),
+            "random" => Some(Self::Random),
+            "play_count_desc" => Some(Self::PlayCountDesc),
+            "last_played_desc" => Some(Self::LastPlayedDesc),
+            "rating_desc" => Some(Self::RatingDesc),
+            _ => None,
+        }
+    }
+
+    /// Every allowed order, in the published vocabulary order.
+    pub const ALL: [Self; 6] = [
+        Self::TitleAsc,
+        Self::TitleDesc,
+        Self::Random,
+        Self::PlayCountDesc,
+        Self::LastPlayedDesc,
+        Self::RatingDesc,
+    ];
+}
+
+/// Explicit result policy: order plus a whole-evaluation Track cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResultPolicy {
+    /// Ordering key.
+    pub order: ResultOrder,
+    /// Maximum number of Tracks in the complete evaluation (1–1,000).
+    pub max_tracks: i32,
+}
+
+/// Largest allowed result cap.
+pub const MAX_RESULT_TRACKS: i32 = 1_000;
+
+impl ResultPolicy {
+    /// Validate an order name and cap.
+    ///
+    /// # Errors
+    /// Returns [`StoreError::InvalidInput`] for an unknown order or an
+    /// out-of-range cap.
+    pub fn parse(order: &str, max_tracks: i64) -> Result<Self, StoreError> {
+        let order = ResultOrder::parse(order).ok_or_else(|| {
+            StoreError::InvalidInput(
+                "result policy order must be one of title_asc, title_desc, random, \
+                 play_count_desc, last_played_desc or rating_desc"
+                    .to_owned(),
+            )
+        })?;
+        if !(1..=i64::from(MAX_RESULT_TRACKS)).contains(&max_tracks) {
+            return Err(StoreError::InvalidInput(
+                "result policy maxTracks must be an integer from 1 to 1000".to_owned(),
+            ));
+        }
+        Ok(Self {
+            order,
+            max_tracks: i32::try_from(max_tracks).unwrap_or(MAX_RESULT_TRACKS),
+        })
+    }
+}
+
 /// Optional concert metadata.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ConcertInfo {
@@ -106,6 +230,37 @@ pub struct NewPlaylist {
     pub mql_query: Option<String>,
     /// Concert metadata for concert playlists.
     pub concert: ConcertInfo,
+    /// Immutable management scope; existing callers use personal.
+    pub management_scope: ManagementScope,
+    /// Lifecycle state; non-dynamic playlists must stay active.
+    pub is_active: bool,
+    /// Explicit result policy, when this create operation supplies one.
+    pub result_policy: Option<ResultPolicy>,
+}
+
+impl NewPlaylist {
+    /// A default personal static/dynamic/concert input with legacy lifecycle.
+    #[must_use]
+    pub fn legacy(
+        title: String,
+        description: Option<String>,
+        kind: PlaylistKind,
+        visibility: Visibility,
+        mql_query: Option<String>,
+        concert: ConcertInfo,
+    ) -> Self {
+        Self {
+            title,
+            description,
+            kind,
+            visibility,
+            mql_query,
+            concert,
+            management_scope: ManagementScope::Personal,
+            is_active: true,
+            result_policy: None,
+        }
+    }
 }
 
 /// Metadata update input; `None` keeps the current value.
@@ -121,6 +276,8 @@ pub struct PlaylistPatch {
     pub mql_query: Option<String>,
     /// Replacement concert metadata for concert playlists.
     pub concert: Option<ConcertInfo>,
+    /// Replacement explicit result policy (dynamic only).
+    pub result_policy: Option<ResultPolicy>,
 }
 
 /// Playlist summary.
@@ -140,6 +297,12 @@ pub struct PlaylistSummary {
     pub visibility: Visibility,
     /// MQL for dynamic playlists.
     pub mql_query: Option<String>,
+    /// Immutable management scope.
+    pub management_scope: ManagementScope,
+    /// Lifecycle state (`true` for every non-dynamic playlist).
+    pub is_active: bool,
+    /// Explicit bounded result policy; `None` is a legacy definition.
+    pub result_policy: Option<ResultPolicy>,
     /// Concert metadata.
     pub concert: ConcertInfo,
     /// Revision.
@@ -305,74 +468,74 @@ async fn account_key(pool: &PgPool, account: Uuid) -> Result<i64, StoreError> {
     row.map(|(id,)| id).ok_or(StoreError::NotFound)
 }
 
-type RawSummary = (
-    Uuid,
-    Uuid,
-    String,
-    Option<String>,
-    String,
-    String,
-    Option<String>,
-    Option<Uuid>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    i64,
-    i64,
-    i64,
-    Option<Uuid>,
-    Option<i64>,
-);
+#[derive(Debug, sqlx::FromRow)]
+struct RawSummaryRow {
+    public_id: Uuid,
+    owner_public_id: Uuid,
+    title: String,
+    description: Option<String>,
+    kind: String,
+    visibility: String,
+    mql_query: Option<String>,
+    concert_artist_public_id: Option<Uuid>,
+    concert_date: Option<String>,
+    concert_venue: Option<String>,
+    concert_city: Option<String>,
+    revision: i64,
+    entry_count: i64,
+    updated_at_ms: i64,
+    artwork_public_id: Option<Uuid>,
+    artwork_revision: Option<i64>,
+    management_scope: String,
+    is_active: bool,
+    result_order: Option<String>,
+    result_max_tracks: Option<i32>,
+}
 
-fn summary_from(row: RawSummary, account: Uuid) -> PlaylistSummary {
-    let (
-        public_id,
-        owner,
-        title,
-        description,
-        kind,
-        visibility,
-        mql_query,
-        concert_artist,
-        concert_date,
-        venue,
-        city,
-        revision,
-        entry_count,
-        updated_at_ms,
-        artwork_id,
-        artwork_revision,
-    ) = row;
+fn summary_from(row: RawSummaryRow, account: Uuid) -> PlaylistSummary {
     PlaylistSummary {
-        public_id: PublicId::from_uuid(public_id),
-        owner: PublicId::from_uuid(owner),
-        title,
-        description,
-        kind: PlaylistKind::parse(&kind).unwrap_or(PlaylistKind::Static),
-        visibility: Visibility::parse(&visibility).unwrap_or(Visibility::Private),
-        mql_query,
-        concert: ConcertInfo {
-            artist_id: concert_artist.map(PublicId::from_uuid),
-            date: concert_date,
-            venue,
-            city,
+        public_id: PublicId::from_uuid(row.public_id),
+        owner: PublicId::from_uuid(row.owner_public_id),
+        title: row.title,
+        description: row.description,
+        kind: PlaylistKind::parse(&row.kind).unwrap_or(PlaylistKind::Static),
+        visibility: Visibility::parse(&row.visibility).unwrap_or(Visibility::Private),
+        mql_query: row.mql_query,
+        management_scope: ManagementScope::parse(&row.management_scope)
+            .unwrap_or(ManagementScope::Personal),
+        is_active: row.is_active,
+        result_policy: match (row.result_order, row.result_max_tracks) {
+            (Some(order), Some(max_tracks)) => {
+                ResultOrder::parse(&order).map(|order| ResultPolicy { order, max_tracks })
+            }
+            _ => None,
         },
-        revision,
-        entry_count,
-        updated_at_ms,
-        owned: owner == account,
-        artwork: match (artwork_id, artwork_revision) {
+        concert: ConcertInfo {
+            artist_id: row.concert_artist_public_id.map(PublicId::from_uuid),
+            date: row.concert_date,
+            venue: row.concert_venue,
+            city: row.concert_city,
+        },
+        revision: row.revision,
+        entry_count: row.entry_count,
+        updated_at_ms: row.updated_at_ms,
+        owned: row.owner_public_id == account,
+        artwork: match (row.artwork_public_id, row.artwork_revision) {
             (Some(id), Some(revision)) => Some((PublicId::from_uuid(id), revision)),
             _ => None,
         },
     }
 }
 
-const SUMMARY_SELECT: &str = "SELECT p.public_id, a.public_id, p.title, p.description, \
-     p.kind, p.visibility, p.mql_query, ca.public_id, \
-     to_char(p.concert_date, 'YYYY-MM-DD'), p.concert_venue, p.concert_city, \
-     p.revision, (SELECT count(*) FROM playlist_entry e WHERE e.playlist_id = p.id)::bigint, \
-     (EXTRACT(EPOCH FROM p.updated_at) * 1000)::bigint, art.public_id, art.revision::bigint \
+const SUMMARY_SELECT: &str = "SELECT p.public_id, a.public_id AS owner_public_id, \
+     p.title, p.description, p.kind, p.visibility, p.mql_query, \
+     ca.public_id AS concert_artist_public_id, \
+     to_char(p.concert_date, 'YYYY-MM-DD') AS concert_date, \
+     p.concert_venue, p.concert_city, p.revision, \
+     (SELECT count(*) FROM playlist_entry e WHERE e.playlist_id = p.id)::bigint AS entry_count, \
+     (EXTRACT(EPOCH FROM p.updated_at) * 1000)::bigint AS updated_at_ms, \
+     art.public_id AS artwork_public_id, art.revision::bigint AS artwork_revision, \
+     p.management_scope, p.is_active, p.result_order, p.result_max_tracks \
      FROM playlist p \
      JOIN account a ON a.id = p.account_id \
      LEFT JOIN artist ca ON ca.id = p.concert_artist_id \
@@ -403,6 +566,7 @@ pub async fn create(
             "a dynamic playlist requires an MQL query".to_owned(),
         ));
     }
+    validate_definition_fields(input)?;
     let public_id = PublicId::<kind::Playlist>::generate();
     let mut tx = pool.begin().await?;
     ensure_artist(&mut tx, input.concert.artist_id).await?;
@@ -410,10 +574,12 @@ pub async fn create(
         "INSERT INTO playlist \
          (public_id, account_id, title, title_key, description, kind, visibility, \
           mql_query, mql_version, concert_artist_id, concert_date, concert_venue, \
-          concert_city, created_at, updated_at) \
+          concert_city, created_at, updated_at, management_scope, is_active, \
+          result_order, result_max_tracks) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, \
                  (SELECT id FROM artist WHERE public_id = $10), $11::text::date, $12, $13, \
-                 to_timestamp($14::bigint / 1000.0), to_timestamp($14::bigint / 1000.0))",
+                 to_timestamp($14::bigint / 1000.0), to_timestamp($14::bigint / 1000.0), \
+                 $15, $16, $17, $18)",
     )
     .bind(public_id.as_uuid())
     .bind(account_key)
@@ -429,6 +595,10 @@ pub async fn create(
     .bind(input.concert.venue.as_deref())
     .bind(input.concert.city.as_deref())
     .bind(millis(now))
+    .bind(input.management_scope.as_str())
+    .bind(input.is_active)
+    .bind(input.result_policy.map(|policy| policy.order.as_str()))
+    .bind(input.result_policy.map(|policy| policy.max_tracks))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -436,6 +606,31 @@ pub async fn create(
         .await?
         .ok_or(StoreError::NotFound)?;
     Ok(summary)
+}
+
+fn validate_definition_fields(input: &NewPlaylist) -> Result<(), StoreError> {
+    if input
+        .description
+        .as_deref()
+        .is_some_and(|description| description.chars().count() > 2_000)
+    {
+        return Err(StoreError::InvalidInput(
+            "description must be at most 2000 characters".to_owned(),
+        ));
+    }
+    if input.kind != PlaylistKind::Dynamic
+        && (input.management_scope == ManagementScope::Catalog || !input.is_active)
+    {
+        return Err(StoreError::InvalidInput(
+            "only a dynamic playlist can be a catalog template or inactive".to_owned(),
+        ));
+    }
+    if input.result_policy.is_some() && input.kind != PlaylistKind::Dynamic {
+        return Err(StoreError::InvalidInput(
+            "a result policy is allowed only on a dynamic playlist".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn validate_title(title: &str) -> Result<(), StoreError> {
@@ -457,15 +652,16 @@ pub async fn fetch_summary(
     account: Uuid,
     playlist: PublicId<kind::Playlist>,
 ) -> Result<Option<PlaylistSummary>, StoreError> {
-    let rows: Vec<RawSummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SUMMARY_SELECT} WHERE p.public_id = $1 AND p.retired_at IS NULL \
+    let rows: Vec<RawSummaryRow> =
+        sqlx::query_as::<_, RawSummaryRow>(sqlx::AssertSqlSafe(format!(
+            "{SUMMARY_SELECT} WHERE p.public_id = $1 AND p.retired_at IS NULL \
            AND (p.account_id = (SELECT id FROM account WHERE public_id = $2) \
-                OR p.visibility = 'public')"
-    )))
-    .bind(playlist.as_uuid())
-    .bind(account)
-    .fetch_all(pool)
-    .await?;
+                OR (p.visibility = 'public' AND p.is_active))"
+        )))
+        .bind(playlist.as_uuid())
+        .bind(account)
+        .fetch_all(pool)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|row| summary_from(row, account))
@@ -482,18 +678,19 @@ pub async fn list(
     after: Option<PublicId<kind::Playlist>>,
     limit: u32,
 ) -> Result<Vec<PlaylistSummary>, StoreError> {
-    let rows: Vec<RawSummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SUMMARY_SELECT} WHERE p.retired_at IS NULL \
+    let rows: Vec<RawSummaryRow> =
+        sqlx::query_as::<_, RawSummaryRow>(sqlx::AssertSqlSafe(format!(
+            "{SUMMARY_SELECT} WHERE p.retired_at IS NULL AND p.is_active \
            AND (p.account_id = (SELECT id FROM account WHERE public_id = $1) \
                 OR p.visibility = 'public') \
            AND ($2::uuid IS NULL OR p.id > (SELECT id FROM playlist WHERE public_id = $2)) \
          ORDER BY p.id LIMIT $3"
-    )))
-    .bind(account)
-    .bind(after.map(PublicId::as_uuid))
-    .bind(i64::from(limit) + 1)
-    .fetch_all(pool)
-    .await?;
+        )))
+        .bind(account)
+        .bind(after.map(PublicId::as_uuid))
+        .bind(i64::from(limit) + 1)
+        .fetch_all(pool)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|row| summary_from(row, account))
@@ -589,7 +786,8 @@ async fn owned_playlist(
     let row: Option<(i64, String, i64, String)> = sqlx::query_as(
         "SELECT p.id, p.kind, p.revision, p.visibility FROM playlist p \
          JOIN account a ON a.id = p.account_id \
-         WHERE p.public_id = $1 AND a.public_id = $2 AND p.retired_at IS NULL",
+         WHERE p.public_id = $1 AND a.public_id = $2 AND p.retired_at IS NULL \
+           AND p.management_scope = 'personal'",
     )
     .bind(playlist.as_uuid())
     .bind(account)
@@ -642,6 +840,11 @@ pub async fn update(
             "a dynamic playlist requires an MQL query".to_owned(),
         ));
     }
+    if patch.result_policy.is_some() && kind != PlaylistKind::Dynamic {
+        return Err(StoreError::InvalidInput(
+            "a result policy is allowed only on a dynamic playlist".to_owned(),
+        ));
+    }
     let mut tx = pool.begin().await?;
     if let Some(concert) = &patch.concert {
         ensure_artist(&mut tx, concert.artist_id).await?;
@@ -660,6 +863,8 @@ pub async fn update(
             concert_date = CASE WHEN $11::boolean THEN $13::text::date ELSE concert_date END, \
             concert_venue = CASE WHEN $11::boolean THEN $14 ELSE concert_venue END, \
             concert_city = CASE WHEN $11::boolean THEN $15 ELSE concert_city END, \
+            result_order = COALESCE($17, result_order), \
+            result_max_tracks = COALESCE($18, result_max_tracks), \
             revision = revision + 1, updated_at = to_timestamp($16::bigint / 1000.0) \
          WHERE id = $1 AND revision = $2 AND retired_at IS NULL",
     )
@@ -685,6 +890,8 @@ pub async fn update(
     .bind(patch.concert.as_ref().and_then(|c| c.venue.as_deref()))
     .bind(patch.concert.as_ref().and_then(|c| c.city.as_deref()))
     .bind(millis(now))
+    .bind(patch.result_policy.map(|policy| policy.order.as_str()))
+    .bind(patch.result_policy.map(|policy| policy.max_tracks))
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 0 {
@@ -1343,4 +1550,568 @@ pub async fn import(
         entries_written: i64::try_from(request.entries.len()).unwrap_or(0),
         replayed: false,
     })
+}
+
+/// Which definition audience a management list requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionView {
+    /// Personal dynamic definitions owned by the caller.
+    Mine,
+    /// Other accounts' active public personal dynamic definitions.
+    Shared,
+    /// Catalog dynamic templates (administrative route only).
+    Catalog,
+}
+
+/// Server sort for a definition list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefinitionSort {
+    /// Canonical title key ascending (default).
+    TitleAsc,
+    /// Last update descending.
+    UpdatedDesc,
+}
+
+impl DefinitionSort {
+    /// Stable name.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TitleAsc => "title_asc",
+            Self::UpdatedDesc => "updated_desc",
+        }
+    }
+
+    /// Parse a list sort.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "title_asc" => Some(Self::TitleAsc),
+            "updated_desc" => Some(Self::UpdatedDesc),
+            _ => None,
+        }
+    }
+}
+
+/// Definition list filter and keyset position.
+#[derive(Debug, Clone)]
+pub struct DefinitionFilter<'a> {
+    /// Audience.
+    pub view: DefinitionView,
+    /// Literal title/description substring.
+    pub q: Option<&'a str>,
+    /// Active-state filter.
+    pub active: Option<bool>,
+    /// Visibility filter.
+    pub visibility: Option<Visibility>,
+    /// Saved result-order filter.
+    pub result_order: Option<ResultOrder>,
+    /// Server sort.
+    pub sort: DefinitionSort,
+    /// Inclusive cursor position, title sort.
+    pub after_title_key: Option<&'a str>,
+    /// Inclusive cursor position, updated sort.
+    pub after_updated_ms: Option<i64>,
+    /// Cursor tie-breaker.
+    pub after_public_id: Option<Uuid>,
+    /// Page size (already bounded by the caller).
+    pub limit: u32,
+}
+
+/// One management definition page.
+#[derive(Debug, Clone)]
+pub struct DefinitionPage {
+    /// Rows in sort order (at most `limit`).
+    pub items: Vec<PlaylistSummary>,
+    /// Whether another row exists.
+    pub has_more: bool,
+}
+
+fn escaped_like(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        match character {
+            '\\' | '%' | '_' => {
+                escaped.push('\\');
+                escaped.push(character);
+            }
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+/// List dynamic definitions for one audience without evaluating any query.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::format_push_string)]
+pub async fn list_definitions(
+    pool: &PgPool,
+    account: Uuid,
+    filter: &DefinitionFilter<'_>,
+) -> Result<DefinitionPage, StoreError> {
+    let mut sql = format!("{SUMMARY_SELECT} WHERE p.retired_at IS NULL AND p.kind = 'dynamic'");
+    let mut binds: Vec<DefinitionBind> = Vec::new();
+    match filter.view {
+        DefinitionView::Mine => {
+            sql.push_str(" AND p.account_id = (SELECT id FROM account WHERE public_id = $1)");
+            binds.push(DefinitionBind::Uuid(account));
+        }
+        DefinitionView::Shared => {
+            sql.push_str(
+                " AND p.management_scope = 'personal' \
+                  AND p.account_id <> (SELECT id FROM account WHERE public_id = $1) \
+                  AND p.visibility = 'public' AND p.is_active",
+            );
+            binds.push(DefinitionBind::Uuid(account));
+        }
+        DefinitionView::Catalog => {
+            sql.push_str(" AND p.management_scope = 'catalog'");
+        }
+    }
+    if let Some(active) = filter.active {
+        binds.push(DefinitionBind::Bool(active));
+        sql.push_str(&format!(" AND p.is_active = ${}", binds.len()));
+    }
+    if let Some(visibility) = filter.visibility {
+        binds.push(DefinitionBind::Text(visibility.as_str().to_owned()));
+        sql.push_str(&format!(" AND p.visibility = ${}", binds.len()));
+    }
+    if let Some(order) = filter.result_order {
+        binds.push(DefinitionBind::Text(order.as_str().to_owned()));
+        sql.push_str(&format!(" AND p.result_order = ${}", binds.len()));
+    }
+    if let Some(q) = filter.q.filter(|value| !value.trim().is_empty()) {
+        binds.push(DefinitionBind::Text(format!(
+            "%{}%",
+            escaped_like(q.trim())
+        )));
+        let placeholder = binds.len();
+        sql.push_str(&format!(
+            " AND (p.title ILIKE ${placeholder} ESCAPE '\\' \
+               OR p.description ILIKE ${placeholder} ESCAPE '\\')"
+        ));
+    }
+    match filter.sort {
+        DefinitionSort::TitleAsc => {
+            if let (Some(title_key), Some(public_id)) =
+                (filter.after_title_key, filter.after_public_id)
+            {
+                binds.push(DefinitionBind::Text(title_key.to_owned()));
+                let title_placeholder = binds.len();
+                binds.push(DefinitionBind::Uuid(public_id));
+                let id_placeholder = binds.len();
+                sql.push_str(&format!(
+                    " AND (p.title_key, p.public_id) > (${title_placeholder}, ${id_placeholder})"
+                ));
+            }
+            sql.push_str(" ORDER BY p.title_key ASC, p.public_id ASC");
+        }
+        DefinitionSort::UpdatedDesc => {
+            if let (Some(updated_ms), Some(public_id)) =
+                (filter.after_updated_ms, filter.after_public_id)
+            {
+                binds.push(DefinitionBind::Int(updated_ms));
+                let updated_placeholder = binds.len();
+                binds.push(DefinitionBind::Uuid(public_id));
+                let id_placeholder = binds.len();
+                sql.push_str(&format!(
+                    " AND (((EXTRACT(EPOCH FROM p.updated_at) * 1000)::bigint, p.public_id) \
+                       < (${updated_placeholder}, ${id_placeholder}))"
+                ));
+            }
+            sql.push_str(
+                " ORDER BY (EXTRACT(EPOCH FROM p.updated_at) * 1000)::bigint DESC, \
+                  p.public_id DESC",
+            );
+        }
+    }
+    binds.push(DefinitionBind::Int(i64::from(filter.limit) + 1));
+    sql.push_str(&format!(" LIMIT ${}", binds.len()));
+    let mut query = sqlx::query_as::<_, RawSummaryRow>(sqlx::AssertSqlSafe(sql));
+    for bind in binds {
+        query = match bind {
+            DefinitionBind::Uuid(value) => query.bind(value),
+            DefinitionBind::Text(value) => query.bind(value),
+            DefinitionBind::Bool(value) => query.bind(value),
+            DefinitionBind::Int(value) => query.bind(value),
+        };
+    }
+    let rows = query.fetch_all(pool).await?;
+    let has_more = rows.len() > filter.limit as usize;
+    let items = rows
+        .into_iter()
+        .take(filter.limit as usize)
+        .map(|row| summary_from(row, account))
+        .collect();
+    Ok(DefinitionPage { items, has_more })
+}
+
+enum DefinitionBind {
+    Uuid(Uuid),
+    Text(String),
+    Bool(bool),
+    Int(i64),
+}
+
+/// Fetch definition metadata regardless of lifecycle state.
+///
+/// Visibility and management authority are decided by the caller.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn fetch_definition(
+    pool: &PgPool,
+    account: Uuid,
+    playlist: PublicId<kind::Playlist>,
+) -> Result<Option<PlaylistSummary>, StoreError> {
+    let rows: Vec<RawSummaryRow> = sqlx::query_as::<_, RawSummaryRow>(sqlx::AssertSqlSafe(
+        format!("{SUMMARY_SELECT} WHERE p.public_id = $1 AND p.retired_at IS NULL"),
+    ))
+    .bind(playlist.as_uuid())
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| summary_from(row, account))
+        .next())
+}
+
+/// Invalidate every live saved evaluation of a definition.
+///
+/// Runs in the caller's transaction so the definition write and the invalidation
+/// commit together.
+pub async fn invalidate_definition_evaluations(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    playlist_id: i64,
+    reason: &str,
+) -> Result<u64, StoreError> {
+    let result = sqlx::query(
+        "UPDATE playlist_evaluation SET invalidated_reason = $2 \
+         WHERE playlist_id = $1 AND invalidated_reason IS NULL \
+           AND state IN ('building', 'ready')",
+    )
+    .bind(playlist_id)
+    .bind(reason)
+    .execute(&mut **tx)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+async fn definition_row(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    playlist: PublicId<kind::Playlist>,
+) -> Result<Option<(i64, Uuid, String, String, i64, bool, String, Option<String>)>, StoreError> {
+    sqlx::query_as(
+        "SELECT p.id, a.public_id, p.kind, p.management_scope, p.revision, p.is_active, \
+                p.visibility, p.result_order \
+         FROM playlist p JOIN account a ON a.id = p.account_id \
+         WHERE p.public_id = $1 AND p.retired_at IS NULL FOR UPDATE OF p",
+    )
+    .bind(playlist.as_uuid())
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(StoreError::from)
+}
+
+/// Set the explicit active state of a dynamic definition.
+///
+/// `catalog_allowed` is the caller's live catalog capability; the store still
+/// requires ownership for a personal definition.
+///
+/// # Errors
+/// Returns [`StoreError::RevisionConflict`], [`StoreError::NotFound`] for a
+/// resource the actor may not mutate, or [`StoreError::InvalidInput`].
+pub async fn set_active(
+    pool: &PgPool,
+    account: Uuid,
+    now: Timestamp,
+    playlist: PublicId<kind::Playlist>,
+    revision: i64,
+    is_active: bool,
+    catalog_allowed: bool,
+) -> Result<i64, StoreError> {
+    let mut tx = pool.begin().await?;
+    let Some((id, owner, kind, scope, current, current_active, _, _)) =
+        definition_row(&mut tx, playlist).await?
+    else {
+        return Err(StoreError::NotFound);
+    };
+    if kind != "dynamic" {
+        return Err(StoreError::InvalidInput(
+            "only a dynamic playlist has an active state".to_owned(),
+        ));
+    }
+    if owner != account && !(scope == "catalog" && catalog_allowed) {
+        return Err(StoreError::NotFound);
+    }
+    if current != revision {
+        return Err(revision_conflict("playlist"));
+    }
+    if current_active == is_active {
+        tx.rollback().await?;
+        return Ok(current);
+    }
+    sqlx::query(
+        "UPDATE playlist SET is_active = $2, revision = revision + 1, \
+                updated_at = to_timestamp($3::bigint / 1000.0) \
+         WHERE id = $1 AND revision = $4 AND retired_at IS NULL",
+    )
+    .bind(id)
+    .bind(is_active)
+    .bind(millis(now))
+    .bind(revision)
+    .execute(&mut *tx)
+    .await?;
+    invalidate_definition_evaluations(&mut tx, id, "evaluation_definition_changed").await?;
+    if scope == "catalog" {
+        audit_definition_mutation(
+            &mut tx,
+            account,
+            "dynamic_playlist.set_active",
+            playlist,
+            revision,
+            revision + 1,
+            &["isActive"],
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(revision + 1)
+}
+
+/// Retire a dynamic definition under a revision guard.
+///
+/// # Errors
+/// Returns [`StoreError::RevisionConflict`], [`StoreError::NotFound`] or
+/// [`StoreError::InvalidInput`].
+pub async fn retire_definition(
+    pool: &PgPool,
+    account: Uuid,
+    now: Timestamp,
+    playlist: PublicId<kind::Playlist>,
+    revision: i64,
+    catalog_allowed: bool,
+) -> Result<(), StoreError> {
+    let mut tx = pool.begin().await?;
+    let Some((id, owner, kind, scope, current, _, _, _)) =
+        definition_row(&mut tx, playlist).await?
+    else {
+        return Err(StoreError::NotFound);
+    };
+    if kind != "dynamic" {
+        return Err(StoreError::InvalidInput(
+            "the definition retirement route requires a dynamic playlist".to_owned(),
+        ));
+    }
+    if owner != account && !(scope == "catalog" && catalog_allowed) {
+        return Err(StoreError::NotFound);
+    }
+    if current != revision {
+        return Err(revision_conflict("playlist"));
+    }
+    sqlx::query(
+        "UPDATE playlist SET retired_at = to_timestamp($2::bigint / 1000.0), \
+                revision = revision + 1, updated_at = to_timestamp($2::bigint / 1000.0) \
+         WHERE id = $1 AND revision = $3 AND retired_at IS NULL",
+    )
+    .bind(id)
+    .bind(millis(now))
+    .bind(revision)
+    .execute(&mut *tx)
+    .await?;
+    invalidate_definition_evaluations(&mut tx, id, "evaluation_definition_changed").await?;
+    if scope == "catalog" {
+        audit_definition_mutation(
+            &mut tx,
+            account,
+            "dynamic_playlist.retire",
+            playlist,
+            revision,
+            revision + 1,
+            &["retired"],
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Full replacement of a catalog definition's editable fields.
+///
+/// `is_active` is changed through [`set_active`]; this operation keeps it.
+///
+/// # Errors
+/// Returns [`StoreError::RevisionConflict`], [`StoreError::NotFound`] or
+/// [`StoreError::InvalidInput`].
+#[allow(clippy::too_many_arguments)] // explicit editable definition contract
+pub async fn update_catalog_definition(
+    pool: &PgPool,
+    account: Uuid,
+    now: Timestamp,
+    playlist: PublicId<kind::Playlist>,
+    revision: i64,
+    title: &str,
+    description: Option<&str>,
+    visibility: Visibility,
+    mql_query: &str,
+    result_policy: ResultPolicy,
+) -> Result<PlaylistSummary, StoreError> {
+    validate_title(title)?;
+    if description.is_some_and(|value| value.chars().count() > 2_000) {
+        return Err(StoreError::InvalidInput(
+            "description must be at most 2000 characters".to_owned(),
+        ));
+    }
+    if mql_query.trim().is_empty() {
+        return Err(StoreError::InvalidInput(
+            "a dynamic playlist requires an MQL query".to_owned(),
+        ));
+    }
+    let mut tx = pool.begin().await?;
+    let Some((id, _, kind, scope, current, _, _, _)) = definition_row(&mut tx, playlist).await?
+    else {
+        return Err(StoreError::NotFound);
+    };
+    if kind != "dynamic" || scope != "catalog" {
+        return Err(StoreError::NotFound);
+    }
+    if current != revision {
+        return Err(revision_conflict("playlist"));
+    }
+    sqlx::query(
+        "UPDATE playlist SET title = $2, title_key = $3, description = $4, \
+                visibility = $5, mql_query = $6, mql_version = 'mql/1', \
+                result_order = $7, result_max_tracks = $8, revision = revision + 1, \
+                updated_at = to_timestamp($9::bigint / 1000.0) \
+         WHERE id = $1 AND revision = $10 AND retired_at IS NULL",
+    )
+    .bind(id)
+    .bind(title.trim())
+    .bind(title_key(title))
+    .bind(description)
+    .bind(visibility.as_str())
+    .bind(mql_query)
+    .bind(result_policy.order.as_str())
+    .bind(result_policy.max_tracks)
+    .bind(millis(now))
+    .bind(revision)
+    .execute(&mut *tx)
+    .await?;
+    invalidate_definition_evaluations(&mut tx, id, "evaluation_definition_changed").await?;
+    audit_definition_mutation(
+        &mut tx,
+        account,
+        "dynamic_playlist.update",
+        playlist,
+        revision,
+        revision + 1,
+        &[
+            "title",
+            "description",
+            "visibility",
+            "mqlQuery",
+            "resultPolicy",
+        ],
+    )
+    .await?;
+    tx.commit().await?;
+    fetch_definition(pool, account, playlist)
+        .await?
+        .ok_or(StoreError::NotFound)
+}
+
+/// Append one operations-audit row inside the caller's transaction.
+///
+/// The detail is a bounded set of changed field names; it never contains query
+/// text, imported documents, ratings or result Track ids.
+pub async fn audit_definition_mutation(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    account: Uuid,
+    action: &str,
+    playlist: PublicId<kind::Playlist>,
+    before_revision: i64,
+    after_revision: i64,
+    changed_fields: &[&str],
+) -> Result<(), StoreError> {
+    let detail = format!(
+        "beforeRevision={before_revision} afterRevision={after_revision} changed={}",
+        changed_fields.join(",")
+    );
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) \
+         VALUES ((SELECT public_id::text FROM account WHERE public_id = $1::uuid), $2, $3, $4)",
+    )
+    .bind(account)
+    .bind(action)
+    .bind(playlist.to_hyphenated())
+    .bind(detail)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Audit a successful catalog definition creation.
+///
+/// # Errors
+/// Returns [`StoreError`] when the audit row cannot be written.
+pub async fn audit_definition_create(
+    pool: &PgPool,
+    account: Uuid,
+    playlist: PublicId<kind::Playlist>,
+    revision: i64,
+    changed_fields: &[&str],
+) -> Result<(), StoreError> {
+    let detail = format!(
+        "beforeRevision=0 afterRevision={revision} changed={}",
+        changed_fields.join(",")
+    );
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) \
+         VALUES ((SELECT public_id::text FROM account WHERE public_id = $1::uuid), \
+                 'dynamic_playlist.create', $2, $3)",
+    )
+    .bind(account)
+    .bind(playlist.to_hyphenated())
+    .bind(detail)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Resolve a playlist public id to its internal key, including retired rows.
+///
+/// # Errors
+/// Returns [`StoreError::Database`] for database failure.
+pub async fn internal_id(
+    pool: &sqlx::PgPool,
+    playlist: PublicId<kind::Playlist>,
+) -> Result<Option<i64>, StoreError> {
+    let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM playlist WHERE public_id = $1")
+        .bind(playlist.as_uuid())
+        .fetch_optional(pool)
+        .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+/// Fetch a definition summary by internal playlist key.
+///
+/// # Errors
+/// Returns [`StoreError::Database`] for database failure.
+pub async fn fetch_definition_by_key(
+    pool: &PgPool,
+    account: Uuid,
+    playlist_id: i64,
+) -> Result<Option<PlaylistSummary>, StoreError> {
+    let rows: Vec<RawSummaryRow> = sqlx::query_as::<_, RawSummaryRow>(sqlx::AssertSqlSafe(
+        format!("{SUMMARY_SELECT} WHERE p.id = $1"),
+    ))
+    .bind(playlist_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| summary_from(row, account))
+        .next())
 }

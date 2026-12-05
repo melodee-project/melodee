@@ -55,6 +55,33 @@ def scope_for(path: str, method: str):
         "/api/v1/admin/editing", "/api/v1/admin/legacy/", "/api/v1/admin/quality/",
     )):
         return "catalog.admin.read" if method == "GET" else "catalog.admin.write"
+    if path == "/api/v1/admin/dynamic-playlists" or path.startswith(
+        "/api/v1/admin/dynamic-playlists/"
+    ):
+        # Draft preview and the admin definition read are semantic reads; import
+        # preview prepares an import and therefore needs the write scope.
+        read = method == "GET" or (
+            method == "POST" and path == "/api/v1/admin/dynamic-playlists/preview"
+        )
+        return "catalog.admin.read" if read else "catalog.admin.write"
+    if path == "/api/v1/playlists/preview" or (
+        path.startswith("/api/v1/playlists/") and path.endswith("/evaluations")
+    ):
+        return "listener.read" if method == "POST" else None
+    if path.startswith("/api/v1/playlist-evaluations/"):
+        return "listener.read" if method in ("GET", "DELETE") else None
+    if path == "/api/v1/playlists/definitions":
+        return "listener.read" if method == "GET" else (
+            "listener.write" if method == "POST" else None
+        )
+    if path == "/api/v1/playlists/definition-imports/preview" or path.startswith(
+        "/api/v1/playlists/definition-imports/"
+    ):
+        return "listener.write" if method == "POST" else None
+    if path == "/api/v1/listener/community-sharing":
+        return "listener.read" if method == "GET" else (
+            "listener.write" if method == "PUT" else None
+        )
     # Listener-owned state uses the dedicated listener scopes so a device
     # credential never needs an administrative scope for its own playlists,
     # history, notifications, shares or user-state import/export.

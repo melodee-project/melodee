@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — dynamic playlist CLI parity (DP-08)
+
+- Added dynamic-definition CLI parity: `--scope personal|catalog`,
+  `--order`, `--max-tracks` and `--active` on create; catalog definition update;
+  `playlist activate`/`deactivate`; metadata list/show filters; server-owned
+  draft and saved preview; `melodee-dynamic-playlist/1` definition export;
+  evaluated `melodee-playlist-snapshot/1` export (replacing the previous
+  snapshot-as-definition alias); plan-based definition import; snapshot import
+  through the user-state reconciliation workflow; and current-account
+  `listener community-sharing show|set`.
+- Historical `melodee-playlist/1` static/concert create/update/import/export
+  request shapes, flags and exit codes are preserved. Dynamic definition and
+  snapshot outputs are atomic private `0600` files. The generated operation
+  catalog now classifies the new personal and administrative route scopes.
+
 ## Unreleased — compatibility/CLI remediation (2026-12-02)
 
 - Re-pinned the vendored contract to the current consolidated `1.0.1` artifact

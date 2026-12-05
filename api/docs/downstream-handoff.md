@@ -302,3 +302,29 @@ Before declaring the integration complete:
   notifications, compatibility adapters and deployment candidate.
 * `1.8.0` → `1.0.0`: release-baseline reset with no functional wire-contract
   change; the first supported baseline.
+
+## 10. Dynamic playlist consumer handoff (contract `1.2.0` candidate)
+
+Authoritative artifact SHA-256: `67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af`.
+
+Android/MeloAmp are independent repositories and were not modified. A client that
+adopts the dynamic playlist feature must:
+
+* use `listDynamicPlaylistDefinitions`/`getPlaylistMetadata` before evaluation and
+  render server `permissions` rather than inferring authority;
+* create definitions with an `Idempotency-Key` generated once per attempt and
+  retry the same key after a lost response; never enable scope editing after
+  creation (copy creates a new identity);
+* begin at most one explicit evaluation, keep `evaluationId` for Next/Previous,
+  send explicit desired state for activation, and treat
+  `evaluation_definition_changed`, `evaluation_privacy_changed`,
+  `evaluation_catalog_changed` and `evaluation_expired` as refresh-required;
+* label random-order refresh as a new shuffle rather than silently reshuffling;
+* keep definition export (`melodee-dynamic-playlist/1`) distinct from a complete
+  `melodee-playlist-snapshot/1` export of the caller's own session;
+* manage community rating-sharing only through the current-account
+  `/api/v1/listener/community-sharing` resource and always show that opting in
+  contributes rating existence, not identity, value or count.
+
+Retained-device and real-corpus qualification remain pending; this section is
+contract guidance, not evidence that those clients were adapted.

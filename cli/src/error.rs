@@ -34,6 +34,12 @@ impl CliError {
     pub fn input(message: impl Into<String>) -> Self {
         Self::new("INVALID_INPUT", 4, message)
     }
+    /// A command-line usage error that mirrors clap's exit status for required
+    /// flags that became conditionally required when the new import formats
+    /// were added. Existing scripts still see exit 2.
+    pub fn usage(message: impl Into<String>) -> Self {
+        Self::new("USAGE_ERROR", 2, message)
+    }
     pub fn io(message: impl Into<String>) -> Self {
         Self::new("IO_ERROR", 5, message)
     }

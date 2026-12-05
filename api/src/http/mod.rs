@@ -18,6 +18,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::HeaderValue;
 use axum::middleware;
+use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
 use melodee_domain::public_id::{PublicId, kind};
@@ -217,6 +218,37 @@ pub async fn request_log(
     response
 }
 
+/// Mark playlist evaluation and export responses private and non-cacheable.
+///
+/// The rule is independent of handler success/failure and of the authorization
+/// outcome, so a cached protected result cannot outlive a revocation.
+async fn playlist_private_cache(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    let sensitive = path.starts_with("/api/v1/playlist-evaluations/")
+        || path == "/api/v1/playlists/preview"
+        || path == "/api/v1/playlists/definitions"
+        || path.starts_with("/api/v1/playlists/definition-imports/")
+        || path.starts_with("/api/v1/admin/dynamic-playlists")
+        || (path.starts_with("/api/v1/playlists/")
+            && (path.ends_with("/evaluations")
+                || path.ends_with("/definition")
+                || path.ends_with("/metadata")
+                || path.ends_with("/active")
+                || path.ends_with("/snapshot")));
+    let mut response = next.run(request).await;
+    if sensitive {
+        response.headers_mut().insert(
+            axum::http::header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+        response.headers_mut().insert(
+            axum::http::header::PRAGMA,
+            HeaderValue::from_static("no-cache"),
+        );
+    }
+    response
+}
+
 /// Build the application router with explicit state.
 pub fn router_with_state(state: AppState) -> Router {
     let mut router = Router::new()
@@ -229,7 +261,8 @@ pub fn router_with_state(state: AppState) -> Router {
                 state.clone(),
                 api::require_auth,
             ))
-            .layer(middleware::from_fn(api::request_id));
+            .layer(middleware::from_fn(api::request_id))
+            .layer(middleware::from_fn(playlist_private_cache));
         router = router.merge(api_routes);
     }
     router
