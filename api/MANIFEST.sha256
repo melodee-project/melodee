@@ -44,9 +44,9 @@ c2295b577fea33771d9d154b29b8b1f14796e9fad3c0b5d4f318960c50143bbf  design/evidenc
 a5fec3d6796f4b384631e0257a9883ae9fd23c64917c542591ba11b395105afb  design/evidence/requirement-coverage.json
 19da837056d39e2bf4fb1102c75862fa386315000cf510c34af6a856139d7c0e  docs/README.md
 ec1326f75f2636e8309eb420941f2456114d797caf640250aa2557cc8c271823  ../design/adr/0005-dynamic-playlist-management.md
-39c9664b30b8f78916a06cf03a88c30d71a94cac3462e0c47f528dad14492c9c  ../design/adr/README.md
+8e9178dcff52529fd19262989dba00c22e4e2171a9063a382b1d163e6bc3c8f3  ../design/adr/README.md
 3e5c2b27f89cd76e65295b04965aa01fe1b78a6aa4614126c18cfae7364e5266  ../design/adr/api/0014-dynamic-playlist-definitions-and-authority.md
 614442183661ba57d219d7d4802971c6417f0aaf5d821f19f880a5106d9e4182  ../design/adr/api/0015-bounded-dynamic-playlist-evaluations.md
 7e23a583c8437250cd4b17ae7781bcbbd0daca258bdabbf94ae6b4134800ec02  ../design/adr/api/0016-community-rating-membership.md
 5d01d8bf1b49908aa4ac7dce0d5c30e647a5580dfdc7ae924126662964be89fe  ../design/adr/api/0017-dynamic-playlist-interchange.md
-d645f542055e4d8b561600b1e7c5d42e3c64c5484716456c190de55d96d305a2  ../design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md
+fb1f0d4dffd1682e93480352f8ba01e0aa812afc89290c0531c40b76ab5f8995  ../design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md

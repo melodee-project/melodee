@@ -27,6 +27,147 @@ automated verification and real-world qualification separately in section 15.
 Never change a phase to VERIFIED from a code inspection, mock-only screenshot
 or an earlier phase's passing gate.
 
+## Coding agent start prompt
+
+Copy the following block into the coding agent's implementation assignment.
+Adding this prompt to the document does not start implementation or accept
+Proposed ADRs. The executing agent must use the owner's actual acceptance
+record and existing authorization; it must not invent either.
+
+~~~text
+Implement the complete Dynamic Playlist feature in:
+
+  /home/steven/src/melodee-project/melodee
+
+Use this document as the implementation specification and progress ledger:
+
+  design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md
+
+Your assignment covers ALL phases DP-00 through DP-09, including the API,
+Admin UI, CLI, OpenSubsonic/Jellyfin adapters, contract generation, migrations,
+tests, documentation, operational bounds and integrated acceptance. Execute
+the documented design. Do not substitute another planning exercise, stop
+after the backend/editor, or leave later phases as an unspecified follow-up.
+
+START AND RESUME
+
+1. Read the entire implementation plan before editing. Read root/component
+   AGENTS.md instructions, applicable design/adr indices and governing ADRs,
+   api/design/DECISIONS.md, acceptance criteria and current implementation
+   status. Inspect Git status, actual source/tests/contracts and existing
+   evidence. Preserve unrelated edits; never reset the working tree.
+2. Resolve DP-00 from the owner's actual instructions. If the owner already
+   accepted the exact proposed decisions, use that authorization and record
+   its provenance without requesting it again. Do not accept Proposed ADRs
+   on the owner's behalf or infer acceptance from this generated prompt.
+   If acceptance is genuinely missing, identify the specific dependency and
+   continue independently authorized preparation where possible.
+3. Reconcile the top phase map and section 15 ledger against implementation
+   and evidence. Resume the first eligible unverified phase. Do not reset
+   completed work or trust a VERIFIED label whose required evidence is
+   absent, stale or contradicted by source.
+4. Reproduce the baseline blockers in section 14.1 rather than assuming they
+   remain. This implementation assignment includes the minimal, separately
+   documented baseline repairs necessary to pass its required gates,
+   including those listed Auth UI/CLI inconsistencies if still present.
+   Preserve contract authority, security policy and meaningful assertions;
+   never change generated bindings or weaken checks merely to obtain green.
+
+EXECUTION LOOP — REPEAT UNTIL ALL REQUIRED PHASES ARE VERIFIED
+
+5. Select the next phase by its declared dependencies. Mark it IN PROGRESS
+   in both the top phase map and section 15. State the scope briefly, then
+   implement its complete packet using the fixed decisions, file ownership,
+   request shapes, defaults, algorithms and privacy/authorization rules.
+6. Implement and run the phase's mandatory section 12 tests, including unit,
+   transaction/concurrency, contract, security, browser, protocol and CLI
+   coverage as applicable. Use the exact synthetic memberships/conversions
+   in sections 2, 7 and 10. Register new required suites in the real gate.
+   Do not substitute mocks for required API-backed browser/protocol evidence.
+7. Inspect and exercise the result, resolve defects and obtain any review
+   required by the governing specification. Complete negative/error/retry/
+   rollback/revocation paths, not only the successful demonstration.
+8. Update affected contracts and regenerate all consumers together through
+   the authoritative workflow. Prove repeated generation is deterministic.
+   Update documentation, changelogs, maintained manifests, acceptance
+   mapping, phase evidence and product/component status in the same packet.
+9. Run the complete applicable component/root gates and all packet-specific
+   acceptance checks against the final candidate. The root Admin UI
+   --skip-e2e result is not complete browser evidence: run the full required
+   Admin UI gate and real disposable browser/HTTPS scenarios explicitly.
+   Run DP-09 performance, resource and contention checks as specified.
+10. Only mark a phase VERIFIED when its whole scope exists, its mandatory
+    tests and exit criteria pass, and the required full gates pass. Record
+    implementation, automated verification and qualification separately.
+    Code present but checks pending is IMPLEMENTED, not phase completion.
+    A failed/omitted/ignored mandatory check is not a pass.
+11. Keep both status tables synchronized. For every completed phase record
+    the actual scope, governing ADRs, changed files, covered test IDs,
+    evidence locations, commands, exit codes, literal verdicts, counts,
+    warnings/gaps and next phase. A status/evidence edit after a gate
+    invalidates that candidate's verdict; rerun the affected full gate
+    before claiming completion. Keep final raw verdicts outside tracked
+    files to avoid a repeated evidence-edit cycle.
+12. Continue directly into the next eligible phase. Do not stop to ask for
+    routine permission already granted by this assignment, save work for an
+    optional later pass, or request approval after each normal phase.
+
+NON-NEGOTIABLE COMPLETENESS AND BOUNDARIES
+
+- Deliver all documented Admin UI actions through real navigation: create,
+  edit, validate/preview, duplicate, delete/retire, activate/deactivate,
+  import with review/apply, definition export, full evaluated snapshot
+  export, artwork management and current-account rating-sharing controls.
+- Preserve canonical Track identity, requesting-listener scope, personal/
+  catalog authority, consent withdrawal, stable shuffle/pagination, total
+  result caps, import idempotency and separate definition/snapshot meaning.
+  No placeholders, disabled unfinished actions, empty protocol substitutes,
+  first-page-only exports or undocumented semantic shortcuts.
+- Preserve existing working behavior and the documented compatibility path.
+  Do not redesign accepted choices, silently amend ADRs or reduce acceptance
+  scope. A genuine design contradiction needs a precise recorded amendment
+  or dependency; continue unaffected eligible work without bypassing it.
+- Use unique disposable databases, storage, project names, ports and
+  synthetic media. Do not touch the owner's NAS/library, production system,
+  existing development volumes or private exports. Never store binary
+  objects in PostgreSQL or put credentials/private payloads in artifacts.
+- Keep AuthBoundary, HTTPS, origin/CSRF enforcement and server authorization.
+  Use the API-owned MQL evaluator and authoritative OpenAPI artifact; never
+  hand-edit vendored/generated bindings or add direct client database/media
+  access. Do not modify the independent C#, Android or MeloAmp repositories.
+- Missing real devices/corpus/provider access blocks that qualification,
+  not synthetic implementation or automated verification. Complete every
+  independently verifiable requirement and state external limits precisely.
+- Do not suppress failures, vulnerabilities, warnings or skipped checks.
+  No commit, push, release/tag, package/image publication, deployment,
+  GitHub setting change or real-data import is authorized by this prompt.
+
+BLOCKERS, CONTINUITY AND FINAL HANDOFF
+
+If a hard dependency prevents progress, record its exact failing command or
+missing owner decision, affected phases/tests, evidence, owning repair and
+resume action. Mark only affected work BLOCKED. Do not treat difficulty,
+an inconvenient test or missing production qualification as a reason to
+abandon eligible implementation. Ask only for genuinely missing authority or
+information, naming the instruction that requires it.
+
+If the session must end before completion, leave a truthful checkpoint in
+the plan: last verified phase, current files/work, tests run and remaining,
+unresolved defects, exact next command/action and qualification limits.
+Resume from that checkpoint in later turns; do not claim all work is done.
+
+Your final completion report must account for every phase DP-00–DP-09 and
+every applicable exit criterion/test ID. Summarize delivered API/UI/CLI/
+protocol behavior, actual verification/gate results, warnings and remaining
+external qualification. Call implementation complete only after all required
+functionality and DP-09 acceptance are proven. Otherwise state the precise
+unfinished scope and blocker. Do not end with an offer to implement the
+remaining requested phases: continue doing the authorized work.
+
+Begin by reading the plan and current repository, reconciling DP-00 and
+baseline gates, then execute the first eligible implementation phase.
+~~~
+
 ## 1. Purpose and agent execution contract
 
 Implement MQL-backed Dynamic Playlists with complete browser management and
