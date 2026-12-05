@@ -67,7 +67,7 @@ The durable ledger for the completion goal is
 | ADM-02 asset inventory | VERIFIED synthetic | `GET /admin/storage/assets`; 40K/150K/600K p95 measured, safe-path tests |
 | ADM-03 review detail | VERIFIED synthetic | `GET /admin/reviews/{id}`, evidence/prior decisions, bounded inferred catalog text matches, stale-resolution test |
 | ADM-04 admin reconciliation | VERIFIED contract | 68 operations; job/asset/review/notification and inbound browse capabilities |
-| AUTH-01/02 refresh | VERIFIED implementation; independent review open | ADR 0008, `/auth/refresh`, rotation/replay/expiry/concurrency tests |
+| AUTH-01/02 refresh | VERIFIED implementation; independent review open | ADR 0011, `/auth/refresh`, rotation/replay/expiry/concurrency tests |
 | AUTH-03 continuity | PARTIAL | disposable expiry/refresh/stream test; physical devices open |
 | RES-01 subprocess bounds | VERIFIED | `src/subprocess.rs`, six deterministic fixtures, all paths converted |
 | SRCH-01/02 | VERIFIED synthetic | trigram + C-collation prefix indexes, 40K/150K/600K measurements |

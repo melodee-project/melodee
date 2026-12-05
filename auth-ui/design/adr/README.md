@@ -1,8 +1,13 @@
 # Auth UI architecture decisions
 
 These records implement or propose local consequences of the API's accepted ADRs
-0004/0009/0010; they do not supersede them. Owner review is required for proposed
+0004/0009/0010/0011; they do not supersede them. Owner review is required for proposed
 choices.
+
+Record creation, routing, numbering and the status vocabulary are governed by the
+root [distribution ADR rules](../../../design/adr/README.md) and the root
+`AGENTS.md`. Use the next free number in this directory and update this index in
+the same change that adds or retires a record.
 
 | ADR | Decision | State |
 |---|---|---|

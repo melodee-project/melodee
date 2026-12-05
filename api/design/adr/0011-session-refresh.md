@@ -1,6 +1,12 @@
-# ADR 0008 — Session refresh for long-lived playback
+# ADR 0011 — Session refresh for long-lived playback
 
 **Status:** Accepted for implementation; independent security review pending.
+**Refines:** [ADR 0009](0009-browser-session-boundary.md) (browser session boundary).
+
+> Numbering note: this record was originally filed as a second "ADR 0008",
+> colliding with [ADR 0008 — Statistics and reporting](0008-reporting-by-design.md).
+> It is renumbered 0011. References to "ADR 0008" in pre-renumbering evidence
+> snapshots that concern session refresh mean this record.
 
 ## Decision
 

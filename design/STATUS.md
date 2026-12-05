@@ -1,5 +1,24 @@
 # Status
 
+## ADR governance and numbering (2026-12-04)
+
+- The root `AGENTS.md` now defines when an ADR is required, where it is
+  recorded (root `design/adr/` for distribution-level decisions, the owning
+  component's `design/adr/` for component-internal ones), the numbering rule
+  and the `Proposed`/`Accepted`/`Superseded` status vocabulary. All four
+  component `AGENTS.md` files require reading the governing ADR indices before
+  implementing and naming them in the work report.
+- Added the missing root [adr/README.md](adr/README.md) index; it records that
+  ADR 0002 (same-origin edge and storage layout) is the only open proposed
+  record and needs an explicit owner decision, and clarifies that ADR 0004's
+  2026-08-10 acceptance date predates the 2026-12-01 consolidation.
+- Fixed the `api/design/adr/` numbering collision: the session-refresh record
+  was a duplicate "ADR 0008" and is now
+  [ADR 0011](../api/design/adr/0011-session-refresh.md), indexed in the API
+  ADR README; `IMPLEMENTATION-STATUS.md` cites the new number. Historical
+  evidence files keep their original wording.
+- Documentation-only change; no API behaviour, contract or migration impact.
+
 ## Troubleshooting logging (2026-12-04)
 
 - Requests carry a validated or minted `x-request-id` and a `http_request` span;

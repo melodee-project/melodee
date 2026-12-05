@@ -1,6 +1,10 @@
 # ADR 0004 — Automatic ingestion from reserved inbound drop directories
 
-Status: accepted, 2026-08-10.
+Status: accepted, 2026-08-10. The acceptance date predates the 2026-12-01
+consolidation recorded in [ADR 0003](0003-single-repository-consolidation.md);
+this record was committed to the consolidated repository with the feature
+implementation on 2026-12-03. The original decision date is preserved as
+recorded; see `design/STATUS.md`.
 
 ## Context
 

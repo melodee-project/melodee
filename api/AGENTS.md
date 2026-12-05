@@ -1,6 +1,6 @@
 # Melodee contributor and coding agent instructions
 
-Read [the design baseline](README.md), [decisions](design/DECISIONS.md), and the relevant architecture document before implementing changes. Preserve the current user's instructions. This file governs implementation and verification of the API component in `api/` of the consolidated `melodee-project/melodee` repository; it does not grant permission to commit, push, publish, deploy, or modify other components or production systems.
+Read [the design baseline](README.md), [decisions](design/DECISIONS.md), the [ADR index](design/adr/README.md), the root [distribution ADR index](../design/adr/README.md), and the relevant architecture document before implementing changes. Name the governing ADRs in the work report for any change that touches a governed area. Preserve the current user's instructions. This file governs implementation and verification of the API component in `api/` of the consolidated `melodee-project/melodee` repository; it does not grant permission to commit, push, publish, deploy, or modify other components or production systems.
 
 **Before any commit or reporting any work as complete, run `python3 scripts/do-prechecks.py` and quote its actual verdict.** Work is not done until the complete, unfiltered gate exits 0 with zero failures and all checks required by the change have passed — see [Definition of done](#definition-of-done--the-pre-commit-gate). A fast or filtered pass is not completion evidence.
 
@@ -320,8 +320,13 @@ without new changes. Never place a 600,000-Track load test inside the default
 unit-test command. See [acceptance](design/ACCEPTANCE.md) and
 [implementation](design/IMPLEMENTATION.md).
 
-Use `design/` for engineering decisions and plans. Use `docs/` for accurate
-instructions for working features. Proposed command examples must remain labelled
+Use `design/` for engineering decisions and plans. API-internal decisions that
+meet the root `AGENTS.md` ADR criteria (architectural boundaries,
+contract-affecting or versioning choices, supersessions, direction changes) are
+recorded as the next free number in `design/adr/` and indexed in its `README.md`
+in the same change; distribution-level decisions go to the root
+`design/adr/` instead. Never duplicate or silently renumber a record number.
+Use `docs/` for accurate instructions for working features. Proposed command examples must remain labelled
 until implemented and verified.
 
 Maintain `MANIFEST.sha256` according to the repository's existing manifest

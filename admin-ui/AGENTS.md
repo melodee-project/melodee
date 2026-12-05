@@ -12,6 +12,13 @@
 - Read the current source, tests, design kit and `docs/authentication.md` before
   changing the authentication path. Preserve owner edits; do not commit, push,
   publish or deploy unless explicitly requested.
+- Read the root [distribution ADR index](../design/adr/README.md), the upstream
+  [API ADR index](../api/design/adr/README.md) and the
+  [Auth UI ADR index](../auth-ui/design/adr/README.md) before implementing.
+  This component keeps no ADR directory of its own: a distribution-level
+  decision it uncovers is recorded in the root `design/adr/` as the next free
+  number per the root `AGENTS.md` rules, and API-behaviour decisions are routed
+  to the API component.
 
 ## Non-negotiable authentication entry
 

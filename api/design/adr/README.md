@@ -1,6 +1,8 @@
 # Architecture decision records
 
-These records preserve rationale for the major accepted decisions. They summarize the governing choices rather than duplicating the detailed specifications. Records 0001–0006 establish the accepted direction of baseline 0.1.0 dated November 28, 2026; records 0007–0008 extend it in 0.2.0 dated November 29, 2026; records 0009–0010 record post-baseline authentication and release-versioning decisions. Their implementation mechanics are subject to the named validation gates.
+These records preserve rationale for the major accepted decisions. They summarize the governing choices rather than duplicating the detailed specifications. Records 0001–0006 establish the accepted direction of baseline 0.1.0 dated November 28, 2026; records 0007–0008 extend it in 0.2.0 dated November 29, 2026; records 0009–0011 record post-baseline authentication, release-versioning and session-refresh decisions. Their implementation mechanics are subject to the named validation gates.
+
+Record creation, routing, numbering and the status vocabulary are governed by the root [architecture decision records rules](../../../design/adr/README.md) and the root `AGENTS.md`. Child and component records refine upstream records; they never silently supersede them. A record originally filed as a second "ADR 0008" for session refresh was renumbered to 0011; pre-renumbering evidence that cites "ADR 0008" for session refresh means ADR 0011.
 
 | Record | Subject | Decision register |
 |---|---|---|
@@ -14,3 +16,4 @@ These records preserve rationale for the major accepted decisions. They summariz
 | [0008](0008-reporting-by-design.md) | Reportable facts, statistics, metrics and retention | D35–D37 |
 | [0009](0009-browser-session-boundary.md) | Browser cookie sessions and native bearer sessions | D14, D24 |
 | [0010](0010-ecosystem-versioning.md) | API Semantic Versioning baseline 1.0.0 and application Calendar Versioning | D38 |
+| [0011](0011-session-refresh.md) | Session refresh windows, rotation and replay detection for long-lived playback | Refines D14, D24 |

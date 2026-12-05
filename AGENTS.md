@@ -103,6 +103,11 @@ Component gates can be run directly: `make -C api prechecks`,
 
 - Inspect real source, tests, contracts and status before changing anything. Do
   not assume a documented state matches the tree.
+- Before implementing any change, read the architecture decision records that
+  govern it: the root `design/adr/` index, the affected component's
+  `design/adr/` index and `api/design/DECISIONS.md`. Never implement against a
+  decision an existing record supersedes or amends, and name the governing
+  records in the work report.
 - Preserve working functionality. Report completed scope, changed files,
   commands, literal results, remaining defects and next steps. Do not claim a
   test passed if it did not run.
@@ -120,10 +125,54 @@ Component gates can be run directly: `make -C api prechecks`,
 - Do not publish packages, push images, change GitHub settings, Pages, DNS or
   the custom domain, or create releases/tags unless the owner explicitly asks.
 
+## Architecture decision records
+
+ADRs are mandatory, not optional documentation. Every ADR directory
+(`design/adr/`, `api/design/adr/`, `cli/design/adr/`, `auth-ui/design/adr/`)
+maintains a `README.md` index that must be updated in the same change that adds
+or retires a record.
+
+**Read before developing.** Before starting any implementation, read the
+applicable ADR indices and records plus `api/design/DECISIONS.md`. If a change
+touches a governed area (catalog identity, storage, auth, sessions, contracts,
+versioning, ingestion, reporting), the governing records are part of the design
+input, and the work report must reference them.
+
+**Create an ADR when** the work:
+
+- establishes or alters an architectural boundary, a contract-affecting or
+  versioning choice, or a storage, security or operations posture with lasting
+  consequences;
+- supersedes, amends or refines an existing record;
+- changes direction on an accepted decision, including an owner-directed
+  change.
+
+Routine technical choices inside an accepted design (naming, refactors,
+library-internal mechanics) do not require an ADR; they belong in code and the
+component changelog.
+
+**Routing.** Distribution-level decisions are recorded in the root
+`design/adr/`. A component's internal decisions are recorded in that
+component's `design/adr/`. Child records refine upstream records and never
+supersede them; supersession happens in the directory that owns the upstream
+record, with an explicit link. `admin-ui/` keeps no ADR directory of its own;
+its distribution-level decisions go to the root `design/adr/`.
+
+**Numbering and shape.** Use the next free number in the directory; never
+duplicate or silently renumber a record. Every record opens with
+`# ADR NNNN — Title` and a `Status:` line whose leading state is exactly one
+of `Proposed`, `Accepted` or `Superseded` (with date, and
+`Supersedes:`/`Amends:`/`Refines:` links when applicable), followed by
+`Context` and `Decision` sections. Only the owner accepts a decision; an agent
+may file a record as `Proposed` and must not mark one `Accepted` on the owner's
+behalf.
+
 ## Documentation
 
-- `docs/` is user-facing; `design/` is engineering design, ADRs and evidence;
-  `website/` is presentation and publication built from repository-local inputs.
+- `docs/` is user-facing; `design/` is engineering design, ADRs (see
+  [Architecture decision records](#architecture-decision-records)) and
+  evidence; `website/` is presentation and publication built from
+  repository-local inputs.
 - Component `docs/` and `design/` directories stay inside their component.
   `website/components/content/` is generated from component documentation by
   `website/scripts/import-components.mjs`; never hand-edit it.

@@ -113,6 +113,22 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
 - Documentation: the operations runbook and API deployment/development guides
   list the fields and example commands for joining request, job and ingest logs.
 
+### ADR governance and numbering (2026-12-04)
+
+- Renumbered the session-refresh decision record from a duplicate "ADR 0008"
+  to [ADR 0011](design/adr/0011-session-refresh.md); ADR 0008 remains
+  Statistics and reporting captured at the source. The record content is
+  unchanged; `design/IMPLEMENTATION-STATUS.md` now cites ADR 0011. Pre-
+  renumbering evidence snapshots that cite "ADR 0008" for session refresh mean
+  ADR 0011; historical evidence files are preserved unmodified.
+- Extended the ADR index with ADR 0011 and published the shared ADR rules:
+  creation triggers, directory routing, next-free-number numbering and the
+  `Proposed`/`Accepted`/`Superseded` status vocabulary are defined in the root
+  `AGENTS.md` and the root [distribution ADR index](../design/adr/README.md).
+  Component `AGENTS.md` files now require reading the governing ADR indices
+  before implementing and recording qualifying decisions in the same change.
+  No API wire behaviour changed.
+
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED
 
 ### Independent-review remediation (2026-12-02)
