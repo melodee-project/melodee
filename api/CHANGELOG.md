@@ -127,6 +127,15 @@ supported public API releases. Release policy: [ADR 0010](design/adr/0010-ecosys
   `AGENTS.md` and the root [distribution ADR index](../design/adr/README.md).
   Component `AGENTS.md` files now require reading the governing ADR indices
   before implementing and recording qualifying decisions in the same change.
+- Added two as-built (reconstructed) records pinning implemented behaviour
+  against drift: [ADR 0012](design/adr/0012-ingestion-pipeline-as-built.md)
+  (ingestion stages, job fencing, source bounds, auto-ingest consumption)
+  and [ADR 0013](design/adr/0013-mql-engine-as-built.md) (MQL grammar, bounds,
+  field registry, server-owned account injection, keyset cursors). Both cite
+  source, tests, commits and design documents, mark inferred rationale as
+  inference, and remain `Proposed` pending owner confirmation. The root
+  `AGENTS.md` now also defines the as-built convention and an
+  amend-on-contact obligation for undocumented load-bearing areas.
   No API wire behaviour changed.
 
 ## 1.0.1 — independent-review remediation candidate — NOT PUBLISHED

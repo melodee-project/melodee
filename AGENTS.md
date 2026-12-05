@@ -167,6 +167,20 @@ of `Proposed`, `Accepted` or `Superseded` (with date, and
 may file a record as `Proposed` and must not mark one `Accepted` on the owner's
 behalf.
 
+**As-built and reconstructed records.** When the original rationale for an
+established decision is not on record, do not invent it. Document the current
+implementation instead, labeled `As-built (reconstructed)`: cite the evidence
+relied on (source paths, tests, commits, changelog and design documents), mark
+any inferred rationale explicitly as inference, and never present inference as
+owner intent. Such records stay `Proposed` until the owner confirms the
+description is accurate.
+
+**Amend-on-contact.** Work that touches a load-bearing area with no governing
+record must record what its investigation established, in the same change: an
+as-built record when the original decision rationale is not on record, or a
+`design/DECISIONS.md` entry for API decisions when the choice itself is still
+open. Do not silently rely on, or silently change, undocumented behaviour.
+
 ## Documentation
 
 - `docs/` is user-facing; `design/` is engineering design, ADRs (see

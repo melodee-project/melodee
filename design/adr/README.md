@@ -50,3 +50,9 @@ records") and are restated below.
   and `Decision` sections; `Consequences`, `Rationale` or security notes are
   optional. Update this index in the same change that adds or retires a
   record.
+- **As-built records.** Where the original rationale is not on record, document
+  the implementation as `As-built (reconstructed)`: cite the evidence relied
+  on, mark inferred rationale as inference, never present it as owner intent,
+  and keep the record `Proposed` until the owner confirms the description. The
+  root `AGENTS.md` also obliges work touching an undocumented load-bearing
+  area to record its findings in the same change (amend-on-contact).

@@ -17,6 +17,15 @@
   [ADR 0011](../api/design/adr/0011-session-refresh.md), indexed in the API
   ADR README; `IMPLEMENTATION-STATUS.md` cites the new number. Historical
   evidence files keep their original wording.
+- Added the as-built (reconstructed) record convention and the
+  amend-on-contact obligation to the root `AGENTS.md`, with the matching rule
+  in the root ADR index.
+- First as-built records filed for the highest-drift-risk areas:
+  [API ADR 0012](../api/design/adr/0012-ingestion-pipeline-as-built.md)
+  (ingestion) and
+  [API ADR 0013](../api/design/adr/0013-mql-engine-as-built.md) (MQL). Both
+  are evidence-cited reconstructions, remain `Proposed` pending owner review,
+  and note that `src/mql/` has no pre-baseline history in this repository.
 - Documentation-only change; no API behaviour, contract or migration impact.
 
 ## Troubleshooting logging (2026-12-04)
