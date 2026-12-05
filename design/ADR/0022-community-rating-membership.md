@@ -1,7 +1,7 @@
 ---
 id: ADR-0022
 title: "Consent-based community rating membership in MQL"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -11,16 +11,16 @@ categories:
   - ratings
   - query
   - consent
-summary: "Proposes a consent-based community.has_rating MQL field and a self-service sharing resource with privacy-epoch invalidation."
+summary: "Defines a consent-based community.has_rating MQL field and a self-service sharing resource with privacy-epoch invalidation."
 date_recorded: "2026-12-05"
 date_proposed: "2026-12-05"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
+status_authority: "Project owner"
+status_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
 supersedes: []
 superseded_by: []
 amends: []
@@ -37,7 +37,7 @@ related_adrs:
 legacy_ids:
   - "api/0016"
   - "design/adr/api/0016-community-rating-membership.md"
-qualification: "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. It is a privacy choice and is not evidence that any existing listener consented."
+qualification: "Accepted on 2026-12-05 under the owner instruction. Acceptance is not evidence that any existing listener consented; opt-in remains false by default, implementation remains separate and no production import or release is authorized."
 ---
 
 # ADR 0022 — Consent-based community rating membership in MQL
@@ -80,12 +80,12 @@ a query into a disclosure mechanism.
 | Use the requesting listener's rating for the Rated Songs definition | No new field; uses existing private data | Changes the definition's meaning from community to self | Rejected |
 | Query every user's private rating | Faithful to the legacy expression | Exposes private rating facts the query architecture protects; creates an account-selection surface | Rejected |
 | Expose `aggregate.rating_count` as drafted earlier | Simple numeric field | Was an illustrative proposal, not an accepted field, and a count is more disclosure than membership | Rejected |
-| Add a Boolean `community.has_rating` gated by explicit opt-in | Preserves the definition's intent with minimal disclosure | Introduces a consent resource and a privacy epoch to invalidate stale evaluations | Proposed |
+| Add a Boolean `community.has_rating` gated by explicit opt-in | Preserves the definition's intent with minimal disclosure | Introduces a consent resource and a privacy epoch to invalidate stale evaluations | Selected (accepted 2026-12-05) |
 | Add community consent to the playlist definition or an imported document | No separate resource | A definition could opt an account in, which the consent rule forbids | Rejected |
 
 ## 4. Decision
 
-This is a proposal. If accepted, the decision would be:
+The accepted decision is:
 
 1. Add one non-null Boolean MQL field: `community.has_rating`. It is true iff at
    least one active account that has explicitly opted into community playlist
@@ -140,7 +140,7 @@ to serve stale community membership.
 
 ## 6. Binding architectural constraints and invariants
 
-These constraints are proposed and do not bind until the owner accepts the record.
+These constraints are binding for the accepted decision; implementation and qualification conditions remain mandatory.
 
 | Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
@@ -164,7 +164,7 @@ These constraints are proposed and do not bind until the owner accepts the recor
 - Disclosure is limited to participation existence, which is less than a count, a
   value or an identifier.
 - Consent defaults to false and can only be granted by the account itself, so no
-  existing listener is opted in by this proposal.
+  existing listener is opted in by this decision.
 - A privacy epoch makes withdrawal effective against already-materialized
   evaluation sessions.
 - Existing field spellings and MQL semantics are untouched.
@@ -185,11 +185,11 @@ These constraints are proposed and do not bind until the owner accepts the recor
 
 ### Compatibility and product behavior
 
-This is a proposed privacy choice requiring owner acceptance before implementation.
+This is an accepted privacy choice; implementation remains separate, and acceptance is not evidence that any listener consented.
 It is not evidence that all existing listeners consented. Definitions that use the
 existing private fields keep their meaning; only the legacy community expression
 changes, and the change is disclosed in preview and receipt. The conversion
-touches the interchange proposal in
+intersects the accepted interchange decision in
 [ADR-0023](0023-dynamic-playlist-interchange.md) and the evaluation rechecks in
 [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md). No anonymous share is
 introduced.
@@ -232,7 +232,7 @@ warns that contributors are now opt-in, the apply requires acknowledgement, and
 the receipt preserves the warning. Recovery of a withdrawn consent invalidates
 affected sessions rather than retroactively editing a stored evaluation; already
 evaluated membership remains a point-in-time fact until expiry unless consent is
-withdrawn. No production import or release is authorized by this proposal.
+withdrawn. No production import or release is authorized by this decision.
 
 ## 11. Verification and architectural fitness
 
@@ -247,8 +247,8 @@ withdrawn. No production import or release is authorized by this proposal.
 | V07 | ADR-0022-C09 | Import a legacy `anyRating` definition through preview and apply | Preview warns about opt-in contributors; apply requires acknowledgement and preserves the warning in the receipt | Planned |
 | V08 | ADR-0022-C10 | Top-played sorting and imported-total attempt | Sorting uses `history.play_count`; imported cumulative totals are not added to qualified listening events | Planned; historical reconciliation remains with ADR-0014 |
 
-Acceptance criteria recorded for this proposal are A16 and A77. No test has been
-executed for this proposal; all checks are Planned.
+Acceptance criteria recorded for this decision are A16 and A77. No test has been
+executed for this decision; all checks are Planned.
 
 ## 12. Related decisions and references
 
@@ -256,7 +256,7 @@ executed for this proposal; all checks are Planned.
 |---|---|---|
 | Refines | [ADR-0011](0011-query-and-user-state.md) | Adds a community membership field and consent resource to the query model |
 | Refines | [ADR-0014](0014-reporting-by-design.md) | Keeps historical listening reconciliation with the reporting record rather than summing imported totals |
-| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI proposal that would expose the current-account consent control |
+| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI decision (still Proposed) that would expose the current-account consent control |
 | Related | [ADR-0011](0011-query-and-user-state.md) | Private query fields and requester-scoped evaluation |
 | Related | [ADR-0014](0014-reporting-by-design.md) | Historical reconciliation and privacy boundary for listening facts |
 | Related | [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) | Evaluation sessions that recheck the privacy epoch |
@@ -269,24 +269,21 @@ executed for this proposal; all checks are Planned.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance is outstanding; this record authorizes no runtime behavior and is not evidence of listener consent |
+| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance was outstanding at proposal time; the record authorized no runtime behavior at that point and is not evidence of listener consent |
 | 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved |
+| 2026-12-05 | Accepted | Project owner | Owner instruction in session on 2026-12-05; decision substance reviewed and approved |
 
-Outstanding approval question: whether the project owner accepts a consent-based
-community membership field, the self-service consent resource and the privacy-epoch
-invalidation as the intended architecture. Because this is a privacy choice, it
-must not be implemented, and must not be described as available, before acceptance.
+The decision was accepted on 2026-12-05. It authorizes the consent-based privacy model; it is not evidence that any existing listener consented, and implementation remains separate.
 
 ## 14. As-built reconstruction and outstanding decisions
 
-This is not an as-built reconstruction; it is a new proposal and is not evidence
-that any existing listener consented to sharing rating participation. It depends on
-the Proposed [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) and interacts
-with the Proposed [ADR-0023](0023-dynamic-playlist-interchange.md).
+This is an accepted decision record, not an as-built reconstruction, and it is not
+evidence that any existing listener consented to sharing rating participation. It
+depends on the accepted [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) and
+interacts with the accepted [ADR-0023](0023-dynamic-playlist-interchange.md).
 
 Outstanding items:
 
-- Owner acceptance or rejection of this privacy proposal.
 - UI explanation for the empty-result outcome when no listener has opted in.
 - Historical reconciliation of C# cumulative play totals, which remains with
   [ADR-0014](0014-reporting-by-design.md) and requires separate evidence.

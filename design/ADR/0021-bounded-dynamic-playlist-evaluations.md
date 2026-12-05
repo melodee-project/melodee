@@ -1,7 +1,7 @@
 ---
 id: ADR-0021
 title: "Bounded dynamic playlist evaluation sessions"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -11,16 +11,16 @@ categories:
   - evaluation
   - performance
   - privacy
-summary: "Proposes materialized bounded evaluation sessions with stable shuffle, strict resource limits, privacy rechecks and deterministic paging."
+summary: "Defines materialized bounded evaluation sessions with stable shuffle, strict resource limits, privacy rechecks and deterministic paging."
 date_recorded: "2026-12-05"
 date_proposed: "2026-12-05"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
+status_authority: "Project owner"
+status_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
 supersedes: []
 superseded_by: []
 amends: []
@@ -39,7 +39,7 @@ related_adrs:
 legacy_ids:
   - "api/0015"
   - "design/adr/api/0015-bounded-dynamic-playlist-evaluations.md"
-qualification: "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. It intentionally retains the legacy evaluation path of ADR-0019 for definitions without a result policy."
+qualification: "Accepted on 2026-12-05 under the owner instruction. Implementation, exact tables/limits, cleanup and performance qualification remain separate and must still be completed; no production import, release or migration of the owner's library is authorized."
 ---
 
 # ADR 0021 — Bounded dynamic playlist evaluation sessions
@@ -86,11 +86,11 @@ session that none of those records defines.
 | Add a broker or second database for evaluation | Offloads work from PostgreSQL | New operational surface, consistency problems and avoided dependencies | Rejected |
 | Return an exact unbounded count with the result | Complete totals | Unbounded work on a large catalog; not compatible with strict time budgets | Rejected: `hasMoreMatches` with `maxTracks + 1` candidates |
 | Store an evaluated ordered membership as the definition | Fast reads | Freezes membership and becomes the definition, which ADR-0011 rejects | Rejected: sessions are evaluation artifacts, not definitions |
-| Materialized bounded evaluation sessions with frozen order, server-owned shuffle and strict budgets | Stable paging, deterministic results, bounded cost, shared policy | Requires session tables, cleanup and invalidation rules | Proposed |
+| Materialized bounded evaluation sessions with frozen order, server-owned shuffle and strict budgets | Stable paging, deterministic results, bounded cost, shared policy | Requires session tables, cleanup and invalidation rules | Selected (accepted 2026-12-05) |
 
 ## 4. Decision
 
-This is a proposal. If accepted, the decision would be:
+The accepted decision is:
 
 1. Add a playlist application service shared by native HTTP, compatibility
    adapters and export. Authorization, query scope, exclusions and result policy
@@ -165,7 +165,7 @@ privacy epoch are what keep a frozen artifact from outliving a revocation.
 
 ## 6. Binding architectural constraints and invariants
 
-These constraints are proposed and do not bind until the owner accepts the record.
+These constraints are binding for the accepted decision; implementation and qualification conditions remain mandatory.
 
 | Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
@@ -181,7 +181,7 @@ These constraints are proposed and do not bind until the owner accepts the recor
 | ADR-0021-C10 | Explicit evaluation mode MUST be the default; automatic mode MUST apply existing dislike and genre-exclusion policy and MUST fail explicitly when autoplay is disabled. Responses MUST describe the applied mode and policy. | V09 |
 | ADR-0021-C11 | Evaluation and export responses MUST use private, no-store caching; no cross-account result cache or anonymous dynamic share may be introduced; deletion MUST be idempotent for the owner. | V10 |
 | ADR-0021-C12 | Lock acquisition MUST follow privacy-epoch, saved-playlist, evaluation-header order, and a header MUST NOT be held while waiting for its source row; budget reservation MUST be a separate short transaction. | V06 |
-| ADR-0021-C13 | The legacy evaluation path of [ADR-0019](0019-mql-engine-as-built.md) MUST be retained for definitions without a result policy, and the proposed reconstruction MUST NOT be superseded or rewritten. | V01 |
+| ADR-0021-C13 | The legacy evaluation path of [ADR-0019](0019-mql-engine-as-built.md) MUST be retained for definitions without a result policy, and the accepted as-built record [ADR-0019](0019-mql-engine-as-built.md) MUST NOT be superseded or rewritten. | V01 |
 
 ## 7. Consequences and trade-offs
 
@@ -207,14 +207,14 @@ These constraints are proposed and do not bind until the owner accepts the recor
   rather than expect an unbounded result.
 - The design intentionally retains the legacy evaluation path, so two evaluation
   paths coexist until definitions adopt a result policy.
-- The proposal adds tables and locking rules, which is more schema surface than
+- The accepted decision adds tables and locking rules, which is more schema surface than
   read-time evaluation.
 
 ### Compatibility and product behavior
 
-This proposal intentionally retains the legacy evaluation path described in
+The accepted decision intentionally retains the legacy evaluation path described in
 [ADR-0019](0019-mql-engine-as-built.md) for definitions that have not adopted a
-result policy; that proposed reconstruction is not superseded or rewritten. New
+result policy; that accepted as-built record is not superseded or rewritten. New
 evaluation-session operations require an explicit bounded policy under
 [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md). Snapshot-shaped
 output supports the separate definition and snapshot interchange in
@@ -244,7 +244,7 @@ minutes; at most five live sessions per account and 200 globally; at most 1,000
 items per session; stored headers hard-limited to ten per account and 400
 globally. Capacity is reserved transactionally before expensive execution, and the
 budget lock is released before evaluation so other work is not serialized. Cleanup
-reclaims expired rows in bounded batches. These are proposed acceptance criteria,
+reclaims expired rows in bounded batches. These are acceptance criteria,
 not measured results; the implementation plan specifies the performance budget
 tests.
 
@@ -262,7 +262,7 @@ and an old definition must be upgraded by an explicit revisioned save before usi
 session operations. Recovery: a failed build is released by transaction rollback
 or lease expiry; an invalidated session returns the recorded failure rather than a
 partial result; expired data is reclaimed, never reused. No production import or
-release is authorized by this proposal.
+release is authorized by this decision.
 
 ## 11. Verification and architectural fitness
 
@@ -279,9 +279,9 @@ release is authorized by this proposal.
 | V09 | ADR-0021-C10 | Explicit and automatic evaluation; autoplay disabled | Explicit is the default; automatic applies exclusions and fails explicitly when autoplay is off; responses describe mode and policy | Planned; acceptance A16 |
 | V10 | ADR-0021-C11 | Cache-header inspection and cross-account access attempts; repeated delete | Private no-store; no cross-account access or anonymous share; delete is idempotent for the owner | Planned; acceptance A77 |
 
-Acceptance criteria recorded for this proposal are A16–A17, A21 and, for deletion
+Acceptance criteria recorded for this decision are A16–A17, A21 and, for deletion
 and privacy behavior, A77 as named by the related plan. No test has been executed
-for this proposal; all checks are Planned.
+for this decision; all checks are Planned.
 
 ## 12. Related decisions and references
 
@@ -290,12 +290,12 @@ for this proposal; all checks are Planned.
 | Refines | [ADR-0008](0008-headless-services-and-storage-boundary.md) | Normalized metadata rows and no binary payloads follow the storage boundary |
 | Refines | [ADR-0011](0011-query-and-user-state.md) | Adds bounded materialized evaluation of the MQL definitions defined there |
 | Refines | [ADR-0012](0012-operations-and-delivery.md) | Session budgets and cleanup run under the existing job and resource controls |
-| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI management proposal that consumes evaluation sessions |
+| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI management decision (still Proposed) that consumes evaluation sessions |
 | Related | [ADR-0011](0011-query-and-user-state.md) | Definition and portability model that evaluation consumes |
 | Related | [ADR-0019](0019-mql-engine-as-built.md) | As-built engine whose legacy evaluation path is retained |
-| Related | [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) | Proposed result policy and lifecycle that sessions require |
-| Related | [ADR-0022](0022-community-rating-membership.md) | Proposed community membership whose consent revocation invalidates sessions |
-| Related | [ADR-0023](0023-dynamic-playlist-interchange.md) | Proposed snapshot interchange that consumes ordered evaluation output |
+| Related | [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) | Accepted result policy and lifecycle that sessions require |
+| Related | [ADR-0022](0022-community-rating-membership.md) | Accepted community membership whose consent revocation invalidates sessions |
+| Related | [ADR-0023](0023-dynamic-playlist-interchange.md) | Accepted snapshot interchange that consumes ordered evaluation output |
 | Requirement | [design/prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md](../prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md) | Tables, locking, cursors, failure codes, budgets and tests |
 | Evidence | [api/design/ACCEPTANCE.md](../../api/design/ACCEPTANCE.md) | Acceptance scenarios A16–A17, A21 and A77 |
 | Evidence | [migration-metadata.json](../evidence/adr-migration/migration-metadata.json) | Authoritative migration mapping and legacy exception record |
@@ -304,24 +304,20 @@ for this proposal; all checks are Planned.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance is outstanding; this record authorizes no runtime behavior |
+| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance was outstanding at proposal time; the record authorized no runtime behavior at that point |
 | 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved |
+| 2026-12-05 | Accepted | Project owner | Owner instruction in session on 2026-12-05; decision substance reviewed and approved |
 
-Outstanding approval question: whether the project owner accepts materialized
-bounded evaluation sessions with the recorded limits, shuffle, rechecks and
-invalidation rules as the intended architecture. Until then, the proposal is not
-authorization to implement or change product behavior.
+The decision was accepted on 2026-12-05. It authorizes the bounded evaluation model; exact tables, limits, cleanup and performance qualification remain separate work.
 
 ## 14. As-built reconstruction and outstanding decisions
 
-This is not an as-built reconstruction; it is a new proposal and explicitly does
-not accept current behavior. It depends on the Proposed
-[ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) and is consumed by
-the Proposed [ADR-0023](0023-dynamic-playlist-interchange.md).
+This is an accepted decision record, not an as-built reconstruction. It depends on
+the accepted [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) and is
+consumed by the accepted [ADR-0023](0023-dynamic-playlist-interchange.md).
 
 Outstanding items:
 
-- Owner acceptance or rejection of this proposal and of its dependencies.
 - Exact tables, locking, cursors, failure codes and performance budgets remain in
   the implementation plan rather than in this record.
 - Cleanup behavior integrates with the existing Cleanup handler and job controls;

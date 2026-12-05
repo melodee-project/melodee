@@ -1,7 +1,7 @@
 ---
 id: ADR-0023
 title: "Dynamic playlist definition interchange and evaluated snapshots"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: cross-component
 components:
@@ -12,16 +12,16 @@ categories:
   - interchange
   - import-export
   - contract
-summary: "Proposes versioned dynamic playlist definition and evaluated snapshot formats, server-owned preview/apply import and no raw SQL execution."
+summary: "Defines versioned dynamic playlist definition and evaluated snapshot formats, server-owned preview/apply import and no raw SQL execution."
 date_recorded: "2026-12-05"
 date_proposed: "2026-12-05"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
+status_authority: "Project owner"
+status_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
 supersedes: []
 superseded_by: []
 amends: []
@@ -39,7 +39,7 @@ related_adrs:
 legacy_ids:
   - "api/0017"
   - "design/adr/api/0017-dynamic-playlist-interchange.md"
-qualification: "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. No uploaded SQL is authorized for execution."
+qualification: "Accepted on 2026-12-05 under the owner instruction. Implementation, exact formats/operations, contract re-vendoring and tests remain separate and must still be completed; no uploaded SQL is authorized for execution and no production import or release is authorized."
 ---
 
 # ADR 0023 — Dynamic playlist definition interchange and evaluated snapshots
@@ -81,12 +81,12 @@ explicitly rather than interpreted as native input.
 | Add evaluated entries to the definition format | One document for both purposes | Conflates definition with result; importing would imply stale evaluated membership | Rejected: definition and snapshot are separate formats |
 | Execute supplied SQL directly as a conversion | Perfect legacy fidelity | Executes untrusted SQL and creates an injection and disclosure surface | Rejected explicitly |
 | Match imported Tracks by title alone | No reconciliation needed | Wrong matches across editions and homonyms; violates the identity model | Rejected |
-| Convert C# files through a narrow, documented adapter with preview errors | Safe conversion of the supported predicates | Unsupported clauses fail rather than being translated generally | Proposed |
-| Versioned definition and snapshot formats with server-owned preview/apply | Distinct artifacts, lossless ordering, reviewable import | Requires new operations, DTO extensions and consumer re-vendoring | Proposed |
+| Convert C# files through a narrow, documented adapter with preview errors | Safe conversion of the supported predicates | Unsupported clauses fail rather than being translated generally | Selected (accepted 2026-12-05) |
+| Versioned definition and snapshot formats with server-owned preview/apply | Distinct artifacts, lossless ordering, reviewable import | Requires new operations, DTO extensions and consumer re-vendoring | Selected (accepted 2026-12-05) |
 
 ## 4. Decision
 
-This is a proposal. If accepted, the decision would be:
+The accepted decision is:
 
 1. Introduce `melodee-dynamic-playlist/1` as a versioned JSON definition format,
    containing source identity, title, description, visibility, active state,
@@ -150,7 +150,7 @@ it or inventing a general translator.
 
 ## 6. Binding architectural constraints and invariants
 
-These constraints are proposed and do not bind until the owner accepts the record.
+These constraints are binding for the accepted decision; implementation and qualification conditions remain mandatory.
 
 | Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
@@ -201,7 +201,7 @@ New shapes and rejection codes are fixed in the
 [implementation plan](../prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md), with A21 and
 A77 acceptance coverage. Existing `melodee-playlist/1` exports and the CLI export
 default stay compatible; the CLI snapshot command changes to call the new snapshot
-operation. The definition format carries the lifecycle and policy proposed in
+operation. The definition format carries the lifecycle and policy accepted in
 [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) and the community
 field from [ADR-0022](0022-community-rating-membership.md), so importing a legacy
 definition requires the acknowledgement that contributors are now opt-in.
@@ -246,7 +246,7 @@ normalization, warns about opt-in contributors, and requires acknowledgement bef
 apply. Recovery: a failed apply rolls back transactionally; an identical retry is
 idempotent; an unsupported document produces a preview error rather than a
 partial import; a tombstoned source mapping cannot be reactivated. No production
-import or release is authorized by this proposal.
+import or release is authorized by this decision.
 
 ## 11. Verification and architectural fitness
 
@@ -263,8 +263,8 @@ import or release is authorized by this proposal.
 | V09 | ADR-0023-C13 | Attempt to import rating-sharing consent; inspect NAS source files | Consent is never imported; source files are unchanged | Planned; acceptance A77 |
 | V10 | ADR-0023-C14 | Contract diff and re-vendor check across API and CLI | Changes are additive v1; `mql/1` is kept; all consumers are re-vendored together | Planned; contract checks under ADR-0016 |
 
-Acceptance criteria recorded for this proposal are A21 and A77. No test has been
-executed for this proposal; all checks are Planned.
+Acceptance criteria recorded for this decision are A21 and A77. No test has been
+executed for this decision; all checks are Planned.
 
 ## 12. Related decisions and references
 
@@ -272,7 +272,7 @@ executed for this proposal; all checks are Planned.
 |---|---|---|
 | Refines | [ADR-0011](0011-query-and-user-state.md) | Adds versioned definition and snapshot interchange to the portability model |
 | Refines | [ADR-0016](0016-ecosystem-versioning.md) | Adds additive v1 operations and requires coordinated re-vendoring |
-| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI proposal that exposes import, definition download and snapshot download |
+| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI decision (still Proposed) that exposes import, definition download and snapshot download |
 | Related | [ADR-0011](0011-query-and-user-state.md) | Portability and reconciliation rules reused for cross-instance import |
 | Related | [ADR-0016](0016-ecosystem-versioning.md) | Contract versioning and consumer re-vendoring rules |
 | Related | [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) | Lifecycle, visibility and result policy carried by the definition format |
@@ -286,25 +286,21 @@ executed for this proposal; all checks are Planned.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance is outstanding; this record authorizes no runtime behavior |
+| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance was outstanding at proposal time; the record authorized no runtime behavior at that point |
 | 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved |
+| 2026-12-05 | Accepted | Project owner | Owner instruction in session on 2026-12-05; decision substance reviewed and approved |
 
-Outstanding approval question: whether the project owner accepts the two
-versioned formats, the separate operations, the preview/apply import model and the
-narrow legacy adapter as the intended architecture. No uploaded SQL is authorized
-for execution under any status.
+The decision was accepted on 2026-12-05. It authorizes the versioned interchange and snapshot model; exact shapes, operations, contract changes and tests remain separate work.
 
 ## 14. As-built reconstruction and outstanding decisions
 
-This is not an as-built reconstruction; it is a new proposal and does not accept
-current behavior. It depends on the Proposed
-[ADR-0020](0020-dynamic-playlist-definitions-and-authority.md),
+This is an accepted decision record, not an as-built reconstruction. It depends on
+the accepted [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md),
 [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) and
 [ADR-0022](0022-community-rating-membership.md).
 
 Outstanding items:
 
-- Owner acceptance or rejection of this proposal and of its dependencies.
 - Exact shapes, rejection codes, conversion rules and tests remain in the
   implementation plan rather than in this record.
 - Cross-instance reconciliation can leave unresolved items; that outcome is

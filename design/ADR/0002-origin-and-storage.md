@@ -1,7 +1,7 @@
 ---
 id: ADR-0002
 title: "Candidate same-origin edge and storage layout"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: platform
 components:
@@ -15,16 +15,16 @@ categories:
   - deployment
   - security
   - storage
-summary: "Proposed dedicated nginx HTTPS edge, same-origin public surface, private database network and persistent storage layout; requires an explicit owner decision."
+summary: "Revised proposal for a minimum same-origin HTTPS edge, private database network and persistent volume boundary; external proxy/automatic TLS deferred; requires an owner decision."
 date_recorded: "2026-12-01"
 date_proposed: "2026-12-01"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner confirmation in session on 2026-12-05 of the revised minimum-boundary ADR-0002."
+status_authority: "Project owner"
+status_reference: "Owner confirmation in session on 2026-12-05 of the revised minimum-boundary ADR-0002."
 supersedes: []
 superseded_by: []
 amends: []
@@ -35,7 +35,7 @@ related_adrs:
   - ADR-0006
 legacy_ids:
   - "design/adr/0002-origin-and-storage.md"
-qualification: "Open proposal, not accepted. It requires an explicit owner Accept or Supersede decision before it becomes architecture guidance. The operational deployment guidance currently lives in design/ARCHITECTURE.md, design/COMPONENT-CONTRACTS.md and design/STATUS.md. The 2026-12-01 proposal date is the earliest repository record date; the original proposal date was not separately recorded."
+qualification: "Accepted on 2026-12-05 after the owner confirmed the revised minimum deployable boundary. External proxy/automatic TLS, the Admin UI HTTP 8080 contract, multi-architecture/IPv6 and orchestration choices remain deferred to separate decisions. Implementation and the V05–V09 probes remain separate qualification work."
 ---
 
 # ADR 0002 — Candidate same-origin edge and storage layout
@@ -69,13 +69,15 @@ would misrepresent current authority.
 
 ## 4. Decision
 
-This is a proposal and is not authorized architecture. It proposes:
+The accepted decision is:
 
-- A dedicated nginx HTTPS edge; the API listens on internal HTTP but has one
-  same-origin public URL; static UI containers are separate; the database is on a
-  private network with no non-edge host ports.
-- Use the current upstream Auth UI template mount adapter and a proposed HTTP 8080
-  Admin UI contract; preserve `Origin`/`Sec-Fetch` headers and cookies.
+- A same-origin HTTPS edge (repository nginx or a supported external proxy); the
+  API listens on internal HTTP but has one same-origin public URL; static UI
+  containers are separate; the database is on a private network with no non-edge
+  host ports.
+- Use the current upstream Auth UI template mount adapter; the Admin UI HTTP 8080
+  contract is deferred to a separate decision (C10); preserve `Origin`/`Sec-Fetch`
+  headers and cookies.
 - Default to a loopback bind; the operator supplies DNS and certificates. The CLI
   reaches the same origin through an internal DNS alias.
 - Keep media and database storage persistent with stable volume mount paths and no
@@ -83,6 +85,29 @@ This is a proposal and is not authorized architecture. It proposes:
 - First-install migration is explicit; startup performs a non-mutating schema
   check. Do not perform an in-place automatic legacy upgrade, ship default
   credentials or expose the service publicly.
+
+
+### Revision 2026-12-05 — narrowed minimum boundary
+
+The owner-directed review recommends accepting the minimum deployable boundary
+first and deferring broader deployment choices. This revision therefore narrows
+the proposal to:
+
+- a same-origin HTTPS edge that terminates TLS and presents one public origin; the
+  edge may be the repository nginx configuration or a supported external proxy,
+  and the exact choice remains an owner decision before acceptance;
+- the API on internal HTTP behind that edge, with separate static UI containers;
+- PostgreSQL on a private network with no non-edge host ports;
+- persistent media and database storage at stable volume mount paths, with no
+  binary objects in the database;
+- no default credentials and an explicit first-install migration with a documented
+  rollback; no automatic in-place legacy upgrade.
+
+Explicitly deferred to separate decisions: automatic TLS/secret-manager
+integration, external-proxy support commitments, the proposed Admin UI HTTP 8080
+contract, multi-architecture and IPv6 commitments, and service-mesh/orchestration
+choices. Deferral does not weaken C01–C05; it keeps the first acceptance decision
+small and testable.
 
 ## 5. Rationale
 
@@ -93,8 +118,8 @@ The owner has not accepted these trade-offs; the proposal remains open.
 
 ## 6. Binding architectural constraints and invariants
 
-These constraints are proposed, not binding. If accepted they would become MUST
-requirements:
+These constraints are binding for the accepted minimum boundary; implementation
+and qualification conditions remain mandatory:
 
 | Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
@@ -103,6 +128,11 @@ requirements:
 | ADR-0002-C03 | Media and database storage MUST persist at stable volume mount paths. | V03 |
 | ADR-0002-C04 | The service MUST NOT ship default credentials or perform an automatic in-place legacy upgrade. | V04 |
 | ADR-0002-C05 | `Origin` and `Sec-Fetch-*` headers MUST be preserved end to end. | V01 |
+| ADR-0002-C06 | The exact TLS edge (repository nginx or a supported external proxy) MUST be recorded and tested before acceptance; automatic TLS is not implied. | V05 |
+| ADR-0002-C07 | The edge MUST preserve long-lived streaming, SSE, byte-range and upgrade semantics required by the API and UIs. | V06 |
+| ADR-0002-C08 | First-install migration MUST have a documented rollback, and backup/restore MUST be exercised before acceptance. | V07 |
+| ADR-0002-C09 | Host-port, IPv6 and multi-architecture behavior MUST be documented and verified for the accepted minimum boundary. | V08 |
+| ADR-0002-C10 | The Admin UI HTTP 8080 contract MUST NOT be implemented under this decision; it requires a separate Accepted decision. | V09 |
 
 ## 7. Consequences and trade-offs
 
@@ -137,11 +167,14 @@ No performance target is established by this proposal.
 
 ## 10. Implementation, migration and recovery
 
-Implementation is blocked on owner acceptance. Existing deployment guidance in
+Implementation is authorized by the accepted minimum-boundary decision. Existing
+deployment guidance in
 `design/ARCHITECTURE.md`, `design/COMPONENT-CONTRACTS.md` and `design/STATUS.md`
-remains operative. Open questions and test requirements are recorded in
-`COMPONENT-CONTRACTS` and `STATUS`. Recovery behavior must be defined before
-acceptance.
+remains operative. Before acceptance, implement or record the executable probes in
+section 11 for edge routing/header preservation, database isolation, persistent
+volumes, first-install migration rollback, backup/restore and the documented edge
+choice. The exact TLS edge, external-proxy commitment and Admin UI 8080 contract
+remain deferred.
 
 ## 11. Verification and architectural fitness
 
@@ -151,6 +184,11 @@ acceptance.
 | V02 | ADR-0002-C02 | Compose/network review and probe from outside the edge | Database not reachable on host ports | Planned |
 | V03 | ADR-0002-C03 | Volume mount and restart test | Data persists at stable paths | Planned |
 | V04 | ADR-0002-C04 | First-install and schema-check test | Explicit migration; no default credentials; no automatic legacy upgrade | Planned |
+| V05 | ADR-0002-C06 | Record and exercise the chosen TLS edge (repository nginx or supported external proxy) | The accepted edge is documented and reproducible | Planned |
+| V06 | ADR-0002-C07 | Streaming/SSE/range/upgrade probe through the edge | Long-lived and ranged responses work through the accepted edge | Planned |
+| V07 | ADR-0002-C08 | First-install migration rollback and backup/restore rehearsal | Migration can be rolled back; backup restores | Planned |
+| V08 | ADR-0002-C09 | Host-port, IPv6 and multi-arch checks | Documented minimum behavior is verified | Planned |
+| V09 | ADR-0002-C10 | Scope review of the implementation plan | No Admin UI 8080 contract is implemented under this decision | Review |
 
 ## 12. Related decisions and references
 
@@ -166,10 +204,14 @@ acceptance.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-01 | Proposed | Not recorded | Earliest repository record of the proposal; owner acceptance is outstanding |
+| 2026-12-05 | Revised (Proposed at the time) | Owner-directed review | Narrowed to the minimum deployable boundary; external proxy/automatic TLS and Admin UI 8080 contract deferred |
+| 2026-12-05 | Accepted | Project owner | Owner confirmed the revised minimum-boundary decision; deferred items remain separate decisions |
 
 ## 14. As-built reconstruction and outstanding decisions
 
-This is not an as-built reconstruction. Outstanding approval question: should the
-owner accept the same-origin edge/storage layout, reject it, or supersede it with a
-different deployment decision? No implementation may present this proposal as
-accepted architecture while that question is unresolved.
+This is not an as-built reconstruction. The owner accepted the revised
+minimum-boundary decision on 2026-12-05. The exact TLS edge remains a recorded
+implementation choice under C06; external-proxy support commitments, automatic TLS,
+the Admin UI 8080 contract, multi-architecture/IPv6 and orchestration remain
+explicitly deferred to separate decisions. The V05–V09 probes and the recorded
+migration/backup/restore work remain qualification requirements.

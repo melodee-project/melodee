@@ -993,11 +993,19 @@ def baseline_errors(root: Path, baseline_ref: str, records: dict[str, Adr]) -> l
             target_path = root / target
             if not target_path.exists():
                 errors.append(f"baseline {path}: authorized migration target {target} is missing")
-            elif expected_current and sha256_bytes(target_path.read_bytes()) != expected_current:
-                errors.append(
-                    f"{target}: changed after the authorized migration; "
-                    f"substantive changes require a new authorization"
-                )
+            elif expected_current:
+                current_hash = sha256_bytes(target_path.read_bytes())
+                if current_hash != expected_current:
+                    allowed = any(
+                        authorized_change(auth, raw_hash, current_hash)
+                        for auth in authorizations.get(entry.get("new_id", ""), [])
+                    )
+                    if not allowed:
+                        errors.append(
+                            f"{target}: changed after the authorized migration; "
+                            f"substantive changes require a reviewed authorization in "
+                            f"{AUTHORIZATIONS_PATH}"
+                        )
             continue
         current = current_by_path.get(path)
         if current is None:

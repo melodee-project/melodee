@@ -1,7 +1,7 @@
 ---
 id: ADR-0019
 title: "MQL engine as built"
-status: Proposed
+status: Accepted
 record_kind: as-built
 scope: component
 components:
@@ -14,13 +14,13 @@ categories:
 summary: "As-built reconstruction of the MQL grammar, bounds, field registry, account injection, SQL compilation, pagination and consumers."
 date_recorded: "2026-12-04"
 date_proposed: "2026-12-04"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in session on 2026-12-05: review all non-accepted ADRs and approve those with low or no risk."
+status_authority: "Project owner"
+status_reference: "Owner instruction in session on 2026-12-05: review all non-accepted ADRs and approve those with low or no risk."
 supersedes: []
 superseded_by: []
 amends: []
@@ -33,7 +33,7 @@ related_adrs:
 legacy_ids:
   - "api/0013"
   - "design/adr/api/0013-mql-engine-as-built.md"
-qualification: "Proposed as-built reconstruction migrated into the flat ADR repository on 2026-12-05. Owner confirmation is pending; inferred rationale is labelled in the body. Provenance is limited to the consolidated baseline commit as recorded."
+qualification: "Accepted on 2026-12-05 as an accurate as-built description after verification of the cited source, tests and commits. Acceptance confirms the description, not inferred owner intent or production qualification; inferred rationale remains labelled and future changes still require an ADR."
 ---
 
 # ADR 0019 — MQL engine as built
@@ -295,14 +295,15 @@ recorded evidence rather than as a fresh pass.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-04 | Proposed as an as-built reconstruction | Repository authoring during the MQL consolidation review | Written to pin implemented engine behavior; owner confirmation is pending |
-| 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved |
+| 2026-12-04 | Proposed as an as-built reconstruction | Repository authoring during the MQL consolidation review | Written to pin implemented engine behavior; owner confirmation was pending at the time |
+| 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved at migration |
+| 2026-12-05 | Accepted as an accurate as-built description | Project owner | Owner instruction to review non-accepted ADRs and approve low/no-risk records; source, tests and cited commits verified |
 
-This record has never been Accepted. No approval authority, acceptance date or
-approval reference exists for it, and the migration did not create any. Because it
-is reconstructed from implementation evidence rather than an owner instruction, it
-stays Proposed until the project owner or an authorized delegate confirms that the
-description is accurate.
+This record was Accepted on 2026-12-05 as an accurate as-built description after
+the cited source, tests and commits were verified. Acceptance confirms the
+description of implemented behavior; it does not confirm that inferred rationale was
+the owner's original intent, does not authorize new architecture and does not
+establish production qualification.
 
 ## 14. As-built reconstruction and outstanding decisions
 
@@ -324,13 +325,15 @@ reconstructed from the current code and tests only. Inferred rationale is labell
 in sections 4 and 5, and the specific bound values are recorded as implementation
 bounds rather than owner choices.
 
-Questions awaiting owner confirmation:
+The description is accepted; the following remain future-change questions, not
+blockers to this description:
 
-- Whether the recorded grammar, bounds, registry size and field spellings are
-  accepted as the intended architecture.
-- Whether the pinned numeric bounds are the intended permanent limits.
-- Whether the field registry should remain closed to additions without a separate
-  versioning decision.
+- Changing the grammar, bounds, registry size or field spellings requires a new
+  or amended Accepted ADR.
+- The pinned numeric bounds are implementation bounds, not owner-selected
+  permanent limits.
+- The field registry remains closed; adding a field is a contract change that
+  requires a versioning decision.
 
 Conflicts with approved requirements or Accepted ADRs discovered later must be
 reported as discrepancies against [ADR-0011](0011-query-and-user-state.md), not

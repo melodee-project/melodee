@@ -1,7 +1,7 @@
 ---
 id: ADR-0018
 title: "Ingestion pipeline as built"
-status: Proposed
+status: Accepted
 record_kind: as-built
 scope: component
 components:
@@ -13,13 +13,13 @@ categories:
 summary: "As-built reconstruction of the ingestion pipeline stages, fencing, exact-byte reuse, source bounds and automatic ingestion integration."
 date_recorded: "2026-12-04"
 date_proposed: "2026-12-04"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in session on 2026-12-05: review all non-accepted ADRs and approve those with low or no risk."
+status_authority: "Project owner"
+status_reference: "Owner instruction in session on 2026-12-05: review all non-accepted ADRs and approve those with low or no risk."
 supersedes: []
 superseded_by: []
 amends: []
@@ -34,7 +34,7 @@ related_adrs:
 legacy_ids:
   - "api/0012"
   - "design/adr/api/0012-ingestion-pipeline-as-built.md"
-qualification: "Proposed as-built reconstruction migrated into the flat ADR repository on 2026-12-05. Owner confirmation is pending; inferred rationale is labelled in the body. It records implemented behavior and does not itself authorize changes."
+qualification: "Accepted on 2026-12-05 as an accurate as-built description after verification of the cited source, tests and commits. Acceptance confirms the description, not inferred owner intent or production qualification; inferred rationale remains labelled and future changes still require an ADR."
 ---
 
 # ADR 0018 — Ingestion pipeline as built
@@ -311,14 +311,15 @@ reconstruction reports them as recorded evidence rather than as a fresh pass.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-04 | Proposed as an as-built reconstruction | Repository authoring during the ingestion remediation work | Written to pin implemented behavior after the DATA-08/11/16 remediation and the auto-ingest feature; owner confirmation is pending |
-| 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved |
+| 2026-12-04 | Proposed as an as-built reconstruction | Repository authoring during the ingestion remediation work | Written to pin implemented behavior after the DATA-08/11/16 remediation and the auto-ingest feature; owner confirmation was pending at the time |
+| 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved at migration |
+| 2026-12-05 | Accepted as an accurate as-built description | Project owner | Owner instruction to review non-accepted ADRs and approve low/no-risk records; source, tests and cited commits verified |
 
-This record has never been Accepted. No approval authority, acceptance date or
-approval reference exists for it, and the migration did not create any. Because it
-is reconstructed from implementation evidence rather than an owner instruction, it
-stays Proposed until the project owner or an authorized delegate confirms that the
-description is accurate.
+This record was Accepted on 2026-12-05 as an accurate as-built description after
+the cited source, tests and commits were verified. Acceptance confirms the
+description of implemented behavior; it does not confirm that inferred rationale was
+the owner's original intent, does not authorize new architecture and does not
+establish production qualification.
 
 ## 14. As-built reconstruction and outstanding decisions
 
@@ -337,14 +338,16 @@ This **is** an as-built reconstruction. Implementation evidence relied on:
 
 Inferred rationale is labelled as inferred in sections 4 and 5; the specific
 source bound values are recorded as implementation bounds, not owner choices.
-Questions awaiting owner confirmation:
+The description is accepted; the following remain future-change questions, not
+blockers to this description:
 
-- Whether the recorded stage order, fencing semantics, effect identity, source
-  bounds, accepted audio extensions, scan interval and consumption rules are
-  accepted as the intended architecture.
-- Whether the automatic preferred-audio deferral should end at V23 calibration
-  and under what policy.
-- Whether the recorded bounds are the intended permanent limits.
+- Changing the recorded stage order, fencing semantics, effect identity, source
+  bounds, accepted audio extensions, scan interval or consumption rules requires a
+  new or amended Accepted ADR.
+- The automatic preferred-audio deferral remains governed by ADR-0013 and the V23
+  calibration policy; this record does not change it.
+- The recorded bounds are implementation bounds, not owner-selected permanent
+  limits; changing them requires a reviewed decision.
 
 Conflicts with approved requirements or Accepted ADRs discovered later must be
 reported as discrepancies against [ADR-0009](0009-storage-and-ingestion.md) and

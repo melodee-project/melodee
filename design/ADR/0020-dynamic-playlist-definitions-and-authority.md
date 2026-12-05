@@ -1,7 +1,7 @@
 ---
 id: ADR-0020
 title: "Dynamic playlist definitions, lifecycle and management authority"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -10,16 +10,16 @@ categories:
   - playlists
   - authorization
   - lifecycle
-summary: "Proposes immutable personal or catalog management scope, active state, bounded result policy, revision guards and audit rules for dynamic playlists."
+summary: "Defines immutable personal or catalog management scope, active state, bounded result policy, revision guards and audit rules for dynamic playlists."
 date_recorded: "2026-12-05"
 date_proposed: "2026-12-05"
-date_accepted: null
+date_accepted: "2026-12-05"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
+status_authority: "Project owner"
+status_reference: "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval."
 supersedes: []
 superseded_by: []
 amends: []
@@ -36,7 +36,7 @@ related_adrs:
 legacy_ids:
   - "api/0014"
   - "design/adr/api/0014-dynamic-playlist-definitions-and-authority.md"
-qualification: "Proposed; owner acceptance pending. Migrated into the flat ADR repository on 2026-12-05 with decision substance unchanged. No runtime behavior is authorized by this proposal."
+qualification: "Accepted on 2026-12-05 under the owner instruction. Implementation, contract publication, migration and tests remain separate and must still be completed; no production import, release or migration of the owner's library is authorized."
 ---
 
 # ADR 0020 — Dynamic playlist definitions, lifecycle and management authority
@@ -50,7 +50,7 @@ administrator. Granting administrators access to every private personal playlist
 would exceed that need. The owner has requested a complete phased implementation
 plan including Admin UI management and C# example conversion.
 
-This is a new proposal, not a reconstruction or acceptance of current behavior.
+This is an accepted decision, not a reconstruction or acceptance of previous behavior.
 The
 [implementation plan](../prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md)
 defines exact requests, defaults, tests and compatibility behavior.
@@ -87,11 +87,11 @@ SQL dialect.
 | Add SQL ordering and limit clauses to the MQL grammar | One language for definition and presentation | Turns a bounded predicate language into a SQL dialect and widens the injection surface | Rejected: `resultPolicy` carries order and `maxTracks` |
 | Use toggle semantics for activation | One operation, fewer endpoints | Ambiguous under concurrent edits and retries; cannot express intent explicitly | Rejected: explicit set-active operations with revision guards |
 | Allow `managementScope` to be edited on an existing definition | Avoids copy workflows | Changes authority semantics under existing identity and history | Rejected: copy into a different scope creates a new identity |
-| Immutable personal-or-catalog scope with `isActive`, bounded `resultPolicy`, revision guards and audit | Explicit authority, reversible lifecycle, bounded results, existing scopes | Requires API and client contract work | Proposed |
+| Immutable personal-or-catalog scope with `isActive`, bounded `resultPolicy`, revision guards and audit | Explicit authority, reversible lifecycle, bounded results, existing scopes | Requires API and client contract work | Selected (accepted 2026-12-05) |
 
 ## 4. Decision
 
-This is a proposal. If accepted, the decision would be:
+The accepted decision is:
 
 1. Keep static, concert and dynamic playlists in the existing playlist model.
    Dynamic membership remains server-validated MQL; a stored membership list
@@ -154,7 +154,7 @@ log into a copy of private query text.
 
 ## 6. Binding architectural constraints and invariants
 
-These constraints are proposed and do not bind until the owner accepts the record.
+These constraints are binding for the accepted decision; implementation and qualification conditions remain mandatory.
 
 | Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
@@ -187,7 +187,7 @@ These constraints are proposed and do not bind until the owner accepts the recor
 
 ### Negative consequences and risks
 
-- The proposal requires API and client contract work, including Admin UI
+- The accepted decision requires API and client contract work, including Admin UI
   management.
 - Existing definitions keep null policy until explicitly upgraded by a revisioned
   save, so two evaluation paths coexist during the transition.
@@ -204,7 +204,7 @@ clients keep their behavior, and installation templates have an explicit
 management boundary. The UI can offer create, edit, duplicate, activate,
 deactivate and delete without impersonation or direct database access.
 
-The proposal requires API and client contract work. It does not authorize a
+The accepted decision requires API and client contract work. It does not authorize a
 release, production import, migration of the owner's library, or acceptance of
 this ADR. Acceptance criteria include A15–A17, A21 and A77.
 
@@ -224,7 +224,7 @@ administrator's change.
 
 ## 9. Performance, memory and operational implications
 
-The proposal adds a small amount of definition metadata (`managementScope`,
+The accepted decision adds a small amount of definition metadata (`managementScope`,
 `isActive`, `resultPolicy`) and revision checks, so its storage cost is additive.
 Ordering and size limits are expressed in the policy, which keeps evaluation
 bounds explicit instead of implicit. Evaluation session limits and time budgets
@@ -263,8 +263,8 @@ the current owner-only behavior remains authoritative.
 | V08 | ADR-0020-C10 | Scope and capability matrix, including browser CSRF and origin checks | Only the recorded scopes and authority grant access; no new scope is needed | Planned; acceptance A77 |
 | V09 | ADR-0020-C11 | Audit inspection after catalog mutations | Actor, target, revision and changed fields present; no raw MQL, documents, ratings or Track IDs | Planned; acceptance A77 |
 
-Acceptance criteria recorded for this proposal are A15–A17, A21 and A77. No test
-has been executed for this proposal; all checks are Planned.
+Acceptance criteria recorded for this decision are A15–A17, A21 and A77. No test
+has been executed for this decision; all checks are Planned.
 
 ## 12. Related decisions and references
 
@@ -272,8 +272,8 @@ has been executed for this proposal; all checks are Planned.
 |---|---|---|
 | Refines | [ADR-0011](0011-query-and-user-state.md) | Adds lifecycle, result policy and management authority to dynamic definitions |
 | Refines | [ADR-0015](0015-browser-session-boundary.md) | Browser writes keep the cookie, origin and CSRF contract |
-| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI management proposal that consumes these definition operations |
-| Related | [ADR-0011](0011-query-and-user-state.md) | MQL and portable listener state that this proposal extends |
+| Related | [ADR-0005](0005-dynamic-playlist-management.md) | Admin UI management decision (still Proposed) that consumes these definition operations |
+| Related | [ADR-0011](0011-query-and-user-state.md) | MQL and portable listener state that this decision extends |
 | Related | [ADR-0015](0015-browser-session-boundary.md) | Session boundary for interactive browser writes |
 | Related | [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) | Bounded evaluation sessions that require an explicit result policy |
 | Related | [ADR-0023](0023-dynamic-playlist-interchange.md) | Definition interchange that carries visibility, active state and policy |
@@ -286,28 +286,21 @@ has been executed for this proposal; all checks are Planned.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance is outstanding; this record authorizes no runtime behavior |
+| 2026-12-05 | Proposed | Repository authoring in response to the owner's request for a complete phased implementation plan | Owner acceptance was outstanding at proposal time; the record authorized no runtime behavior at that point |
 | 2026-12-05 | Migrated to the flat ADR repository | Repository migration under owner instruction of 2026-12-05 | [ADR-0006](0006-flat-adr-directory-governance.md); content normalized, Proposed status preserved |
+| 2026-12-05 | Accepted | Project owner | Owner instruction in session on 2026-12-05; decision substance reviewed and approved |
 
-Outstanding approval question: whether the project owner accepts immutable
-personal-or-catalog scope, `isActive`, bounded `resultPolicy`, revision guards and
-the recorded audit rules as the intended architecture. Until then, the proposal is
-not authorization to change product behavior, and the current owner-only mutation
-behavior remains authoritative.
+The decision was accepted on 2026-12-05. It authorizes the recorded definition, lifecycle and authority model; implementation and the exact API contract remain separate work.
 
 ## 14. As-built reconstruction and outstanding decisions
 
-This is not an as-built reconstruction; it is a new proposal that explicitly does
-not accept current behavior. It depends on the Proposed
-[ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) and
-[ADR-0023](0023-dynamic-playlist-interchange.md), and the Admin UI scope is
-carried by the Proposed [ADR-0005](0005-dynamic-playlist-management.md).
+This is an accepted decision record, not an as-built reconstruction. It depends on
+the accepted [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) and
+[ADR-0023](0023-dynamic-playlist-interchange.md); the Admin UI scope is carried by
+the still-Proposed [ADR-0005](0005-dynamic-playlist-management.md).
 
 Outstanding items:
 
-- Owner acceptance or rejection of this proposal.
-- Acceptance of the dependent proposals; none may be implemented on the strength
-  of this record.
 - Migration of the owner's library and any production import are explicitly not
   authorized.
 - The exact request shapes, defaults, failure codes and tests remain in the

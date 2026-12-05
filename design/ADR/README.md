@@ -171,7 +171,7 @@ When a load-bearing architectural area lacks a recorded decision, document the a
 - Do not claim reconstructed rationale is historical owner intent. Do not infer approval from a passing test or from code existing on `main`.
 - Where observed behavior conflicts with approved requirements or Accepted ADRs, report it as a discrepancy, not a replacement decision.
 
-The previous index identifies two as-built records to preserve and reconcile during migration: legacy API ADR 0012 (ingestion pipeline) and legacy API ADR 0013 (MQL engine). Their global identifiers are [ADR-0018](0018-ingestion-pipeline-as-built.md) and [ADR-0019](0019-mql-engine-as-built.md); both remain `Proposed` pending owner confirmation. Their legacy identifiers are preserved in `legacy_ids` and the migration crosswalk.
+The previous index identifies two as-built records to preserve and reconcile during migration: legacy API ADR 0012 (ingestion pipeline) and legacy API ADR 0013 (MQL engine). Their global identifiers are [ADR-0018](0018-ingestion-pipeline-as-built.md) and [ADR-0019](0019-mql-engine-as-built.md); both were accepted on 2026-12-05 as accurate as-built descriptions after verification of the cited evidence. Their legacy identifiers are preserved in `legacy_ids` and the migration crosswalk.
 
 ## 9. Architectural verification and automated enforcement
 
@@ -210,10 +210,10 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | ADR | Title | Status | Scope / qualification |
 |---|---|---|---|
 | [ADR-0001](0001-distribution.md) | Single official distribution across four separate repositories | Superseded | platform; distribution, repository; replaced by ADR-0003; historical record only |
-| [ADR-0002](0002-origin-and-storage.md) | Candidate same-origin edge and storage layout | Proposed | platform; distribution, infrastructure, api, admin-ui, auth-ui, cli; open; explicit owner decision required |
+| [ADR-0002](0002-origin-and-storage.md) | Candidate same-origin edge and storage layout | Accepted | platform; distribution, infrastructure, api, admin-ui, auth-ui, cli; revised and accepted 2026-12-05 as the minimum boundary; deferred items remain separate |
 | [ADR-0003](0003-single-repository-consolidation.md) | Consolidate the four components into one repository | Accepted | platform; repository, distribution, api, admin-ui, auth-ui, cli; accepted by the owner 2026-12-01 |
 | [ADR-0004](0004-automatic-ingest.md) | Automatic ingestion from reserved inbound drop directories | Accepted | cross-component; api, infrastructure; accepted 2026-08-10, recorded 2026-12-03 |
-| [ADR-0005](0005-dynamic-playlist-management.md) | Integrated dynamic playlist management | Proposed | cross-component; admin-ui, api, auth-ui, cli; owner acceptance pending |
+| [ADR-0005](0005-dynamic-playlist-management.md) | Integrated dynamic playlist management | Accepted | cross-component; admin-ui, api, auth-ui, cli; revised and accepted 2026-12-05; API-first UI acceptance gates and feature-flag rollout |
 | [ADR-0006](0006-flat-adr-directory-governance.md) | Single flat ADR directory and mandatory ADR governance | Accepted | platform; repository, api, admin-ui, auth-ui, cli, distribution; owner-directed governance decision 2026-12-05 |
 | [ADR-0007](0007-canonical-catalog.md) | Canonical Catalog and shared membership | Accepted | platform; api, admin-ui, cli; legacy record; approval provenance exception |
 | [ADR-0008](0008-headless-services-and-storage-boundary.md) | Headless applications and the database boundary | Accepted | platform; api, admin-ui, auth-ui, cli; legacy record; approval provenance exception |
@@ -226,12 +226,12 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0015](0015-browser-session-boundary.md) | Browser cookie sessions and native bearer sessions | Accepted | cross-component; api, admin-ui, auth-ui; legacy record; refines ADR-0010 |
 | [ADR-0016](0016-ecosystem-versioning.md) | Ecosystem release versioning | Accepted | platform; api, admin-ui, auth-ui, cli, distribution; legacy record |
 | [ADR-0017](0017-session-refresh.md) | Session refresh for long-lived playback | Accepted | cross-component; api, auth-ui, cli; legacy record; approval provenance exception; formerly a duplicate API ADR 0008 |
-| [ADR-0018](0018-ingestion-pipeline-as-built.md) | Ingestion pipeline as built | Proposed | component; api; as-built reconstruction; owner confirmation pending |
-| [ADR-0019](0019-mql-engine-as-built.md) | MQL engine as built | Proposed | component; api; as-built reconstruction; owner confirmation pending |
-| [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) | Dynamic playlist definitions, lifecycle and management authority | Proposed | component; api; owner acceptance pending; depends on ADR-0005 |
-| [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) | Bounded dynamic playlist evaluation sessions | Proposed | component; api; owner acceptance pending; depends on ADR-0005 |
-| [ADR-0022](0022-community-rating-membership.md) | Consent-based community rating membership in MQL | Proposed | component; api; owner acceptance pending; depends on ADR-0005 |
-| [ADR-0023](0023-dynamic-playlist-interchange.md) | Dynamic playlist definition interchange and evaluated snapshots | Proposed | cross-component; api, cli; owner acceptance pending; depends on ADR-0005 |
+| [ADR-0018](0018-ingestion-pipeline-as-built.md) | Ingestion pipeline as built | Accepted | component; api; as-built description accepted 2026-12-05 after verification; no new architecture authorized |
+| [ADR-0019](0019-mql-engine-as-built.md) | MQL engine as built | Accepted | component; api; as-built description accepted 2026-12-05 after verification; no new architecture authorized |
+| [ADR-0020](0020-dynamic-playlist-definitions-and-authority.md) | Dynamic playlist definitions, lifecycle and management authority | Accepted | component; api; accepted 2026-12-05; implementation and exact API contract remain separate |
+| [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) | Bounded dynamic playlist evaluation sessions | Accepted | component; api; accepted 2026-12-05; tables, limits and qualification remain separate |
+| [ADR-0022](0022-community-rating-membership.md) | Consent-based community rating membership in MQL | Accepted | component; api; accepted 2026-12-05; opt-in false by default; no listener consent inferred |
+| [ADR-0023](0023-dynamic-playlist-interchange.md) | Dynamic playlist definition interchange and evaluated snapshots | Accepted | cross-component; api, cli; accepted 2026-12-05; no uploaded SQL execution |
 | [ADR-0024](0024-api-only.md) | API-only CLI | Accepted | component; cli; legacy record; approval provenance exception |
 | [ADR-0025](0025-contract-first.md) | Upstream contract authority | Accepted | component; cli; legacy record; approval provenance exception |
 | [ADR-0026](0026-security-and-portability.md) | Secure, recoverable portability | Accepted | component; cli; legacy record; approval provenance exception |

@@ -42,6 +42,24 @@ stored data or deployment change. The owner instruction is recorded in
   `python3 -m unittest tests.test_adr` passes; the root quality gate and
   distribution workflow include the check. No application behavior changed.
 
+## Unreleased — post-migration ADR review (2026-12-05)
+
+Governance/documentation change only; no application behavior changed.
+
+- Accepted [ADR-0018](design/ADR/0018-ingestion-pipeline-as-built.md) and
+  [ADR-0019](design/ADR/0019-mql-engine-as-built.md) as accurate as-built
+  descriptions after verifying their cited source, tests and commits. Acceptance
+  confirms the description, not inferred owner intent or production qualification.
+- Recorded the review of all non-accepted ADRs in
+  `design/evidence/adr-governance/POST-MIGRATION-APPROVALS.md`. Under the owner's
+  follow-up instruction, ADR-0020–ADR-0023 were accepted on 2026-12-05 with their
+  implementation conditions recorded.
+- ADR-0002 was revised to the minimum deployable boundary and ADR-0005 was revised
+  with API-first sequencing, UI acceptance, Playwright/accessibility/privacy gates
+  and a feature-flag rollout condition. Both were accepted on 2026-12-05 after
+  owner confirmation. No active `Proposed` records remain; ADR-0001 is `Superseded`
+  history.
+
 ## Unreleased — outstanding data verification (2026-12-03)
 
 Committed on `work/audit-remediation-102`; not merged, pushed, published or

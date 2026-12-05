@@ -36,6 +36,26 @@
 - Documentation/governance change only: no API behavior, contract, data or
   deployment change.
 
+## Post-migration ADR review (2026-12-05)
+
+- Under the owner instruction to review non-accepted ADRs and approve low/no-risk
+  records, [ADR-0018](ADR/0018-ingestion-pipeline-as-built.md) and
+  [ADR-0019](ADR/0019-mql-engine-as-built.md) were accepted as accurate as-built
+  descriptions after verifying the cited source, tests and commits. Acceptance
+  confirms the description only; it authorizes no new architecture.
+- Under the owner's follow-up instruction, ADR-0020, ADR-0021, ADR-0022 and
+  ADR-0023 were accepted on 2026-12-05. Their implementation conditions remain
+  mandatory work; acceptance is not implementation or production qualification.
+- ADR-0002 and ADR-0005 were revised per the review and then accepted on
+  2026-12-05 after owner confirmation: ADR-0002 is narrowed to the minimum
+  deployable boundary and ADR-0005 records API-first sequencing, a UI acceptance
+  matrix, Playwright/accessibility/privacy gates and a feature-flag rollout
+  condition.
+- No active `Proposed` records remain; ADR-0001 is `Superseded` history.
+- The full review and follow-up approvals are recorded in
+  [design/evidence/adr-governance/POST-MIGRATION-APPROVALS.md](evidence/adr-governance/POST-MIGRATION-APPROVALS.md).
+- No application behavior changed.
+
 ## Dynamic Playlist implementation plan (2026-12-05)
 
 - The [phase plan](prompts/DYNAMIC-PLAYLIST-IMPLEMENTATION.md) records DP-00–09,

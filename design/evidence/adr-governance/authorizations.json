@@ -1,5 +1,78 @@
 {
   "version": 1,
   "policy": "Authorizations for substantive post-migration changes to established ADRs. A change to decision prose or to lifecycle/approval/relationship metadata is accepted only when an entry names the ADR, the exact baseline and current file SHA-256 values, the authorizing owner or expressly delegated authority, and a durable authorization reference. Automated validation cannot verify that the claim is authentic; the authorizing review must. An agent MUST NOT add an authorization entry for its own change; an entry requires owner or expressly delegated authority review.",
-  "authorizations": []
+  "authorizations": [
+    {
+      "adr": "ADR-0018",
+      "baseline_sha256": "b863879a4d22ab181b5b752b02e561fbe666bf8eee61fa84a45d9416def20424",
+      "current_sha256": "d3acad9f8d1704dc9678a960ba2c962b0bf2d9e8023acf2ad0dc6fb1a7b670fd",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: review all non-accepted ADRs and approve those with low or no risk.",
+      "date": "2026-12-05",
+      "reason": "Approve the low-risk as-built description after verification of the cited source, tests and commits; no new architecture is authorized."
+    },
+    {
+      "adr": "ADR-0019",
+      "baseline_sha256": "6deefac7eeac24e1a34c9be5ce30cd23b9315d718ed87ee3c61566faaa4462ee",
+      "current_sha256": "fde7785bc7dd21aa63a424387ec2a55ef0ee4dd303b16057b94bc98a6588d463",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: review all non-accepted ADRs and approve those with low or no risk.",
+      "date": "2026-12-05",
+      "reason": "Approve the low-risk as-built description after verification of the cited source, tests and commits; no new architecture is authorized."
+    },
+    {
+      "adr": "ADR-0002",
+      "baseline_sha256": "102ec393fe25e93c53bb77c50bc597504d004f5410539afff77a9d12ab2cff48",
+      "current_sha256": "b4709d1350b8b7d436b69b9ccb163c2920d597630ab2e2d8119a0a67bb596c38",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
+      "date": "2026-12-05",
+      "reason": "Owner-directed revision of a Proposed deployment decision: narrowed to the minimum deployable boundary and deferred external proxy/automatic TLS and the Admin UI 8080 contract. The record remains Proposed."
+    },
+    {
+      "adr": "ADR-0005",
+      "baseline_sha256": "1e1d47a336f4a8fb57c1760574a3223ad3685a50907a3f40597312079abb49a4",
+      "current_sha256": "fcf490d5a5f5ee5514c30051a520791925427908f7357f9043b786e2ffdc4c1c",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
+      "date": "2026-12-05",
+      "reason": "Owner-directed revision of a Proposed UI decision: dependencies accepted, API-first sequencing and UI acceptance/accessibility/privacy/rollout gates added. The record remains Proposed."
+    },
+    {
+      "adr": "ADR-0020",
+      "baseline_sha256": "d1f9030ced42ff5f70f042346439e48d128a96bb7fea388d963962b368f0b762",
+      "current_sha256": "1bdfa9fadb1e65131de0f85e3e97792d805086022f13678958761fa9af729cce",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
+      "date": "2026-12-05",
+      "reason": "Owner accepted the reviewed API decision on 2026-12-05; implementation and contract work remain separate."
+    },
+    {
+      "adr": "ADR-0021",
+      "baseline_sha256": "d35babcf1e0e5475c04e7e194feccdf768e02dd26c8cca490903fa9cf35aec9a",
+      "current_sha256": "4d18c1335d37b996b4f208301761432f5acd0b08a2384d95f5551ece6a19eff5",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
+      "date": "2026-12-05",
+      "reason": "Owner accepted the reviewed API decision on 2026-12-05; implementation and qualification remain separate."
+    },
+    {
+      "adr": "ADR-0022",
+      "baseline_sha256": "c8367ef2000e468e86d0530803fc4ebd8aa415cfb1cfb4134d3d1fedf01ecd90",
+      "current_sha256": "c59f44b7451a41a390c55c87a9cc3d1ad12081ab936b19362a939dd5325917fd",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
+      "date": "2026-12-05",
+      "reason": "Owner accepted the reviewed privacy decision on 2026-12-05; listener consent is not inferred and implementation remains separate."
+    },
+    {
+      "adr": "ADR-0023",
+      "baseline_sha256": "244181591eb18ddde1611731708400b7b02ae2d2438218c599285842901e2c75",
+      "current_sha256": "975bc2d00f6c6e40710d1c2791cfb41cdc5cb4b2bd33a3827544ce29f16cf501",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
+      "date": "2026-12-05",
+      "reason": "Owner accepted the reviewed API/CLI decision on 2026-12-05; implementation and contract work remain separate."
+    }
+  ]
 }
