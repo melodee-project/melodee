@@ -1,5 +1,0 @@
-# ADR 0002 — Upstream contract authority
-
-Status: inherited contract constraint. The upstream OpenAPI 1.0.1 remediation-candidate artifact is pinned; C3–C6 are implemented against the published contract and qualified with the disposable harness.
-
-Do not invent native routes or authentication. `/healthz` remains the unversioned liveness endpoint; the authoritative `/api/v1` OpenAPI artifact is vendored and drift-checked, and the C3 client consumes only published operations. Pin future published OpenAPI and hash; test generated or reviewed bindings against real API, isolate test mocks and report unavailable capabilities explicitly. Local drafts are labeled distinct from native interchange. This reduces churn and avoids turning temporary examples into server requirements. Consequence: additive same-major contract changes are tolerated; a new major requires a client update. C4 uses the published device grant and Linux OS credential storage; browser Auth UI approval, non-Linux storage and independent security review remain external.
