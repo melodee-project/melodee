@@ -253,6 +253,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0042](0042-entity-dislikes-and-pins.md) | Entity dislikes and listener pins | Accepted | cross-component; api, cli, admin-ui; accepted 2026-12-06; Artist/Release dislikes and Track/Artist/Release pins |
 | [ADR-0043](0043-instance-wide-statistics-surface.md) | Instance-wide catalog and qualified-play statistics | Proposed | component; api; proposed 2026-12-06; listener.read exposure and ADR-0014 coverage metadata open |
 | [ADR-0044](0044-external-postgresql.md) | External PostgreSQL as a first-class deployment mode | Accepted | platform; distribution, infrastructure, api; owner-directed 2026-12-06; bundled remains default; external lifecycle owned by the installation owner |
+| [ADR-0045](0045-product-version-tracks-api.md) | Product version tracks the API version | Accepted | platform; distribution, api; owner-directed 2026-12-06; root VERSION and lock distribution_version equal the API SemVer; UI/CLI keep CalVer |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

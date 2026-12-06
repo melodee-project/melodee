@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "distribution_version": "1.0.0",
+  "distribution_version": "1.3.0",
   "status": "starter",
   "status_note": "Unqualified consolidated baseline. No component image pin is qualified in this lock; candidate/qualified status requires real integration evidence and immutable digests.",
   "platforms": [

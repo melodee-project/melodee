@@ -2,10 +2,12 @@
 """Component version consistency for the consolidated repository.
 
 One product version (SemVer) and one version per component: the API is SemVer,
-the Admin UI, Auth UI and CLI are CalVer. This check proves that the root
-product version, the distribution lock, every component `VERSION` file and the
-component package metadata agree. Release tags are `v<SemVer>` for the product
-and `<component>-v<version>` for a component.
+the Admin UI, Auth UI and CLI are CalVer. Per ADR-0045 the product version
+tracks the API version: the root `VERSION` must equal the API component
+`VERSION`. This check proves that the root product version, the distribution
+lock, every component `VERSION` file and the component package metadata agree.
+Release tags are `v<SemVer>` for the product and `<component>-v<version>` for
+a component.
 
     python3 scripts/versions.py check
 """
@@ -49,6 +51,11 @@ def check() -> list[str]:
             problems.append(f"versions.lock.json {component} source_version {locked!r} != {component_version!r}")
 
     api_version = read(ROOT / "api/VERSION")
+    if version != api_version:
+        problems.append(
+            f"root VERSION {version!r} != api VERSION {api_version!r} "
+            "(product version tracks the API version; ADR-0045)"
+        )
     manifest = read(ROOT / "api/Cargo.toml")
     workspace = re.search(r'^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', manifest, re.MULTILINE | re.DOTALL)
     if not workspace or workspace.group(1) != api_version:

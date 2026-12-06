@@ -1,14 +1,17 @@
 # Release policy
 
-The product distribution uses independent semantic versioning. `1.0.0` is the
-consolidated engineering baseline of the product repository, not a qualified
-release and not the API release number (the API component remains `1.1.0`).
-UI/CLI keep CalVer. A product release freezes one exact compatible combination,
+The product version tracks the API component version
+([ADR-0045](ADR/0045-product-version-tracks-api.md)): the root `VERSION` and
+`versions.lock.json` `distribution_version` always equal the API's SemVer
+version, and `scripts/versions.py` enforces the equality. `1.0.0` is the
+historical consolidation baseline label, not a qualified release and not a
+rule. UI/CLI keep CalVer as internal build identities. A product release still
+freezes one exact compatible combination, recorded in `versions.lock.json`,
 not a demand that every component share a tag.
 
 Tags are namespaced so a source baseline cannot publish an application release:
 root product tags are `v<SemVer>` (for example `v1.0.0`) and component release
-tags are `<component>-v<version>` (for example `api-v1.1.0`,
+tags are `<component>-v<version>` (for example `api-v1.3.0`,
 `admin-ui-v2026.11.0`, `cli-v2026.11.0`). A root tag runs source verification
 only; it never pushes images, creates a GitHub release or marks the product
 production-qualified.
