@@ -9,8 +9,10 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 ## Unreleased — random eligible Tracks (additive to the 1.3.0 candidate)
 
 Governing records: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md) for the
-additive contract change and [ADR-0042](../design/ADR/0042-entity-dislikes-and-pins.md)
-for the account-scoped dislike and genre-exclusion policy reused by selection.
+additive contract change, [ADR-0043](../design/ADR/0043-instance-wide-statistics-surface.md)
+(Proposed) for the instance-wide statistics surface, and
+[ADR-0042](../design/ADR/0042-entity-dislikes-and-pins.md) for the account-scoped
+dislike and genre-exclusion policy reused by selection.
 
 ### Random eligible Track surface
 
@@ -41,7 +43,8 @@ for the account-scoped dislike and genre-exclusion policy reused by selection.
   account. Only `listening_event` rows with `qualification = 'qualified'`
   count; imported summaries and legacy cumulative counters are excluded.
   Authorization is the `listener.read` automation scope, and the response is
-  `no-store`.
+  `no-store`. See [ADR-0043](../design/ADR/0043-instance-wide-statistics-surface.md)
+  for the exposure and ADR-0014 coverage-metadata decisions that remain open.
 - OpenAPI 1.3.0 (feature candidate) grows additively to 214 paths / 259
   operations / 305 schemas; consumer copies and generated bindings are
   re-vendored. Not published and not production-qualified.

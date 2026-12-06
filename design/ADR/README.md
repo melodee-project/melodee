@@ -251,6 +251,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0040](0040-mql-artist-release-listener-state.md) | Artist and Release listener state in MQL | Accepted | component; api; accepted 2026-12-05; Track-scoped related-entity fields |
 | [ADR-0041](0041-portable-entity-listener-state.md) | Portable Artist and Release listener state | Accepted | cross-component; api, cli; accepted 2026-12-06; optional document arrays and entity plan kinds |
 | [ADR-0042](0042-entity-dislikes-and-pins.md) | Entity dislikes and listener pins | Accepted | cross-component; api, cli, admin-ui; accepted 2026-12-06; Artist/Release dislikes and Track/Artist/Release pins |
+| [ADR-0043](0043-instance-wide-statistics-surface.md) | Instance-wide catalog and qualified-play statistics | Proposed | component; api; proposed 2026-12-06; listener.read exposure and ADR-0014 coverage metadata open |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
