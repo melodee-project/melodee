@@ -38,6 +38,16 @@ class SystemTests(unittest.TestCase):
                            MELODEE_STORAGE_GID=str(os.getgid()))
         self.values.update({key: '' for _, key in system.KEYS.values()})
 
+    def test_compose_forwards_caller_check_keyword(self):
+        # External-mode preflight runs one-shot compose commands with check=False;
+        # compose() must not collide its own default with the caller's keyword.
+        with mock.patch.object(system.subprocess, 'run') as run:
+            system.compose(self.values, 'config', '--quiet', check=False)
+        self.assertFalse(run.call_args.kwargs['check'])
+        with mock.patch.object(system.subprocess, 'run') as run:
+            system.compose(self.values, 'config', '--quiet')
+        self.assertTrue(run.call_args.kwargs['check'])
+
     def test_auth_mail_delivery_instrumentation_has_one_owner(self):
         # NEW-03: main.rs wrapped an already-instrumented delivery, recording two
         # telemetry rows per authentication email. NativeApi owns the single

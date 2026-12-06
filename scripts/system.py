@@ -577,7 +577,8 @@ def clean_environment() -> dict[str, str]:
 
 def compose(values: dict[str, str], *args: str, **kwargs):
     environment = kwargs.pop('env', None) or clean_environment()
-    return subprocess.run(compose_cmd(values, *args), env=environment, cwd=ROOT, check=True, **kwargs)
+    kwargs.setdefault('check', True)
+    return subprocess.run(compose_cmd(values, *args), env=environment, cwd=ROOT, **kwargs)
 
 
 def compose_with_database_url(values: dict[str, str], url: str, *args: str, **kwargs):
