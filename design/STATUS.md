@@ -520,3 +520,18 @@ historical [`evidence/STARTER-VERIFICATION.md`](evidence/STARTER-VERIFICATION.md
   yet scheduled.
 - The lock remains `candidate` until the owner qualifies the installation;
   deployment actions therefore run with `--candidate`.
+
+### CMA deployment addendum (2026-12-06, later)
+
+- ADR-0047 (Accepted, owner-directed): the inbound root is now the sibling of
+  the volume mount (`/media/inbound` next to `/media/library`); the library
+  root contains only managed storage. API 1.3.1 ships the change; the CMA
+  deployment runs the 1.3.1 image.
+- `MELODEE_API_UID`/`MELODEE_API_GID` parameterize the API container identity
+  (default 999, the image user). The CMA deployment runs 1000:1000 so the API
+  shares NAS ownership and can consume operator-written drop directories; the
+  `api-data` volume and library object trees were adjusted to match.
+- Live verification: five operator-completed releases dropped in
+  `/incoming/complete` were enqueued, ingested and consumed (removed from the
+  drop) with no operator action; catalog holds 64 tracks / 6 releases and the
+  objects tree 414M.
