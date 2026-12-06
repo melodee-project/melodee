@@ -51,6 +51,14 @@ services:
         bind:
           create_host_path: false
 
+networks:
+  # In bundled mode the database network stays internal so the bundled server
+  # is unreachable from the outside. External mode has no bundled server: the
+  # schema check and API must reach the operator's database server, so the
+  # network cannot remain internal.
+  database: !override
+    internal: false
+
 volumes:
   # External mode must not create or declare a local PostgreSQL data volume.
   postgres-data: !reset null
