@@ -494,3 +494,29 @@ or setting a lock status. The gate distinguishes static checks from unavailable
 runtime tests. See
 [`evidence/2026-12-01-hardening.md`](evidence/2026-12-01-hardening.md) and the
 historical [`evidence/STARTER-VERIFICATION.md`](evidence/STARTER-VERIFICATION.md).
+
+## CMA production deployment on LXC 119 (2026-12-06)
+
+- The owner-approved greenfield plan ([SETUP-SERVER.md](SETUP-SERVER.md))
+  executed phases 1–2 for `music.shildreth.com`: GHCR images published and
+  digest-pinned (candidate lock), LXC 119 provisioned with permanent identity,
+  external PostgreSQL `melodee_cma` on `pgsql.home.arpa`, reverse-proxy front
+  edge behind Caddy (ADR-0046), schema migrated, storage volume registered and
+  smoke checks passed through the public origin. The owner's bootstrap enrolment
+  is pending.
+- Product fixes landed in the same deployment cycle: ADR-0046 proxy-front edge
+  mode (`9fe2d70`, `1f7c831`), the `compose()` check-keyword collision
+  (`7f6f7b6`) and the external-mode database network that must not stay
+  internal (`24f7a23`).
+- Deployment deviations are recorded in SETUP-SERVER.md: `sslmode=disable`
+  because the published API image is built without SQLx TLS support (defect
+  below); NFS plus an unprivileged CT requires `2775` traversal on the storage
+  tree and a pre-created nested inbound bind destination.
+- **Open defect:** `docs/configuration.md` documents PostgreSQL TLS through the
+  URL (`sslmode`, `sslrootcert`), but the published API image's SQLx build has
+  no TLS feature, so any TLS-requiring `sslmode` fails at connect. The live
+  deployment uses `sslmode=disable` on a trusted LAN. A proper fix is an API
+  dependency change plus image republish, re-pin and impact assessment; not
+  yet scheduled.
+- The lock remains `candidate` until the owner qualifies the installation;
+  deployment actions therefore run with `--candidate`.
