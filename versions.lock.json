@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "distribution_version": "1.3.0",
+  "distribution_version": "1.3.1",
   "status": "candidate",
   "status_note": "All six image pins resolved from the registry on 2026-12-06: four first-party multi-arch indexes published by the publish-images workflow (run 47700504121) and the official postgres:17 / nginx:1.29 indexes. Owner-directed initial release, 2026-12-06; homelab deployment qualification is proceeding per design/SETUP-SERVER.md.",
   "platforms": [
@@ -10,8 +10,8 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.3.0",
-      "image": "ghcr.io/melodee-project/melodee-api:1.3.0@sha256:5b3f80993d2c4572881e7d8940e086aeb64d0e08287254b3d8809f15bfe59237",
+      "source_version": "1.3.1",
+      "image": "ghcr.io/melodee-project/melodee-api:1.3.1@sha256:5b3f80993d2c4572881e7d8940e086aeb64d0e08287254b3d8809f15bfe59237",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {

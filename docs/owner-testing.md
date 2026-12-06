@@ -96,7 +96,7 @@ a test or default password.
 Storage Volume. Place the 100 copied files under:
 
 ```text
-dev/data/library/inbound/<one-folder-per-release>/
+dev/data/inbound/<one-folder-per-release>/
 ```
 
 Do not place files directly in `dev/data/library/objects/`; that directory is

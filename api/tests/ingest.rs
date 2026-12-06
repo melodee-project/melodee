@@ -132,8 +132,11 @@ impl Space {
             PublicId::<melodee_domain::kind::StorageVolume>::generate()
         ));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).expect("fixture root");
-        let volume = Volume::initialise(&root, PublicId::generate()).expect("volume");
+        // The inbound root is the sibling of the volume root (ADR-0047): the
+        // volume lives in <root>/library and the drop tree in <root>/inbound.
+        std::fs::create_dir_all(root.join("library")).expect("fixture root");
+        let volume = Volume::initialise(&root.join("library"), PublicId::generate())
+            .expect("volume");
         let volume_id = match storage_store::register_volume(
             &db.pool,
             &NewVolume {

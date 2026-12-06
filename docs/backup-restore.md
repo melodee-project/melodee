@@ -81,7 +81,7 @@ python3 scripts/recovery.py restore \
   --dest-dir /srv/melodee-restore \
   --project melodee-restore \
   --library /srv/melodee-restore/library \
-  --inbound /srv/melodee-restore/library/inbound \
+  --inbound /srv/melodee-restore/inbound \
   --tls     /srv/melodee-restore/tls
 ```
 
@@ -116,7 +116,7 @@ python3 scripts/recovery.py restore \
   --dest-dir /srv/melodee-restore \
   --project melodee-restore \
   --library /srv/melodee-restore/library \
-  --inbound /srv/melodee-restore/library/inbound \
+  --inbound /srv/melodee-restore/inbound \
   --tls /srv/melodee-restore/tls \
   --target-database melodee_restore
 ```

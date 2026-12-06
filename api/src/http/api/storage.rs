@@ -650,21 +650,19 @@ pub async fn browse_inbound(
             "path must be a bounded relative directory",
         ));
     }
-    // The inbound contract has exactly one root: `<volume root>/inbound`. The
-    // browser must not see the volume root itself (media objects, staging), and
-    // the path it returns is relative to the same inbound root the ingest job
-    // uses, so `Album/...` cannot become `inbound/inbound/...`.
-    let volume_root = volume
-        .root()
-        .canonicalize()
-        .map_err(|error| ApiError::internal(error.to_string()))?;
-    let inbound_root = volume_root.join("inbound");
-    if !inbound_root.is_dir() {
-        return Ok(Json(Vec::new()));
-    }
-    let root = inbound_root
-        .canonicalize()
-        .map_err(|error| ApiError::internal(error.to_string()))?;
+    // The inbound contract has exactly one root: the sibling of the volume
+    // root (`/media/inbound` next to `/media/library`). The browser must not
+    // see the volume root itself (media objects, staging), and the path it
+    // returns is relative to the same inbound root the ingest job uses, so
+    // `Album/...` cannot become `inbound/inbound/...`.
+    let inbound_root = match crate::job_handlers::resolve_inbound_root(volume.root()) {
+        Ok(path) => path,
+        Err("job.source.missing") => return Ok(Json(Vec::new())),
+        Err(reason) => {
+            return Err(ApiError::internal(reason.to_owned()));
+        }
+    };
+    let root = inbound_root;
     let requested = if relative.is_empty() {
         root.clone()
     } else {

@@ -718,7 +718,7 @@ def storage_probe(values: dict[str, str]) -> None:
     """
     script = (
         'set -eu; '
-        'for path in /media/library /media/library/inbound /var/lib/melodee; do '
+        'for path in /media/library /media/inbound /var/lib/melodee; do '
         '  if [ ! -d "$path" ]; then echo "not a directory: $path"; exit 11; fi; '
         '  if [ ! -w "$path" ]; then echo "not writable by the container identity: $path"; exit 12; fi; '
         'done; '

@@ -255,6 +255,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0044](0044-external-postgresql.md) | External PostgreSQL as a first-class deployment mode | Accepted | platform; distribution, infrastructure, api; owner-directed 2026-12-06; bundled remains default; external lifecycle owned by the installation owner |
 | [ADR-0045](0045-product-version-tracks-api.md) | Product version tracks the API version | Accepted | platform; distribution, api; owner-directed 2026-12-06; root VERSION and lock distribution_version equal the API SemVer; UI/CLI keep CalVer |
 | [ADR-0046](0046-reverse-proxy-front.md) | Reverse-proxy front edge mode | Accepted | platform; distribution, infrastructure, api; owner-directed 2026-12-06; opt-in plain HTTP edge behind an operator TLS proxy; bundled TLS edge remains default |
+| [ADR-0047](0047-inbound-sibling-of-volume.md) | Inbound drop root is a sibling of the volume mount | Accepted | platform; api, infrastructure; owner-directed 2026-12-06; inbound bound at /media/inbound next to /media/library; library root stays managed-only |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

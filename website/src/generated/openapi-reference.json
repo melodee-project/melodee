@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "openapi": "3.1.0",
-  "description": "Melodee native API 1.3.0. Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The additive GET /api/v1/tracks/random operation returns a bounded random selection of Tracks eligible under the same automatic-playback policy. The URL major remains /api/v1. Not published and not production-qualified.",
+  "description": "Melodee native API 1.3.1. 1.3.1 moves the auto-ingest inbound root to a sibling mount of the storage volume (ADR-0047). Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The additive GET /api/v1/tracks/random operation returns a bounded random selection of Tracks eligible under the same automatic-playback policy. The URL major remains /api/v1. Not published and not production-qualified.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d"
+    "sha256": "595034387e686c7ff4eecebd8b0f5cee631372e04998490a7ad67e65717eea00"
   },
   "servers": [
     {

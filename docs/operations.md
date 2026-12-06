@@ -134,7 +134,7 @@ Storage is group-shared, not world-writable:
 
 1. Confirm the inbound path is mounted and writable (`storage-check`).
 2. Confirm the source is inside the registered volume: the API registers
-   `/media/library`; inbound is mounted at `/media/library/inbound`.
+   `/media/library`; inbound is mounted at `/media/inbound`.
 3. Inspect the job state, not just the HTTP response:
    `docker compose logs --tail 200 api` and the Admin UI → Operations → Jobs.
 4. A duplicate/byte-identical file is expected to be skipped, not duplicated.
@@ -147,7 +147,7 @@ Every active volume has an `auto_ingest` watcher — an ordinary scheduled job
 installed automatically once and listed in Admin UI → Operations → Schedules
 (kind `auto_ingest`, payload names the volume and the drop directory). Each
 scan looks inside the volume's inbound drop directory (by default
-`/media/library/inbound/incoming`) for release directories — folders
+`/media/inbound/incoming`) for release directories — folders
 containing audio files — and queues the normal ingest job for every new or
 changed folder. A drop directory that does not exist yet is created on the
 first scan group-writable (mode `2770`, setgid): the API service user owns
@@ -166,7 +166,7 @@ reported a review case, a rejected file or a partial publication stays in the
 drop for the operator. The service user must be able to write the copied
 folder tree (`umask 002` when copying, `chmod -R g+rwX` with the storage
 group, or an equivalent default ACL); the dev launcher repairs
-`dev/data/library/inbound/incoming` when it starts. A folder the service user
+`dev/data/inbound/incoming` when it starts. A folder the service user
 cannot write stays in the drop and the scan records `consumeFailed` with
 `consumeReason=job.source.permission`; it is never partially deleted. A folder
 that moves successfully but whose contents cannot be deleted waits in the

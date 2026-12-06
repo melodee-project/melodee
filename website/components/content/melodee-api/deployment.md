@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.3.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.3.1</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This repository ships a **deployment candidate**, not a published release. No
@@ -52,7 +52,10 @@ publish an image before that review.
 ## Compose
 
 `docker-compose.yml` provides PostgreSQL 17 and the API with named volumes. It is a
-single-host starting point, not a high-availability design.
+single-host starting point, not a high-availability design. The distribution can
+also point the same API image at an owner-managed PostgreSQL 15+ server (17 and
+18 qualified); see the root [configuration](https://github.com/melodee-project/melodee/blob/main/docs/configuration.md) and
+`melodee-api db preflight --role migration|runtime` for read-only prerequisites.
 
 ```bash
 export MELODEE_DB_PASSWORD='…'

@@ -1492,24 +1492,30 @@ impl JobHandler for NormalizeHandler {
     }
 }
 
-/// The one authoritative inbound root: `<volume root>/inbound`.
+/// The one authoritative inbound root: the sibling of the volume root,
+/// `<volume root>/../inbound` (the container topology binds it at
+/// `/media/inbound`, next to the `/media/library` volume mount).
 ///
 /// The browse endpoint, enqueue contract and both handlers use paths relative to
-/// this directory. The library object tree, staging area, auxiliary objects and
-/// sibling mounts are therefore outside every accepted path by construction.
-fn resolve_inbound_root(volume_root: &std::path::Path) -> Result<std::path::PathBuf, &'static str> {
+/// this directory. The library object tree, staging area and auxiliary objects
+/// are therefore outside every accepted path by construction, and the inbound
+/// drop never lives inside the library volume's own filesystem.
+pub(crate) fn resolve_inbound_root(
+    volume_root: &std::path::Path,
+) -> Result<std::path::PathBuf, &'static str> {
     let root = std::fs::canonicalize(volume_root).map_err(|_| "job.volume.unavailable")?;
-    let staging = root.join("inbound");
+    let parent = root.parent().filter(|parent| !parent.as_os_str().is_empty())
+        .ok_or("job.volume.unavailable")?;
+    let staging = parent.join("inbound");
     if std::fs::symlink_metadata(&staging).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-        // A symlinked inbound directory must not relocate the staging root, even
-        // when the target is another directory inside the same volume.
+        // A symlinked inbound directory must not relocate the staging root.
         return Err("job.source.unsafe");
     }
     let inbound = std::fs::canonicalize(&staging).map_err(|_| "job.source.missing")?;
     if !inbound.is_dir() {
         return Err("job.source.missing");
     }
-    if !inbound.starts_with(&root) {
+    if !inbound.starts_with(parent) {
         return Err("job.source.unsafe");
     }
     Ok(inbound)
@@ -2428,10 +2434,11 @@ mod tests {
                     .map_or(0, |duration| duration.as_nanos())
             ));
             std::fs::create_dir_all(root.join("inbound/Album/Disc 1")).expect("inbound tree");
-            std::fs::create_dir_all(root.join("objects")).expect("object tree");
+            std::fs::create_dir_all(root.join("library/objects")).expect("object tree");
             std::fs::write(root.join("inbound/Album/Disc 1/01 - Track.mp3"), b"fixture")
                 .expect("track");
-            std::fs::write(root.join("objects/published.mp3"), b"published").expect("object");
+            std::fs::write(root.join("library/objects/published.mp3"), b"published")
+                .expect("object");
             Self { root }
         }
     }
@@ -2445,7 +2452,7 @@ mod tests {
     #[test]
     fn inbound_paths_are_relative_to_the_inbound_root_and_nested_names_work() {
         let fixture = Fixture::create();
-        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        let inbound = resolve_inbound_root(&fixture.root.join("library")).expect("inbound root");
         let directory =
             resolve_inbound_entry(&inbound, "Album/Disc 1", true).expect("nested directory");
         assert!(directory.ends_with("Album/Disc 1"));
@@ -2460,7 +2467,7 @@ mod tests {
     #[test]
     fn absolute_and_traversal_paths_are_refused() {
         let fixture = Fixture::create();
-        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        let inbound = resolve_inbound_root(&fixture.root.join("library")).expect("inbound root");
         for unsafe_path in [
             "/etc/passwd",
             "../objects/published.mp3",
@@ -2482,7 +2489,7 @@ mod tests {
     #[test]
     fn volume_root_relative_inbound_prefix_is_not_a_second_contract() {
         let fixture = Fixture::create();
-        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        let inbound = resolve_inbound_root(&fixture.root.join("library")).expect("inbound root");
         assert_eq!(
             resolve_inbound_entry(&inbound, "inbound/Album/Disc 1", true).unwrap_err(),
             "job.source.missing",
@@ -2496,11 +2503,11 @@ mod tests {
     fn symlinks_cannot_escape_the_inbound_root() {
         let fixture = Fixture::create();
         std::os::unix::fs::symlink(
-            fixture.root.join("objects"),
+            fixture.root.join("library/objects"),
             fixture.root.join("inbound/escape"),
         )
         .expect("symlink");
-        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        let inbound = resolve_inbound_root(&fixture.root.join("library")).expect("inbound root");
         assert_eq!(
             resolve_inbound_entry(&inbound, "escape/published.mp3", false).unwrap_err(),
             "job.source.unsafe"
@@ -2512,10 +2519,10 @@ mod tests {
     fn a_symlinked_inbound_root_cannot_relocate_outside_the_volume() {
         let fixture = Fixture::create();
         std::fs::remove_dir_all(fixture.root.join("inbound")).expect("remove inbound");
-        std::os::unix::fs::symlink(fixture.root.join("objects"), fixture.root.join("inbound"))
+        std::os::unix::fs::symlink(fixture.root.join("library/objects"), fixture.root.join("inbound"))
             .expect("symlink");
         assert_eq!(
-            resolve_inbound_root(&fixture.root).unwrap_err(),
+            resolve_inbound_root(&fixture.root.join("library")).unwrap_err(),
             "job.source.unsafe"
         );
     }
@@ -2523,7 +2530,7 @@ mod tests {
     #[test]
     fn objects_outside_inbound_are_not_selectable() {
         let fixture = Fixture::create();
-        let inbound = resolve_inbound_root(&fixture.root).expect("inbound root");
+        let inbound = resolve_inbound_root(&fixture.root.join("library")).expect("inbound root");
         assert_eq!(
             resolve_inbound_entry(&inbound, "published.mp3", false).unwrap_err(),
             "job.source.missing"
@@ -2547,6 +2554,7 @@ mod tests {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |duration| duration.as_nanos())
             ));
+            std::fs::create_dir_all(root.join("library")).expect("volume root");
             std::fs::create_dir_all(root.join("inbound")).expect("inbound tree");
             Self { root }
         }
@@ -2613,7 +2621,7 @@ mod tests {
         // `inbound` exists but `incoming` does not: the scan creates it as the
         // container user, and a default 0755 would lock the host operator out
         // of the drop box (exactly the overmounted-inbound bug).
-        scan_auto_ingest_drop(&fixture.root, "incoming").expect("scan");
+        scan_auto_ingest_drop(&fixture.root.join("library"), "incoming").expect("scan");
         let mode = std::fs::metadata(fixture.root.join("inbound/incoming"))
             .expect("drop directory")
             .permissions()
@@ -2647,7 +2655,7 @@ mod tests {
             fixture.root.join("inbound/incoming/Linked"),
         )
         .expect("symlink");
-        let candidates = scan_auto_ingest_drop(&fixture.root, "incoming").expect("scan");
+        let candidates = scan_auto_ingest_drop(&fixture.root.join("library"), "incoming").expect("scan");
         let paths: Vec<&str> = candidates
             .iter()
             .map(|candidate| candidate.source_path.as_str())
@@ -2716,7 +2724,7 @@ mod tests {
         fixture.write("inbound/incoming/Artist - Album/01.mp3", b"one");
         fixture.write("inbound/incoming/Artist - Album/Extras/02.flac", b"two");
         let outcome =
-            consume_drop_directory(&fixture.root, "incoming", "incoming/Artist - Album", "job")
+            consume_drop_directory(&fixture.root.join("library"), "incoming", "incoming/Artist - Album", "job")
                 .expect("consume");
         assert!(
             !fixture
@@ -2743,7 +2751,7 @@ mod tests {
     fn consuming_a_nested_release_prunes_empty_ancestors_but_not_the_drop_root() {
         let fixture = WatcherFixture::create();
         fixture.write("inbound/incoming/Group/Album/Disc 1/01.mp3", b"one");
-        consume_drop_directory(&fixture.root, "incoming", "incoming/Group/Album", "job")
+        consume_drop_directory(&fixture.root.join("library"), "incoming", "incoming/Group/Album", "job")
             .expect("consume");
         assert!(
             !fixture.root.join("inbound/incoming/Group").exists(),
@@ -2760,7 +2768,7 @@ mod tests {
         let fixture = WatcherFixture::create();
         fixture.write("inbound/incoming/Group/Album/01.mp3", b"one");
         fixture.write("inbound/incoming/Group/Sibling/02.mp3", b"two");
-        consume_drop_directory(&fixture.root, "incoming", "incoming/Group/Album", "job")
+        consume_drop_directory(&fixture.root.join("library"), "incoming", "incoming/Group/Album", "job")
             .expect("consume");
         assert!(!fixture.root.join("inbound/incoming/Group/Album").exists());
         assert!(
@@ -2789,7 +2797,7 @@ mod tests {
         let fixture = WatcherFixture::create();
         fixture.write("inbound/incoming/01.mp3", b"one");
         assert_eq!(
-            consume_drop_directory(&fixture.root, "incoming", "incoming", "job").unwrap_err(),
+            consume_drop_directory(&fixture.root.join("library"), "incoming", "incoming", "job").unwrap_err(),
             "job.source.unsafe",
             "other pending releases may live directly in the drop root"
         );
@@ -2802,7 +2810,7 @@ mod tests {
         fixture.write("inbound/fixtures/Album/01.mp3", b"one");
         for source in ["fixtures/Album", "incoming", "incoming/../fixtures/Album"] {
             assert_eq!(
-                consume_drop_directory(&fixture.root, "incoming", source, "job").unwrap_err(),
+                consume_drop_directory(&fixture.root.join("library"), "incoming", source, "job").unwrap_err(),
                 "job.source.unsafe",
                 "{source}"
             );
@@ -2822,7 +2830,7 @@ mod tests {
         )
         .expect("symlink");
         assert_eq!(
-            consume_drop_directory(&fixture.root, "incoming", "incoming/Artist - Album", "job")
+            consume_drop_directory(&fixture.root.join("library"), "incoming", "incoming/Artist - Album", "job")
                 .unwrap_err(),
             "job.source.unsafe",
             "the consumed area must be a real directory owned by the watcher"
@@ -2834,7 +2842,7 @@ mod tests {
                 .exists()
         );
         assert_eq!(
-            purge_consumed_drop(&fixture.root, "incoming"),
+            purge_consumed_drop(&fixture.root.join("library"), "incoming"),
             0,
             "a symlinked consumed area is not a purge target"
         );
@@ -2847,7 +2855,7 @@ mod tests {
     #[test]
     fn scan_creates_a_missing_drop_directory_but_refuses_symlinks() {
         let fixture = WatcherFixture::create();
-        let candidates = scan_auto_ingest_drop(&fixture.root, "incoming").expect("empty scan");
+        let candidates = scan_auto_ingest_drop(&fixture.root.join("library"), "incoming").expect("empty scan");
         assert!(
             candidates.is_empty(),
             "empty drop directory yields no candidates"
@@ -2862,7 +2870,7 @@ mod tests {
             )
             .expect("symlink");
             assert_eq!(
-                scan_auto_ingest_drop(&fixture.root, "incoming").unwrap_err(),
+                scan_auto_ingest_drop(&fixture.root.join("library"), "incoming").unwrap_err(),
                 "job.source.unsafe"
             );
         }

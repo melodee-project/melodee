@@ -87,9 +87,10 @@ services:
           create_host_path: false
       - type: bind
         source: ${MELODEE_INBOUND_PATH:?configure inbound path}
-        # The ingest contract roots at <volume root>/inbound; keep the bind inside
-        # the library mount so the browser and worker share one root.
-        target: /media/library/inbound
+        # The inbound root is the sibling of the volume mount (ADR-0047): the
+        # drop never lives inside the library filesystem, and the nested bind
+        # destination requirement disappears with it.
+        target: /media/inbound
         bind:
           create_host_path: false
     depends_on:

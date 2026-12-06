@@ -86,7 +86,7 @@ When the new candidate fails after migration, the supported rollback is:
 python3 scripts/recovery.py restore --backup /backups/pre-upgrade-... \
   --dest-dir /srv/melodee-rollback --project melodee-rollback \
   --library /srv/melodee-rollback/library \
-  --inbound /srv/melodee-rollback/library/inbound \
+  --inbound /srv/melodee-rollback/inbound \
   --tls /srv/melodee-rollback/tls
 ```
 

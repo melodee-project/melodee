@@ -20,7 +20,7 @@ one IPv4 bind address and one host.
 | `MELODEE_DB_TLS_CA_PATH` | Optional host directory mounted read-only at `/etc/melodee-db` for a private PostgreSQL CA. Default `./config/db`. |
 | `MELODEE_STORAGE_GID` | Numeric host group the non-root API joins to write storage. Defaults to the operator's primary gid; set it to the NAS/mount group. |
 | `MELODEE_LIBRARY_PATH` | Host path mounted at `/media/library`. |
-| `MELODEE_INBOUND_PATH` | Host path mounted at `/media/library/inbound` (inside the library mount). |
+| `MELODEE_INBOUND_PATH` | Host path mounted at `/media/inbound`, the sibling of the library mount (ADR-0047). |
 | `MELODEE_TLS_PATH` | Host directory with `fullchain.pem` and `privkey.pem`; read-only in the edge. |
 | `MELODEE_CLI_PATH` | Private host workspace mounted at `/workspace` only for the CLI. |
 | `MELODEE_CA_FILE` / `MELODEE_CA_BUNDLE` | Optional host-only launcher input: absolute path to a read-only PEM certificate bundle for a private CA. Not stored in `.env`; see [CLI](cli.md). |
