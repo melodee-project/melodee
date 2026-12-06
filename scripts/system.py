@@ -451,10 +451,15 @@ def private_write(path: Path, content: str) -> None:
 
 def configure(hostname: str, bind: str, project: str, database_mode: str = 'bundled',
               db_admin_url: str | None = None, db_app_url: str | None = None,
-              db_client_image: str | None = None) -> None:
+              db_client_image: str | None = None, edge_mode: str = 'tls',
+              edge_port: str = '') -> None:
     lock = read_lock()
     if database_mode not in DATABASE_MODES:
         raise Failure('--database-mode must be bundled or external.')
+    if edge_mode not in EDGE_MODES:
+        raise Failure('--edge-mode must be tls or proxy-front.')
+    if edge_mode == 'proxy-front':
+        edge_port = edge_port or '5000'
     if database_mode == 'external' and (not db_admin_url or not db_app_url):
         raise Failure('External mode requires --db-admin-url (migration/backup role) and '
                       '--db-app-url (restricted runtime role). Provide literal PostgreSQL URLs; '
@@ -470,6 +475,7 @@ def configure(hostname: str, bind: str, project: str, database_mode: str = 'bund
               'MELODEE_DB_APP_URL': db_app_url or '',
               'MELODEE_DB_CLIENT_IMAGE': db_client_image or '',
               'MELODEE_DB_TLS_CA_PATH': './config/db',
+              'MELODEE_EDGE_MODE': edge_mode, 'MELODEE_EDGE_PORT': edge_port,
               'MELODEE_LIBRARY_PATH': './data/library', 'MELODEE_INBOUND_PATH': './data/inbound',
               'MELODEE_TLS_PATH': './secrets/tls', 'MELODEE_CLI_PATH': './cli-work'}
     for item in lock['components'].values():
@@ -1207,6 +1213,10 @@ def main() -> int:
                       help='external migration/backup PostgreSQL URL (never printed)')
     conf.add_argument('--db-app-url', default=None,
                       help='external restricted runtime PostgreSQL URL (never printed)')
+    conf.add_argument('--edge-mode', choices=sorted(EDGE_MODES), default='tls',
+                      help='tls (default) or proxy-front (plain HTTP behind an operator TLS proxy).')
+    conf.add_argument('--edge-port', default='',
+                      help='Published plain-HTTP port for proxy-front mode (default 5000).')
     conf.add_argument('--db-client-image', default=None,
                       help='immutable postgres client image matching the external server major')
     for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup',
@@ -1228,7 +1238,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.action == 'configure':
         configure(args.hostname, args.bind_ip, args.project, args.database_mode,
-                  args.db_admin_url, args.db_app_url, args.db_client_image)
+                  args.db_admin_url, args.db_app_url, args.db_client_image,
+                  edge_mode=args.edge_mode, edge_port=args.edge_port)
         return 0
     if args.action == 'db-credential-transition':
         db_credential_transition()
