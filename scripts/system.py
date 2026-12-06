@@ -304,11 +304,12 @@ def validate_paths(values: dict[str, str]) -> None:
             if a == b or a in b.parents or b in a.parents:
                 raise Failure('Library, inbound, TLS and CLI directories must not overlap.')
     tls = paths[2]
-    for name in ('fullchain.pem', 'privkey.pem'):
-        if not (tls / name).is_file():
-            raise Failure(f'TLS file missing: {name}.')
-    if stat.S_IMODE((tls / 'privkey.pem').stat().st_mode) & 0o077:
-        raise Failure('TLS private key must not be group/world accessible.')
+    if edge_mode(values) != 'proxy-front':
+        for name in ('fullchain.pem', 'privkey.pem'):
+            if not (tls / name).is_file():
+                raise Failure(f'TLS file missing: {name}.')
+        if stat.S_IMODE((tls / 'privkey.pem').stat().st_mode) & 0o077:
+            raise Failure('TLS private key must not be group/world accessible.')
     if not os.access(tls, os.R_OK | os.X_OK):
         raise Failure('MELODEE_TLS_PATH: directory is not readable by the current operator.')
     if stat.S_IMODE(paths[3].stat().st_mode) & 0o077:
