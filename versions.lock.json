@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "distribution_version": "1.3.0",
-  "status": "starter",
-  "status_note": "Unqualified consolidated baseline. No component image pin is qualified in this lock; candidate/qualified status requires real integration evidence and immutable digests.",
+  "status": "candidate",
+  "status_note": "All six image pins resolved from the registry on 2026-12-06: four first-party multi-arch indexes published by the publish-images workflow (run 47700504121) and the official postgres:17 / nginx:1.29 indexes. Owner-directed initial release, 2026-12-06; homelab deployment qualification is proceeding per design/SETUP-SERVER.md.",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -11,37 +11,37 @@
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
       "source_version": "1.3.0",
-      "image": null,
+      "image": "ghcr.io/melodee-project/melodee-api:1.3.0@sha256:5b3f80993d2c4572881e7d8940e086aeb64d0e08287254b3d8809f15bfe59237",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
       "source_version": "2026.12.0",
-      "image": null,
+      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.0@sha256:67b5c507699faf346d4f10e3bee83511a0d1b49a0ba9de8ca6c3148fce42ac39",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
       "repository": "ghcr.io/melodee-project/melodee-auth-ui",
       "source_version": "2026.12.0",
-      "image": null,
+      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.0@sha256:2c4213c6e9b3d771d147670db44f0126e9cbd1fd1b02892c1e6685fb0544af2c",
       "env": "MELODEE_AUTH_UI_IMAGE"
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
       "source_version": "2026.12.0",
-      "image": null,
+      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.0@sha256:e80e0c92c07ad69393582ede823f23ddb7bf6b76a0f0bf9b42fef8b099dd684f",
       "env": "MELODEE_CLI_IMAGE"
     },
     "postgres": {
       "repository": "docker.io/library/postgres",
       "source_version": "17",
-      "image": null,
+      "image": "docker.io/library/postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9",
       "env": "MELODEE_POSTGRES_IMAGE"
     },
     "proxy": {
       "repository": "docker.io/library/nginx",
       "source_version": "1.29",
-      "image": null,
+      "image": "docker.io/library/nginx:1.29@sha256:1881968aff6f7cdcc4b888c00a11f4ce241ad7ec957e0cb4a9e19e93a3ff87ea",
       "env": "MELODEE_PROXY_IMAGE"
     }
   }
