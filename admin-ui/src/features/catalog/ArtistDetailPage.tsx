@@ -21,6 +21,7 @@ import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { EntityListenerPanel } from "./EntityListenerPanel";
 import { useToast } from "../../design-system/Toast";
 import {
   PageHeader,
@@ -454,6 +455,8 @@ export function ArtistDetailPage() {
                   ]}
                 />
               </Panel>
+
+              <EntityListenerPanel kind="artist" id={artistId} />
 
               <Panel
                 title="Correct canonical identity"

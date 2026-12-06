@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased — Entity-level Artist and Release listener state (2026-12-05)
+## Unreleased — Entity-level Artist and Release listener state (2026-12-06)
 
-Additive listener-state work under ADR-0039 and ADR-0040. No release, tag, image
+Additive listener-state work under ADR-0039 through ADR-0042. No release, tag, image
 publication or production import is authorized or implied.
 
 - **API.** Heart and rate canonical Artists and Releases:
@@ -19,11 +19,23 @@ publication or production import is authorized or implied.
 - **Database.** Migration 0083 adds typed `artist_favorite`, `artist_rating`,
   `release_favorite` and `release_rating` tables with account/entity primary keys
   and rating checks.
-- **Contract.** OpenAPI 1.2.0 grows to 205 paths, 242 operations and 287 schemas;
+- **Contract.** OpenAPI 1.2.0 grows to 212 paths, 257 operations and 303 schemas;
   every consumer copy and generated binding is refreshed.
 - **Tests/governance.** Disposable-database integration coverage for toggling,
   rating, lists, account isolation and MQL; ADR-0039 and ADR-0040 record the
   identity, persistence and query decisions.
+- **Portable entity state (ADR-0041).** `melodee-user-state/1` now carries optional
+  `artistFavorites`, `artistRatings`, `releaseFavorites` and `releaseRatings`
+  arrays, with entity plan kinds and `entity_kind` unresolved references.
+  Migration 0084 adds the target/resolution columns. The legacy exporter maps
+  C# `UserArtists`/`UserAlbums` hearts and 1–5 ratings into the document. Empty
+  sections are omitted so existing documents and digests are unchanged.
+- **Entity dislikes and pins (ADR-0042).** Migration 0085 adds Artist/Release
+  dislikes and Track/Artist/Release pins with preserved sort order. The API
+  exposes dislike and pin PUT/DELETE routes and reports both in listener-state.
+  `melodee-user-state/1` adds optional `artistDislikes`, `releaseDislikes`,
+  `trackPins`, `artistPins` and `releasePins` arrays; the exporter maps C#
+  `IsHated` and `UserPins` by PinType. Pins remain independent of favorites.
 
 ## Unreleased — Legacy listener-state import (2026-12-05)
 

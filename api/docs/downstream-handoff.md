@@ -305,7 +305,7 @@ Before declaring the integration complete:
 
 ## 10. Dynamic playlist consumer handoff (contract `1.2.0` candidate)
 
-Authoritative artifact SHA-256: `2ea399297139dfa87202aeb69c6584506ad1f6a67269f789fbe592eb350c846e`.
+Authoritative artifact SHA-256: `3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9`.
 
 Android/MeloAmp are independent repositories and were not modified. A client that
 adopts the dynamic playlist feature must:

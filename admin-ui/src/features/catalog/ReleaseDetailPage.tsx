@@ -13,6 +13,7 @@ import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
 import { usePageTitle } from "../../shared/usePageTitle";
+import { EntityListenerPanel } from "./EntityListenerPanel";
 import { useToast } from "../../design-system/Toast";
 import {
   PageHeader,
@@ -378,6 +379,8 @@ export function ReleaseDetailPage() {
                   to physical assets, not to the Release.
                 </p>
               </Panel>
+
+              <EntityListenerPanel kind="release" id={releaseId} />
 
               <Panel title="Correct canonical metadata" icon={<IconCheck size={17} />}>
                 {catalogDenied ? (

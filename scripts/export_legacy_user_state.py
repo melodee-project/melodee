@@ -36,13 +36,17 @@ Output directory
 
 Portable output (`--portable DIR`)
 ----------------------------------
-    <username>-user-state.json  melodee-user-state/1: Track likes, dislikes,
-                                1-5 ratings, dated plays and play summaries
+    <username>-user-state.json  melodee-user-state/1: Track likes, dislikes and
+                                1-5 ratings; Artist/Release likes, dislikes and
+                                1-5 ratings; Track/Artist/Release pins; dated
+                                plays and play summaries
     <username>-user-state-N.json  additional part when one account exceeds the
                                 API's per-document item bound
 
 Each Track reference carries `legacyRef` (the C# Song ApiKey) plus title, artist,
-Release and duration hints. The API resolves the reference from catalog evidence
+Release and duration hints. Artist references carry the C# Artist ApiKey and
+display name; Release references carry the C# Album ApiKey, title and main
+Artist name. The API resolves the reference from catalog evidence
 and keeps it pending until exactly one canonical Track matches; the hints also
 drive the missing Track/Artist/Release statistics.
 
@@ -834,13 +838,65 @@ def portable_play_query() -> str:
     )
 
 
+def portable_artist_query() -> str:
+    return (
+        'SELECT u."ApiKey", u."UserName", a."ApiKey", a."Name",'
+        ' ua."IsStarred", ua."IsHated", ua."Rating", ua."StarredAt", ua."LastUpdatedAt"'
+        ' FROM "UserArtists" ua'
+        ' JOIN "Users" u ON u."Id" = ua."UserId"'
+        ' JOIN "Artists" a ON a."Id" = ua."ArtistId"'
+        ' WHERE ua."IsStarred" OR ua."Rating" > 0'
+        ' ORDER BY u."ApiKey", a."ApiKey"'
+    )
+
+
+def portable_album_query() -> str:
+    return (
+        'SELECT u."ApiKey", u."UserName", al."ApiKey", al."Name", ar."Name",'
+        ' ua."IsStarred", ua."IsHated", ua."Rating", ua."StarredAt", ua."LastUpdatedAt"'
+        ' FROM "UserAlbums" ua'
+        ' JOIN "Users" u ON u."Id" = ua."UserId"'
+        ' JOIN "Albums" al ON al."Id" = ua."AlbumId"'
+        ' JOIN "Artists" ar ON ar."Id" = al."ArtistId"'
+        ' WHERE ua."IsStarred" OR ua."Rating" > 0'
+        ' ORDER BY u."ApiKey", al."ApiKey"'
+    )
+
+
+def portable_pin_query() -> str:
+    return (
+        'SELECT u."ApiKey", u."UserName", p."PinType", p."SortOrder", p."CreatedAt",'
+        ' ar."ApiKey", ar."Name", al."ApiKey", al."Name", a2."Name",'
+        ' s."ApiKey", s."Title", a3."Name", s."Duration"'
+        ' FROM "UserPins" p'
+        ' JOIN "Users" u ON u."Id" = p."UserId"'
+        ' LEFT JOIN "Artists" ar ON p."PinType" = 1 AND ar."Id" = p."PinId"'
+        ' LEFT JOIN "Albums" al ON p."PinType" = 2 AND al."Id" = p."PinId"'
+        ' LEFT JOIN "Artists" a2 ON a2."Id" = al."ArtistId"'
+        ' LEFT JOIN "Songs" s ON p."PinType" = 3 AND s."Id" = p."PinId"'
+        ' LEFT JOIN "Albums" al3 ON al3."Id" = s."AlbumId"'
+        ' LEFT JOIN "Artists" a3 ON a3."Id" = al3."ArtistId"'
+        ' ORDER BY u."ApiKey", p."PinType", p."SortOrder", p."Id"'
+    )
+
+
 def portable_sections() -> dict[str, list]:
+
     return {
         'favorites': [],
         'ratings': [],
         'dislikes': [],
         'events': [],
         'summaries': [],
+        'artist_favorites': [],
+        'artist_ratings': [],
+        'release_favorites': [],
+        'release_ratings': [],
+        'artist_dislikes': [],
+        'release_dislikes': [],
+        'track_pins': [],
+        'artist_pins': [],
+        'release_pins': [],
     }
 
 
@@ -950,6 +1006,179 @@ def collect_portable_users(psql: str, url: str, usernames: set[str]) -> dict[str
                 'source': text(client),
             }
         )
+    for line in run_query(psql, url, portable_artist_query()):
+        if len(line) < 9:
+            raise ExportError('UserArtists row had an unexpected column count')
+        (
+            user_api_key,
+            username,
+            artist_api_key,
+            name,
+            starred,
+            hated,
+            rating,
+            starred_at,
+            updated_at,
+        ) = line
+        if not public_id(user_api_key) or not public_id(artist_api_key):
+            skip('UserArtists', 'row has no user or artist ApiKey')
+            continue
+        if usernames and (text(username) or '') not in usernames:
+            continue
+        entry = users.setdefault(
+            user_api_key,
+            {'username': text(username) or user_api_key, 'sections': portable_sections()},
+        )
+        sections = entry['sections']
+        reference = {'legacyRef': artist_api_key}
+        if text(name):
+            reference['name'] = text(name)
+        if boolean(starred):
+            sections['artist_favorites'].append(
+                {
+                    'artist': reference,
+                    'favoritedAtMillis': epoch_millis(starred_at or updated_at, 'UserArtists.StarredAt'),
+                }
+            )
+        if boolean(hated):
+            sections['artist_dislikes'].append(
+                {
+                    'artist': reference,
+                    'dislikedAtMillis': epoch_millis(updated_at, 'UserArtists.LastUpdatedAt'),
+                }
+            )
+        value = integer(rating)
+        if 1 <= value <= 5:
+            sections['artist_ratings'].append(
+                {
+                    'artist': reference,
+                    'rating': value,
+                    'ratedAtMillis': epoch_millis(updated_at, 'UserArtists.LastUpdatedAt'),
+                }
+            )
+        elif value != 0:
+            skip('UserArtists.Rating', 'rating outside the supported 1-5 range')
+
+    for line in run_query(psql, url, portable_album_query()):
+        if len(line) < 10:
+            raise ExportError('UserAlbums row had an unexpected column count')
+        (
+            user_api_key,
+            username,
+            album_api_key,
+            title,
+            artist,
+            starred,
+            hated,
+            rating,
+            starred_at,
+            updated_at,
+        ) = line
+        if not public_id(user_api_key) or not public_id(album_api_key):
+            skip('UserAlbums', 'row has no user or album ApiKey')
+            continue
+        if usernames and (text(username) or '') not in usernames:
+            continue
+        entry = users.setdefault(
+            user_api_key,
+            {'username': text(username) or user_api_key, 'sections': portable_sections()},
+        )
+        sections = entry['sections']
+        reference = {'legacyRef': album_api_key}
+        if text(title):
+            reference['title'] = text(title)
+        if text(artist):
+            reference['artist'] = text(artist)
+        if boolean(starred):
+            sections['release_favorites'].append(
+                {
+                    'release': reference,
+                    'favoritedAtMillis': epoch_millis(starred_at or updated_at, 'UserAlbums.StarredAt'),
+                }
+            )
+        if boolean(hated):
+            sections['release_dislikes'].append(
+                {
+                    'release': reference,
+                    'dislikedAtMillis': epoch_millis(updated_at, 'UserAlbums.LastUpdatedAt'),
+                }
+            )
+        value = integer(rating)
+        if 1 <= value <= 5:
+            sections['release_ratings'].append(
+                {
+                    'release': reference,
+                    'rating': value,
+                    'ratedAtMillis': epoch_millis(updated_at, 'UserAlbums.LastUpdatedAt'),
+                }
+            )
+        elif value != 0:
+            skip('UserAlbums.Rating', 'rating outside the supported 1-5 range')
+
+    for line in run_query(psql, url, portable_pin_query()):
+        if len(line) < 14:
+            raise ExportError('UserPins row had an unexpected column count')
+        (
+            user_api_key,
+            username,
+            pin_type,
+            sort_order,
+            created_at,
+            artist_api_key,
+            artist_name,
+            album_api_key,
+            album_title,
+            album_artist,
+            song_api_key,
+            song_title,
+            song_artist,
+            duration,
+        ) = line
+        if usernames and (text(username) or '') not in usernames:
+            continue
+        entry = users.setdefault(
+            user_api_key,
+            {'username': text(username) or user_api_key, 'sections': portable_sections()},
+        )
+        sections = entry['sections']
+        pinned_at = epoch_millis(created_at, 'UserPins.CreatedAt')
+        order = integer(sort_order)
+        kind = integer(pin_type)
+        if kind == 1 and public_id(artist_api_key):
+            reference = {'legacyRef': artist_api_key}
+            if text(artist_name):
+                reference['name'] = text(artist_name)
+            sections['artist_pins'].append(
+                {
+                    'artist': reference,
+                    'pinnedAtMillis': pinned_at,
+                    'sortOrder': order,
+                }
+            )
+        elif kind == 2 and public_id(album_api_key):
+            reference = {'legacyRef': album_api_key}
+            if text(album_title):
+                reference['title'] = text(album_title)
+            if text(album_artist):
+                reference['artist'] = text(album_artist)
+            sections['release_pins'].append(
+                {
+                    'release': reference,
+                    'pinnedAtMillis': pinned_at,
+                    'sortOrder': order,
+                }
+            )
+        elif kind == 3 and public_id(song_api_key):
+            sections['track_pins'].append(
+                {
+                    'track': portable_track(song_api_key, song_title, song_artist, None, duration),
+                    'pinnedAtMillis': pinned_at,
+                    'sortOrder': order,
+                }
+            )
+        else:
+            skip('UserPins', 'pin target was not mapped')
+
     return users
 
 
@@ -1007,10 +1236,25 @@ def write_portable_documents(
                 'favorites': part['favorites'],
                 'ratings': part['ratings'],
                 'dislikes': part['dislikes'],
-                'history': {
-                    'events': part['events'],
-                    'summaries': part['summaries'],
-                },
+            }
+            # Match the server's canonical shape: omit empty optional arrays so a
+            # re-serialized document keeps the same digest.
+            for field, key in (
+                ('artist_favorites', 'artistFavorites'),
+                ('artist_ratings', 'artistRatings'),
+                ('release_favorites', 'releaseFavorites'),
+                ('release_ratings', 'releaseRatings'),
+                ('artist_dislikes', 'artistDislikes'),
+                ('release_dislikes', 'releaseDislikes'),
+                ('track_pins', 'trackPins'),
+                ('artist_pins', 'artistPins'),
+                ('release_pins', 'releasePins'),
+            ):
+                if part[field]:
+                    document[key] = part[field]
+            document['history'] = {
+                'events': part['events'],
+                'summaries': part['summaries'],
             }
             target = directory / f'{safe}-user-state{suffix}.json'
             target.write_text(
@@ -1024,39 +1268,7 @@ def write_portable_documents(
 
 def portable_unsupported_counts(psql: str, url: str) -> dict[str, dict]:
     """Reports legacy state this portable schema deliberately cannot carry."""
-    counts: dict[str, dict] = {}
-    targets = (
-        (
-            'releaseState',
-            'UserAlbums',
-            'WHERE "IsStarred" OR "IsHated" OR "Rating" > 0',
-            'album/Release likes, dislikes and ratings have no native entity state',
-        ),
-        (
-            'artistState',
-            'UserArtists',
-            'WHERE "IsStarred" OR "IsHated" OR "Rating" > 0',
-            'artist likes, dislikes and ratings have no native entity state',
-        ),
-        (
-            'pins',
-            'UserPins',
-            '',
-            'pins have no native listener-state representation',
-        ),
-    )
-    for key, table, where, reason in targets:
-        exists = run_query(psql, url, f'SELECT to_regclass(\'public."{table}"\')')
-        if not exists or not exists[0] or exists[0][0].strip().lower() in {'', 'null'}:
-            continue
-        rows = run_query(psql, url, f'SELECT COUNT(*) FROM "{table}" {where}')
-        try:
-            count = int(rows[0][0]) if rows else 0
-        except (IndexError, ValueError):
-            count = 0
-        if count > 0:
-            counts[key] = {'count': count, 'reason': reason}
-    return counts
+    return {}
 
 
 def build_portable(args: argparse.Namespace) -> dict:

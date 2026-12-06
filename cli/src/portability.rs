@@ -296,6 +296,15 @@ fn inspect(file: &Path) -> Result<Outcome> {
         "favorites": document.favorites.len(),
         "ratings": document.ratings.len(),
         "dislikes": document.dislikes.len(),
+        "artist_favorites": document.artist_favorites.as_ref().map_or(0, Vec::len),
+        "artist_ratings": document.artist_ratings.as_ref().map_or(0, Vec::len),
+        "release_favorites": document.release_favorites.as_ref().map_or(0, Vec::len),
+        "release_ratings": document.release_ratings.as_ref().map_or(0, Vec::len),
+        "artist_dislikes": document.artist_dislikes.as_ref().map_or(0, Vec::len),
+        "release_dislikes": document.release_dislikes.as_ref().map_or(0, Vec::len),
+        "track_pins": document.track_pins.as_ref().map_or(0, Vec::len),
+        "artist_pins": document.artist_pins.as_ref().map_or(0, Vec::len),
+        "release_pins": document.release_pins.as_ref().map_or(0, Vec::len),
         "history_events": document.history.events.len(),
         "history_summaries": document.history.summaries.len(),
         "playlists": document.playlists.len(),
@@ -532,6 +541,91 @@ struct DislikeDoc {
     disliked_at_millis: Option<i64>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ArtistRefDoc {
+    artist_id: Option<String>,
+    legacy_ref: Option<String>,
+    name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReleaseRefDoc {
+    release_id: Option<String>,
+    legacy_ref: Option<String>,
+    title: Option<String>,
+    artist: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ArtistFavoriteDoc {
+    artist: ArtistRefDoc,
+    favorited_at_millis: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ArtistRatingDoc {
+    artist: ArtistRefDoc,
+    rating: i16,
+    rated_at_millis: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReleaseFavoriteDoc {
+    release: ReleaseRefDoc,
+    favorited_at_millis: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReleaseRatingDoc {
+    release: ReleaseRefDoc,
+    rating: i16,
+    rated_at_millis: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ArtistDislikeDoc {
+    artist: ArtistRefDoc,
+    disliked_at_millis: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReleaseDislikeDoc {
+    release: ReleaseRefDoc,
+    disliked_at_millis: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct TrackPinDoc {
+    track: TrackRefDoc,
+    pinned_at_millis: Option<i64>,
+    sort_order: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ArtistPinDoc {
+    artist: ArtistRefDoc,
+    pinned_at_millis: Option<i64>,
+    sort_order: Option<i32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReleasePinDoc {
+    release: ReleaseRefDoc,
+    pinned_at_millis: Option<i64>,
+    sort_order: Option<i32>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct HistoryEventDoc {
@@ -613,6 +707,24 @@ struct UserStateDocument {
     ratings: Vec<RatingDoc>,
     #[serde(default)]
     dislikes: Vec<DislikeDoc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist_favorites: Option<Vec<ArtistFavoriteDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist_ratings: Option<Vec<ArtistRatingDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release_favorites: Option<Vec<ReleaseFavoriteDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release_ratings: Option<Vec<ReleaseRatingDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist_dislikes: Option<Vec<ArtistDislikeDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release_dislikes: Option<Vec<ReleaseDislikeDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    track_pins: Option<Vec<TrackPinDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist_pins: Option<Vec<ArtistPinDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release_pins: Option<Vec<ReleasePinDoc>>,
     #[serde(default)]
     history: HistoryDoc,
     #[serde(default)]

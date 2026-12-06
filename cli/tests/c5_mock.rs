@@ -566,6 +566,81 @@ fn user_state_inspection_recomputes_the_canonical_digest_and_fails_on_tampering(
 }
 
 #[test]
+fn user_state_inspection_counts_artist_and_release_arrays() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    std::fs::write(
+        &path,
+        serde_json::to_vec(&json!({
+            "schema": "melodee-user-state/1",
+            "source": {
+                "namespace": "legacy-entity",
+                "instance": "instance-1",
+                "exportedAtMillis": 1
+            },
+            "artistFavorites": [{
+                "artist": { "legacyRef": "artist-1", "name": "Artist" },
+                "favoritedAtMillis": 1
+            }],
+            "artistRatings": [{
+                "artist": { "legacyRef": "artist-1" },
+                "rating": 4
+            }],
+            "releaseFavorites": [{
+                "release": {
+                    "legacyRef": "release-1",
+                    "title": "Release",
+                    "artist": "Artist"
+                }
+            }],
+            "releaseRatings": [{
+                "release": { "legacyRef": "release-1" },
+                "rating": 5
+            }],
+            "artistDislikes": [{
+                "artist": { "legacyRef": "artist-1" }
+            }],
+            "releaseDislikes": [{
+                "release": { "legacyRef": "release-1" }
+            }],
+            "trackPins": [{
+                "track": { "legacyRef": "track-1" },
+                "sortOrder": 2
+            }],
+            "artistPins": [{
+                "artist": { "legacyRef": "artist-1" },
+                "sortOrder": 1
+            }],
+            "releasePins": [{
+                "release": { "legacyRef": "release-1" },
+                "sortOrder": 3
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let out = run(&["-o", "json", "state", "inspect", path.to_str().unwrap()]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stdout={} stderr={}",
+        stdout(&out),
+        stderr(&out)
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["artist_favorites"], 1);
+    assert_eq!(value["artist_ratings"], 1);
+    assert_eq!(value["release_favorites"], 1);
+    assert_eq!(value["release_ratings"], 1);
+    assert_eq!(value["artist_dislikes"], 1);
+    assert_eq!(value["release_dislikes"], 1);
+    assert_eq!(value["track_pins"], 1);
+    assert_eq!(value["artist_pins"], 1);
+    assert_eq!(value["release_pins"], 1);
+    assert_eq!(value["valid"], true);
+}
+
+#[test]
 fn user_state_preview_is_non_mutating_and_apply_requires_explicit_intent() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("state.json");

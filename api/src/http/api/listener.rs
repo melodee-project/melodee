@@ -30,6 +30,8 @@ pub struct TrackListenerStateDto {
     pub rating: Option<i16>,
     /// Disliked.
     pub disliked: bool,
+    /// Pinned.
+    pub pinned: bool,
 }
 
 /// Rating body.
@@ -157,6 +159,7 @@ pub async fn track_state(
         favorite: state.favorite,
         rating: state.rating,
         disliked: state.disliked,
+        pinned: state.pinned,
     }))
 }
 
@@ -452,6 +455,123 @@ pub struct RatedTrackDto {
     pub rated_at_millis: i64,
 }
 
+/// Artist listener state.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistListenerStateDto {
+    /// Favorite.
+    pub favorite: bool,
+    /// Rating 1–5, or absent.
+    pub rating: Option<i16>,
+    /// Disliked.
+    pub disliked: bool,
+    /// Pinned.
+    pub pinned: bool,
+}
+
+/// Release listener state.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseListenerStateDto {
+    /// Favorite.
+    pub favorite: bool,
+    /// Rating 1–5, or absent.
+    pub rating: Option<i16>,
+    /// Disliked.
+    pub disliked: bool,
+    /// Pinned.
+    pub pinned: bool,
+}
+
+/// `GET /api/v1/artists/{artist_id}/listener-state`
+pub async fn artist_state(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+) -> Result<Json<ArtistListenerStateDto>, ApiError> {
+    let api = api(&state)?;
+    let key = artist_key(&api, &artist_id).await?;
+    let favorite: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM artist_favorite WHERE account_id = $1 AND artist_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let rating: Option<(i16,)> =
+        sqlx::query_as("SELECT rating FROM artist_rating WHERE account_id = $1 AND artist_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let disliked: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM artist_dislike WHERE account_id = $1 AND artist_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let pinned: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM artist_pin WHERE account_id = $1 AND artist_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    Ok(Json(ArtistListenerStateDto {
+        favorite: favorite.is_some(),
+        rating: rating.map(|(value,)| value),
+        disliked: disliked.is_some(),
+        pinned: pinned.is_some(),
+    }))
+}
+
+/// `GET /api/v1/releases/{release_id}/listener-state`
+pub async fn release_state(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+) -> Result<Json<ReleaseListenerStateDto>, ApiError> {
+    let api = api(&state)?;
+    let key = release_key(&api, &release_id).await?;
+    let favorite: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM release_favorite WHERE account_id = $1 AND release_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let rating: Option<(i16,)> = sqlx::query_as(
+        "SELECT rating FROM release_rating WHERE account_id = $1 AND release_id = $2",
+    )
+    .bind(authenticated.account_key)
+    .bind(key.raw())
+    .fetch_optional(api.pool())
+    .await
+    .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let disliked: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM release_dislike WHERE account_id = $1 AND release_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    let pinned: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM release_pin WHERE account_id = $1 AND release_id = $2")
+            .bind(authenticated.account_key)
+            .bind(key.raw())
+            .fetch_optional(api.pool())
+            .await
+            .map_err(|error| ApiError::from_store(crate::store::StoreError::Database(error)))?;
+    Ok(Json(ReleaseListenerStateDto {
+        favorite: favorite.is_some(),
+        rating: rating.map(|(value,)| value),
+        disliked: disliked.is_some(),
+        pinned: pinned.is_some(),
+    }))
+}
+
 /// Bounded rating-filter query.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -681,4 +801,70 @@ pub async fn rated_tracks(
     Ok(Json(ListResponse::paginate(items, page.limit, |row| {
         row.id.clone()
     })))
+}
+
+/// `PUT /api/v1/artists/{artist_id}/dislike`
+pub async fn set_artist_dislike(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = artist_key(&api, &artist_id).await?;
+    listener::set_artist_dislike(
+        api.pool(),
+        authenticated.account.public_id().as_uuid(),
+        key,
+        "native_api",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/artists/{artist_id}/dislike`
+pub async fn clear_artist_dislike(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = artist_key(&api, &artist_id).await?;
+    listener::remove_artist_dislike(api.pool(), authenticated.account.public_id().as_uuid(), key)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/releases/{release_id}/dislike`
+pub async fn set_release_dislike(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = release_key(&api, &release_id).await?;
+    listener::set_release_dislike(
+        api.pool(),
+        authenticated.account.public_id().as_uuid(),
+        key,
+        "native_api",
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/releases/{release_id}/dislike`
+pub async fn clear_release_dislike(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = release_key(&api, &release_id).await?;
+    listener::remove_release_dislike(api.pool(), authenticated.account.public_id().as_uuid(), key)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
 }

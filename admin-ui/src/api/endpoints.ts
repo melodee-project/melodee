@@ -42,6 +42,8 @@ import type {
   CorrectionDocument,
   CorrectionImportReport,
   GenreRegistry,
+  ArtistFavorite,
+  ArtistListenerState,
   ImportApplyResponse,
   ImportPlan,
   ImportPlanDetail,
@@ -97,6 +99,8 @@ import type {
   StorageAsset,
   StorageVolume,
   TrackDetail,
+  ReleaseFavorite,
+  ReleaseListenerState,
   TrackLocks,
   UnresolvedList,
   UserStateDocument,
@@ -909,6 +913,54 @@ export const markAllNotificationsRead = (): Promise<NotificationMarked> =>
   putJson("markAllNotificationsRead", "/api/v1/notifications/read-all", {});
 
 // ---------------------------------------------------------------------------
+// Artist and Release listener state
+// ---------------------------------------------------------------------------
+
+export const getArtistListenerState = (
+  artistId: string,
+  signal?: AbortSignal,
+): Promise<ArtistListenerState> =>
+  getJson(
+    "getArtistListenerState",
+    `/api/v1/artists/${enc(artistId)}/listener-state`,
+    signal,
+  );
+
+export const setArtistFavorite = (artistId: string): Promise<ArtistFavorite> =>
+  putJson("setArtistFavorite", `/api/v1/artists/${enc(artistId)}/favorite`, {});
+
+export const removeArtistFavorite = (artistId: string): Promise<ArtistFavorite> =>
+  deleteJson("removeArtistFavorite", `/api/v1/artists/${enc(artistId)}/favorite`);
+
+export const setArtistRating = (artistId: string, rating: number): Promise<void> =>
+  putNoContent(`/api/v1/artists/${enc(artistId)}/rating`, { rating });
+
+export const clearArtistRating = (artistId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/artists/${enc(artistId)}/rating`);
+
+export const getReleaseListenerState = (
+  releaseId: string,
+  signal?: AbortSignal,
+): Promise<ReleaseListenerState> =>
+  getJson(
+    "getReleaseListenerState",
+    `/api/v1/releases/${enc(releaseId)}/listener-state`,
+    signal,
+  );
+
+export const setReleaseFavorite = (releaseId: string): Promise<ReleaseFavorite> =>
+  putJson("setReleaseFavorite", `/api/v1/releases/${enc(releaseId)}/favorite`, {});
+
+export const removeReleaseFavorite = (releaseId: string): Promise<ReleaseFavorite> =>
+  deleteJson("removeReleaseFavorite", `/api/v1/releases/${enc(releaseId)}/favorite`);
+
+export const setReleaseRating = (releaseId: string, rating: number): Promise<void> =>
+  putNoContent(`/api/v1/releases/${enc(releaseId)}/rating`, { rating });
+
+export const clearReleaseRating = (releaseId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/releases/${enc(releaseId)}/rating`);
+
+// ---------------------------------------------------------------------------
 // Legacy migration preview
 // ---------------------------------------------------------------------------
 
@@ -996,6 +1048,8 @@ export type {
   CorrectionDocument,
   CorrectionImportReport,
   GenreRegistry,
+  ArtistFavorite,
+  ArtistListenerState,
   ImportApplyResponse,
   ImportPlan,
   ImportPlanDetail,
@@ -1050,6 +1104,8 @@ export type {
   StorageAsset,
   StorageVolume,
   TrackDetail,
+  ReleaseFavorite,
+  ReleaseListenerState,
   TrackLocks,
   UnresolvedList,
   UserStateDocument,

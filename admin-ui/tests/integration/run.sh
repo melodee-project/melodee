@@ -160,10 +160,28 @@ export INTEGRATION_TRACK_A="22222222-2222-4222-8222-222222222222"
 export INTEGRATION_TRACK_B="33333333-3333-4333-8333-333333333333"
 export INTEGRATION_SECOND_ACCOUNT="99999999-9999-4999-8999-999999999999"
 
-set +e
-( cd "$root" && npx playwright test -c playwright.integration.config.ts "$@" )
-status=$?
-set -e
+if [ "$#" -gt 0 ]; then
+  # An explicit selection owns its own ordering and shares the one bootstrap
+  # browser session exactly as before.
+  set +e
+  ( cd "$root" && npx playwright test -c playwright.integration.config.ts "$@" )
+  status=$?
+  set -e
+else
+  # The suite shares one bootstrap browser session. The @destructive
+  # session-invalidation check signs out, and the API revokes that session by
+  # design, so it runs in a final phase after every session-preserving spec. It
+  # only runs when the first phase passed, which keeps that phase's screenshots
+  # and traces (a second Playwright invocation resets test-results).
+  set +e
+  ( cd "$root" && npx playwright test -c playwright.integration.config.ts --grep-invert @destructive )
+  status=$?
+  if [ "$status" -eq 0 ]; then
+    ( cd "$root" && npx playwright test -c playwright.integration.config.ts --grep @destructive )
+    status=$?
+  fi
+  set -e
+fi
 if [ "$status" -ne 0 ]; then
   echo "— api log tail —" >&2; tail -40 "$workdir/api.log" >&2 || true
   echo "— vite log tail —" >&2; tail -20 "$workdir/vite.log" >&2 || true

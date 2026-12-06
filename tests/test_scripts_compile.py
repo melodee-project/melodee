@@ -22,13 +22,22 @@ SCRIPTS = ROOT / "scripts"
 
 
 def _import_module(path: Path) -> None:
-    spec = importlib.util.spec_from_file_location(f"melodee_scripts_{path.stem}", path)
+    name = f"melodee_scripts_{path.stem}"
+    spec = importlib.util.spec_from_file_location(name, path)
     if spec is None or spec.loader is None:
         raise AssertionError(f"no import spec for {path}")
     module = importlib.util.module_from_spec(spec)
-    # CLI entry points must not execute on import; guard argv anyway.
-    with mock.patch.object(sys, "argv", [str(path)]):
-        spec.loader.exec_module(module)
+    # Register before executing: dataclasses resolves a string annotation
+    # (`from __future__ import annotations`) through sys.modules[cls.__module__],
+    # so an unregistered module makes `@dataclass` raise AttributeError on
+    # CPython 3.11/3.13 instead of failing for a real reason.
+    sys.modules[name] = module
+    try:
+        # CLI entry points must not execute on import; guard argv anyway.
+        with mock.patch.object(sys, "argv", [str(path)]):
+            spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(name, None)
 
 
 class ScriptCompileSweep(unittest.TestCase):

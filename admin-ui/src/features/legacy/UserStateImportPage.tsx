@@ -54,6 +54,15 @@ type ParsedDocument = {
     dislikes: number;
     events: number;
     summaries: number;
+    artistFavorites: number;
+    artistRatings: number;
+    releaseFavorites: number;
+    releaseRatings: number;
+    artistDislikes: number;
+    releaseDislikes: number;
+    trackPins: number;
+    artistPins: number;
+    releasePins: number;
   } | null;
 };
 
@@ -110,6 +119,15 @@ function parseDocument(text: string): ParsedDocument {
       dislikes: count(record.dislikes),
       events: count(history.events),
       summaries: count(history.summaries),
+      artistFavorites: count(record.artistFavorites),
+      artistRatings: count(record.artistRatings),
+      releaseFavorites: count(record.releaseFavorites),
+      releaseRatings: count(record.releaseRatings),
+      artistDislikes: count(record.artistDislikes),
+      releaseDislikes: count(record.releaseDislikes),
+      trackPins: count(record.trackPins),
+      artistPins: count(record.artistPins),
+      releasePins: count(record.releasePins),
     },
   };
 }
@@ -405,6 +423,15 @@ export function UserStateImportPage() {
                   { term: "Favorites", value: parsed.counts.favorites },
                   { term: "Ratings", value: parsed.counts.ratings },
                   { term: "Dislikes", value: parsed.counts.dislikes },
+                  { term: "Artist favorites", value: parsed.counts.artistFavorites },
+                  { term: "Artist ratings", value: parsed.counts.artistRatings },
+                  { term: "Release favorites", value: parsed.counts.releaseFavorites },
+                  { term: "Release ratings", value: parsed.counts.releaseRatings },
+                  { term: "Artist dislikes", value: parsed.counts.artistDislikes },
+                  { term: "Release dislikes", value: parsed.counts.releaseDislikes },
+                  { term: "Track pins", value: parsed.counts.trackPins },
+                  { term: "Artist pins", value: parsed.counts.artistPins },
+                  { term: "Release pins", value: parsed.counts.releasePins },
                   { term: "Play events", value: parsed.counts.events },
                   { term: "Play summaries", value: parsed.counts.summaries },
                 ]}

@@ -18,10 +18,17 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 def load_cli_gate():
     path = ROOT / "cli/scripts/do-prechecks.py"
-    spec = importlib.util.spec_from_file_location("melodee_cli_gate", path)
+    name = "melodee_cli_gate"
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
-    spec.loader.exec_module(module)
+    # Register before executing so dataclasses can resolve string annotations
+    # through sys.modules[cls.__module__] on CPython 3.11/3.13.
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(name, None)
     return module
 
 

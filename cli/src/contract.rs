@@ -272,7 +272,7 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 242);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 257);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
         assert_eq!(admin.len(), 100);
         // The current authorization table permits scoped automation credentials for
@@ -309,6 +309,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 242);
+        assert_eq!(ids.len(), 257);
     }
 }

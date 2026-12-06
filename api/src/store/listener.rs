@@ -157,6 +157,8 @@ pub struct TrackListenerState {
     pub rating: Option<i16>,
     /// Disliked.
     pub disliked: bool,
+    /// Pinned.
+    pub pinned: bool,
 }
 
 /// Read one Track's listener state for an account.
@@ -169,24 +171,27 @@ pub async fn track_state(
     track: TrackId,
 ) -> Result<TrackListenerState, StoreError> {
     let account_key = account_key(pool, account).await?;
-    let row: Option<(bool, Option<i16>, bool)> = sqlx::query_as(
+    let row: Option<(bool, Option<i16>, bool, bool)> = sqlx::query_as(
         "SELECT EXISTS (SELECT 1 FROM track_favorite f \
                           WHERE f.account_id = $1 AND f.track_id = $2), \
                 (SELECT r.rating FROM track_rating r \
                   WHERE r.account_id = $1 AND r.track_id = $2), \
                 EXISTS (SELECT 1 FROM track_dislike d \
-                          WHERE d.account_id = $1 AND d.track_id = $2)",
+                          WHERE d.account_id = $1 AND d.track_id = $2), \
+                EXISTS (SELECT 1 FROM track_pin p \
+                          WHERE p.account_id = $1 AND p.track_id = $2)",
     )
     .bind(account_key)
     .bind(track.raw())
     .fetch_optional(pool)
     .await?;
-    let (favorite, rating, disliked) =
+    let (favorite, rating, disliked, pinned) =
         row.ok_or(StoreError::InvalidInput("track state".to_owned()))?;
     Ok(TrackListenerState {
         favorite,
         rating,
         disliked,
+        pinned,
     })
 }
 
@@ -581,6 +586,89 @@ pub async fn remove_release_rating(
     let account_key = account_key(pool, account).await?;
     let result =
         sqlx::query("DELETE FROM release_rating WHERE account_id = $1 AND release_id = $2")
+            .bind(account_key)
+            .bind(release.raw())
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Set an Artist dislike, idempotently.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn set_artist_dislike(
+    pool: &PgPool,
+    account: Uuid,
+    artist: ArtistId,
+    source: &str,
+) -> Result<(), StoreError> {
+    let account_key = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO artist_dislike (account_id, artist_id, source) VALUES ($1, $2, $3) \
+         ON CONFLICT (account_id, artist_id) DO NOTHING",
+    )
+    .bind(account_key)
+    .bind(artist.raw())
+    .bind(source)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove an Artist dislike; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_artist_dislike(
+    pool: &PgPool,
+    account: Uuid,
+    artist: ArtistId,
+) -> Result<bool, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let result = sqlx::query("DELETE FROM artist_dislike WHERE account_id = $1 AND artist_id = $2")
+        .bind(account_key)
+        .bind(artist.raw())
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Set a Release dislike, idempotently.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn set_release_dislike(
+    pool: &PgPool,
+    account: Uuid,
+    release: ReleaseId,
+    source: &str,
+) -> Result<(), StoreError> {
+    let account_key = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO release_dislike (account_id, release_id, source) VALUES ($1, $2, $3) \
+         ON CONFLICT (account_id, release_id) DO NOTHING",
+    )
+    .bind(account_key)
+    .bind(release.raw())
+    .bind(source)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove a Release dislike; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_release_dislike(
+    pool: &PgPool,
+    account: Uuid,
+    release: ReleaseId,
+) -> Result<bool, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let result =
+        sqlx::query("DELETE FROM release_dislike WHERE account_id = $1 AND release_id = $2")
             .bind(account_key)
             .bind(release.raw())
             .execute(pool)

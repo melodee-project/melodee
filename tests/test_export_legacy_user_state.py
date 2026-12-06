@@ -14,13 +14,20 @@ SCRIPT = ROOT / 'scripts/export_legacy_user_state.py'
 
 
 def _load() -> object:
-    spec = importlib.util.spec_from_file_location('melodee_export_legacy', SCRIPT)
+    name = 'melodee_export_legacy'
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
     if spec is None or spec.loader is None:
         raise AssertionError('no import spec for the exporter')
     module = importlib.util.module_from_spec(spec)
-    with mock.patch.object(sys, 'argv', [str(SCRIPT)]):
-        spec.loader.exec_module(module)
-    return module
+    # Register before executing: dataclasses resolves the exporter's string
+    # annotations through sys.modules[cls.__module__].
+    sys.modules[name] = module
+    try:
+        with mock.patch.object(sys, 'argv', [str(SCRIPT)]):
+            spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.modules.pop(name, None)
 
 
 class PortableExportTest(unittest.TestCase):

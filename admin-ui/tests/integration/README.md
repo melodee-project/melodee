@@ -41,12 +41,18 @@ The script:
 3. seeds two Artists, two Tracks, a Release membership, a second account, a
    media asset/location and a genre;
 4. starts the real API and a Vite server whose `/api` proxy points at it;
-5. runs Playwright against the real API with the browser session cookie; and
+5. runs Playwright against the real API with the browser session cookie in two
+   phases: every session-preserving spec first, then the `@destructive`
+   session-invalidation check, which signs out and would otherwise revoke the
+   one bootstrap session later specs depend on; and
 6. stops the API/Vite/PostgreSQL processes and removes the temporary tree
    (unless `MELODEE_KEEP_INTEGRATION=1`).
 
-Exit code is Playwright’s. On failure the tail of the API and Vite logs is
-printed. Set `MELODEE_KEEP_INTEGRATION=1` to retain the workspace for inspection.
+Exit code is the combined Playwright status. On failure the tail of the API and
+Vite logs is printed. Passing Playwright arguments (for example
+`--grep "bounded catalog"`) runs one explicit selection instead of the two
+phases, so the caller owns the ordering. Set `MELODEE_KEEP_INTEGRATION=1` to
+retain the workspace for inspection.
 
 ## Verified by the suite
 

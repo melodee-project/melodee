@@ -23,7 +23,7 @@ use futures_util::TryStreamExt;
 use melodee_domain::ids::TrackId;
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
-use melodee_domain::text::search_key;
+use melodee_domain::text::{SearchKey, search_key};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -121,6 +121,132 @@ pub struct DislikeDoc {
     pub track: TrackRefDoc,
     /// Disliked instant.
     pub disliked_at_millis: Option<i64>,
+}
+
+/// An Artist reference: a canonical id or a legacy reference with a name hint.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ArtistRefDoc {
+    /// Canonical Artist public id.
+    pub artist_id: Option<String>,
+    /// Legacy identifier within the source instance.
+    pub legacy_ref: Option<String>,
+    /// Optional display-name hint for review and evidence matching.
+    pub name: Option<String>,
+}
+
+/// A Release reference: a canonical id or a legacy reference with hints.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReleaseRefDoc {
+    /// Canonical Release public id.
+    pub release_id: Option<String>,
+    /// Legacy identifier within the source instance.
+    pub legacy_ref: Option<String>,
+    /// Optional title hint for review and evidence matching.
+    pub title: Option<String>,
+    /// Optional main-Artist hint for evidence matching.
+    pub artist: Option<String>,
+}
+
+/// Artist favorite fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ArtistFavoriteDoc {
+    /// Artist.
+    pub artist: ArtistRefDoc,
+    /// Favorited instant.
+    pub favorited_at_millis: Option<i64>,
+}
+
+/// Artist rating fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ArtistRatingDoc {
+    /// Artist.
+    pub artist: ArtistRefDoc,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Rated instant.
+    pub rated_at_millis: Option<i64>,
+}
+
+/// Release favorite fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReleaseFavoriteDoc {
+    /// Release.
+    pub release: ReleaseRefDoc,
+    /// Favorited instant.
+    pub favorited_at_millis: Option<i64>,
+}
+
+/// Release rating fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReleaseRatingDoc {
+    /// Release.
+    pub release: ReleaseRefDoc,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Rated instant.
+    pub rated_at_millis: Option<i64>,
+}
+
+/// Artist dislike fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ArtistDislikeDoc {
+    /// Artist.
+    pub artist: ArtistRefDoc,
+    /// Disliked instant.
+    pub disliked_at_millis: Option<i64>,
+}
+
+/// Release dislike fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReleaseDislikeDoc {
+    /// Release.
+    pub release: ReleaseRefDoc,
+    /// Disliked instant.
+    pub disliked_at_millis: Option<i64>,
+}
+
+/// Track pin fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TrackPinDoc {
+    /// Track.
+    pub track: TrackRefDoc,
+    /// Pinned instant.
+    pub pinned_at_millis: Option<i64>,
+    /// Source sort order.
+    pub sort_order: Option<i32>,
+}
+
+/// Artist pin fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ArtistPinDoc {
+    /// Artist.
+    pub artist: ArtistRefDoc,
+    /// Pinned instant.
+    pub pinned_at_millis: Option<i64>,
+    /// Source sort order.
+    pub sort_order: Option<i32>,
+}
+
+/// Release pin fact.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ReleasePinDoc {
+    /// Release.
+    pub release: ReleaseRefDoc,
+    /// Pinned instant.
+    pub pinned_at_millis: Option<i64>,
+    /// Source sort order.
+    pub sort_order: Option<i32>,
 }
 
 /// Dated listening event evidence.
@@ -248,6 +374,33 @@ pub struct UserStateDocument {
     /// Dislikes.
     #[serde(default)]
     pub dislikes: Vec<DislikeDoc>,
+    /// Artist favorites (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_favorites: Option<Vec<ArtistFavoriteDoc>>,
+    /// Artist ratings (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_ratings: Option<Vec<ArtistRatingDoc>>,
+    /// Release favorites (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_favorites: Option<Vec<ReleaseFavoriteDoc>>,
+    /// Release ratings (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_ratings: Option<Vec<ReleaseRatingDoc>>,
+    /// Artist dislikes (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_dislikes: Option<Vec<ArtistDislikeDoc>>,
+    /// Release dislikes (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_dislikes: Option<Vec<ReleaseDislikeDoc>>,
+    /// Track pins (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_pins: Option<Vec<TrackPinDoc>>,
+    /// Artist pins (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artist_pins: Option<Vec<ArtistPinDoc>>,
+    /// Release pins (absent when the source did not carry the section).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_pins: Option<Vec<ReleasePinDoc>>,
     /// History.
     #[serde(default)]
     pub history: HistoryDoc,
@@ -542,6 +695,7 @@ fn validate_text(value: &str, what: &str, max: usize) -> Result<(), StoreError> 
     Ok(())
 }
 
+#[allow(clippy::too_many_lines)] // one explicit per-section validation pass
 fn validate_document(document: &UserStateDocument) -> Result<(), StoreError> {
     if document.schema != SCHEMA {
         return Err(StoreError::InvalidInput(format!(
@@ -551,9 +705,27 @@ fn validate_document(document: &UserStateDocument) -> Result<(), StoreError> {
     }
     validate_text(&document.source.namespace, "source.namespace", 200)?;
     validate_text(&document.source.instance, "source.instance", 200)?;
+    let artist_favorites = document.artist_favorites.as_deref().unwrap_or_default();
+    let artist_ratings = document.artist_ratings.as_deref().unwrap_or_default();
+    let release_favorites = document.release_favorites.as_deref().unwrap_or_default();
+    let release_ratings = document.release_ratings.as_deref().unwrap_or_default();
+    let artist_dislikes = document.artist_dislikes.as_deref().unwrap_or_default();
+    let release_dislikes = document.release_dislikes.as_deref().unwrap_or_default();
+    let track_pins = document.track_pins.as_deref().unwrap_or_default();
+    let artist_pins = document.artist_pins.as_deref().unwrap_or_default();
+    let release_pins = document.release_pins.as_deref().unwrap_or_default();
     let total = document.favorites.len()
         + document.ratings.len()
         + document.dislikes.len()
+        + artist_favorites.len()
+        + artist_ratings.len()
+        + release_favorites.len()
+        + release_ratings.len()
+        + artist_dislikes.len()
+        + release_dislikes.len()
+        + track_pins.len()
+        + artist_pins.len()
+        + release_pins.len()
         + document.history.events.len()
         + document.history.summaries.len()
         + document.playlists.len()
@@ -585,6 +757,91 @@ fn validate_document(document: &UserStateDocument) -> Result<(), StoreError> {
         if !(1..=5).contains(&rating.rating) {
             return Err(StoreError::InvalidInput(
                 "rating must be between 1 and 5".to_owned(),
+            ));
+        }
+    }
+    for rating in artist_ratings {
+        if !(1..=5).contains(&rating.rating) {
+            return Err(StoreError::InvalidInput(
+                "artist rating must be between 1 and 5".to_owned(),
+            ));
+        }
+    }
+    for rating in release_ratings {
+        if !(1..=5).contains(&rating.rating) {
+            return Err(StoreError::InvalidInput(
+                "release rating must be between 1 and 5".to_owned(),
+            ));
+        }
+    }
+    for favorite in artist_favorites {
+        artist_ref_label(&favorite.artist).ok_or_else(|| {
+            StoreError::InvalidInput("an artist favorite requires artistId or legacyRef".to_owned())
+        })?;
+    }
+    for rating in artist_ratings {
+        artist_ref_label(&rating.artist).ok_or_else(|| {
+            StoreError::InvalidInput("an artist rating requires artistId or legacyRef".to_owned())
+        })?;
+    }
+    for favorite in release_favorites {
+        release_ref_label(&favorite.release).ok_or_else(|| {
+            StoreError::InvalidInput(
+                "a release favorite requires releaseId or legacyRef".to_owned(),
+            )
+        })?;
+    }
+    for rating in release_ratings {
+        release_ref_label(&rating.release).ok_or_else(|| {
+            StoreError::InvalidInput("a release rating requires releaseId or legacyRef".to_owned())
+        })?;
+    }
+    for dislike in artist_dislikes {
+        artist_ref_label(&dislike.artist).ok_or_else(|| {
+            StoreError::InvalidInput("an Artist dislike requires artistId or legacyRef".to_owned())
+        })?;
+    }
+    for dislike in release_dislikes {
+        release_ref_label(&dislike.release).ok_or_else(|| {
+            StoreError::InvalidInput("a Release dislike requires releaseId or legacyRef".to_owned())
+        })?;
+    }
+    for pin in track_pins {
+        track_ref_label(&pin.track).ok_or_else(|| {
+            StoreError::InvalidInput("a Track pin requires trackId or legacyRef".to_owned())
+        })?;
+        if pin
+            .sort_order
+            .is_some_and(|value| !(-1_000_000..=1_000_000).contains(&value))
+        {
+            return Err(StoreError::InvalidInput(
+                "pin sortOrder must be between -1000000 and 1000000".to_owned(),
+            ));
+        }
+    }
+    for pin in artist_pins {
+        artist_ref_label(&pin.artist).ok_or_else(|| {
+            StoreError::InvalidInput("an Artist pin requires artistId or legacyRef".to_owned())
+        })?;
+        if pin
+            .sort_order
+            .is_some_and(|value| !(-1_000_000..=1_000_000).contains(&value))
+        {
+            return Err(StoreError::InvalidInput(
+                "pin sortOrder must be between -1000000 and 1000000".to_owned(),
+            ));
+        }
+    }
+    for pin in release_pins {
+        release_ref_label(&pin.release).ok_or_else(|| {
+            StoreError::InvalidInput("a Release pin requires releaseId or legacyRef".to_owned())
+        })?;
+        if pin
+            .sort_order
+            .is_some_and(|value| !(-1_000_000..=1_000_000).contains(&value))
+        {
+            return Err(StoreError::InvalidInput(
+                "pin sortOrder must be between -1000000 and 1000000".to_owned(),
             ));
         }
     }
@@ -626,6 +883,217 @@ fn track_ref_hints(reference: &TrackRefDoc) -> Option<String> {
     });
     let text = serde_json::to_string(&hints).unwrap_or_default();
     (text != "{}").then_some(text)
+}
+
+fn artist_ref_label(reference: &ArtistRefDoc) -> Option<String> {
+    reference
+        .legacy_ref
+        .clone()
+        .or_else(|| reference.artist_id.clone())
+}
+
+fn release_ref_label(reference: &ReleaseRefDoc) -> Option<String> {
+    reference
+        .legacy_ref
+        .clone()
+        .or_else(|| reference.release_id.clone())
+}
+
+fn artist_ref_hints(reference: &ArtistRefDoc) -> Option<String> {
+    let hints = serde_json::json!({ "name": reference.name });
+    let text = serde_json::to_string(&hints).unwrap_or_default();
+    (text != "{}").then_some(text)
+}
+
+fn release_ref_hints(reference: &ReleaseRefDoc) -> Option<String> {
+    let hints = serde_json::json!({
+        "title": reference.title,
+        "artist": reference.artist,
+    });
+    let text = serde_json::to_string(&hints).unwrap_or_default();
+    (text != "{}").then_some(text)
+}
+
+async fn artist_raw(pool: &PgPool, public: Uuid) -> Result<Option<i64>, StoreError> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM artist WHERE public_id = $1 AND retired_at IS NULL")
+            .bind(public)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+async fn release_raw(pool: &PgPool, public: Uuid) -> Result<Option<i64>, StoreError> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM release WHERE public_id = $1 AND retired_at IS NULL")
+            .bind(public)
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map(|(id,)| id))
+}
+
+async fn persist_artist_resolution(
+    pool: &PgPool,
+    account: Uuid,
+    source: &SourceRef,
+    legacy_ref: &str,
+    reference: &ArtistRefDoc,
+    resolved: i64,
+) -> Result<(), StoreError> {
+    let target = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO user_state_unresolved \
+         (public_id, account_id, source_namespace, source_instance, entity_kind, legacy_ref, \
+          hints, resolved_artist_id, resolved_at) \
+         VALUES ($1, $2, $3, $4, 'artist', $5, $6, $7, now()) \
+         ON CONFLICT (account_id, source_namespace, source_instance, entity_kind, legacy_ref) \
+         DO UPDATE SET resolved_artist_id = EXCLUDED.resolved_artist_id, \
+                       resolved_at = EXCLUDED.resolved_at, \
+                       hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints)",
+    )
+    .bind(PublicId::<kind::Operation>::generate().as_uuid())
+    .bind(target)
+    .bind(&source.namespace)
+    .bind(&source.instance)
+    .bind(legacy_ref)
+    .bind(artist_ref_hints(reference))
+    .bind(resolved)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn persist_release_resolution(
+    pool: &PgPool,
+    account: Uuid,
+    source: &SourceRef,
+    legacy_ref: &str,
+    reference: &ReleaseRefDoc,
+    resolved: i64,
+) -> Result<(), StoreError> {
+    let target = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO user_state_unresolved \
+         (public_id, account_id, source_namespace, source_instance, entity_kind, legacy_ref, \
+          hints, resolved_release_id, resolved_at) \
+         VALUES ($1, $2, $3, $4, 'release', $5, $6, $7, now()) \
+         ON CONFLICT (account_id, source_namespace, source_instance, entity_kind, legacy_ref) \
+         DO UPDATE SET resolved_release_id = EXCLUDED.resolved_release_id, \
+                       resolved_at = EXCLUDED.resolved_at, \
+                       hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints)",
+    )
+    .bind(PublicId::<kind::Operation>::generate().as_uuid())
+    .bind(target)
+    .bind(&source.namespace)
+    .bind(&source.instance)
+    .bind(legacy_ref)
+    .bind(release_ref_hints(reference))
+    .bind(resolved)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn resolve_artist(
+    pool: &PgPool,
+    account: Uuid,
+    source: &SourceRef,
+    reference: &ArtistRefDoc,
+) -> Result<Result<i64, Option<String>>, StoreError> {
+    if let Some(artist_id) = &reference.artist_id {
+        let public = parse_uuid(artist_id, "artistId")?;
+        return Ok(match artist_raw(pool, public).await? {
+            Some(id) => Ok(id),
+            None => Err(reference.legacy_ref.clone().or(Some(artist_id.clone()))),
+        });
+    }
+    let Some(legacy) = &reference.legacy_ref else {
+        return Err(StoreError::InvalidInput(
+            "each Artist item requires artistId or legacyRef".to_owned(),
+        ));
+    };
+    let resolved: Option<(i64,)> = sqlx::query_as(
+        "SELECT resolved_artist_id FROM user_state_unresolved \
+         WHERE account_id = (SELECT id FROM account WHERE public_id = $1) \
+           AND source_namespace = $2 AND source_instance = $3 \
+           AND entity_kind = 'artist' AND legacy_ref = $4 \
+           AND resolved_artist_id IS NOT NULL",
+    )
+    .bind(account)
+    .bind(&source.namespace)
+    .bind(&source.instance)
+    .bind(legacy)
+    .fetch_optional(pool)
+    .await?;
+    if let Some((id,)) = resolved {
+        return Ok(Ok(id));
+    }
+    if let Some(name) = reference.name.as_deref().and_then(search_key) {
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT id FROM artist WHERE name_key = $1 AND retired_at IS NULL LIMIT 2",
+        )
+        .bind(name.as_str())
+        .fetch_all(pool)
+        .await?;
+        if let [(id,)] = rows.as_slice() {
+            persist_artist_resolution(pool, account, source, legacy, reference, *id).await?;
+            return Ok(Ok(*id));
+        }
+    }
+    Ok(Err(Some(legacy.clone())))
+}
+
+async fn resolve_release(
+    pool: &PgPool,
+    account: Uuid,
+    source: &SourceRef,
+    reference: &ReleaseRefDoc,
+) -> Result<Result<i64, Option<String>>, StoreError> {
+    if let Some(release_id) = &reference.release_id {
+        let public = parse_uuid(release_id, "releaseId")?;
+        return Ok(match release_raw(pool, public).await? {
+            Some(id) => Ok(id),
+            None => Err(reference.legacy_ref.clone().or(Some(release_id.clone()))),
+        });
+    }
+    let Some(legacy) = &reference.legacy_ref else {
+        return Err(StoreError::InvalidInput(
+            "each Release item requires releaseId or legacyRef".to_owned(),
+        ));
+    };
+    let resolved: Option<(i64,)> = sqlx::query_as(
+        "SELECT resolved_release_id FROM user_state_unresolved \
+         WHERE account_id = (SELECT id FROM account WHERE public_id = $1) \
+           AND source_namespace = $2 AND source_instance = $3 \
+           AND entity_kind = 'release' AND legacy_ref = $4 \
+           AND resolved_release_id IS NOT NULL",
+    )
+    .bind(account)
+    .bind(&source.namespace)
+    .bind(&source.instance)
+    .bind(legacy)
+    .fetch_optional(pool)
+    .await?;
+    if let Some((id,)) = resolved {
+        return Ok(Ok(id));
+    }
+    if let Some(title) = reference.title.as_deref().and_then(search_key) {
+        let artist = reference.artist.as_deref().and_then(search_key);
+        let rows: Vec<(i64,)> = sqlx::query_as(
+            "SELECT r.id FROM release r JOIN artist a ON a.id = r.main_artist_id \
+             WHERE r.title_key = $1 AND r.retired_at IS NULL \
+               AND ($2::text IS NULL OR a.name_key = $2) LIMIT 2",
+        )
+        .bind(title.as_str())
+        .bind(artist.as_ref().map(SearchKey::as_str))
+        .fetch_all(pool)
+        .await?;
+        if let [(id,)] = rows.as_slice() {
+            persist_release_resolution(pool, account, source, legacy, reference, *id).await?;
+            return Ok(Ok(*id));
+        }
+    }
+    Ok(Err(Some(legacy.clone())))
 }
 
 /// Resolve one legacy reference from deterministic catalog evidence.
@@ -687,10 +1155,10 @@ async fn match_legacy_evidence(
         let target = account_key(pool, account).await?;
         sqlx::query(
             "INSERT INTO user_state_unresolved \
-             (public_id, account_id, source_namespace, source_instance, legacy_ref, hints, \
-              resolved_track_id, resolved_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, now()) \
-             ON CONFLICT (account_id, source_namespace, source_instance, legacy_ref) \
+             (public_id, account_id, source_namespace, source_instance, entity_kind, \
+              legacy_ref, hints, resolved_track_id, resolved_at) \
+             VALUES ($1, $2, $3, $4, 'track', $5, $6, $7, now()) \
+             ON CONFLICT (account_id, source_namespace, source_instance, entity_kind, legacy_ref) \
              DO UPDATE SET resolved_track_id = EXCLUDED.resolved_track_id, \
                            resolved_at = EXCLUDED.resolved_at, \
                            hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints)",
@@ -758,7 +1226,8 @@ async fn resolve_track(
              JOIN account a ON a.id = u.account_id \
              JOIN track t ON t.id = u.resolved_track_id \
              WHERE a.public_id = $1 AND u.source_namespace = $2 AND u.source_instance = $3 \
-               AND u.legacy_ref = $4 AND u.resolved_track_id IS NOT NULL",
+               AND u.entity_kind = 'track' AND u.legacy_ref = $4 \
+               AND u.resolved_track_id IS NOT NULL",
         )
         .bind(account)
         .bind(&source.namespace)
@@ -841,7 +1310,7 @@ pub async fn preview(
         })
         .collect();
     let mut pending: Vec<PendingItem> = Vec::new();
-    let mut unresolved: Vec<(String, Option<String>)> = Vec::new();
+    let mut unresolved: Vec<(String, Option<String>, &'static str)> = Vec::new();
     let mut conflicts = 0_i32;
 
     // Favorites.
@@ -856,7 +1325,11 @@ pub async fn preview(
         .await?
         {
             Err(legacy) => {
-                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&favorite.track)));
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    track_ref_hints(&favorite.track),
+                    "track",
+                ));
                 pending.push(PendingItem {
                     kind: "favorite",
                     source_ref: track_ref_label(&favorite.track),
@@ -894,7 +1367,11 @@ pub async fn preview(
     for rating in &document.ratings {
         match resolve_track(pool, target, &document.source, &rating.track, &mapping_map).await? {
             Err(legacy) => {
-                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&rating.track)));
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    track_ref_hints(&rating.track),
+                    "track",
+                ));
                 pending.push(PendingItem {
                     kind: "rating",
                     source_ref: track_ref_label(&rating.track),
@@ -952,7 +1429,11 @@ pub async fn preview(
     for dislike in &document.dislikes {
         match resolve_track(pool, target, &document.source, &dislike.track, &mapping_map).await? {
             Err(legacy) => {
-                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&dislike.track)));
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    track_ref_hints(&dislike.track),
+                    "track",
+                ));
                 pending.push(PendingItem {
                     kind: "dislike",
                     source_ref: track_ref_label(&dislike.track),
@@ -986,11 +1467,439 @@ pub async fn preview(
             }
         }
     }
+    // Artist favorites.
+    for favorite in document.artist_favorites.iter().flatten() {
+        match resolve_artist(pool, target, &document.source, &favorite.artist).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    artist_ref_hints(&favorite.artist),
+                    "artist",
+                ));
+                pending.push(PendingItem {
+                    kind: "artist_favorite",
+                    source_ref: artist_ref_label(&favorite.artist),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Artist reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(artist) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM artist_favorite WHERE account_id = $1 AND artist_id = $2",
+                )
+                .bind(target_key)
+                .bind(artist)
+                .fetch_optional(pool)
+                .await?;
+                let decision = if exists.is_some() { "skipped" } else { "apply" };
+                pending.push(PendingItem {
+                    kind: "artist_favorite",
+                    source_ref: artist_ref_label(&favorite.artist),
+                    decision,
+                    target_track: None,
+                    detail: exists
+                        .map(|_| "already an Artist favorite; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "artistId": artist,
+                        "favoritedAtMillis": favorite.favorited_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Artist ratings.
+    for rating in document.artist_ratings.iter().flatten() {
+        match resolve_artist(pool, target, &document.source, &rating.artist).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    artist_ref_hints(&rating.artist),
+                    "artist",
+                ));
+                pending.push(PendingItem {
+                    kind: "artist_rating",
+                    source_ref: artist_ref_label(&rating.artist),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Artist reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(artist) => {
+                let local: Option<(i16, i64)> = sqlx::query_as(
+                    "SELECT rating, (EXTRACT(EPOCH FROM rated_at) * 1000)::bigint \
+                     FROM artist_rating WHERE account_id = $1 AND artist_id = $2",
+                )
+                .bind(target_key)
+                .bind(artist)
+                .fetch_optional(pool)
+                .await?;
+                let (decision, detail) = match (local, rating.rated_at_millis) {
+                    (None, _) => ("apply", None),
+                    (Some(_), None) => (
+                        "conflict",
+                        Some(
+                            "local Artist rating exists and the imported chronology is unknown"
+                                .to_owned(),
+                        ),
+                    ),
+                    (Some((_, local_ms)), Some(imported_ms)) if imported_ms > local_ms => (
+                        "apply",
+                        Some("the imported Artist rating is newer".to_owned()),
+                    ),
+                    (Some(_), Some(_)) => (
+                        "skip_newer",
+                        Some("a newer local Artist rating is kept".to_owned()),
+                    ),
+                };
+                if decision == "conflict" {
+                    conflicts = conflicts.saturating_add(1);
+                }
+                pending.push(PendingItem {
+                    kind: "artist_rating",
+                    source_ref: artist_ref_label(&rating.artist),
+                    decision,
+                    target_track: None,
+                    detail,
+                    payload: serde_json::json!({
+                        "artistId": artist,
+                        "rating": rating.rating,
+                        "ratedAtMillis": rating.rated_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Release favorites.
+    for favorite in document.release_favorites.iter().flatten() {
+        match resolve_release(pool, target, &document.source, &favorite.release).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    release_ref_hints(&favorite.release),
+                    "release",
+                ));
+                pending.push(PendingItem {
+                    kind: "release_favorite",
+                    source_ref: release_ref_label(&favorite.release),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Release reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(release) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM release_favorite WHERE account_id = $1 AND release_id = $2",
+                )
+                .bind(target_key)
+                .bind(release)
+                .fetch_optional(pool)
+                .await?;
+                let decision = if exists.is_some() { "skipped" } else { "apply" };
+                pending.push(PendingItem {
+                    kind: "release_favorite",
+                    source_ref: release_ref_label(&favorite.release),
+                    decision,
+                    target_track: None,
+                    detail: exists
+                        .map(|_| "already a Release favorite; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "releaseId": release,
+                        "favoritedAtMillis": favorite.favorited_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Release ratings.
+    for rating in document.release_ratings.iter().flatten() {
+        match resolve_release(pool, target, &document.source, &rating.release).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    release_ref_hints(&rating.release),
+                    "release",
+                ));
+                pending.push(PendingItem {
+                    kind: "release_rating",
+                    source_ref: release_ref_label(&rating.release),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Release reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(release) => {
+                let local: Option<(i16, i64)> = sqlx::query_as(
+                    "SELECT rating, (EXTRACT(EPOCH FROM rated_at) * 1000)::bigint \
+                     FROM release_rating WHERE account_id = $1 AND release_id = $2",
+                )
+                .bind(target_key)
+                .bind(release)
+                .fetch_optional(pool)
+                .await?;
+                let (decision, detail) = match (local, rating.rated_at_millis) {
+                    (None, _) => ("apply", None),
+                    (Some(_), None) => (
+                        "conflict",
+                        Some(
+                            "local Release rating exists and the imported chronology is unknown"
+                                .to_owned(),
+                        ),
+                    ),
+                    (Some((_, local_ms)), Some(imported_ms)) if imported_ms > local_ms => (
+                        "apply",
+                        Some("the imported Release rating is newer".to_owned()),
+                    ),
+                    (Some(_), Some(_)) => (
+                        "skip_newer",
+                        Some("a newer local Release rating is kept".to_owned()),
+                    ),
+                };
+                if decision == "conflict" {
+                    conflicts = conflicts.saturating_add(1);
+                }
+                pending.push(PendingItem {
+                    kind: "release_rating",
+                    source_ref: release_ref_label(&rating.release),
+                    decision,
+                    target_track: None,
+                    detail,
+                    payload: serde_json::json!({
+                        "releaseId": release,
+                        "rating": rating.rating,
+                        "ratedAtMillis": rating.rated_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Artist dislikes.
+    for dislike in document.artist_dislikes.iter().flatten() {
+        match resolve_artist(pool, target, &document.source, &dislike.artist).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    artist_ref_hints(&dislike.artist),
+                    "artist",
+                ));
+                pending.push(PendingItem {
+                    kind: "artist_dislike",
+                    source_ref: artist_ref_label(&dislike.artist),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Artist reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(artist) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM artist_dislike WHERE account_id = $1 AND artist_id = $2",
+                )
+                .bind(target_key)
+                .bind(artist)
+                .fetch_optional(pool)
+                .await?;
+                pending.push(PendingItem {
+                    kind: "artist_dislike",
+                    source_ref: artist_ref_label(&dislike.artist),
+                    decision: if exists.is_some() { "skipped" } else { "apply" },
+                    target_track: None,
+                    detail: exists
+                        .map(|_| "already an Artist dislike; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "artistId": artist,
+                        "dislikedAtMillis": dislike.disliked_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Release dislikes.
+    for dislike in document.release_dislikes.iter().flatten() {
+        match resolve_release(pool, target, &document.source, &dislike.release).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    release_ref_hints(&dislike.release),
+                    "release",
+                ));
+                pending.push(PendingItem {
+                    kind: "release_dislike",
+                    source_ref: release_ref_label(&dislike.release),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Release reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(release) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM release_dislike WHERE account_id = $1 AND release_id = $2",
+                )
+                .bind(target_key)
+                .bind(release)
+                .fetch_optional(pool)
+                .await?;
+                pending.push(PendingItem {
+                    kind: "release_dislike",
+                    source_ref: release_ref_label(&dislike.release),
+                    decision: if exists.is_some() { "skipped" } else { "apply" },
+                    target_track: None,
+                    detail: exists
+                        .map(|_| "already a Release dislike; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "releaseId": release,
+                        "dislikedAtMillis": dislike.disliked_at_millis,
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Track pins.
+    for pin in document.track_pins.iter().flatten() {
+        match resolve_track(pool, target, &document.source, &pin.track, &mapping_map).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    track_ref_hints(&pin.track),
+                    "track",
+                ));
+                pending.push(PendingItem {
+                    kind: "track_pin",
+                    source_ref: track_ref_label(&pin.track),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(track) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM track_pin WHERE account_id = $1 AND track_id = $2",
+                )
+                .bind(target_key)
+                .bind(track)
+                .fetch_optional(pool)
+                .await?;
+                pending.push(PendingItem {
+                    kind: "track_pin",
+                    source_ref: track_ref_label(&pin.track),
+                    decision: if exists.is_some() { "skipped" } else { "apply" },
+                    target_track: Some(track),
+                    detail: exists.map(|_| "already pinned; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "trackId": track,
+                        "pinnedAtMillis": pin.pinned_at_millis,
+                        "sortOrder": pin.sort_order.unwrap_or(0),
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Artist pins.
+    for pin in document.artist_pins.iter().flatten() {
+        match resolve_artist(pool, target, &document.source, &pin.artist).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    artist_ref_hints(&pin.artist),
+                    "artist",
+                ));
+                pending.push(PendingItem {
+                    kind: "artist_pin",
+                    source_ref: artist_ref_label(&pin.artist),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Artist reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(artist) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM artist_pin WHERE account_id = $1 AND artist_id = $2",
+                )
+                .bind(target_key)
+                .bind(artist)
+                .fetch_optional(pool)
+                .await?;
+                pending.push(PendingItem {
+                    kind: "artist_pin",
+                    source_ref: artist_ref_label(&pin.artist),
+                    decision: if exists.is_some() { "skipped" } else { "apply" },
+                    target_track: None,
+                    detail: exists.map(|_| "already pinned; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "artistId": artist,
+                        "pinnedAtMillis": pin.pinned_at_millis,
+                        "sortOrder": pin.sort_order.unwrap_or(0),
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
+    // Release pins.
+    for pin in document.release_pins.iter().flatten() {
+        match resolve_release(pool, target, &document.source, &pin.release).await? {
+            Err(legacy) => {
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    release_ref_hints(&pin.release),
+                    "release",
+                ));
+                pending.push(PendingItem {
+                    kind: "release_pin",
+                    source_ref: release_ref_label(&pin.release),
+                    decision: "unresolved",
+                    target_track: None,
+                    detail: Some("legacy Release reference needs review".to_owned()),
+                    payload: "{}".to_owned(),
+                });
+            }
+            Ok(release) => {
+                let exists: Option<(i32,)> = sqlx::query_as(
+                    "SELECT 1 FROM release_pin WHERE account_id = $1 AND release_id = $2",
+                )
+                .bind(target_key)
+                .bind(release)
+                .fetch_optional(pool)
+                .await?;
+                pending.push(PendingItem {
+                    kind: "release_pin",
+                    source_ref: release_ref_label(&pin.release),
+                    decision: if exists.is_some() { "skipped" } else { "apply" },
+                    target_track: None,
+                    detail: exists.map(|_| "already pinned; the local fact is kept".to_owned()),
+                    payload: serde_json::json!({
+                        "releaseId": release,
+                        "pinnedAtMillis": pin.pinned_at_millis,
+                        "sortOrder": pin.sort_order.unwrap_or(0),
+                    })
+                    .to_string(),
+                });
+            }
+        }
+    }
     // Dated history events.
     for event in &document.history.events {
         match resolve_track(pool, target, &document.source, &event.track, &mapping_map).await? {
             Err(legacy) => {
-                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&event.track)));
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    track_ref_hints(&event.track),
+                    "track",
+                ));
                 pending.push(PendingItem {
                     kind: "history_event",
                     source_ref: track_ref_label(&event.track),
@@ -1022,7 +1931,11 @@ pub async fn preview(
     for summary in &document.history.summaries {
         match resolve_track(pool, target, &document.source, &summary.track, &mapping_map).await? {
             Err(legacy) => {
-                unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&summary.track)));
+                unresolved.push((
+                    legacy.unwrap_or_default(),
+                    track_ref_hints(&summary.track),
+                    "track",
+                ));
                 pending.push(PendingItem {
                     kind: "history_summary",
                     source_ref: track_ref_label(&summary.track),
@@ -1167,8 +2080,11 @@ pub async fn preview(
     for (index, item) in pending.iter().enumerate() {
         sqlx::query(
             "INSERT INTO user_state_import_item \
-             (plan_id, ordinal, kind, source_ref, decision, target_track_id, detail, payload) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+             (plan_id, ordinal, kind, source_ref, decision, target_track_id, \
+              target_artist_id, target_release_id, detail, payload) \
+             VALUES ($1, $2, $3, $4, $5, $6, \
+                     NULLIF(($8::jsonb->>'artistId'), '')::bigint, \
+                     NULLIF(($8::jsonb->>'releaseId'), '')::bigint, $7, $8)",
         )
         .bind(plan_id.0)
         .bind(i32::try_from(index).unwrap_or(i32::MAX))
@@ -1181,22 +2097,24 @@ pub async fn preview(
         .execute(&mut *tx)
         .await?;
     }
-    for (legacy_ref, hints) in unresolved {
+    for (legacy_ref, hints, entity_kind) in unresolved {
         if legacy_ref.trim().is_empty() {
             continue;
         }
         sqlx::query(
             "INSERT INTO user_state_unresolved \
-             (public_id, account_id, source_namespace, source_instance, legacy_ref, hints, last_plan_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7) \
-             ON CONFLICT (account_id, source_namespace, source_instance, legacy_ref) DO UPDATE \
-             SET hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints), \
+             (public_id, account_id, source_namespace, source_instance, entity_kind, \
+              legacy_ref, hints, last_plan_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
+             ON CONFLICT (account_id, source_namespace, source_instance, entity_kind, legacy_ref) \
+             DO UPDATE SET hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints), \
                  last_plan_id = EXCLUDED.last_plan_id",
         )
         .bind(PublicId::<kind::Operation>::generate().as_uuid())
         .bind(target_key)
         .bind(&document.source.namespace)
         .bind(&document.source.instance)
+        .bind(entity_kind)
         .bind(&legacy_ref)
         .bind(hints.as_deref())
         .bind(plan_id.0)
@@ -1285,15 +2203,21 @@ async fn plan_stats(pool: &PgPool, plan_id: i64) -> Result<PlanStats, StoreError
             _ => {}
         }
     }
-    let missing: (i64, i64, i64) = sqlx::query_as(
-        "SELECT count(DISTINCT u.legacy_ref), \
-                count(DISTINCT NULLIF(u.hints::jsonb->>'artist', '')), \
-                count(DISTINCT NULLIF(u.hints::jsonb->>'release', '')) \
+    let missing: (i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT \
+           count(DISTINCT u.legacy_ref) FILTER (WHERE u.entity_kind = 'track'), \
+           count(DISTINCT NULLIF(u.hints::jsonb->>'artist', '')) \
+             FILTER (WHERE u.entity_kind = 'track'), \
+           count(DISTINCT NULLIF(u.hints::jsonb->>'release', '')) \
+             FILTER (WHERE u.entity_kind = 'track'), \
+           count(DISTINCT u.legacy_ref) FILTER (WHERE u.entity_kind = 'artist'), \
+           count(DISTINCT u.legacy_ref) FILTER (WHERE u.entity_kind = 'release') \
          FROM user_state_import_item i \
          JOIN user_state_import p ON p.id = i.plan_id \
          JOIN user_state_unresolved u ON u.account_id = p.account_id \
            AND u.source_namespace = p.source_namespace \
            AND u.source_instance = p.source_instance \
+           AND u.entity_kind = CASE i.kind WHEN 'artist_favorite' THEN 'artist' WHEN 'artist_rating' THEN 'artist' WHEN 'artist_dislike' THEN 'artist' WHEN 'artist_pin' THEN 'artist' WHEN 'release_favorite' THEN 'release' WHEN 'release_rating' THEN 'release' WHEN 'release_dislike' THEN 'release' WHEN 'release_pin' THEN 'release' ELSE 'track' END \
            AND u.legacy_ref = i.source_ref \
          WHERE i.plan_id = $1 AND i.decision = 'unresolved'",
     )
@@ -1301,8 +2225,8 @@ async fn plan_stats(pool: &PgPool, plan_id: i64) -> Result<PlanStats, StoreError
     .fetch_one(pool)
     .await?;
     stats.missing_tracks = i32::try_from(missing.0).unwrap_or(i32::MAX);
-    stats.missing_artists = i32::try_from(missing.1).unwrap_or(i32::MAX);
-    stats.missing_releases = i32::try_from(missing.2).unwrap_or(i32::MAX);
+    stats.missing_artists = i32::try_from(missing.1 + missing.3).unwrap_or(i32::MAX);
+    stats.missing_releases = i32::try_from(missing.2 + missing.4).unwrap_or(i32::MAX);
     let found = stats.total.saturating_sub(stats.unresolved);
     let satisfied = stats
         .added
@@ -1611,6 +2535,203 @@ async fn apply_item(
             .execute(pool)
             .await?;
             Ok(Some("dislike added".to_owned()))
+        }
+        "artist_favorite" => {
+            let artist = value["artistId"].as_i64().unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO artist_favorite (account_id, artist_id, favorited_at, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, artist_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(artist)
+            .bind(value["favoritedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("Artist favorite added".to_owned()))
+        }
+        "artist_rating" => {
+            let artist = value["artistId"].as_i64().unwrap_or(0);
+            let rating = value["rating"].as_i64().unwrap_or(0);
+            let rating = i16::try_from(rating).map_err(|_| {
+                ItemError::Store(StoreError::InvalidInput("invalid rating".to_owned()))
+            })?;
+            let imported_at = value["ratedAtMillis"].as_i64();
+            let local: Option<(i64,)> = sqlx::query_as(
+                "SELECT (EXTRACT(EPOCH FROM rated_at) * 1000)::bigint FROM artist_rating \
+                 WHERE account_id = $1 AND artist_id = $2",
+            )
+            .bind(account_key)
+            .bind(artist)
+            .fetch_optional(pool)
+            .await?;
+            if let Some((local_ms,)) = local {
+                match imported_at {
+                    None => {
+                        return Err(ItemError::Conflict(
+                            "local Artist rating exists and the imported chronology is unknown"
+                                .to_owned(),
+                        ));
+                    }
+                    Some(imported_ms) if imported_ms <= local_ms => {
+                        return Err(ItemError::Skip(
+                            "a newer local Artist rating is kept".to_owned(),
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+            sqlx::query(
+                "INSERT INTO artist_rating (account_id, artist_id, rating, rated_at, source) \
+                 VALUES ($1, $2, $3, to_timestamp($4::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, artist_id) DO UPDATE SET rating = EXCLUDED.rating, \
+                     rated_at = EXCLUDED.rated_at, source = 'import'",
+            )
+            .bind(account_key)
+            .bind(artist)
+            .bind(rating)
+            .bind(imported_at.unwrap_or_else(|| millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("Artist rating applied".to_owned()))
+        }
+        "release_favorite" => {
+            let release = value["releaseId"].as_i64().unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO release_favorite (account_id, release_id, favorited_at, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, release_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(release)
+            .bind(value["favoritedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("Release favorite added".to_owned()))
+        }
+        "release_rating" => {
+            let release = value["releaseId"].as_i64().unwrap_or(0);
+            let rating = value["rating"].as_i64().unwrap_or(0);
+            let rating = i16::try_from(rating).map_err(|_| {
+                ItemError::Store(StoreError::InvalidInput("invalid rating".to_owned()))
+            })?;
+            let imported_at = value["ratedAtMillis"].as_i64();
+            let local: Option<(i64,)> = sqlx::query_as(
+                "SELECT (EXTRACT(EPOCH FROM rated_at) * 1000)::bigint FROM release_rating \
+                 WHERE account_id = $1 AND release_id = $2",
+            )
+            .bind(account_key)
+            .bind(release)
+            .fetch_optional(pool)
+            .await?;
+            if let Some((local_ms,)) = local {
+                match imported_at {
+                    None => {
+                        return Err(ItemError::Conflict(
+                            "local Release rating exists and the imported chronology is unknown"
+                                .to_owned(),
+                        ));
+                    }
+                    Some(imported_ms) if imported_ms <= local_ms => {
+                        return Err(ItemError::Skip(
+                            "a newer local Release rating is kept".to_owned(),
+                        ));
+                    }
+                    Some(_) => {}
+                }
+            }
+            sqlx::query(
+                "INSERT INTO release_rating (account_id, release_id, rating, rated_at, source) \
+                 VALUES ($1, $2, $3, to_timestamp($4::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, release_id) DO UPDATE SET rating = EXCLUDED.rating, \
+                     rated_at = EXCLUDED.rated_at, source = 'import'",
+            )
+            .bind(account_key)
+            .bind(release)
+            .bind(rating)
+            .bind(imported_at.unwrap_or_else(|| millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("Release rating applied".to_owned()))
+        }
+        "artist_dislike" => {
+            let artist = value["artistId"].as_i64().unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO artist_dislike (account_id, artist_id, disliked_at, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, artist_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(artist)
+            .bind(value["dislikedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("Artist dislike added".to_owned()))
+        }
+        "release_dislike" => {
+            let release = value["releaseId"].as_i64().unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO release_dislike (account_id, release_id, disliked_at, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), 'import') \
+                 ON CONFLICT (account_id, release_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(release)
+            .bind(value["dislikedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .execute(pool)
+            .await?;
+            Ok(Some("Release dislike added".to_owned()))
+        }
+        "track_pin" => {
+            let track = value["trackId"].as_i64().unwrap_or(0);
+            let sort_order = value["sortOrder"].as_i64().unwrap_or(0);
+            let sort_order = i32::try_from(sort_order).unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO track_pin (account_id, track_id, pinned_at, sort_order, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), $4, 'import') \
+                 ON CONFLICT (account_id, track_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(track)
+            .bind(value["pinnedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .bind(sort_order)
+            .execute(pool)
+            .await?;
+            Ok(Some("Track pin added".to_owned()))
+        }
+        "artist_pin" => {
+            let artist = value["artistId"].as_i64().unwrap_or(0);
+            let sort_order = value["sortOrder"].as_i64().unwrap_or(0);
+            let sort_order = i32::try_from(sort_order).unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO artist_pin (account_id, artist_id, pinned_at, sort_order, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), $4, 'import') \
+                 ON CONFLICT (account_id, artist_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(artist)
+            .bind(value["pinnedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .bind(sort_order)
+            .execute(pool)
+            .await?;
+            Ok(Some("Artist pin added".to_owned()))
+        }
+        "release_pin" => {
+            let release = value["releaseId"].as_i64().unwrap_or(0);
+            let sort_order = value["sortOrder"].as_i64().unwrap_or(0);
+            let sort_order = i32::try_from(sort_order).unwrap_or(0);
+            sqlx::query(
+                "INSERT INTO release_pin (account_id, release_id, pinned_at, sort_order, source) \
+                 VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), $4, 'import') \
+                 ON CONFLICT (account_id, release_id) DO NOTHING",
+            )
+            .bind(account_key)
+            .bind(release)
+            .bind(value["pinnedAtMillis"].as_i64().unwrap_or(millis(now)))
+            .bind(sort_order)
+            .execute(pool)
+            .await?;
+            Ok(Some("Release pin added".to_owned()))
         }
         "history_event" => {
             let event_id = value["id"].as_str().unwrap_or_default();
@@ -1984,6 +3105,264 @@ pub async fn stream_export(
                     ..TrackRefDoc::default()
                 },
                 disliked_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Artist favorites.
+    writer.write_doc(b"],\"artistFavorites\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT a.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint \
+         FROM artist_favorite f JOIN artist a ON a.id = f.artist_id \
+         WHERE f.account_id = $1 ORDER BY f.favorited_at, f.artist_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((artist, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ArtistFavoriteDoc {
+                artist: ArtistRefDoc {
+                    artist_id: Some(artist.to_string()),
+                    ..ArtistRefDoc::default()
+                },
+                favorited_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Artist ratings.
+    writer.write_doc(b"],\"artistRatings\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i16, i64)>(
+        "SELECT a.public_id, r.rating, (EXTRACT(EPOCH FROM r.rated_at) * 1000)::bigint \
+         FROM artist_rating r JOIN artist a ON a.id = r.artist_id \
+         WHERE r.account_id = $1 ORDER BY r.rated_at, r.artist_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((artist, rating, at)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ArtistRatingDoc {
+                artist: ArtistRefDoc {
+                    artist_id: Some(artist.to_string()),
+                    ..ArtistRefDoc::default()
+                },
+                rating,
+                rated_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Release favorites.
+    writer.write_doc(b"],\"releaseFavorites\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT r.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint \
+         FROM release_favorite f JOIN release r ON r.id = f.release_id \
+         WHERE f.account_id = $1 ORDER BY f.favorited_at, f.release_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((release, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ReleaseFavoriteDoc {
+                release: ReleaseRefDoc {
+                    release_id: Some(release.to_string()),
+                    ..ReleaseRefDoc::default()
+                },
+                favorited_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Release ratings.
+    writer.write_doc(b"],\"releaseRatings\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i16, i64)>(
+        "SELECT r.public_id, rr.rating, (EXTRACT(EPOCH FROM rr.rated_at) * 1000)::bigint \
+         FROM release_rating rr JOIN release r ON r.id = rr.release_id \
+         WHERE rr.account_id = $1 ORDER BY rr.rated_at, rr.release_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((release, rating, at)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ReleaseRatingDoc {
+                release: ReleaseRefDoc {
+                    release_id: Some(release.to_string()),
+                    ..ReleaseRefDoc::default()
+                },
+                rating,
+                rated_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Artist dislikes.
+    writer.write_doc(b"],\"artistDislikes\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT a.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint \
+         FROM artist_dislike d JOIN artist a ON a.id = d.artist_id \
+         WHERE d.account_id = $1 ORDER BY d.disliked_at, d.artist_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((artist, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ArtistDislikeDoc {
+                artist: ArtistRefDoc {
+                    artist_id: Some(artist.to_string()),
+                    ..ArtistRefDoc::default()
+                },
+                disliked_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Release dislikes.
+    writer.write_doc(b"],\"releaseDislikes\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
+        "SELECT r.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint \
+         FROM release_dislike d JOIN release r ON r.id = d.release_id \
+         WHERE d.account_id = $1 ORDER BY d.disliked_at, d.release_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((release, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ReleaseDislikeDoc {
+                release: ReleaseRefDoc {
+                    release_id: Some(release.to_string()),
+                    ..ReleaseRefDoc::default()
+                },
+                disliked_at_millis: Some(at),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Track pins.
+    writer.write_doc(b"],\"trackPins\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64, i32)>(
+        "SELECT t.public_id, (EXTRACT(EPOCH FROM p.pinned_at) * 1000)::bigint, p.sort_order \
+         FROM track_pin p JOIN track t ON t.id = p.track_id \
+         WHERE p.account_id = $1 ORDER BY p.sort_order, p.pinned_at, p.track_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((track, at, sort_order)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&TrackPinDoc {
+                track: TrackRefDoc {
+                    track_id: Some(track.to_string()),
+                    ..TrackRefDoc::default()
+                },
+                pinned_at_millis: Some(at),
+                sort_order: Some(sort_order),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Artist pins.
+    writer.write_doc(b"],\"artistPins\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64, i32)>(
+        "SELECT a.public_id, (EXTRACT(EPOCH FROM p.pinned_at) * 1000)::bigint, p.sort_order \
+         FROM artist_pin p JOIN artist a ON a.id = p.artist_id \
+         WHERE p.account_id = $1 ORDER BY p.sort_order, p.pinned_at, p.artist_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((artist, at, sort_order)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ArtistPinDoc {
+                artist: ArtistRefDoc {
+                    artist_id: Some(artist.to_string()),
+                    ..ArtistRefDoc::default()
+                },
+                pinned_at_millis: Some(at),
+                sort_order: Some(sort_order),
+            })
+            .await?;
+    }
+    drop(rows);
+
+    // Release pins.
+    writer.write_doc(b"],\"releasePins\":[").await?;
+    let mut rows = sqlx::query_as::<_, (Uuid, i64, i32)>(
+        "SELECT r.public_id, (EXTRACT(EPOCH FROM p.pinned_at) * 1000)::bigint, p.sort_order \
+         FROM release_pin p JOIN release r ON r.id = p.release_id \
+         WHERE p.account_id = $1 ORDER BY p.sort_order, p.pinned_at, p.release_id",
+    )
+    .bind(account_key)
+    .fetch(&mut *transaction);
+    let mut first = true;
+    while let Some((release, at, sort_order)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
+        if !first {
+            writer.write_doc(b",").await?;
+        }
+        first = false;
+        writer
+            .write_doc_value(&ReleasePinDoc {
+                release: ReleaseRefDoc {
+                    release_id: Some(release.to_string()),
+                    ..ReleaseRefDoc::default()
+                },
+                pinned_at_millis: Some(at),
+                sort_order: Some(sort_order),
             })
             .await?;
     }

@@ -24,10 +24,17 @@ import contracts  # noqa: E402
 
 
 def load_root_gate():
-    spec = importlib.util.spec_from_file_location("melodee_root_gate", SCRIPTS / "do-prechecks.py")
+    name = "melodee_root_gate"
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / "do-prechecks.py")
     module = importlib.util.module_from_spec(spec)
     assert spec.loader is not None
-    spec.loader.exec_module(module)
+    # Register before executing so dataclasses can resolve string annotations
+    # through sys.modules[cls.__module__] on CPython 3.11/3.13.
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.modules.pop(name, None)
     # Deterministic plain-mode transcripts even when the suite runs in a terminal.
     module.PROGRESS.active = False
     return module

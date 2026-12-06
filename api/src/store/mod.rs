@@ -32,6 +32,7 @@ pub mod listener;
 pub mod merge_history;
 pub mod migrate;
 pub mod operations;
+pub mod pins;
 pub mod playlist_evaluations;
 pub mod playlist_imports;
 pub mod playlists;

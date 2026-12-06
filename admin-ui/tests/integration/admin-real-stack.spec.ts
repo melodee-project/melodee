@@ -510,34 +510,37 @@ test("anonymous browser is replaced by the dedicated Auth UI", async ({ browser 
   await context.close();
 });
 
-test("sign-out revokes the server session and closes every same-origin tab", async ({
-  page,
-  context,
-}) => {
-  await go(page, "/");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "Dashboard Overview" }),
-  ).toBeVisible();
-  const second = await context.newPage();
-  await second.goto("/admin/library/tracks", { waitUntil: "domcontentloaded" });
-  await expect(
-    second.getByRole("heading", { level: 1, name: "Library · Tracks" }),
-  ).toBeVisible();
+// Destructive: signing out revokes the suite's single bootstrap browser session
+// on the server, so every spec that shares that session must already have run.
+// `tests/integration/run.sh` runs `@destructive` checks in a final phase.
+test(
+  "sign-out revokes the server session and closes every same-origin tab",
+  { tag: "@destructive" },
+  async ({ page, context }) => {
+    await go(page, "/");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboard Overview" }),
+    ).toBeVisible();
+    const second = await context.newPage();
+    await second.goto("/admin/library/tracks", { waitUntil: "domcontentloaded" });
+    await expect(
+      second.getByRole("heading", { level: 1, name: "Library · Tracks" }),
+    ).toBeVisible();
 
-  await page.getByRole("button", { name: "Account and session menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/auth\/login/, { timeout: 15_000 });
+    await page.getByRole("button", { name: "Account and session menu" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/auth\/login/, { timeout: 15_000 });
 
-  // The other tab receives the shared invalidation and must not keep protected
-  // navigation or content.
-  await expect(second.getByRole("navigation", { name: "Administration" })).toHaveCount(
-    0,
-    { timeout: 15_000 },
-  );
+    // The other tab receives the shared invalidation and must not keep protected
+    // navigation or content.
+    await expect(
+      second.getByRole("navigation", { name: "Administration" }),
+    ).toHaveCount(0, { timeout: 15_000 });
 
-  const denied = await context.request.get(
-    `${process.env.INTEGRATION_API_BASE}/api/v1/capabilities`,
-  );
-  expect([401, 403]).toContain(denied.status());
-  await second.close();
-});
+    const denied = await context.request.get(
+      `${process.env.INTEGRATION_API_BASE}/api/v1/capabilities`,
+    );
+    expect([401, 403]).toContain(denied.status());
+    await second.close();
+  },
+);

@@ -6,8 +6,8 @@
   "upstreamCommit": null,
   "upstreamCommitDate": null,
   "upstreamBlobSha": null,
-  "artifactSha256": "2ea399297139dfa87202aeb69c6584506ad1f6a67269f789fbe592eb350c846e",
-  "artifactBytes": 638198,
+  "artifactSha256": "3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9",
+  "artifactBytes": 671647,
   "openapi": "3.1.0",
   "contractVersion": "1.2.0",
   "contractTitle": "Melodee Native API",
@@ -16,9 +16,9 @@
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "surface": {
-    "paths": 205,
-    "operations": 242,
-    "schemas": 287,
+    "paths": 212,
+    "operations": 257,
+    "schemas": 303,
     "administrativeOperations": 100
   },
   "recordedDiscrepancy": {

@@ -2986,6 +2986,133 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/artists/{artist_id}/listener-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read current-account artist listener state */
+        get: operations["getArtistListenerState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/releases/{release_id}/listener-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read current-account release listener state */
+        get: operations["getReleaseListenerState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/artists/{artist_id}/dislike": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a canonical artist dislike */
+        put: operations["setArtistDislike"];
+        post?: never;
+        /** Clear a canonical artist dislike */
+        delete: operations["clearArtistDislike"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/releases/{release_id}/dislike": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set a canonical release dislike */
+        put: operations["setReleaseDislike"];
+        post?: never;
+        /** Clear a canonical release dislike */
+        delete: operations["clearReleaseDislike"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tracks/{track_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Track pin state */
+        get: operations["getTrackPin"];
+        /** Pin Track */
+        put: operations["setTrackPin"];
+        post?: never;
+        /** Unpin Track */
+        delete: operations["removeTrackPin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/artists/{artist_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Artist pin state */
+        get: operations["getArtistPin"];
+        /** Pin Artist */
+        put: operations["setArtistPin"];
+        post?: never;
+        /** Unpin Artist */
+        delete: operations["removeArtistPin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/releases/{release_id}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Release pin state */
+        get: operations["getReleasePin"];
+        /** Pin Release */
+        put: operations["setReleasePin"];
+        post?: never;
+        /** Unpin Release */
+        delete: operations["removeReleasePin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artists/{artist_id}": {
         parameters: {
             query?: never;
@@ -3739,6 +3866,61 @@ export interface components {
             items: components["schemas"]["RatedTrack"][];
             /** Format: uuid */
             nextCursor?: string;
+        };
+        ArtistListenerState: {
+            favorite: boolean;
+            rating: number | null;
+            disliked: boolean;
+            pinned: boolean;
+        };
+        ReleaseListenerState: {
+            favorite: boolean;
+            rating: number | null;
+            disliked: boolean;
+            pinned: boolean;
+        };
+        TrackPin: {
+            /** Format: uuid */
+            trackId: string;
+            pinned: boolean;
+        };
+        ArtistPin: {
+            /** Format: uuid */
+            artistId: string;
+            pinned: boolean;
+        };
+        ReleasePin: {
+            /** Format: uuid */
+            releaseId: string;
+            pinned: boolean;
+        };
+        PortableArtistDislike: {
+            artist: components["schemas"]["PortableArtistRef"];
+            /** Format: int64 */
+            dislikedAtMillis?: number | null;
+        };
+        PortableReleaseDislike: {
+            release: components["schemas"]["PortableReleaseRef"];
+            /** Format: int64 */
+            dislikedAtMillis?: number | null;
+        };
+        PortableTrackPin: {
+            track: components["schemas"]["PortableTrackRef"];
+            /** Format: int64 */
+            pinnedAtMillis?: number | null;
+            sortOrder?: number | null;
+        };
+        PortableArtistPin: {
+            artist: components["schemas"]["PortableArtistRef"];
+            /** Format: int64 */
+            pinnedAtMillis?: number | null;
+            sortOrder?: number | null;
+        };
+        PortableReleasePin: {
+            release: components["schemas"]["PortableReleaseRef"];
+            /** Format: int64 */
+            pinnedAtMillis?: number | null;
+            sortOrder?: number | null;
         };
         Artist: {
             /** Format: uuid */
@@ -4764,11 +4946,12 @@ export interface components {
             /** @description Google ID token whose nonce claim matches an outstanding sign-in nonce. */
             idToken: string;
         };
-        /** @description Favorite, rating and dislike are independent facts on the canonical Track. */
+        /** @description Favorite, rating, dislike and pin are independent facts on the canonical Track. */
         TrackListenerState: {
             favorite: boolean;
             rating: number | null;
             disliked: boolean;
+            pinned: boolean;
         };
         RatingUpdate: {
             rating: number;
@@ -5169,6 +5352,41 @@ export interface components {
             /** Format: int64 */
             exportedAtMillis?: number;
         };
+        PortableArtistRef: {
+            /** Format: uuid */
+            artistId?: string | null;
+            legacyRef?: string | null;
+            name?: string | null;
+        };
+        PortableReleaseRef: {
+            /** Format: uuid */
+            releaseId?: string | null;
+            legacyRef?: string | null;
+            title?: string | null;
+            artist?: string | null;
+        };
+        PortableArtistFavorite: {
+            artist: components["schemas"]["PortableArtistRef"];
+            /** Format: int64 */
+            favoritedAtMillis?: number | null;
+        };
+        PortableArtistRating: {
+            artist: components["schemas"]["PortableArtistRef"];
+            rating: number;
+            /** Format: int64 */
+            ratedAtMillis?: number | null;
+        };
+        PortableReleaseFavorite: {
+            release: components["schemas"]["PortableReleaseRef"];
+            /** Format: int64 */
+            favoritedAtMillis?: number | null;
+        };
+        PortableReleaseRating: {
+            release: components["schemas"]["PortableReleaseRef"];
+            rating: number;
+            /** Format: int64 */
+            ratedAtMillis?: number | null;
+        };
         UserStateDocument: {
             /** @constant */
             schema: "melodee-user-state/1";
@@ -5176,6 +5394,15 @@ export interface components {
             favorites?: components["schemas"]["PortableFavorite"][];
             ratings?: components["schemas"]["PortableRating"][];
             dislikes?: components["schemas"]["PortableDislike"][];
+            artistFavorites?: components["schemas"]["PortableArtistFavorite"][];
+            artistRatings?: components["schemas"]["PortableArtistRating"][];
+            releaseFavorites?: components["schemas"]["PortableReleaseFavorite"][];
+            releaseRatings?: components["schemas"]["PortableReleaseRating"][];
+            artistDislikes?: components["schemas"]["PortableArtistDislike"][];
+            releaseDislikes?: components["schemas"]["PortableReleaseDislike"][];
+            trackPins?: components["schemas"]["PortableTrackPin"][];
+            artistPins?: components["schemas"]["PortableArtistPin"][];
+            releasePins?: components["schemas"]["PortableReleasePin"][];
             history?: components["schemas"]["PortableHistory"];
             playlists?: components["schemas"]["PortablePlaylist"][];
             preferences?: components["schemas"]["PortablePreferences"] | null;
@@ -16187,6 +16414,694 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getArtistListenerState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Artist public id */
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistListenerState"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getReleaseListenerState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Release public id */
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseListenerState"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown release */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setArtistDislike: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Artist public id */
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dislike stored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clearArtistDislike: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Artist public id */
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dislike cleared (idempotent) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setReleaseDislike: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Release public id */
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dislike stored */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown release */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    clearReleaseDislike: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Release public id */
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dislike cleared (idempotent) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown release */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getTrackPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Track public id */
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackPin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown Track */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setTrackPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Track public id */
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackPin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeTrackPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Track public id */
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackPin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getArtistPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Artist public id */
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistPin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown Artist */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setArtistPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Artist public id */
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistPin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeArtistPin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Artist public id */
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistPin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getReleasePin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Release public id */
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasePin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown Release */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setReleasePin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Release public id */
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasePin"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    removeReleasePin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Release public id */
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description State */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleasePin"];
                 };
             };
             /** @description Authentication/authorization error */

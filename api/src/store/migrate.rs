@@ -408,6 +408,16 @@ const MIGRATIONS: &[Migration] = &[
         description: "entity_listener_state",
         sql: include_str!("../../migrations/0083_entity_listener_state.sql"),
     },
+    Migration {
+        version: 84,
+        description: "portable_entity_state",
+        sql: include_str!("../../migrations/0084_portable_entity_state.sql"),
+    },
+    Migration {
+        version: 85,
+        description: "entity_dislikes_and_pins",
+        sql: include_str!("../../migrations/0085_entity_dislikes_and_pins.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

@@ -173,3 +173,9 @@ export type UnresolvedReference = Schemas["UnresolvedReference"];
 export type UnresolvedList = Schemas["UnresolvedList"];
 export type ImportApplyResponse = Schemas["ImportApplyResponse"];
 export type ImportStats = Schemas["ImportStats"];
+
+// Entity-level listener state (Artist/Release heart and rating).
+export type ArtistFavorite = Schemas["ArtistFavorite"];
+export type ReleaseFavorite = Schemas["ReleaseFavorite"];
+export type ArtistListenerState = Schemas["ArtistListenerState"];
+export type ReleaseListenerState = Schemas["ReleaseListenerState"];

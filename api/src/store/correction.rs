@@ -834,6 +834,7 @@ pub async fn merge_tracks(
     // locks here so a merge cannot silently strand them on the retired identity.
     let ratings = merge_ratings(&mut tx, merge_id, from_row.id, to_row.id).await?;
     let dislikes = merge_dislikes(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let _pins = merge_track_pins(&mut tx, merge_id, from_row.id, to_row.id).await?;
     let genres = merge_genres(&mut tx, merge_id, from_row.id, to_row.id).await?;
     let historical_summaries =
         merge_history_summaries(&mut tx, merge_id, from_row.id, to_row.id).await?;
@@ -1370,6 +1371,43 @@ async fn merge_dislikes(
     .execute(&mut **tx)
     .await?;
     sqlx::query("UPDATE track_dislike SET track_id = $2 WHERE track_id = $1")
+        .bind(from_id)
+        .bind(to_id)
+        .execute(&mut **tx)
+        .await?;
+    Ok(journaled)
+}
+
+async fn merge_track_pins(
+    tx: &mut Transaction<'_, Postgres>,
+    merge_id: i64,
+    from_id: i64,
+    to_id: i64,
+) -> Result<u64, StoreError> {
+    let journaled = sqlx::query(
+        "INSERT INTO track_merge_pin \
+         (merge_id, account_id, pinned_at, sort_order, source, moved) \
+         SELECT $1, p.account_id, p.pinned_at, p.sort_order, p.source, \
+                NOT EXISTS (SELECT 1 FROM track_pin x \
+                            WHERE x.account_id = p.account_id AND x.track_id = $3) \
+         FROM track_pin p WHERE p.track_id = $2",
+    )
+    .bind(merge_id)
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "DELETE FROM track_pin p WHERE p.track_id = $1 \
+         AND EXISTS (SELECT 1 FROM track_pin x \
+                     WHERE x.account_id = p.account_id AND x.track_id = $2)",
+    )
+    .bind(from_id)
+    .bind(to_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query("UPDATE track_pin SET track_id = $2 WHERE track_id = $1")
         .bind(from_id)
         .bind(to_id)
         .execute(&mut **tx)
@@ -2027,6 +2065,12 @@ pub const TRACK_REFERENCE_POLICY: &[TrackReferencePolicy] = &[
         column: "track_id",
         disposition: TrackMergeDisposition::Reconcile,
         rationale: "Per-account ratings are preserved; a conflicting survivor rating wins and both values are journaled.",
+    },
+    TrackReferencePolicy {
+        table: "track_pin",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Move,
+        rationale: "Listener pins follow canonical identity and stay independent of favorites.",
     },
     TrackReferencePolicy {
         table: "track_dislike",

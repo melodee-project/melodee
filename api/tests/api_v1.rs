@@ -7783,6 +7783,291 @@ async fn user_state_portability_previews_applies_and_round_trips() {
 
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
+async fn portable_dislikes_and_pins_import_export() {
+    let harness = Harness::create("portable-pins", 1, 2).await;
+    let release_id = harness.release_id.to_hyphenated();
+    let track_one = harness.track_ids[0].to_hyphenated();
+    let (status, release) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{release}");
+    let artist_id = release["mainArtist"]["id"]
+        .as_str()
+        .expect("artist id")
+        .to_owned();
+    let document = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-pins",
+            "instance": "instance-1",
+            "exportedAtMillis": 1_700_000_000_000_i64
+        },
+        "artistDislikes": [
+            { "artist": { "artistId": artist_id } },
+            { "artist": { "legacyRef": "legacy-artist-missing", "name": "Missing Artist" } }
+        ],
+        "releaseDislikes": [{ "release": { "releaseId": release_id } }],
+        "trackPins": [{
+            "track": { "trackId": track_one },
+            "pinnedAtMillis": 1_650_000_000_000_i64,
+            "sortOrder": 2
+        }],
+        "artistPins": [{
+            "artist": { "artistId": artist_id },
+            "pinnedAtMillis": 1_650_000_000_000_i64,
+            "sortOrder": 1
+        }],
+        "releasePins": [{
+            "release": { "releaseId": release_id },
+            "pinnedAtMillis": 1_650_000_000_000_i64,
+            "sortOrder": 3
+        }]
+    });
+    let (status, preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": document, "idempotencyKey": "portable-pins-1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{preview}");
+    assert_eq!(preview["plan"]["itemCount"], 6);
+    assert_eq!(preview["plan"]["unresolvedCount"], 1);
+    assert_eq!(preview["stats"]["missingArtists"], 1);
+    let plan_id = preview["plan"]["id"].as_str().expect("plan").to_owned();
+    let revision = preview["plan"]["planRevision"].as_i64().expect("revision");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/imports/{plan_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({ "planRevision": revision, "limit": 50 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    assert_eq!(applied["status"], "applied");
+    assert_eq!(applied["appliedNow"], 5);
+
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{artist_id}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["disliked"], true);
+    assert_eq!(state["pinned"], true);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["disliked"], true);
+    assert_eq!(state["pinned"], true);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track_one}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["pinned"], true);
+
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    let document = &exported["document"];
+    assert!(
+        document["artistDislikes"]
+            .as_array()
+            .expect("artistDislikes")
+            .iter()
+            .any(|row| row["artist"]["artistId"] == artist_id)
+    );
+    assert!(
+        document["releaseDislikes"]
+            .as_array()
+            .expect("releaseDislikes")
+            .iter()
+            .any(|row| row["release"]["releaseId"] == release_id)
+    );
+    assert_eq!(document["trackPins"][0]["sortOrder"], 2);
+    assert_eq!(document["artistPins"][0]["sortOrder"], 1);
+    assert_eq!(document["releasePins"][0]["sortOrder"], 3);
+
+    harness.cleanup().await;
+}
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn portable_entity_state_imports_exports_and_keeps_unresolved_hints() {
+    let harness = Harness::create("portable-entity", 1, 2).await;
+    let release_id = harness.release_id.to_hyphenated();
+    let (status, release) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{release}");
+    let artist_id = release["mainArtist"]["id"]
+        .as_str()
+        .expect("artist id")
+        .to_owned();
+
+    let document = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-entity",
+            "instance": "instance-1",
+            "exportedAtMillis": 1_700_000_000_000_i64
+        },
+        "artistFavorites": [{
+            "artist": { "artistId": artist_id },
+            "favoritedAtMillis": 1_650_000_000_000_i64
+        }],
+        "artistRatings": [{
+            "artist": { "artistId": artist_id },
+            "rating": 4,
+            "ratedAtMillis": 1_650_000_000_000_i64
+        }],
+        "releaseFavorites": [{
+            "release": { "releaseId": release_id },
+            "favoritedAtMillis": 1_650_000_000_000_i64
+        }],
+        "releaseRatings": [{
+            "release": { "releaseId": release_id },
+            "rating": 5,
+            "ratedAtMillis": 1_650_000_000_000_i64
+        }],
+        "artistFavoritesUnresolved": []
+    });
+    // Remove the invalid extra key before sending; the schema is strict.
+    let mut document = document;
+    document
+        .as_object_mut()
+        .expect("object")
+        .remove("artistFavoritesUnresolved");
+    document["artistFavorites"] = json!([
+        { "artist": { "artistId": artist_id }, "favoritedAtMillis": 1_650_000_000_000_i64 },
+        { "artist": { "legacyRef": "legacy-artist-missing", "name": "Missing Artist" } }
+    ]);
+    document["releaseFavorites"] = json!([
+        { "release": { "releaseId": release_id }, "favoritedAtMillis": 1_650_000_000_000_i64 },
+        {
+            "release": {
+                "legacyRef": "legacy-release-missing",
+                "title": "Missing Release",
+                "artist": "Missing Artist"
+            }
+        }
+    ]);
+
+    let (status, preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": document, "idempotencyKey": "portable-entity-1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{preview}");
+    assert_eq!(preview["plan"]["itemCount"], 6);
+    assert_eq!(preview["plan"]["unresolvedCount"], 2);
+    assert_eq!(preview["stats"]["missingArtists"], 1);
+    assert_eq!(preview["stats"]["missingReleases"], 1);
+    let plan_id = preview["plan"]["id"].as_str().expect("plan").to_owned();
+    let revision = preview["plan"]["planRevision"].as_i64().expect("revision");
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/imports/{plan_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({ "planRevision": revision, "limit": 50 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    assert_eq!(applied["status"], "applied");
+    assert_eq!(applied["appliedNow"], 4);
+
+    let (_, favorites) = harness
+        .json(
+            "GET",
+            "/api/v1/favorites/artists",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(
+        favorites["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|artist| artist["id"] == artist_id)
+    );
+    let (_, rated) = harness
+        .json(
+            "GET",
+            "/api/v1/ratings/releases?minRating=5",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(
+        rated["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|release| release["id"] == release_id && release["rating"] == 5)
+    );
+
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    let exported_document = &exported["document"];
+    assert!(
+        exported_document["artistFavorites"]
+            .as_array()
+            .expect("artistFavorites")
+            .iter()
+            .any(|favorite| favorite["artist"]["artistId"] == artist_id)
+    );
+    assert!(
+        exported_document["releaseRatings"]
+            .as_array()
+            .expect("releaseRatings")
+            .iter()
+            .any(|rating| rating["release"]["releaseId"] == release_id)
+    );
+
+    harness.cleanup().await;
+}
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable() {
     let harness = Harness::create("entity-state", 2, 2).await;
     let release_id = harness.release_id.to_hyphenated();
@@ -7932,6 +8217,95 @@ async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable()
         )
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{artist_id}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 4);
+    let (status, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["favorite"], true);
+    assert_eq!(state["rating"], 4);
+
+    // Explicit dislike and pin mutations.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/artists/{artist_id}/dislike"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{artist_id}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["disliked"], true);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/artists/{artist_id}/dislike"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, pin) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track_one}/pin"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{pin}");
+    assert_eq!(pin["pinned"], true);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track_one}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["pinned"], true);
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/tracks/{track_one}/pin"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, pin) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/releases/{release_id}/pin"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{pin}");
+    assert_eq!(pin["pinned"], true);
     let (_, rated) = harness
         .json(
             "GET",
