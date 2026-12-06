@@ -1,0 +1,154 @@
+# Publish first-party Melodee container images to GHCR.
+#
+# Owner-directed distribution (design/SETUP-SERVER.md, design/RELEASE.md):
+# images are built on GitHub Actions and pushed to ghcr.io/melodee-project/*
+# with immutable version tags (never `latest`); the distribution lock pins the
+# resulting multi-arch index digests.
+#
+# Triggers are manual: the operator dispatches this workflow for a release.
+# The tree must be clean; the built commit is the deploy identity.
+#
+# Each component is built natively per architecture (no QEMU emulation), then
+# the per-architecture manifests are merged into one multi-arch index tag.
+
+name: publish-images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  NAMESPACE: melodee-project
+
+jobs:
+  build:
+    name: build ${{ matrix.component }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.arch == 'amd64' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [api, admin-ui, auth-ui, cli]
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: refuse dirty tree
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "working tree is dirty; publish requires a clean identified revision" >&2
+            git status --porcelain >&2
+            exit 1
+          fi
+
+      - name: compute provenance
+        id: prov
+        run: |
+          REVISION="$(git rev-parse HEAD)"
+          SHA="$(python3 - "${{ matrix.component }}" <<'EOF'
+          import sys
+          sys.path.insert(0, "scripts")
+          import provenance
+          print(provenance._content_digest(provenance.ROOT, provenance.component_files(sys.argv[1])))
+          EOF
+          )"
+          echo "revision=${REVISION}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: read component version
+        id: ver
+        run: echo "version=$(tr -d '[:space:]' < ${{ matrix.component }}/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "${{ env.REGISTRY }}" -u "${{ github.actor }}" --password-stdin
+
+      - name: create buildx builder
+        run: docker buildx create --use --name ci || docker buildx use ci
+
+      - name: build and push component
+        run: |
+          set -eu
+          VERSION="${{ steps.ver.outputs.version }}"
+          IMAGE="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/melodee-${{ matrix.component }}"
+          TAG="${IMAGE}:${VERSION}-${{ matrix.arch }}"
+          case "${{ matrix.component }}" in
+            api|cli)
+              VERSION_ARG="VERSION" ;;
+            admin-ui|auth-ui)
+              VERSION_ARG="APP_VERSION" ;;
+          esac
+          docker buildx build \
+            --platform "linux/${{ matrix.arch }}" \
+            --build-arg "${VERSION_ARG}=${VERSION}" \
+            --build-arg "SOURCE_REVISION=${{ steps.prov.outputs.revision }}" \
+            --build-arg "SOURCE_DIRTY=false" \
+            --build-arg "SOURCE_SHA256=${{ steps.prov.outputs.sha256 }}" \
+            --tag "${TAG}" \
+            --push \
+            "${{ matrix.component }}"
+
+  publish:
+    name: merge multi-arch indexes and report digests
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login "${{ env.REGISTRY }}" -u "${{ github.actor }}" --password-stdin
+
+      - name: read component versions
+        id: vers
+        run: |
+          {
+            echo "api=$(tr -d '[:space:]' < api/VERSION)"
+            echo "admin-ui=$(tr -d '[:space:]' < admin-ui/VERSION)"
+            echo "auth-ui=$(tr -d '[:space:]' < auth-ui/VERSION)"
+            echo "cli=$(tr -d '[:space:]' < cli/VERSION)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: merge indexes and emit digests
+        run: |
+          set -eu
+          echo "## Published image digests (pin these in versions.lock.json)" >> "$GITHUB_STEP_SUMMARY"
+          for component in api admin-ui auth-ui cli; do
+            VERSION="$(tr -d '[:space:]' < "${component}/VERSION")"
+            IMAGE="${{ env.REGISTRY }}/${{ env.NAMESPACE }}/melodee-${component}"
+            docker buildx imagetools create \
+              --tag "${IMAGE}:${VERSION}" \
+              "${IMAGE}:${VERSION}-amd64" \
+              "${IMAGE}:${VERSION}-arm64"
+            DIGEST="$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{.Manifest.Digest}}')"
+            echo "- \`${component}\` \`${IMAGE}:${VERSION}\` → \`${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "${component} ${IMAGE}:${VERSION} ${DIGEST}" >> digests.txt
+          done
+
+      - name: upload digest record
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-digests
+          path: digests.txt
+
+      - name: best-effort make packages public
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for pkg in melodee-api melodee-admin-ui melodee-auth-ui melodee-cli; do
+            gh api -X PATCH "/orgs/${{ env.NAMESPACE }}/packages/container/${pkg}" \
+              -f visibility=public \
+              >/dev/null 2>&1 \
+              || echo "NOTE: could not set ${pkg} public via API; set visibility in the package settings UI"
+          done

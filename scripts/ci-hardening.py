@@ -35,7 +35,14 @@ IMAGE_RE = re.compile(r"^\s*image:\s*(?P<image>\S+)\s*$")
 
 # The only sanctioned exception: a job that must mint an OIDC token to deploy a
 # static pages artifact. It is a deploy job, not a build/test job.
-ALLOWED_WRITE_JOBS = {("website.yml", "deploy"): {"pages": "write", "id-token": "write"}}
+ALLOWED_WRITE_JOBS = {
+    ("website.yml", "deploy"): {"pages": "write", "id-token": "write"},
+    # Owner-directed GHCR release publishing (design/SETUP-SERVER.md,
+    # design/RELEASE.md): build pushes per-architecture images and publish
+    # merges multi-arch indexes. These are release jobs, not build/test jobs.
+    ("publish-images.yml", "build"): {"packages": "write"},
+    ("publish-images.yml", "publish"): {"packages": "write"},
+}
 
 
 def workflow_files() -> list[Path]:
