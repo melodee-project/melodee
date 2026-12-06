@@ -10,7 +10,7 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.2.0",
+      "source_version": "1.3.0",
       "image": null,
       "env": "MELODEE_API_IMAGE"
     },

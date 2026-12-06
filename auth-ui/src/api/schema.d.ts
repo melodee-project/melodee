@@ -3873,6 +3873,13 @@ export interface components {
             disliked: boolean;
             pinned: boolean;
         };
+        /** @description Account-scoped favorite, rating, dislike and pin facts for the authenticated caller. Rating is null when unrated; a rating does not imply a favorite. */
+        ListenerState: {
+            favorite: boolean;
+            rating: number | null;
+            disliked: boolean;
+            pinned: boolean;
+        };
         ReleaseListenerState: {
             favorite: boolean;
             rating: number | null;
@@ -3962,6 +3969,7 @@ export interface components {
             /** Format: int64 */
             membershipTotal: number;
             membershipsTruncated: boolean;
+            listenerState?: components["schemas"]["ListenerState"];
         };
         Membership: {
             /** Format: uuid */
@@ -3974,6 +3982,7 @@ export interface components {
         };
         ReleaseDetail: components["schemas"]["Release"] & {
             tracks: components["schemas"]["Membership"][];
+            listenerState?: components["schemas"]["ListenerState"];
         };
         Favorite: {
             /** Format: uuid */
@@ -5698,6 +5707,7 @@ export interface components {
             releaseCount: number;
             /** Format: int64 */
             trackCreditCount: number;
+            listenerState?: components["schemas"]["ListenerState"];
         };
         ArtistEditRequest: {
             /** Format: int64 */

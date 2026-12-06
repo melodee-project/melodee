@@ -1,4 +1,29 @@
-# Downstream contract handoff — native API 1.1.0
+# Downstream contract handoff — native API 1.3.0
+
+## Current contract (1.3.0)
+
+- **Contract:** OpenAPI 3.1.0, version `1.3.0`, URL major `1`
+- **Artifact:** `api/openapi/v1/openapi.json`
+- **SHA-256:** b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e
+- **Artifact bytes:** 672,767
+- **Surface:** 212 paths / 257 operations / 100 administrative operations /
+  304 schemas
+- **Source development revision:** `ebd40f48a284b895bae50736f33678ecd3b1ff4a`
+- **Status:** additive catalog-detail listener-state feature candidate — **not
+  published, not production-qualified**
+
+`GET /api/v1/artists/{artist_id}`, `GET /api/v1/releases/{release_id}` and
+`GET /api/v1/tracks/{track_id}` now include the authenticated caller's
+`listenerState` (`favorite`, `rating` 1–5 or `null`, `disliked`, `pinned`). The
+detail routes remain authenticated; anonymous requests receive `401
+unauthenticated` and never see listener state. The property is additive and
+optional in the schema for strict consumers, while the current server always
+emits it on an authenticated detail response. Clients that ignore unknown
+response fields need no code change.
+
+The remainder of this document preserves the 1.0.0/1.1.0 handoff and adoption
+guidance; version-specific claims below are historical unless they refer to the
+current contract above.
 
 - **Authoritative artifact:** `openapi/v1/openapi.json`
 - **Contract:** OpenAPI 3.1.0, version `1.1.0`, URL major `1`
@@ -57,11 +82,13 @@ development-era pin from the release baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
+| Source development revision | `ebd40f48a284b895bae50736f33678ecd3b1ff4a` |
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.1.0` |
+| Contract version | `1.3.0` |
 | URL major | `1` |
-| SHA-256 | a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f |
+| SHA-256 | b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e |
+| Previous candidate version | `1.2.0` |
+| Previous candidate SHA-256 | `3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9` |
 | Previous development version | `1.8.0` |
 | Previous development SHA-256 | `95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0` |
 | Previous source revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
@@ -250,8 +277,8 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f and its
-   `info.version` is `1.0.0`.
+   b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e and its
+   `info.version` is `1.3.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
 3. Response schemas are validated (or typed bindings generated) from the artifact.
@@ -259,7 +286,7 @@ Before declaring the integration complete:
 5. A disposable live API (not production) is used for authentication, refresh,
    streaming, playlist/history and negative authorization checks.
 6. The served `GET /api/v1/openapi.json` bytes equal the vendored artifact; the
-   `X-Melodee-API-Version: 1.0.0` header and `"openapi-1.1.0"` ETag are asserted.
+   `X-Melodee-API-Version: 1.3.0` header and `"openapi-1.3.0"` ETag are asserted.
 7. Browser clients never read a session bearer from a response; native clients
    never rely on cookies.
 8. `1.0.0` is adopted explicitly, with no permanent downgrade bypass.
@@ -303,9 +330,9 @@ Before declaring the integration complete:
 * `1.8.0` → `1.0.0`: release-baseline reset with no functional wire-contract
   change; the first supported baseline.
 
-## 10. Dynamic playlist consumer handoff (contract `1.2.0` candidate)
+## 10. Dynamic playlist consumer handoff (contract `1.3.0` candidate)
 
-Authoritative artifact SHA-256: `3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9`.
+Authoritative artifact SHA-256: `b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e`.
 
 Android/MeloAmp are independent repositories and were not modified. A client that
 adopts the dynamic playlist feature must:

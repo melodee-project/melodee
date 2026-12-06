@@ -19,8 +19,14 @@ publication or production import is authorized or implied.
 - **Database.** Migration 0083 adds typed `artist_favorite`, `artist_rating`,
   `release_favorite` and `release_rating` tables with account/entity primary keys
   and rating checks.
-- **Contract.** OpenAPI 1.2.0 grows to 212 paths, 257 operations and 303 schemas;
-  every consumer copy and generated binding is refreshed.
+- **Catalog detail listener state.** `GET /api/v1/artists/{artist_id}`,
+  `GET /api/v1/releases/{release_id}` and `GET /api/v1/tracks/{track_id}` embed
+  the authenticated caller's `listenerState` (`favorite`, `rating`, `disliked`,
+  `pinned`) using one shared, account-scoped read per request. The detail routes
+  remain authenticated; anonymous callers receive `401 unauthenticated`.
+- **Contract.** OpenAPI additively advances to 1.3.0 with 212 paths, 257
+  operations and 304 schemas (one shared `ListenerState` schema); every consumer
+  copy and generated binding is refreshed.
 - **Tests/governance.** Disposable-database integration coverage for toggling,
   rating, lists, account isolation and MQL; ADR-0039 and ADR-0040 record the
   identity, persistence and query decisions.

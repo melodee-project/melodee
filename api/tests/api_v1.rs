@@ -8066,6 +8066,236 @@ async fn portable_entity_state_imports_exports_and_keeps_unresolved_hints() {
 
     harness.cleanup().await;
 }
+fn assert_detail_listener_state(
+    body: &Value,
+    favorite: bool,
+    rating: Option<i64>,
+    disliked: bool,
+    pinned: bool,
+) {
+    let state = body
+        .get("listenerState")
+        .unwrap_or_else(|| panic!("listenerState missing: {body}"));
+    assert_eq!(state["favorite"], favorite, "{body}");
+    match rating {
+        Some(value) => assert_eq!(state["rating"], json!(value), "{body}"),
+        None => assert!(state["rating"].is_null(), "{body}"),
+    }
+    assert_eq!(state["disliked"], disliked, "{body}");
+    assert_eq!(state["pinned"], pinned, "{body}");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn catalog_details_embed_account_scoped_listener_state() {
+    let harness = Harness::create("detail-listener-state", 2, 2).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let release_id = harness.release_id.to_hyphenated();
+    let track_one = harness.track_ids[0].to_hyphenated();
+    let track_two = harness.track_ids[1].to_hyphenated();
+
+    let (status, release_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{release_detail}");
+    let artist_id = release_detail["mainArtist"]["id"]
+        .as_str()
+        .expect("artist id")
+        .to_owned();
+
+    // Account A sets every independent fact on all three entity kinds.
+    for (path, body) in [
+        (format!("/api/v1/artists/{artist_id}/favorite"), None),
+        (
+            format!("/api/v1/artists/{artist_id}/rating"),
+            Some(json!({ "rating": 5 })),
+        ),
+        (format!("/api/v1/artists/{artist_id}/dislike"), None),
+        (format!("/api/v1/artists/{artist_id}/pin"), None),
+        (format!("/api/v1/releases/{release_id}/favorite"), None),
+        (
+            format!("/api/v1/releases/{release_id}/rating"),
+            Some(json!({ "rating": 4 })),
+        ),
+        (format!("/api/v1/releases/{release_id}/pin"), None),
+        (format!("/api/v1/tracks/{track_one}/favorite"), None),
+        (
+            format!("/api/v1/tracks/{track_one}/rating"),
+            Some(json!({ "rating": 3 })),
+        ),
+        (format!("/api/v1/tracks/{track_one}/dislike"), None),
+        (format!("/api/v1/tracks/{track_one}/pin"), None),
+    ] {
+        let (status, payload) = harness
+            .json("PUT", &path, Some(&harness.token_a), body)
+            .await;
+        assert!(status.is_success(), "PUT {path}: {status} {payload}");
+    }
+
+    // Account B has deliberately different state on the same canonical rows.
+    for (path, body) in [
+        (
+            format!("/api/v1/artists/{artist_id}/rating"),
+            Some(json!({ "rating": 1 })),
+        ),
+        (
+            format!("/api/v1/releases/{release_id}/rating"),
+            Some(json!({ "rating": 2 })),
+        ),
+        (format!("/api/v1/releases/{release_id}/dislike"), None),
+        (
+            format!("/api/v1/tracks/{track_one}/rating"),
+            Some(json!({ "rating": 1 })),
+        ),
+        (format!("/api/v1/tracks/{track_one}/pin"), None),
+    ] {
+        let (status, payload) = harness
+            .json("PUT", &path, Some(&harness.token_b), body)
+            .await;
+        assert!(status.is_success(), "PUT {path} as B: {status} {payload}");
+    }
+
+    let artist_uri = format!("/api/v1/artists/{artist_id}");
+    let release_uri = format!("/api/v1/releases/{release_id}");
+    let track_one_uri = format!("/api/v1/tracks/{track_one}");
+    let track_two_uri = format!("/api/v1/tracks/{track_two}");
+
+    // Each detail returns the owning account's complete state.
+    let (status, detail) = harness
+        .json("GET", &artist_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_detail_listener_state(&detail, true, Some(5), true, true);
+    validate_against_published(
+        &document,
+        "/api/v1/artists/{artist_id}",
+        "get",
+        200,
+        &detail,
+    )
+    .unwrap_or_else(|errors| panic!("ArtistDetail schema: {errors:?}\n{detail}"));
+
+    let (status, detail) = harness
+        .json("GET", &release_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_detail_listener_state(&detail, true, Some(4), false, true);
+    validate_against_published(
+        &document,
+        "/api/v1/releases/{release_id}",
+        "get",
+        200,
+        &detail,
+    )
+    .unwrap_or_else(|errors| panic!("ReleaseDetail schema: {errors:?}\n{detail}"));
+
+    let (status, detail) = harness
+        .json("GET", &track_one_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_detail_listener_state(&detail, true, Some(3), true, true);
+    validate_against_published(&document, "/api/v1/tracks/{track_id}", "get", 200, &detail)
+        .unwrap_or_else(|errors| panic!("TrackDetail schema: {errors:?}\n{detail}"));
+
+    // A second account sees only its own state on the same entities.
+    let (_, detail) = harness
+        .json("GET", &artist_uri, Some(&harness.token_b), None)
+        .await;
+    assert_detail_listener_state(&detail, false, Some(1), false, false);
+    let (_, detail) = harness
+        .json("GET", &release_uri, Some(&harness.token_b), None)
+        .await;
+    assert_detail_listener_state(&detail, false, Some(2), true, false);
+    let (_, detail) = harness
+        .json("GET", &track_one_uri, Some(&harness.token_b), None)
+        .await;
+    assert_detail_listener_state(&detail, false, Some(1), false, true);
+
+    // An unrated entity returns an explicit null rating, not zero.
+    let (_, detail) = harness
+        .json("GET", &track_two_uri, Some(&harness.token_a), None)
+        .await;
+    assert_detail_listener_state(&detail, false, None, false, false);
+
+    // The detail routes remain authenticated. Anonymous requests get the normal
+    // error envelope and never receive listener state.
+    for uri in [&artist_uri, &release_uri, &track_one_uri] {
+        let (status, detail) = harness.json("GET", uri, None, None).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{uri}: {detail}");
+        assert_eq!(
+            detail["error"]["code"], "unauthenticated",
+            "{uri}: {detail}"
+        );
+        assert!(
+            detail.get("listenerState").is_none(),
+            "{uri} exposed listener state anonymously: {detail}"
+        );
+    }
+
+    // Unknown canonical ids still return 404, not an empty listener state.
+    for (label, uri) in [
+        (
+            "artist",
+            format!(
+                "/api/v1/artists/{}",
+                PublicId::<kind::Artist>::generate().to_hyphenated()
+            ),
+        ),
+        (
+            "release",
+            format!(
+                "/api/v1/releases/{}",
+                PublicId::<kind::Release>::generate().to_hyphenated()
+            ),
+        ),
+        (
+            "track",
+            format!(
+                "/api/v1/tracks/{}",
+                PublicId::<kind::Track>::generate().to_hyphenated()
+            ),
+        ),
+    ] {
+        let (status, detail) = harness
+            .json("GET", &uri, Some(&harness.token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{label}: {detail}");
+        assert_eq!(detail["error"]["code"], "not_found", "{label}: {detail}");
+    }
+
+    // The contract publishes one shared shape and keeps it additive/optional for
+    // strict consumers while the server always emits it when authenticated.
+    let listener_state = &document["components"]["schemas"]["ListenerState"];
+    assert_eq!(
+        listener_state["required"],
+        json!(["favorite", "rating", "disliked", "pinned"])
+    );
+    assert_eq!(
+        document["components"]["schemas"]["ArtistDetail"]["properties"]["listenerState"]["$ref"],
+        "#/components/schemas/ListenerState"
+    );
+    assert_eq!(
+        document["components"]["schemas"]["ReleaseDetail"]["allOf"][1]["properties"]["listenerState"]
+            ["$ref"],
+        "#/components/schemas/ListenerState"
+    );
+    assert_eq!(
+        document["components"]["schemas"]["TrackDetail"]["allOf"][1]["properties"]["listenerState"]
+            ["$ref"],
+        "#/components/schemas/ListenerState"
+    );
+
+    harness.cleanup().await;
+}
+
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable() {

@@ -17,7 +17,7 @@ const inventoryPath = path.join(root, "design/design-kit/design/screen-inventory
 const EXPECTED_SURFACE = {
   paths: 212,
   operations: 257,
-  schemas: 303,
+  schemas: 304,
   administrativeOperations: 100,
 };
 

@@ -44,7 +44,7 @@ fn server_status_negotiates_the_pinned_contract_without_a_token() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
     let value = json_stdout(&out);
     assert_eq!(value["contract"]["compatible"], true);
-    assert_eq!(value["contract"]["server_version"], "1.2.0");
+    assert_eq!(value["contract"]["server_version"], "1.3.0");
     assert_eq!(value["contract"]["api_major"], 1);
     assert_eq!(value["authenticated"], false);
     assert_eq!(value["readiness_verified"], false);

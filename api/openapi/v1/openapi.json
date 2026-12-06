@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API 1.2.0. Additive dynamic playlist feature candidate: definition lifecycle and catalog administration, bounded materialized evaluation sessions, consent-based community rating membership, and portable definition/snapshot interchange. AutomationScope and the URL major remain /api/v1. Not published and not production-qualified.",
+    "description": "Melodee native API 1.3.0. Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The URL major remains /api/v1. Not published and not production-qualified.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -341,6 +341,35 @@
     }
   }
 },
+      "ListenerState": {
+        "type": "object",
+        "required": [
+          "favorite",
+          "rating",
+          "disliked",
+          "pinned"
+        ],
+        "properties": {
+          "favorite": {
+            "type": "boolean"
+          },
+          "rating": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 5
+          },
+          "disliked": {
+            "type": "boolean"
+          },
+          "pinned": {
+            "type": "boolean"
+          }
+        },
+        "description": "Account-scoped favorite, rating, dislike and pin facts for the authenticated caller. Rating is null when unrated; a rating does not imply a favorite."
+      },
       "ReleaseListenerState": {
   "type": "object",
   "required": [
@@ -675,6 +704,9 @@
               },
               "membershipsTruncated": {
                 "type": "boolean"
+              },
+              "listenerState": {
+                "$ref": "#/components/schemas/ListenerState"
               }
             },
             "required": [
@@ -735,6 +767,9 @@
                 "items": {
                   "$ref": "#/components/schemas/Membership"
                 }
+              },
+              "listenerState": {
+                "$ref": "#/components/schemas/ListenerState"
               }
             }
           }
@@ -7247,6 +7282,9 @@
           "trackCreditCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "listenerState": {
+            "$ref": "#/components/schemas/ListenerState"
           }
         }
       },
@@ -27379,12 +27417,12 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
-    "contractVersion": "1.2.0",
+    "sourceDevelopmentRevision": "ebd40f48a284b895bae50736f33678ecd3b1ff4a",
+    "contractVersion": "1.3.0",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.1.0",
-    "previousArtifactSha256": "a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f",
-    "note": "Additive Dynamic Playlist feature candidate over the unpublished 1.1.0 corrective candidate: definition lifecycle/authority, bounded evaluation sessions, consent-based community rating membership and definition/snapshot interchange. URL major remains /api/v1. Not published and not production-qualified."
+    "previousArtifactVersion": "1.2.0",
+    "previousArtifactSha256": "3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9",
+    "note": "Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state from the same account-scoped tables as the listener-state routes. URL major remains /api/v1. Not published and not production-qualified."
   }
 }

@@ -1,10 +1,10 @@
 # Melodee
 
-[![API release baseline](https://img.shields.io/badge/API-1.2.0-blue)](openapi/v1/openapi.json)
+[![API release baseline](https://img.shields.io/badge/API-1.3.0-blue)](openapi/v1/openapi.json)
 [![Design baseline](https://img.shields.io/badge/design-0.2.0-lightgrey)](design/DOCUMENT-VALIDATION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**API release baseline:** 1.2.0
+**API release baseline:** 1.3.0
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
 **Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API 1.0.0 baseline was prepared and reviewed; the 1.1.0 independent-review remediation candidate is implemented and automatically verified but **neither version is published or production-qualified**; the design package identity remains 0.2.0.

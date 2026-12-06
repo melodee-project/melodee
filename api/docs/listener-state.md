@@ -1,20 +1,47 @@
 # Listener state, genres and autoplay
 
-Favorite, rating, dislike and playback preferences are **separate facts** on the
-canonical Track identity. They survive preferred-media replacement, membership
-changes, metadata correction and accepted merges.
+Favorite, rating, dislike and pin are **separate facts** on canonical Artist,
+Release and Track identities. They survive preferred-media replacement,
+membership changes, metadata correction and accepted merges.
 
-## Track facts
+## Entity facts
 
-| Fact | API | Notes |
-|---|---|---|
-| Favorite | `GET/PUT/DELETE /api/v1/tracks/{id}/favorite` | Idempotent; account-scoped |
-| Rating | `PUT` (body `{"rating":1..5}`) / `DELETE /api/v1/tracks/{id}/rating` | Clearing does not affect favorite/dislike |
-| Dislike | `PUT` / `DELETE /api/v1/tracks/{id}/dislike` | Excludes the Track from **automatic** selection only |
-| Combined view | `GET /api/v1/tracks/{id}/listener-state` | `{favorite, rating, disliked}` |
+| Fact | Track API | Artist/Release API | Notes |
+|---|---|---|---|
+| Favorite | `GET/PUT/DELETE /api/v1/tracks/{id}/favorite` | `/api/v1/artists/{id}/favorite`, `/api/v1/releases/{id}/favorite` | Idempotent; account-scoped |
+| Rating | `PUT` (body `{"rating":1..5}`) / `DELETE /api/v1/tracks/{id}/rating` | the same `rating` route on Artist/Release | Clearing does not affect favorite/dislike |
+| Dislike | `PUT` / `DELETE /api/v1/tracks/{id}/dislike` | the same `dislike` route on Artist/Release | Track dislikes exclude the Track from **automatic** selection only |
+| Pin | `GET/PUT/DELETE /api/v1/tracks/{id}/pin` | the same `pin` route on Artist/Release | Independent of favorite and rating |
+| Combined view | `GET /api/v1/tracks/{id}/listener-state` | `/api/v1/artists/{id}/listener-state`, `/api/v1/releases/{id}/listener-state` | `{favorite, rating, disliked, pinned}` |
 
 A rating does not imply a favorite, and a dislike does not erase a rating. Do not
-synthesize one fact from another.
+synthesize one fact from another. A missing rating is returned as JSON `null`,
+never as `0`.
+
+## Catalog detail responses
+
+`GET /api/v1/artists/{artist_id}`, `GET /api/v1/releases/{release_id}` and
+`GET /api/v1/tracks/{track_id}` include the authenticated caller's state directly:
+
+```json
+"listenerState": {
+  "favorite": true,
+  "rating": 4,
+  "disliked": false,
+  "pinned": true
+}
+```
+
+The shape is identical on all three details. State is read once per request from
+the same account-scoped tables used by the individual routes; detail responses do
+not make per-Track or per-Release state lookups.
+
+All three detail routes are protected native routes. Anonymous requests receive
+the existing `401 unauthenticated` envelope and never receive listener state; the
+account comes only from the bearer token or session cookie, never from the path,
+query or body. The `listenerState` property is additive and optional in the
+OpenAPI schema for strict consumers, while the current server always emits it for
+an authenticated request.
 
 ## Preferences
 
@@ -61,10 +88,12 @@ filters. An excluded genre must not hide music the listener asks for directly.
 ## Verification
 
 `tests/api_v1.rs::listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separate`
-covers independence, account isolation, the closed registry, exact canonical genre
-assignment, autoplay exclusion/short-circuit, and that explicit search/streaming
-remain available. MQL can query these facts (`preference.*`, `history.*`,
-`genre.name`) — see [MQL](mql.md).
+covers Track independence, account isolation, the closed registry, exact canonical
+genre assignment, autoplay exclusion/short-circuit, and that explicit
+search/streaming remain available. `tests/api_v1.rs::catalog_details_embed_account_scoped_listener_state` covers all three detail
+responses, two-account isolation, the explicit null rating, anonymous `401`
+behavior, unknown-id `404`s and the published schema. MQL can query these facts
+(`preference.*`, `history.*`, `genre.name`) — see [MQL](mql.md).
 
 
 ## Community rating-sharing consent

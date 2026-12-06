@@ -87,7 +87,7 @@ qualification gates, not implementation claims.
 
 ### Scope boundary
 
-The 1.2.0 authorization table permits scoped automation credentials on catalog,
+The 1.3.0 authorization table permits scoped automation credentials on catalog,
 favorite, play-back reporting, administrative, provider and listener routes. A
 device credential reaches playlists, MQL, listening history, personal
 notifications, shares and user-state portability only with `listener.read` or

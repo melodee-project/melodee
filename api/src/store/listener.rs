@@ -148,12 +148,15 @@ pub async fn remove_dislike(
     Ok(result.rows_affected() > 0)
 }
 
-/// Combined per-Track listener state.
+/// Combined listener state for one canonical Artist, Release or Track.
+///
+/// Favorite, rating, dislike and pin are independent account-scoped facts. A
+/// missing rating is `None`; it is never coerced to zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TrackListenerState {
+pub struct ListenerState {
     /// Favorite.
     pub favorite: bool,
-    /// Rating 1–5.
+    /// Rating 1–5, or `None` when unrated.
     pub rating: Option<i16>,
     /// Disliked.
     pub disliked: bool,
@@ -161,39 +164,83 @@ pub struct TrackListenerState {
     pub pinned: bool,
 }
 
-/// Read one Track's listener state for an account.
+/// Declare a single-query combined listener-state reader for one entity kind.
 ///
-/// # Errors
-/// Returns [`StoreError`] for a missing account or database failure.
-pub async fn track_state(
-    pool: &PgPool,
-    account: Uuid,
-    track: TrackId,
-) -> Result<TrackListenerState, StoreError> {
-    let account_key = account_key(pool, account).await?;
-    let row: Option<(bool, Option<i16>, bool, bool)> = sqlx::query_as(
-        "SELECT EXISTS (SELECT 1 FROM track_favorite f \
-                          WHERE f.account_id = $1 AND f.track_id = $2), \
-                (SELECT r.rating FROM track_rating r \
-                  WHERE r.account_id = $1 AND r.track_id = $2), \
-                EXISTS (SELECT 1 FROM track_dislike d \
-                          WHERE d.account_id = $1 AND d.track_id = $2), \
-                EXISTS (SELECT 1 FROM track_pin p \
-                          WHERE p.account_id = $1 AND p.track_id = $2)",
-    )
-    .bind(account_key)
-    .bind(track.raw())
-    .fetch_optional(pool)
-    .await?;
-    let (favorite, rating, disliked, pinned) =
-        row.ok_or(StoreError::InvalidInput("track state".to_owned()))?;
-    Ok(TrackListenerState {
-        favorite,
-        rating,
-        disliked,
-        pinned,
-    })
+/// The entity tables differ only by name and key column, so the SQL shape stays
+/// in one place. Every reader binds the authenticated account key and the
+/// canonical entity key; it never accepts an account from a request parameter.
+macro_rules! entity_listener_state {
+    ($(#[$meta:meta])* $name:ident, $entity:ty, $table:literal) => {
+        $(#[$meta])*
+        pub async fn $name(
+            pool: &PgPool,
+            account_key: i64,
+            entity: $entity,
+        ) -> Result<ListenerState, StoreError> {
+            let row: Option<(bool, Option<i16>, bool, bool)> = sqlx::query_as(concat!(
+                "SELECT EXISTS (SELECT 1 FROM ", $table, "_favorite f ",
+                "WHERE f.account_id = $1 AND f.", $table, "_id = $2), ",
+                "(SELECT r.rating FROM ", $table, "_rating r ",
+                "WHERE r.account_id = $1 AND r.", $table, "_id = $2), ",
+                "EXISTS (SELECT 1 FROM ", $table, "_dislike d ",
+                "WHERE d.account_id = $1 AND d.", $table, "_id = $2), ",
+                "EXISTS (SELECT 1 FROM ", $table, "_pin p ",
+                "WHERE p.account_id = $1 AND p.", $table, "_id = $2)"
+            ))
+            .bind(account_key)
+            .bind(entity.raw())
+            .fetch_optional(pool)
+            .await?;
+            let (favorite, rating, disliked, pinned) = row.ok_or(StoreError::NotFound)?;
+            Ok(ListenerState {
+                favorite,
+                rating,
+                disliked,
+                pinned,
+            })
+        }
+    };
 }
+
+entity_listener_state!(
+    /// Read one Track's combined listener state for the authenticated account key.
+    ///
+    /// The caller must pass the account key resolved by the authentication
+    /// middleware; it is never derived from request input.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] for database failure.
+    track_state,
+    TrackId,
+    "track"
+);
+
+entity_listener_state!(
+    /// Read one Artist's combined listener state for the authenticated account key.
+    ///
+    /// The caller must pass the account key resolved by the authentication
+    /// middleware; it is never derived from request input.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] for database failure.
+    artist_state,
+    ArtistId,
+    "artist"
+);
+
+entity_listener_state!(
+    /// Read one Release's combined listener state for the authenticated account
+    /// key.
+    ///
+    /// The caller must pass the account key resolved by the authentication
+    /// middleware; it is never derived from request input.
+    ///
+    /// # Errors
+    /// Returns [`StoreError`] for database failure.
+    release_state,
+    ReleaseId,
+    "release"
+);
 
 /// Read or create default preferences for an account.
 ///

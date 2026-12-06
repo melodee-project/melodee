@@ -11,15 +11,16 @@ Do not hand-edit the copy in this client.
 | Release tag | none for the current candidate; consolidated baseline tag `v1.0.0` |
 | Source path | `api/openapi/v1/openapi.json` |
 | OpenAPI | 3.1.0 |
-| Contract version | `1.1.0` |
+| Contract version | `1.3.0` |
 | URL major | `1` (`x-melodee-api-major`) |
-| SHA-256 | `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988` |
-| Size | 512,900 bytes |
-| Surface | 176 paths / 201 operations / 90 administrative operations / 247 schemas |
+| SHA-256 | `b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e` |
+| Size | 672,767 bytes |
+| Surface | 212 paths / 257 operations / 100 administrative operations / 304 schemas |
 
-The `1.1.0` artifact is the independent-review remediation of the `1.0.0`
-release baseline. Neither version is published or production-qualified. The
-previous `1.0.0` baseline and its digest remain historical reference material.
+The `1.3.0` artifact is the additive catalog-detail listener-state candidate
+over the unpublished `1.2.0` and `1.1.0` candidates. None of these versions is
+published or production-qualified. The previous candidates and the `1.0.0`
+baseline remain historical reference material.
 
 The vendored bytes and the generated provenance pin are produced by the root
 regeneration entry point, never by hand:
@@ -28,12 +29,12 @@ regeneration entry point, never by hand:
 make contracts-generate          # validate, re-vendor, regenerate every consumer
 make contracts-check             # fail on any stale vendored or generated artifact
 sha256sum contracts/openapi/v1/openapi.json
-# 7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988
+# b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e
 ```
 
 The contract is served at `GET /api/v1/openapi.json` without authentication. The
 live real-stack suite checks that the served bytes, the
-`X-Melodee-API-Version: 1.1.0` header and the `"openapi-1.1.0"` ETag agree with
+`X-Melodee-API-Version: 1.3.0` header and the `"openapi-1.3.0"` ETag agree with
 this artifact.
 
 ## Changes through the 1.1.0 candidate

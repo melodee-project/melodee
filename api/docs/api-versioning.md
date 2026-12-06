@@ -1,41 +1,44 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The first official release baseline
-is **1.2.0** (the additive Dynamic Playlist feature candidate; 1.0.0/1.1.0/1.2.0 were never published); the ecosystem policy is recorded in
+Versioning for release and contract metadata. The current contract is **1.3.0**
+(the additive catalog-detail listener-state feature candidate; 1.0.0, 1.1.0 and
+1.2.0 were never published). The ecosystem policy is recorded in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
-## Current release baseline
+## Current contract
 
 The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.2.0`
-- `ETag: "openapi-1.2.0"`
+- `X-Melodee-API-Version: 1.3.0`
+- `ETag: "openapi-1.3.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.2.0` |
+| Contract version | `1.3.0` |
 | URL major | `1` |
-| SHA-256 | 3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9 |
-| Artifact bytes | 512,724 |
-| Paths / operations | 176 / 201 |
-| Administrative operations | 90 |
-| Schemas | 247 |
-| Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
+| SHA-256 | b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e |
+| Artifact bytes | 672,767 |
+| Paths / operations | 212 / 257 |
+| Administrative operations | 100 |
+| Schemas | 304 |
+| Source development revision | `ebd40f48a284b895bae50736f33678ecd3b1ff4a` |
 
-1.0.0 is preserved unchanged as the prepared baseline. 1.2.0 is the additive
-Dynamic Playlist feature candidate over the unpublished 1.1.0 correction; 1.1.0 remains the
-independent-audit corrective candidate. It restores legacy request compatibility
-(device approval without `clientId`/`scopes`, optional prune bodies, legacy Track
-UUID cursors), documents search continuation and the session-list response, and
-marks additive response fields optional. The `AutomationScope` enum retains the
-12-value remediation vocabulary; exhaustive clients must treat unknown scope
-values as unsupported. The URL major remains `/api/v1`; this MINOR bump records
-additive surface and behavior, not a published release. Production qualification
-remains separate.
+1.0.0 is preserved as the first prepared release baseline and was never
+published. 1.3.0 is the additive catalog-detail listener-state feature candidate
+over the unpublished 1.2.0 Dynamic Playlist candidate and 1.1.0 corrective
+candidate. It adds one `listenerState` object (`favorite`, `rating` 1–5 or
+`null`, `disliked`, `pinned`) to the Artist, Release and Track detail responses.
+All three detail routes remain authenticated: anonymous requests receive the
+existing `401 unauthenticated` envelope, and the account is taken only from the
+bearer token or session cookie. The `listenerState` property is additive and
+optional in the schema for strict-consumer compatibility; the current server
+always emits it on an authenticated detail response. The URL major remains
+`/api/v1`; this MINOR bump records additive surface and behavior, not a published
+release. Production qualification remains separate.
 
 Full provenance is recorded in
 [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json). The runtime version

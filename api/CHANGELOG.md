@@ -6,6 +6,30 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.3.0 — Catalog detail listener state — NOT PUBLISHED
+
+Governing records: [ADR-0039](../design/ADR/0039-entity-artist-release-listener-state.md),
+[ADR-0041](../design/ADR/0041-portable-entity-listener-state.md) and
+[ADR-0042](../design/ADR/0042-entity-dislikes-and-pins.md).
+
+### Additive detail surface
+
+- `GET /api/v1/artists/{artist_id}`, `GET /api/v1/releases/{release_id}` and
+  `GET /api/v1/tracks/{track_id}` now include a `listenerState` object with the
+  authenticated caller's `favorite`, `rating` (1–5 or `null`), `disliked` and
+  `pinned` facts. The shape is identical on all three details.
+- All three routes remain authenticated native routes: anonymous requests receive
+  the existing `401 unauthenticated` envelope and no listener state is exposed.
+  The account is derived only from the bearer token or session cookie.
+- The store now reads the four facts once per detail request through shared
+  Track/Artist/Release state readers; the listener-state routes use the same
+  readers instead of handler-local SQL. Existing favorite, rating, dislike, pin
+  and `/listener-state` routes are unchanged.
+- OpenAPI advances additively to `1.3.0` with one `ListenerState` schema used by
+  the three detail responses (212 paths, 257 operations, 304 schemas). Consumer
+  copies and generated bindings are re-vendored. Not published and not
+  production-qualified.
+
 ## 1.2.0 — Dynamic Playlist feature candidate — NOT PUBLISHED
 
 Governing records: [ADR-0005](../design/ADR/0005-dynamic-playlist-management.md),

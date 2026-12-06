@@ -3,7 +3,7 @@
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.2.0-2f6f44)](contracts/openapi/README.md)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.3.0-2f6f44)](contracts/openapi/README.md)
 [![Version](https://img.shields.io/badge/CLI-2026.11.0--rc.1-6f42c1)](VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -14,7 +14,7 @@ production-qualified.** The executable is `melodee`; it never accesses the Catal
 database or media volumes directly and never evaluates MQL or canonical identity
 locally.
 
-The CLI implements the native API **1.2.0** candidate surface authorized for a client:
+The CLI implements the native API **1.3.0** candidate surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1

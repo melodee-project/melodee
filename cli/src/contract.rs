@@ -9,7 +9,7 @@
 /// Contract major implemented by the CLI.
 pub const API_MAJOR: u32 = 1;
 /// Pinned contract version.
-pub const CONTRACT_VERSION: &str = "1.2.0";
+pub const CONTRACT_VERSION: &str = "1.3.0";
 /// Supported API contract range, declared independently of the CLI CalVer.
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact (generated with the operation catalog).
@@ -254,9 +254,10 @@ mod tests {
         };
         assert!(ensure_compatible(&version(1, 0, 1)).is_err());
         assert!(ensure_compatible(&version(1, 1, 0)).is_err());
-        assert!(ensure_compatible(&version(1, 1, 1)).is_err());
-        assert!(ensure_compatible(&version(1, 2, 0)).is_ok());
-        assert!(ensure_compatible(&version(1, 2, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 2, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 2, 1)).is_err());
+        assert!(ensure_compatible(&version(1, 3, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 3, 1)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }

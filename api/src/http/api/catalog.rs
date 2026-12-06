@@ -9,12 +9,14 @@ use melodee_domain::text::search_key;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::listener::ListenerStateDto;
 use super::{
     ApiError, Authenticated, ListResponse, MAX_PAGE_SIZE, MAX_SEARCH_CHARS, PageQuery, path_id,
 };
 use crate::http::AppState;
 use crate::store::query;
 use crate::store::query::TrackSort;
+use crate::store::{catalog as catalog_store, listener};
 
 /// Artist summary DTO.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -135,6 +137,8 @@ pub struct ReleaseDetailDto {
     pub release: ReleaseDto,
     /// Ordered memberships.
     pub tracks: Vec<MembershipDto>,
+    /// Listener state for the authenticated account.
+    pub listener_state: ListenerStateDto,
 }
 
 /// Preferred asset descriptor.
@@ -175,6 +179,8 @@ pub struct TrackDetailDto {
     pub membership_total: i64,
     /// Whether the membership list was truncated by the bound.
     pub memberships_truncated: bool,
+    /// Listener state for the authenticated account.
+    pub listener_state: ListenerStateDto,
 }
 
 /// One canonical Track credit.
@@ -250,6 +256,8 @@ pub struct ArtistDetailDto {
     pub release_count: i64,
     /// Total Track credit count for this Artist.
     pub track_credit_count: i64,
+    /// Listener state for the authenticated account.
+    pub listener_state: ListenerStateDto,
 }
 
 /// Search result groups.
@@ -301,6 +309,7 @@ pub async fn list_releases(
 /// `GET /api/v1/releases/{release_id}`
 pub async fn release_detail(
     State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
     Path(release_id): Path<String>,
 ) -> Result<Json<ReleaseDetailDto>, ApiError> {
     let api = api(&state)?;
@@ -309,6 +318,13 @@ pub async fn release_detail(
         .await
         .map_err(ApiError::from_store)?
         .ok_or_else(|| ApiError::not_found("release"))?;
+    let key = query::release_key(api.pool(), id.as_uuid())
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("release"))?;
+    let listener_state = listener::release_state(api.pool(), authenticated.account_key, key)
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(ReleaseDetailDto {
         release: ReleaseDto::from(detail.release),
         tracks: detail
@@ -326,6 +342,7 @@ pub async fn release_detail(
                 },
             })
             .collect(),
+        listener_state: listener_state.into(),
     }))
 }
 
@@ -607,7 +624,10 @@ pub async fn track_detail(
         .await
         .map_err(ApiError::from_store)?
         .ok_or_else(|| ApiError::not_found("track"))?;
-    let genres = crate::store::listener::track_genres(api.pool(), track_key)
+    let listener_state = listener::track_state(api.pool(), authenticated.account_key, track_key)
+        .await
+        .map_err(ApiError::from_store)?;
+    let genres = listener::track_genres(api.pool(), track_key)
         .await
         .map_err(ApiError::from_store)?;
     let credits = query::track_credits(api.pool(), id.as_uuid(), 100)
@@ -651,12 +671,14 @@ pub async fn track_detail(
             .collect(),
         membership_total,
         memberships_truncated,
+        listener_state: listener_state.into(),
     }))
 }
 
 /// `GET /api/v1/artists/{artist_id}`
 pub async fn artist_detail(
     State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
     Path(artist_id): Path<String>,
     Query(page): Query<super::PageQuery>,
 ) -> Result<Json<ArtistDetailDto>, ApiError> {
@@ -667,6 +689,13 @@ pub async fn artist_detail(
         .await
         .map_err(ApiError::from_store)?
         .ok_or_else(|| ApiError::not_found("artist"))?;
+    let key = catalog_store::artist_key(api.pool(), id)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("artist"))?;
+    let listener_state = listener::artist_state(api.pool(), authenticated.account_key, key)
+        .await
+        .map_err(ApiError::from_store)?;
     let releases = query::artist_releases(api.pool(), id.as_uuid(), page.after, page.limit + 1)
         .await
         .map_err(ApiError::from_store)?;
@@ -695,6 +724,7 @@ pub async fn artist_detail(
         releases: ListResponse { items, next_cursor },
         release_count: detail.release_count,
         track_credit_count: detail.track_credit_count,
+        listener_state: listener_state.into(),
     }))
 }
 
