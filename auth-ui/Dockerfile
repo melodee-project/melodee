@@ -15,7 +15,7 @@ RUN npm run build
 
 # nginx:1.29-alpine index (linux/amd64, linux/arm64) resolved 2026-12-02
 FROM nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de
-ARG APP_VERSION="2026.11.0-rc.0"
+ARG APP_VERSION="2026.12.0"
 ARG SOURCE_REVISION="unrecorded"
 ARG API_CONTRACT=">=1.0.0 <2.0.0"
 # Build provenance. Candidate/release builds run through

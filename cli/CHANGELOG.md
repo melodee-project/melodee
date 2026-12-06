@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026.12.0 — owner-authorized initial production release (2026-12-06)
+
+- First real Melodee release: container images are published from this
+  repository to GHCR and deployed to the owner's homelab production server
+  (see design/SETUP-SERVER.md). Product version tracks the API version per
+  ADR-0045.
+
 ## Unreleased — dynamic playlist CLI parity (DP-08)
 
 - Added dynamic-definition CLI parity: `--scope personal|catalog`,

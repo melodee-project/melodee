@@ -42,12 +42,15 @@ if (metadata.version !== versionFile) {
     `release-metadata version ${metadata.version} != VERSION ${versionFile}`,
   );
 }
-if (metadata.releaseStatus !== "release-candidate") {
+if (!["release-candidate", "initial-release"].includes(metadata.releaseStatus)) {
   problems.push(
-    "this candidate must remain release-candidate until a release is authorized",
+    "releaseStatus must be release-candidate or the owner-authorized initial-release",
   );
 }
-if (metadata.releaseDate !== null) {
+if (metadata.releaseStatus === "initial-release" && !metadata.releaseDate) {
+  problems.push("initial-release must carry its release date");
+}
+if (metadata.releaseStatus === "release-candidate" && metadata.releaseDate !== null) {
   problems.push("do not assign a release date before the actual release");
 }
 if (metadata.supportedApiContract !== ">=1.0.0 <2.0.0") {

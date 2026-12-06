@@ -4,7 +4,7 @@
 # workspace (HOME), never in the image.
 # rust:1.100-bookworm index (linux/amd64, linux/arm64) resolved 2026-12-02
 FROM rust:1.100-bookworm@sha256:49b7b30d7c9511319995d1d5f6ad7a1859588064d6d8cb67dac487c548d71d86 AS build
-ARG VERSION=2026.11.0-rc.1
+ARG VERSION=2026.12.0
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION ./
 COPY src ./src
@@ -13,7 +13,7 @@ RUN test "$(cat VERSION)" = "${VERSION}" \
 
 # debian:bookworm-slim index (linux/amd64, linux/arm64) resolved 2026-12-02
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
-ARG VERSION=2026.11.0-rc.1
+ARG VERSION=2026.12.0
 # Build provenance: a candidate/release build uses
 # `scripts/provenance.py build --candidate`; a direct `docker build` keeps the
 # explicit "unrecorded" markers so it cannot be mistaken for a recorded build.

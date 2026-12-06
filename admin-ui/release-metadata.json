@@ -1,6 +1,6 @@
 {
   "application": "melodee-admin-ui",
-  "releaseStatus": "rc-not-production-qualified",
+  "releaseStatus": "initial-release",
   "supportedApiContract": "1.3.0",
   "apiUpstreamCommit": null,
   "designSystem": "melodee-operations/1.0.0",

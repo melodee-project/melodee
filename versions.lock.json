@@ -16,19 +16,19 @@
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
-      "source_version": "2026.11.0-rc.0",
+      "source_version": "2026.12.0",
       "image": null,
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
       "repository": "ghcr.io/melodee-project/melodee-auth-ui",
-      "source_version": "2026.11.0-rc.0",
+      "source_version": "2026.12.0",
       "image": null,
       "env": "MELODEE_AUTH_UI_IMAGE"
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
-      "source_version": "2026.11.0-rc.1",
+      "source_version": "2026.12.0",
       "image": null,
       "env": "MELODEE_CLI_IMAGE"
     },
