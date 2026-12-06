@@ -25,3 +25,4 @@ artifacts/
 # Local development runtime state (credentials, TLS, volumes, fixtures).
 # Anchored: config/dev/ holds reviewed development templates and is committed.
 /dev/
+design/SETUP-SERVER.md
