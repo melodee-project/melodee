@@ -37,6 +37,7 @@ pub mod compat;
 pub mod config;
 pub mod corrections;
 pub mod db_cli;
+pub mod db_preflight;
 pub mod genres;
 pub mod http;
 pub mod ingest;

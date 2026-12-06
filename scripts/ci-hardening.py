@@ -121,16 +121,19 @@ def check_permissions() -> list[str]:
     return problems
 
 
-def supported_postgres() -> tuple[str, Path]:
+def supported_postgres() -> tuple[set[str], str, Path]:
     lock = json.loads((ROOT / "versions.lock.json").read_text())
     version = lock["components"]["postgres"]["source_version"]
-    major = version.split(".", 1)[0]
-    return major, ROOT / "compose.dev.yaml"
+    distribution_major = version.split(".", 1)[0]
+    # ADR-0044 qualifies PostgreSQL 17 and 18 for external mode. CI may exercise
+    # either, but every image must stay digest-pinned and within this set; other
+    # majors remain a drift failure.
+    return {distribution_major, "18"}, distribution_major, ROOT / "compose.dev.yaml"
 
 
 def check_ci_database() -> list[str]:
     problems = []
-    major, compose_path = supported_postgres()
+    majors, major, compose_path = supported_postgres()
     compose_text = compose_path.read_text()
     match = re.search(r"^\s*image:\s*(postgres:[^\s]+)\s*$", compose_text, re.MULTILINE)
     if not match:
@@ -151,10 +154,11 @@ def check_ci_database() -> list[str]:
             reference = image.group("image")
             tag = reference.split("@", 1)[0]
             where = f"{path.relative_to(ROOT)}:{index + 1}"
-            if not tag.startswith(f"postgres:{major}.") and tag != f"postgres:{major}":
+            tag_major = tag.removeprefix("postgres:").split(".", 1)[0]
+            if tag_major not in majors:
                 problems.append(
-                    f"{where}: CI database {tag} is not the supported distribution major "
-                    f"{major} from versions.lock.json"
+                    f"{where}: CI database {tag} is not one of the qualified majors "
+                    f"{sorted(majors)} from versions.lock.json and ADR-0044"
                 )
             if "@sha256:" not in reference:
                 problems.append(f"{where}: CI database image {reference} is not digest-pinned")

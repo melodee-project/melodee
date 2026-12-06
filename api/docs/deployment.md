@@ -43,7 +43,10 @@ publish an image before that review.
 ## Compose
 
 `docker-compose.yml` provides PostgreSQL 17 and the API with named volumes. It is a
-single-host starting point, not a high-availability design.
+single-host starting point, not a high-availability design. The distribution can
+also point the same API image at an owner-managed PostgreSQL 15+ server (17 and
+18 qualified); see the root [configuration](../../docs/configuration.md) and
+`melodee-api db preflight --role migration|runtime` for read-only prerequisites.
 
 ```bash
 export MELODEE_DB_PASSWORD='…'

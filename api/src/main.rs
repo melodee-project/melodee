@@ -26,12 +26,13 @@ async fn main() -> ExitCode {
         }
         Some("bootstrap") => return bootstrap_command(&args[1..]).await,
         Some("migrate") => return migrate_command(&args[1..]).await,
+        Some("db") => return db_command(&args[1..]).await,
         Some("storage") => return storage_command(&args[1..]).await,
         None | Some("serve") => {}
         Some(other) => {
             eprintln!(
                 "melodee-api: unknown command {other:?}\n\
-                 Commands: serve (default), migrate, bootstrap, storage init\n\n{}",
+                 Commands: serve (default), migrate, bootstrap, storage init, db preflight\n\n{}",
                 melodee_api::bootstrap_cli::USAGE
             );
             return ExitCode::FAILURE;
@@ -109,6 +110,68 @@ async fn main() -> ExitCode {
         }
         Err(err) => {
             error!(error = %err, "http server terminated with an error");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Read-only database deployment preflight for operators and one-shot Compose jobs.
+async fn db_command(args: &[String]) -> ExitCode {
+    let mut role = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "preflight" => {}
+            "--role" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    eprintln!("melodee-api db: --role requires migration or runtime");
+                    return ExitCode::FAILURE;
+                };
+                role = Some(value.as_str());
+            }
+            "-h" | "--help" => {
+                print!("{}", melodee_api::db_preflight::USAGE);
+                return ExitCode::SUCCESS;
+            }
+            other => {
+                eprintln!(
+                    "melodee-api db: unknown argument {other:?}\n\n{}",
+                    melodee_api::db_preflight::USAGE
+                );
+                return ExitCode::FAILURE;
+            }
+        }
+        index += 1;
+    }
+    let Some(role) = role else {
+        eprintln!(
+            "melodee-api db preflight: --role is required\n\n{}",
+            melodee_api::db_preflight::USAGE
+        );
+        return ExitCode::FAILURE;
+    };
+    let role = match melodee_api::db_preflight::Role::parse(role) {
+        Ok(role) => role,
+        Err(error) => {
+            eprintln!("melodee-api db preflight: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let settings = match Settings::from_env() {
+        Ok(settings) => settings,
+        Err(err) => {
+            eprintln!("melodee-api: configuration error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match melodee_api::db_preflight::run(&settings, role).await {
+        Ok(report) => {
+            print!("{report}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("melodee-api db preflight: {error}");
             ExitCode::FAILURE
         }
     }

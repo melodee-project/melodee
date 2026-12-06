@@ -23,13 +23,47 @@ tag, digest, hostname or SQL step.
 
 Do not use public port-forwarding as an initial installation strategy.
 
+## Choose a database topology
+
+The default is bundled PostgreSQL 17 and needs no database prerequisite beyond
+Docker. To use an existing PostgreSQL server instead, the owner must provide:
+
+- PostgreSQL 15 or newer (17 and 18 are the qualified external majors).
+- A dedicated Melodee database, a migration/owner role and a separate restricted
+  runtime role; no cluster superuser is required or accepted for the API.
+- Network reachability from this Docker host, DNS, and TLS material if required.
+- An immutable PostgreSQL client image for the server major, used only for
+  backup/restore and version checks.
+- A server-level backup/PITR practice. Melodee's recovery point covers its own
+  database and storage, not the rest of the external server.
+
+See [configuration](configuration.md#external-mode) for the exact role SQL,
+URL options and `configure` example. The deployment owner remains responsible
+for creating, upgrading, tuning, monitoring and backing up the external server.
+
 ## Prepare
+
+Bundled mode:
 
 ```sh
 git clone https://github.com/melodee-project/melodee.git
 cd melodee
 python3 scripts/system.py configure --hostname music.example.test
 ```
+
+External mode (generic example; provision the database and roles first):
+
+```sh
+python3 scripts/system.py configure --hostname music.example.test \
+  --database-mode external \
+  --db-admin-url 'postgresql://melodee_owner:CHANGE_ME@db.example.test:5432/melodee?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem' \
+  --db-app-url 'postgresql://melodee_app:CHANGE_ME@db.example.test:5432/melodee?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem' \
+  --db-client-image 'docker.io/library/postgres@sha256:<64-hex-digest>'
+```
+
+`configure` writes a private `.env` and never overwrites it. It also creates
+`config/db` (or `MELODEE_DB_TLS_CA_PATH`) for an optional private CA. Do not
+commit that directory's contents.
 
 `configure` writes a private `.env` (mode 0600) with a generated database
 password and creates:
@@ -61,26 +95,36 @@ preflight path checks; stop writers and restore the mount before continuing.
 ## Install
 
 ```sh
+# External mode: retrieve images before real database validation.
+python3 scripts/system.py pull
 python3 scripts/system.py preflight
 python3 scripts/system.py install
 python3 scripts/system.py status
 ```
 
-`install` performs the complete first-run lifecycle and is safe to resume:
+Bundled mode may run `preflight` before `pull`; external mode validates with the
+actual API and client images, so pull first. `install` performs the complete
+first-run lifecycle and is safe to resume:
 
-1. Pull the pinned images (`docker compose pull`).
-2. Start PostgreSQL and wait for health.
+1. Pull the pinned images (`docker compose pull`) and, in external mode, the
+   configured PostgreSQL client image.
+2. Bundled mode starts PostgreSQL and waits for health. External mode performs a
+   read-only prerequisite check against the owner-managed server instead; it
+   never starts a bundled database or creates a local data volume.
 3. Prove the **non-root API identity** can write the library, inbound and private
    state paths (`docker compose run --rm --entrypoint sh api ...`). A failure
    names the path and the expected group/mode.
 4. Apply pending migrations with the candidate API image and require
-   `migrate --check --require-current`.
-5. Initialise and register `/media/library` as the first Storage Volume with
+   `migrate --check --require-current`. In external mode the migration/admin URL
+   is used only for this one-shot step; the long-running API receives the app URL.
+5. In external mode, grant the runtime role its documented DML privileges inside
+   the Melodee database (idempotent; no role or database is created).
+6. Initialise and register `/media/library` as the first Storage Volume with
    `melodee-api storage init`. The on-disk `.melodee-volume` marker decides the
    identity; a mismatched marker or foreign path is refused.
-6. Start the API, Admin UI, Auth UI and edge, then wait for `/readyz` to report a
-   writable registered volume.
-7. Print the exact first-administrator command.
+7. Start the API, Admin UI, Auth UI and edge, then wait for `/readyz` to report a
+   writable registered volume and a reachable database.
+8. Print the exact first-administrator command.
 
 After a partial failure, run `python3 scripts/system.py install --resume`. It
 re-applies migrations, re-runs the idempotent registration and reports an already

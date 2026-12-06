@@ -337,7 +337,21 @@ def root_checks(args: argparse.Namespace) -> int:
                            str(ROOT / 'compose.yaml'), '--profile', 'tools', 'config', '--quiet']
         if run_captured('Docker Compose interpolation', compose_command, env=env) != 0:
             return 1
-        print('PASS: real Docker Compose interpolation (no pull/start).')
+        external_env = dict(env)
+        external_env.update({
+            'MELODEE_DATABASE_MODE': 'external',
+            'MELODEE_DB_ADMIN_URL': 'postgresql://admin:example@db.example.test:5432/melodee',
+            'MELODEE_DB_APP_URL': 'postgresql://app:example@db.example.test:5432/melodee',
+            'MELODEE_DB_TLS_CA_PATH': './config/db',
+        })
+        external_command = ['docker', 'compose', '--env-file', '/dev/null',
+                            '-f', str(ROOT / 'compose.yaml'),
+                            '-f', str(ROOT / 'compose.external.yaml'),
+                            '--profile', 'tools', 'config', '--quiet']
+        if run_captured('Docker Compose external interpolation', external_command, env=external_env) != 0:
+            return 1
+        print('PASS: real Docker Compose interpolation for bundled and external topologies '
+              '(no pull/start).')
     elif args.require_compose:
         print('FAIL: Docker Compose unavailable.', file=sys.stderr)
         return 1

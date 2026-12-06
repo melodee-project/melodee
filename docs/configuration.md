@@ -11,8 +11,13 @@ one IPv4 bind address and one host.
 | `COMPOSE_PROJECT_NAME` | Compose resource namespace; default `melodee`. Never change it to recover missing data. |
 | `MELODEE_HOSTNAME` | Lowercase DNS hostname; origin, TLS, WebAuthn and the CLI target. |
 | `MELODEE_BIND_IP` | Host interface for HTTPS; default loopback `127.0.0.1`. |
-| `MELODEE_DB_PASSWORD` | Generated 64-hex bootstrap/administrative secret; used only by PostgreSQL initialisation, the one-shot migration step and operator backup/restore. Never given to the long-running API. |
-| `MELODEE_APP_DB_PASSWORD` | Independently generated 64-hex secret for the restricted `melodee_app` runtime role. Configuration is refused if it equals the bootstrap secret. |
+| `MELODEE_DATABASE_MODE` | `bundled` (default when absent) or `external`. Selects the supported database topology explicitly. |
+| `MELODEE_DB_PASSWORD` | Bundled mode: generated 64-hex bootstrap/administrative secret; used only by PostgreSQL initialisation, the one-shot migration step and operator backup/restore. Never given to the long-running API. In external mode the value is generated only for Compose interpolation and is never sent to the external server. |
+| `MELODEE_APP_DB_PASSWORD` | Bundled mode: independently generated 64-hex secret for the restricted `melodee_app` runtime role. Configuration is refused if it equals the bootstrap secret. Unused by the external server. |
+| `MELODEE_DB_ADMIN_URL` | External mode only: literal PostgreSQL URL for the migration/bootstrap/backup role. Never printed or passed in process arguments. |
+| `MELODEE_DB_APP_URL` | External mode only: literal PostgreSQL URL for the restricted long-running API role. Must name the same database as the admin URL. |
+| `MELODEE_DB_CLIENT_IMAGE` | External mode: optional immutable `repository@sha256:...` PostgreSQL client image used for backup/restore and client-version checks. Must match or exceed the server major. |
+| `MELODEE_DB_TLS_CA_PATH` | Optional host directory mounted read-only at `/etc/melodee-db` for a private PostgreSQL CA. Default `./config/db`. |
 | `MELODEE_STORAGE_GID` | Numeric host group the non-root API joins to write storage. Defaults to the operator's primary gid; set it to the NAS/mount group. |
 | `MELODEE_LIBRARY_PATH` | Host path mounted at `/media/library`. |
 | `MELODEE_INBOUND_PATH` | Host path mounted at `/media/library/inbound` (inside the library mount). |
@@ -28,20 +33,28 @@ write probe (`storage-check`) runs as the API user with the same group, so a
 permission failure is actionable before schema work. Ownership is never changed
 automatically; fix the mount or `.env` instead of using `chmod 777`.
 
-## Database profile
+## Database deployment modes
 
-The supported profile is the bundled PostgreSQL 17 container. Its official-image
-bootstrap user (`POSTGRES_USER=melodee`) is a cluster superuser used **only** for
-first-time initialisation, schema migration and operator backup/restore. The
-long-running API connects as `melodee_app`, a separate LOGIN role with no
-`SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION` or `BYPASSRLS` attribute and
-no ownership of the database or schema. It receives only `CONNECT`, `TEMPORARY`,
-schema `USAGE`, table DML, sequence use and function execution. `config/postgres/init/`
-creates the role on a fresh database; `scripts/system.py install` runs migrations
-with the bootstrap credential in a one-shot container, and the API service never
-receives that credential. `pg_trgm` is the only extension required by the
-migrations (`0045_search_trigram_indexes.sql`); it is created by the operator
-migration step.
+Melodee supports two official database topologies. They use the same API image,
+schema, forward-only migrations and application behavior; only database
+ownership and lifecycle differ.
+
+### Bundled mode (default)
+
+An absent `MELODEE_DATABASE_MODE` means `bundled`, so existing installations
+need no configuration change. The distribution runs PostgreSQL 17 as a Compose
+service, initialises it from `config/postgres/init/`, and persists it in the
+`postgres-data` volume. Its official-image bootstrap user (`POSTGRES_USER=melodee`)
+is a cluster superuser used **only** for first-time initialisation, schema
+migration and operator backup/restore. The long-running API connects as
+`melodee_app`, a separate LOGIN role with no `SUPERUSER`, `CREATEDB`,
+`CREATEROLE`, `REPLICATION` or `BYPASSRLS` attribute and no ownership of the
+database or schema. It receives only `CONNECT`, `TEMPORARY`, schema `USAGE`,
+table DML, sequence use and function execution. `config/postgres/init/` creates
+the role on a fresh database; `scripts/system.py install` runs migrations with the
+bootstrap credential in a one-shot container, and the API service never receives
+that credential. `pg_trgm` is the only extension required by the migrations
+(`0045_search_trigram_indexes.sql`); it is created by the operator migration step.
 
 Changing the init script does not alter an existing database: PostgreSQL runs it
 only when the data directory is empty. An existing installation adopts the
@@ -56,19 +69,127 @@ secret, updates the role attributes and grants, verifies over TCP that the role
 cannot perform privileged operations, atomically rewrites only
 `MELODEE_APP_DB_PASSWORD` in the private `.env`, and recreates the API container.
 It never prints either secret and never deletes or recreates the database. If it
-is interrupted, rerun it; it is idempotent.
+is interrupted, rerun it; it is idempotent. It is not used in external mode.
 
-An external or managed PostgreSQL service is **not supported** by 1.0.0. If you
-operate one anyway, it must pre-create `pg_trgm`, a migration credential with
-schema authority and a restricted runtime role matching the grants above; no
-preflight covers that unsupported profile.
+### External mode
+
+External PostgreSQL is an officially supported, first-class topology. The
+installation owner provisions and manages the server, the Melodee database, the
+roles and the TLS material. Melodee connects to that database, owns only its
+schema, migration ledger and application data, and never creates, starts, stops,
+upgrades or deletes the server, its cluster, unrelated databases or roles.
+Melodee also does not manage server-level backup, PITR, replication or tuning.
+
+Select it explicitly, for example noninteractively:
+
+```sh
+python3 scripts/system.py configure --hostname music.example.test \
+  --database-mode external \
+  --db-admin-url 'postgresql://melodee_owner:CHANGE_ME@db.example.test:5432/melodee?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem' \
+  --db-app-url   'postgresql://melodee_app:CHANGE_ME@db.example.test:5432/melodee?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem' \
+  --db-client-image 'docker.io/library/postgres@sha256:<64-hex-digest>'
+```
+
+`configure` refuses to overwrite an existing `.env`; it never changes the
+selected mode or rotates database credentials implicitly. Edit the private
+`.env` deliberately to change a URL or rotate a secret. It also writes the
+distribution's PostgreSQL image pin and the bundled placeholder credentials that
+`compose.yaml` interpolates; those values are not sent to the external server and
+the pinned image is a valid backup client when the server major matches. Both
+URLs are literal:
+no shell expansion, quoting or `$` interpolation. Percent-encode characters such
+as `@`, `:`, `/` and `%` in usernames or passwords. DNS names, IPv4/IPv6
+addresses, non-default ports, database names and PostgreSQL TLS query options are
+supported. `MELODEE_DB_ADMIN_URL` and `MELODEE_DB_APP_URL` must name the same
+database.
+
+External mode is selected only by `MELODEE_DATABASE_MODE=external`. Missing
+external URLs, an invalid URL, a bundled-mode configuration that also carries
+external URLs, or a failed connection is an error: there is no implicit fallback
+to bundled PostgreSQL and Melodee never creates a local database because an
+external connection failed.
+
+**Precedence and conflicts**
+
+1. `MELODEE_DATABASE_MODE` is authoritative. Absent means `bundled`.
+2. In `bundled` mode, non-empty `MELODEE_DB_*_URL` or `MELODEE_DB_CLIENT_IMAGE`
+   values are rejected as conflicting configuration; they are not silently
+   ignored.
+3. In `external` mode, both URLs are required and must be valid.
+4. The external admin URL is used only by one-shot migration/bootstrap/backup/
+   restore operations. The long-running API receives only the app URL.
+5. When `MELODEE_DB_CLIENT_IMAGE` is unset, external backup/restore falls back to
+   the pinned bundled PostgreSQL image only if its major is compatible with the
+   actual server. Preflight refuses an older client before a dump starts.
+
+**Required external roles and permissions**
+
+Create a dedicated database owner/migration role and a separate restricted
+runtime role. Do not use a cluster superuser. Example for a DBA (run manually on
+the external server; Melodee never executes these administrative statements):
+
+```sql
+CREATE ROLE melodee_owner LOGIN PASSWORD 'replace-with-a-strong-secret';
+CREATE ROLE melodee_app LOGIN PASSWORD 'replace-with-another-strong-secret'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+
+CREATE DATABASE melodee OWNER melodee_owner;
+\connect melodee
+GRANT CONNECT, TEMPORARY ON DATABASE melodee TO melodee_app;
+GRANT USAGE ON SCHEMA public TO melodee_app;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+```
+
+The migration role needs `CREATE` on the Melodee schema for its tables. If
+`pg_trgm` is not already installed, it also needs `CREATE` on the database to
+install the trusted extension (PostgreSQL 13+); otherwise a DBA may pre-create it
+as an administrator:
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+```
+
+Melodee's `install` applies the runtime DML/sequence/function grants to the app
+role and records default privileges for future migrations. The app URL must not
+use a superuser or a role with `CREATEDB`, `CREATEROLE`, `REPLICATION` or
+`BYPASSRLS`; preflight rejects it. Recommended ownership: `melodee_owner` owns the
+Melodee database and schema objects; `melodee_app` owns nothing and has only
+runtime DML/schema usage. Backups can use a role with read access to the Melodee
+database and schema; server-level backup/PITR remains the owner's responsibility.
+
+**TLS**
+
+PostgreSQL TLS is configured through the URL (`sslmode`, `sslrootcert`, and
+optionally `sslcert`/`sslkey`). `sslmode=verify-full` with a private CA is
+recommended. Put the CA PEM below `MELODEE_DB_TLS_CA_PATH` and reference it as
+`/etc/melodee-db/<name>`; the directory is mounted read-only into the API,
+schema-check and one-shot client containers. Melodee never disables certificate
+verification automatically. A `sslrootcert` outside `/etc/melodee-db/` is
+rejected because it cannot be mounted deterministically.
+
+**Backup client compatibility**
+
+`pg_dump`/`pg_restore` must be the same major as, or newer than, the server.
+Set `MELODEE_DB_CLIENT_IMAGE` to an immutable official PostgreSQL client image
+for the server major. Obtain a digest, for example:
+
+```sh
+docker pull postgres:18-bookworm
+docker inspect --format '{{index .RepoDigests 0}}' postgres:18-bookworm
+```
+
+Bundled mode uses its pinned PostgreSQL image. External preflight and every
+backup/restore check the actual server major and refuse an incompatible client.
 
 ## Named volumes
 
-`postgres-data` and `api-data` persist independently of container replacement.
-PostgreSQL data lives at `/var/lib/postgresql/data`; API state (identity, keys and
-protected objects) at `/var/lib/melodee`. These are not substitutes for backing
-up every registered Storage Volume. See [backup and recovery](backup-restore.md).
+`api-data` persists independently of container replacement and exists in both
+modes; it holds API state (identity, keys and protected objects) at
+`/var/lib/melodee`. In bundled mode `postgres-data` also persists PostgreSQL data
+at `/var/lib/postgresql/data`. External mode never creates or mounts
+`postgres-data`; the database contents live on the owner-managed server and are
+not a local volume. Neither volume is a substitute for backing up every
+registered Storage Volume. See [backup and recovery](backup-restore.md).
 
 Storage identity lives in `<mount>/.melodee-volume`. Do not delete, copy over or
 recreate markers. Mount real NAS paths on the host first; `create_host_path:

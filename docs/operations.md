@@ -13,6 +13,7 @@ explicitly stated.
 python3 scripts/system.py status
 python3 scripts/system.py stop
 python3 scripts/system.py start
+python3 scripts/system.py pull
 python3 scripts/system.py preflight
 python3 scripts/system.py install [--resume]
 python3 scripts/system.py storage-check
@@ -28,7 +29,35 @@ python3 scripts/recovery.py backup|verify|restore ...
 skip the qualification gate, so a broken lock, TLS setup or storage mount can be
 diagnosed and shut down safely. Deploy actions (`pull`, `install`, `start`,
 `storage-init`, `bootstrap`) require a qualified lock or an explicit
-`--candidate` on a fully pinned candidate.
+`--candidate` on a fully pinned candidate. In external mode, `pull` also
+retrieves the configured PostgreSQL client image, and `preflight` validates the
+real external database (server version, credentials, permissions, extension and
+TLS) without writing.
+
+## Database topology and ownership
+
+`python3 scripts/system.py status` prints `Database mode: bundled` or
+`Database mode: external` and, for external, the credential-free target.
+
+| Aspect | Bundled | External |
+| --- | --- | --- |
+| Server lifecycle | Melodee Compose project | Installation owner |
+| Database/role creation | `config/postgres/init/` and system tooling | Installation owner (manual SQL) |
+| Server version upgrades | Distribution decision, not automatic | Installation owner |
+| Server-level backup/PITR | Operator, via the bundled volume | Installation owner's process |
+| Melodee dump/restore | `system.py db-backup`, `recovery.py` | Same, using the configured client image |
+| Stop/uninstall | Stops the project; volumes remain unless explicitly removed | Melodee never stops or deletes the external server or its data |
+| Secrets | Generated in the private `.env` | Owner-provisioned URLs in the private `.env` |
+
+`system.py stop` stops Melodee services only. In external mode there is no
+bundled `postgres` container, so stopping or recreating the Melodee stack cannot
+affect the external server. Removing Compose volumes likewise cannot touch it.
+There is no supported command that drops the external database or role; an owner
+who wants to delete their database does so through their own PostgreSQL
+administration process after their own backups.
+
+External database TLS CA material lives below `MELODEE_DB_TLS_CA_PATH`
+(default `config/db`), is mounted read-only, and must never be committed.
 
 ## Status and logs
 
@@ -252,8 +281,11 @@ Never disable TLS verification or serve the private key to a browser.
   or support tickets.
 - The API currently takes secret-bearing environment variables; host and Docker
   administrators can read them. Protect the Docker socket and backups.
-- Rotating the database password requires a coordinated PostgreSQL role update
-  and `.env` change; coordinate it with a recovery point.
+- Rotating a bundled database password requires a coordinated PostgreSQL role
+  update and `.env` change; coordinate it with a recovery point.
+- Rotating an external credential is an owner PostgreSQL operation. Update the
+  private `.env` URL and run `python3 scripts/system.py preflight` before
+  restarting; never pass the URL on a command line or paste it into a ticket.
 
 ## Capacity and maintenance
 
@@ -263,8 +295,10 @@ Backups and restore rehearsals are operational requirements; see
 [backup and recovery](backup-restore.md). Upgrade windows and measured
 large-table migration limits are in [upgrades](upgrades.md).
 
-Do not run multiple API replicas, change PostgreSQL majors, publish extra ports
-or switch to an external proxy without a separately qualified configuration.
+Do not run multiple API replicas, publish extra ports or switch to an external
+proxy without a separately qualified configuration. Bundled PostgreSQL major
+changes are not automated; external server major upgrades remain the database
+owner's responsibility and must keep the API and schema compatible.
 
 ## Development topology
 

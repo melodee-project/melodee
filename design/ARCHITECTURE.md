@@ -71,10 +71,14 @@ leaks still require security review.
 
 ## Future options, not current claims
 
-External PostgreSQL and external TLS proxy, additional Storage Volumes, Portainer,
-Unraid/TrueNAS instructions and possibly Helm can be separate tested deployment
-profiles. A Compose override for a second volume would add a read/write bind at a
-stable `/media/volume-two`, with `create_host_path: false` and API registration;
-no override is loaded by the starter helpers. Do not add Kubernetes or platform
-specific code before single-host qualification. Consider an operator-owned private
-CA trust and credential-store strategy with component maintainers.
+External PostgreSQL is a supported deployment mode under
+[ADR-0044](ADR/0044-external-postgresql.md): the bundled PostgreSQL service
+remains the default, and `compose.external.yaml` plus the operator tooling select
+an owner-managed server without changing the schema or application. External TLS
+proxy, additional Storage Volumes, Portainer, Unraid/TrueNAS instructions and
+possibly Helm can remain separate tested deployment profiles. A Compose override
+for a second volume would add a read/write bind at a stable
+`/media/volume-two`, with `create_host_path: false` and API registration; no
+override is loaded by the starter helpers. Do not add Kubernetes or platform
+specific code before single-host qualification. Consider an operator-owned
+private CA trust and credential-store strategy with component maintainers.

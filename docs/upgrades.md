@@ -93,12 +93,41 @@ python3 scripts/recovery.py restore --backup /backups/pre-upgrade-... \
 Never run `docker compose down -v`, `pg_restore --clean` against the live
 database, or recreate a volume to "roll back".
 
+## External PostgreSQL in the upgrade path
+
+The application upgrade is the same in both modes: identify target images, create
+and verify a recovery point, quiesce the API, check and apply the compiled
+migrations against the configured database, start the selected images, then run
+readiness and smoke checks. In external mode:
+
+- `MELODEE_DATABASE_MODE=external` and the configured URLs select the target
+  database; `preflight` validates the actual server, role, permissions and client
+  major before the maintenance window.
+- Melodee never stops, recreates or upgrades the external PostgreSQL server as a
+  side effect. Its server version, replication, tuning and server-level backups
+  remain the owner's responsibility.
+- The pre-upgrade recovery point (`recovery.py backup`) captures only the Melodee
+  database, API state and registered storage. Keep the owner's independent
+  server-level backup/PITR as the outer recovery guarantee.
+- The restore drill targets a separately provisioned empty database (see
+  [backup and recovery](backup-restore.md#external-database-restore)); it never
+  overwrites the live external database.
+- The PostgreSQL client image must match the external server major. The
+  distribution's pinned PostgreSQL 17 image is a valid client for a 17 server;
+  a newer server needs `MELODEE_DB_CLIENT_IMAGE` for that major.
+
+Rollback is still a restore of the pre-upgrade recovery point into a fresh,
+compatible environment, not an automatic schema downgrade or a PostgreSQL
+downgrade.
+
 ## PostgreSQL major upgrades
 
-A PostgreSQL major-version change is not covered by the migration runner. It
-requires a separate dump/restore procedure into a new cluster, schema
-compatibility verification with the same API version and a full qualification
-run. It is not part of 1.0.0.
+A PostgreSQL major-version change is not covered by the migration runner. In
+bundled mode it requires a separate dump/restore procedure into a new cluster,
+schema compatibility verification with the same API version and a full
+qualification run. It is not part of 1.0.0. In external mode it is an owner
+operation on the existing external server, subject to the owner's own
+maintenance, backup and compatibility checks.
 
 ## Qualification evidence and limits
 

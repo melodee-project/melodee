@@ -1,0 +1,56 @@
+# External PostgreSQL override for the supported distribution.
+#
+# Apply this file only when MELODEE_DATABASE_MODE=external. It removes the
+# bundled database from the selected topology while keeping the same API, UI,
+# proxy, schema and image identities. scripts/system.py and scripts/recovery.py
+# add this file automatically for external deployments; do not pass it manually
+# to a bundled installation.
+#
+# The external database, its roles, its TLS material and its backups belong to
+# the installation owner. Nothing in this file starts, creates or removes them.
+
+services:
+  postgres:
+    # Inactive in external mode. Compose excludes this service from the selected
+    # topology, so it is never pulled, started or given a data volume. Its image
+    # and credential interpolation still comes from the private .env so the same
+    # configuration remains valid for a deliberate switch back to bundled mode.
+    profiles: [bundled]
+
+  schema-check:
+    # No bundled service to wait for. The external server must already be
+    # reachable; one-shot operator preflight verifies it before this runs.
+    depends_on: !reset {}
+    environment:
+      MELODEE_DATABASE_URL: ${MELODEE_DB_ADMIN_URL:?configure MELODEE_DB_ADMIN_URL for external mode}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - type: bind
+        source: ${MELODEE_DB_TLS_CA_PATH:-./config/db}
+        target: /etc/melodee-db
+        read_only: true
+        bind:
+          create_host_path: false
+
+  api:
+    # Depend only on the non-mutating schema check. Never require a local
+    # postgres service that external mode does not provide.
+    depends_on: !override
+      schema-check:
+        condition: service_completed_successfully
+    environment:
+      MELODEE_DATABASE_URL: ${MELODEE_DB_APP_URL:?configure MELODEE_DB_APP_URL for external mode}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - type: bind
+        source: ${MELODEE_DB_TLS_CA_PATH:-./config/db}
+        target: /etc/melodee-db
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  # External mode must not create or declare a local PostgreSQL data volume.
+  postgres-data: !reset null

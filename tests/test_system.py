@@ -29,6 +29,9 @@ class SystemTests(unittest.TestCase):
         self.values = dict(COMPOSE_PROJECT_NAME='melodee', MELODEE_HOSTNAME='music.example.test',
                            MELODEE_BIND_IP='127.0.0.1', MELODEE_DB_PASSWORD='a'*64,
                            MELODEE_APP_DB_PASSWORD='b'*64,
+                           MELODEE_DATABASE_MODE='bundled', MELODEE_DB_ADMIN_URL='',
+                           MELODEE_DB_APP_URL='', MELODEE_DB_CLIENT_IMAGE='',
+                           MELODEE_DB_TLS_CA_PATH='./config/db',
                            MELODEE_LIBRARY_PATH='./data/library', MELODEE_INBOUND_PATH='./data/inbound',
                            MELODEE_TLS_PATH='./secrets/tls', MELODEE_CLI_PATH='./cli-work',
                            MELODEE_STORAGE_GID=str(os.getgid()))
@@ -261,9 +264,10 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(keys, system.ENV_KEYS)
 
     def test_compose_references_are_validated_by_system_py(self):
-        compose = (system.ROOT/'compose.yaml').read_text()
-        refs = set(re.findall(r'\$\{(MELODEE_[A-Z0-9_]+)', compose))
-        self.assertLessEqual(refs, system.ENV_KEYS)
+        for name in ('compose.yaml', 'compose.external.yaml'):
+            compose = (system.ROOT/name).read_text()
+            refs = set(re.findall(r'\$\{(MELODEE_[A-Z0-9_]+)', compose))
+            self.assertLessEqual(refs, system.ENV_KEYS, name)
 
     def test_only_proxy_publishes_ports_and_database_is_internal(self):
         compose = (system.ROOT/'compose.yaml').read_text()
@@ -406,8 +410,10 @@ class SystemTests(unittest.TestCase):
             migrations = [command for command in commands if command[-1] == 'migrate']
             self.assertEqual(len(migrations), 1)
             self.assertIn('-e', migrations[0])
-            admin_url = f'MELODEE_DATABASE_URL=postgres://melodee:{self.values["MELODEE_DB_PASSWORD"]}@postgres:5432/melodee'
-            self.assertIn(admin_url, migrations[0])
+            self.assertEqual(migrations[0][migrations[0].index('-e')+1], 'MELODEE_DATABASE_URL')
+            admin_url = f'postgres://melodee:{self.values["MELODEE_DB_PASSWORD"]}@postgres:5432/melodee'
+            envs = [call.kwargs.get('env') or {} for call in compose.call_args_list]
+            self.assertTrue(any(env.get('MELODEE_DATABASE_URL') == admin_url for env in envs))
             self.assertEqual(commands[-1], ('up', '-d'))
 
     def test_runtime_uses_the_restricted_application_role(self):
@@ -449,8 +455,10 @@ class SystemTests(unittest.TestCase):
         for name in ('fullchain.pem', 'privkey.pem'):
             (tls/name).write_text('placeholder')
         (tls/'privkey.pem').chmod(0o600)
+        (root/'db').mkdir(mode=0o700)
         return self.values | {'MELODEE_LIBRARY_PATH': str(library), 'MELODEE_INBOUND_PATH': str(inbound),
-                              'MELODEE_TLS_PATH': str(tls), 'MELODEE_CLI_PATH': str(cli)}
+                              'MELODEE_TLS_PATH': str(tls), 'MELODEE_CLI_PATH': str(cli),
+                              'MELODEE_DB_TLS_CA_PATH': str(root/'db')}
 
     def test_validate_paths_rejects_overlap_and_unsafe_permissions(self):
         with tempfile.TemporaryDirectory() as d:
@@ -554,6 +562,165 @@ class SystemTests(unittest.TestCase):
                 provider.chmod(0o644)
                 with self.assertRaises(system.Failure):
                     system.validate_paths(values)
+
+    def external_values(self):
+        values = dict(self.values)
+        values.update({
+            'MELODEE_DATABASE_MODE': 'external',
+            'MELODEE_DB_ADMIN_URL': 'postgresql://melodee_admin:p%40ss@db.example.test:6543/melodee?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem',
+            'MELODEE_DB_APP_URL': 'postgresql://melodee_app:app%3Asecret@db.example.test:6543/melodee?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem',
+            'MELODEE_DB_CLIENT_IMAGE': 'docker.io/library/postgres@sha256:' + 'c'*64,
+        })
+        return values
+
+    def test_external_database_configuration_is_strict(self):
+        values = self.external_values()
+        system.validate_settings(values)
+        with self.assertRaises(system.Failure):
+            system.validate_settings(values | {'MELODEE_DB_ADMIN_URL': ''})
+        with self.assertRaises(system.Failure):
+            system.validate_settings(values | {'MELODEE_DB_APP_URL': ''})
+        for bad in ('mysql://u:p@db.example.test/melodee',
+                    'postgresql://u:p@db.example.test:70000/melodee',
+                    'postgresql://u:p@db.example.test/',
+                    'postgresql://u:p@db.example.test/melodee?sslmode=bogus',
+                    'postgresql://u:p@db.example.test/melodee?sslrootcert=/tmp/ca.pem',
+                    'postgresql://u:p@db.example.test/melodee?sslmode=$BAD'):
+            with self.subTest(bad=bad), self.assertRaises(system.Failure):
+                system.validate_settings(values | {'MELODEE_DB_APP_URL': bad})
+        with self.assertRaises(system.Failure):
+            system.validate_settings(self.values | {'MELODEE_DB_ADMIN_URL': values['MELODEE_DB_ADMIN_URL']})
+        with self.assertRaises(system.Failure):
+            system.validate_settings(values | {'MELODEE_DB_CLIENT_IMAGE': 'postgres:latest'})
+
+    def test_database_url_is_redacted_and_parsed(self):
+        values = self.external_values()
+        target = system.redact_database_url(values['MELODEE_DB_ADMIN_URL'])
+        self.assertEqual(target, 'db.example.test:6543/melodee')
+        parsed = system.parse_database_url(values['MELODEE_DB_APP_URL'], 'MELODEE_DB_APP_URL')
+        self.assertEqual(parsed['user'], 'melodee_app')
+        self.assertEqual(parsed['sslrootcert'], '/etc/melodee-db/ca.pem')
+        self.assertNotIn('p%40ss', target)
+        self.assertNotIn('app%3Asecret', target)
+        with self.assertRaises(system.Failure) as caught:
+            system.parse_database_url('postgresql://user:secret@host/db?sslmode=bogus', 'DB')
+        self.assertNotIn('secret', str(caught.exception))
+
+    def test_external_compose_topology_has_no_bundled_database(self):
+        if not docker_compose_available():
+            self.skipTest('Docker Compose is unavailable')
+        values = self.external_values()
+        env = system.clean_environment()
+        env.update(values)
+        for repo, key in system.KEYS.values():
+            env[key] = repo + '@sha256:' + '0'*64
+        env['MELODEE_STORAGE_GID'] = str(os.getgid())
+        cmd = ['docker', 'compose', '--env-file', '/dev/null',
+               '-f', str(system.ROOT/'compose.yaml'), '-f', str(system.ROOT/'compose.external.yaml'),
+               '--profile', 'tools', 'config', '--format', 'json']
+        out = subprocess.run(cmd, cwd=system.ROOT, env=env, check=True,
+                             capture_output=True, text=True)
+        cfg = json.loads(out.stdout)
+        self.assertNotIn('postgres', cfg['services'])
+        self.assertNotIn('postgres-data', cfg.get('volumes', {}))
+        self.assertEqual(set(cfg['services']['schema-check'].get('depends_on', {})), set())
+        self.assertEqual(set(cfg['services']['api']['depends_on']), {'schema-check'})
+        self.assertEqual(cfg['services']['api']['environment']['MELODEE_DATABASE_URL'],
+                         values['MELODEE_DB_APP_URL'])
+        self.assertIn('compose.external.yaml', ' '.join(system.compose_cmd(values, 'config')))
+
+    def test_external_install_never_starts_the_bundled_database(self):
+        values = self.external_values()
+        empty = {'containers': [], 'volumes': [], 'networks': []}
+        with mock.patch.object(system, 'project_resources', return_value=empty), \
+                mock.patch.object(system, 'other_installations', return_value=[]), \
+                mock.patch.object(system, 'pull_images') as pull, \
+                mock.patch.object(system, 'external_database_preflight') as preflight, \
+                mock.patch.object(system, 'storage_probe'), \
+                mock.patch.object(system, 'register_volume'), \
+                mock.patch.object(system, 'grant_external_runtime_role') as grants, \
+                mock.patch.object(system, 'wait_ready'), \
+                mock.patch.object(system, 'compose') as compose, \
+                redirect_stdout(io.StringIO()):
+            system.install(values)
+        preflight.assert_called_once()
+        pull.assert_called_once()
+        grants.assert_called_once()
+        for call in compose.call_args_list:
+            args = call.args[1:]
+            self.assertNotIn('postgres', args, args)
+            self.assertNotIn('--wait', args, args)
+        self.assertTrue(any(call.args[1:] == ('up', '-d') for call in compose.call_args_list))
+
+    def test_external_configure_persists_mode_and_never_prints_secrets(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            with mock.patch.object(system, 'ROOT', root), \
+                    mock.patch.object(system, 'ENV', root/'.env'), \
+                    mock.patch.object(system, 'read_lock', return_value=self.lock), \
+                    redirect_stdout(io.StringIO()) as output:
+                system.configure('music.example.test', '127.0.0.1', 'melodee', 'external',
+                                 'postgresql://admin:topsecret@db.example.test/melodee',
+                                 'postgresql://app:topsecret2@db.example.test/melodee')
+                stored = system.read_env(root/'.env')
+                self.assertEqual(stored['MELODEE_DATABASE_MODE'], 'external')
+                self.assertIn('db.example.test', stored['MELODEE_DB_ADMIN_URL'])
+                self.assertTrue((root/'config/db').is_dir())
+                with self.assertRaises(system.Failure):
+                    system.configure('music.example.test', '127.0.0.1', 'melodee', 'external',
+                                     'postgresql://admin:other@db.example.test/melodee',
+                                     'postgresql://app:other@db.example.test/melodee')
+            self.assertNotIn('topsecret', output.getvalue())
+
+    def test_postgres_client_environment_uses_environment_and_tls_mount(self):
+        values = self.external_values()
+        with tempfile.TemporaryDirectory() as d:
+            ca = Path(d)/'ca.pem'
+            ca.write_text('placeholder')
+            values['MELODEE_DB_TLS_CA_PATH'] = d
+            environment, mounts = system.postgres_client_environment(
+                values, values['MELODEE_DB_ADMIN_URL'])
+        self.assertEqual(environment['PGHOST'], 'db.example.test')
+        self.assertEqual(environment['PGPORT'], '6543')
+        self.assertEqual(environment['PGDATABASE'], 'melodee')
+        self.assertEqual(environment['PGUSER'], 'melodee_admin')
+        self.assertEqual(environment['PGPASSWORD'], 'p@ss')
+        self.assertEqual(environment['PGSSLMODE'], 'verify-full')
+        self.assertEqual(environment['PGSSLROOTCERT'], '/etc/melodee-db/ca.pem')
+        self.assertEqual(mounts, ['--add-host', 'host.docker.internal:host-gateway',
+                                  '-v', f'{Path(d).resolve()}:/etc/melodee-db:ro'])
+
+    def test_external_stop_uses_the_external_overlay_and_no_bundled_service(self):
+        values = self.external_values()
+        cmd = system.compose_cmd(values, 'stop')
+        self.assertIn('compose.external.yaml', ' '.join(cmd))
+        with mock.patch.object(system, 'complete_pins', return_value=True), \
+                mock.patch.object(system, 'compose') as compose:
+            system.stop(values)
+        compose.assert_called_once()
+        self.assertEqual(compose.call_args.args[1:], ('stop',))
+
+    def test_external_preflight_uses_app_url_for_the_runtime_role(self):
+        values = self.external_values()
+        results = []
+        def fake_compose(vals, *args, **kwargs):
+            env = kwargs.get('env') or {}
+            results.append((args, env.get('MELODEE_DATABASE_URL')))
+            role = args[args.index('--role')+1] if '--role' in args else None
+            return subprocess.CompletedProcess(args, 0,
+                stdout=f'melodee-api db preflight: read-only\n  server_major: 18\n'
+                       f'  role: {role}\n', stderr='')
+        with mock.patch.object(system, 'require_local_image'), \
+                mock.patch.object(system, 'compose', side_effect=fake_compose), \
+                mock.patch.object(system, 'client_tool_version', return_value='pg_dump (PostgreSQL) 18.4'), \
+                redirect_stdout(io.StringIO()):
+            system.external_database_preflight(values)
+        by_role = {args[args.index('--role')+1]: url for args, url in results if '--role' in args}
+        self.assertEqual(by_role['migration'], values['MELODEE_DB_ADMIN_URL'])
+        self.assertEqual(by_role['runtime'], values['MELODEE_DB_APP_URL'])
+        for args, _url in results:
+            self.assertIn('-e', args)
+            self.assertEqual(args[args.index('-e')+1], 'MELODEE_DATABASE_URL')
 
 
 if __name__ == '__main__':

@@ -23,7 +23,10 @@ first. Liveness remains `200` during dependency degradation.
 
 ## Start/stop/migrate
 
-1. Verify PostgreSQL and a writable volume marker are available.
+1. Verify PostgreSQL and a writable volume marker are available. With an
+   external database, `melodee-api db preflight --role migration` and
+   `--role runtime` validate the actual server, credentials, permissions,
+   `pg_trgm` and runtime DML grants without writing.
 2. Start `melodee-api`; startup applies forward migrations.
 3. Check `/healthz` then `/readyz`.
 4. Stop with SIGTERM; the listener shuts down gracefully. Jobs retain leases and

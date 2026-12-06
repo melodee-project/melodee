@@ -28,6 +28,12 @@ If the default Compose file, name or volume names differ, pass `--env-file`,
 The command prints the schema state, volume marker and row counts. Restart the
 API automatically when the backup completes.
 
+For an external database the command reads `MELODEE_DATABASE_MODE` and the
+configured admin URL from `.env`, and uses the one-shot client image described
+below. It stops only the Melodee API writer; the external server keeps running
+and its owner-managed backups/PITR are unaffected. The recovery point records the
+database mode, credential-free target and server major, not the URL or password.
+
 Requirements and limits:
 
 - The command stops the API (the application writer) and confirms it is stopped
@@ -43,6 +49,15 @@ Requirements and limits:
   successful complete recovery point; RTO is dominated by restoring the dump and
   copying the media volumes. Measure it on your own data size; the qualification
   run records only a synthetic size and is not a scale claim.
+- External mode also requires a `pg_dump`/`pg_restore` client at the server major
+  or newer. Set `MELODEE_DB_CLIENT_IMAGE` to an immutable official PostgreSQL
+  client image (for example `postgres:18-bookworm@sha256:...`). Preflight and
+  backup refuse a client older than the actual server; they never start the
+  bundled PostgreSQL service just to obtain tools.
+- External backups target only the configured Melodee database. They do not dump
+  all databases, dump server roles, read the PostgreSQL filesystem or require
+  cluster-wide administrator access. Server-level backups remain the owner's
+  responsibility.
 
 ## Verify and retrieve
 
@@ -85,6 +100,38 @@ separately qualified origin migration. To restore on a new hostname, issue new
 TLS material and follow that migration procedure; do not silently reuse old
 credentials.
 
+### External database restore
+
+External restore never creates or drops a database or role. The installation
+owner must pre-provision a new, empty target database on the external server and
+a target runtime role, then supply the target admin/runtime URLs through
+environment variables so they do not appear in process arguments:
+
+```sh
+export MELODEE_RESTORE_ADMIN_DATABASE_URL='postgresql://melodee_owner:CHANGE_ME@db.example.test:5432/melodee_restore?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem'
+export MELODEE_RESTORE_APP_DATABASE_URL='postgresql://melodee_app:CHANGE_ME@db.example.test:5432/melodee_restore?sslmode=verify-full&sslrootcert=/etc/melodee-db/ca.pem'
+
+python3 scripts/recovery.py restore \
+  --backup /backups/melodee-2026... \
+  --dest-dir /srv/melodee-restore \
+  --project melodee-restore \
+  --library /srv/melodee-restore/library \
+  --inbound /srv/melodee-restore/library/inbound \
+  --tls /srv/melodee-restore/tls \
+  --target-database melodee_restore
+```
+
+The restore validates the recovery point and the target **before creating
+anything**: the target must be empty (no Melodee migration ledger or public
+objects), use a different database name from the source, be at the same or a
+newer PostgreSQL major, and match the target URLs. It restores only that
+database, applies the runtime grants inside it, restores the API state volume and
+library, starts the stack against the external target, requires `/readyz`, checks
+the schema and compares volume/row counts. It does not alter unrelated databases,
+roles, the source backup or the source installation. `--target-client-image` can
+override the recorded client; `--target-ca-dir` controls where the captured CA is
+placed. `--set-env` may not override the database mode or URLs.
+
 ## What the qualification actually proved
 
 `scripts/qualification.py` runs the same artifact format on a disposable
@@ -108,6 +155,8 @@ time claim. Results, exact image IDs and sizes are recorded under
 - Missing/corrupt TLS key: capture fails; restore refuses a point without it.
 - Never use `docker compose down -v`, `pg_restore --clean` against a live system
   or a copied marker to "fix" recovery.
+- External restore to a missing, non-empty, same-named or mismatched target
+  fails before writing. It never drops or recreates a database or role.
 
 ## Original database-only helper
 

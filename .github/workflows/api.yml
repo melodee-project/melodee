@@ -18,10 +18,20 @@ on:
     branches: [main]
     paths:
       - 'api/**'
+      - 'scripts/system.py'
+      - 'scripts/recovery.py'
+      - 'scripts/external_db_test.py'
+      - 'compose.yaml'
+      - 'compose.external.yaml'
       - '.github/workflows/api.yml'
   pull_request:
     paths:
       - 'api/**'
+      - 'scripts/system.py'
+      - 'scripts/recovery.py'
+      - 'scripts/external_db_test.py'
+      - 'compose.yaml'
+      - 'compose.external.yaml'
       - '.github/workflows/api.yml'
   workflow_dispatch:
 
@@ -122,6 +132,68 @@ jobs:
         run: cargo nextest run --test security
       - name: Bounded soak regression
         run: cargo nextest run --test soak
+
+  database-18:
+    name: catalog schema suite (PostgreSQL 18)
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        # Qualified external/server major for ADR-0044; `scripts/ci-hardening.py`
+        # permits the distribution major plus the qualified 18 major and requires
+        # a digest pin.
+        image: postgres:18.4-bookworm@sha256:7e6103cf85f88f7a0eddb3ec0b1ba8940eba098ed118ade25a729ca9daee5568
+        env:
+          POSTGRES_USER: melodee
+          POSTGRES_PASSWORD: melodee
+          POSTGRES_DB: melodee_test_root
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U melodee -d melodee_test_root"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MELODEE_TEST_DATABASE_URL: postgres://melodee:melodee@localhost:5432/melodee_test_root
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: "1.100.1"
+          components: clippy,rustfmt
+          cache: true
+          rustflags: ""
+      - name: Install nextest
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2
+        with:
+          tool: nextest
+      - name: Catalog schema, constraints and coordination (PostgreSQL 18)
+        run: cargo nextest run --test database
+
+  external-postgres:
+    name: external PostgreSQL 17/18 matrix
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install pinned toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1
+        with:
+          toolchain: "1.100.1"
+          cache: true
+          rustflags: ""
+      - name: Build API binary for external-mode qualification
+        run: cargo build --locked --bin melodee-api
+      - name: Disposable external PostgreSQL 17 and 18
+        run: >-
+          python3 ../scripts/external_db_test.py --versions 17 18
+          --api-binary target/debug/melodee-api
+          --pg17-image postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+          --pg18-image postgres:18.4-bookworm@sha256:7e6103cf85f88f7a0eddb3ec0b1ba8940eba098ed118ade25a729ca9daee5568
 
   release-build:
     name: release build

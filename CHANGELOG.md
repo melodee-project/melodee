@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased — First-class external PostgreSQL (2026-12-06)
+
+Product-level deployment addition under ADR-0044. Bundled PostgreSQL remains the
+default; no release, tag, image publication or production deployment is
+authorized or implied.
+
+- **Configuration.** `MELODEE_DATABASE_MODE` selects `bundled` (default when
+  absent) or `external`. External mode requires separate
+  `MELODEE_DB_ADMIN_URL` and `MELODEE_DB_APP_URL` PostgreSQL URLs, supports
+  percent-encoded credentials, DNS/IP hosts, non-default ports, database names,
+  `sslmode`/`sslrootcert` and a read-only `MELODEE_DB_TLS_CA_PATH`. Missing,
+  invalid or conflicting configuration fails closed; URLs are redacted from
+  diagnostics and never passed as process arguments.
+- **Distribution.** `compose.yaml` remains the bundled topology.
+  `compose.external.yaml` removes the bundled service and its health dependency,
+  injects the external admin/runtime URLs and mounts the optional CA directory.
+  External start/stop/install never create or start the bundled `postgres`
+  service or its `postgres-data` volume.
+- **API.** New read-only `melodee-api db preflight --role migration|runtime`
+  validates actual server version, connectivity, role attributes, schema and
+  migration permissions, `pg_trgm` availability and runtime DML grants with the
+  configured credentials. `/readyz` bounds its database probe so a temporarily
+  unavailable external server reports `503` instead of holding the request open;
+  liveness stays independent.
+- **Operator tooling.** `configure` accepts external mode and URLs noninteractively
+  without overwriting an existing private `.env`. `preflight`, `pull`, `install`,
+  `start`, `stop`, `status`, `bootstrap`, `ready`, `smoke`, `db-backup` and
+  `db-credential-transition` are mode-aware. `install` applies the documented
+  runtime grants inside the Melodee database only.
+- **Recovery.** `recovery.py backup` dumps the configured external database with
+  a one-shot, server-major-compatible client and captures the optional CA.
+  `recovery.py restore` requires an explicit, empty, differently named target
+  database supplied through environment variables, refuses an occupied or
+  mismatched target, restores only that database and never creates or drops a
+  database or role.
+- **Compatibility.** External PostgreSQL 17 and 18 were exercised with disposable
+  servers (fresh migrations, runtime preflight, readiness, restart, dump). The
+  existing PostgreSQL 15+ API floor is retained; older servers are rejected.
+- **Governance/docs.** ADR-0044, the ADR index, configuration, installation,
+  operations, backup/restore, upgrade, architecture and component-contract
+  documentation now describe both modes. Skills/tests: new distribution unit
+  tests and `scripts/external_db_test.py` qualification harness.
+
 ## Unreleased — Entity-level Artist and Release listener state (2026-12-06)
 
 Additive listener-state work under ADR-0039 through ADR-0042. No release, tag, image

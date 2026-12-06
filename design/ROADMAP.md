@@ -58,6 +58,8 @@ repository-local. No production claims.
 
 ## D5 — expansion (not first-release requirements)
 
-External PostgreSQL, existing reverse proxies, extra storage volumes, Portainer,
-Unraid/TrueNAS, automatic TLS and advanced infrastructure after the default stack
-is stable. Evaluate Kubernetes/Helm only on real user demand.
+External PostgreSQL is supported under [ADR-0044](ADR/0044-external-postgresql.md)
+and is no longer an expansion item. Existing reverse proxies, extra storage
+volumes, Portainer, Unraid/TrueNAS, automatic TLS and advanced infrastructure
+remain expansion work after the default stack is stable. Evaluate Kubernetes/Helm
+only on real user demand.

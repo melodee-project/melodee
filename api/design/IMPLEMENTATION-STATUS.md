@@ -516,3 +516,22 @@ documentation rather than rewriting that accepted record.
 Remaining external qualification: real retained Android/MeloAmp devices, the
 owner's corpus, and production-scale DP-09 benchmarks. None of those is claimed
 here.
+
+## External PostgreSQL deployment mode (2026-12-06)
+
+Under ADR-0044, the API adds a read-only `db preflight --role
+migration|runtime` command. It validates the real configured server version,
+connectivity, role attributes, schema/migration permissions, `pg_trgm`
+availability, TLS use and runtime DML grants without writing. `/readyz` bounds
+its database probe so a temporarily unavailable external server reports `503`
+instead of holding the request open; liveness stays independent. The same API
+image, schema and migrations remain authoritative in both bundled and external
+modes.
+
+Automated evidence: `scripts/external_db_test.py` against disposable PostgreSQL
+17 and 18 (preflight, fresh migrations, grants, readiness, bootstrap completion,
+restart, dump, restore and an incompatible-client refusal); the complete
+`tests/database.rs` and `tests/api_v1.rs` suites on both majors; and the
+distribution unit/gate coverage. Production qualification against an owner-managed
+server, server-level PITR and real data-size restore timing remain operational
+responsibilities, not claimed here.

@@ -15,6 +15,7 @@ image labels, OCI architecture and the matching contract artifacts. The current 
 | Auth UI 2026.11.0-rc.0 | Dockerfile nginx static image, port 8443/TLS by default, `MELODEE_UI_PORT` template, security-header include. Vite default root assets. | Publish image; verify explicit adapter mount path, template/static paths and internal HTTP serving with browser security intact. This distribution vendors its own security-header include. |
 | CLI 2026.11.0-rc.1 | README native command `melodee`, `--server`, private token-file support, Linux `systemd-creds` 256+ interactive store. No root Dockerfile verified. | Publish multi-arch image; qualify entrypoint, UID/GID, workspace, TLS and credential store. |
 | PostgreSQL 17 | Upstream API `docker-compose.yml` uses `postgres:17-alpine` named data volume. | Select supported immutable multi-arch digest; verify permissions, upgrade and restore tooling. |
+| External PostgreSQL | Owner-managed PostgreSQL 15+ server; 17 and 18 are qualified external majors. The API already accepts an arbitrary `MELODEE_DATABASE_URL`. | Validate real credentials/permissions/extensions with `db preflight`; keep migration/runtime roles separate; use a matching one-shot client image for dump/restore; never provision or manage the external server. |
 | nginx 1.29 | Current Auth UI image uses nginx 1.29 Alpine. Separate edge is a distribution design choice. | Select supported immutable multi-arch digest; validate template substitution, TLS and routing. |
 
 ## Source links

@@ -20,6 +20,13 @@ use super::{AppState, VolumeRegistry};
 /// probe. Recovery is automatic: the next probe re-reads the marker.
 const STORAGE_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// Upper bound on the database readiness probe.
+///
+/// A stopped or unreachable PostgreSQL server degrades readiness with `503`
+/// instead of holding the HTTP request until the pool's connect timeout. The
+/// next probe attempts a fresh connection, so recovery needs no restart.
+const DATABASE_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// Value of the `status` field for a live process.
 pub const STATUS_LIVE: &str = "ok";
 
@@ -107,11 +114,13 @@ pub async fn readiness(State(state): State<AppState>) -> (StatusCode, Json<Readi
             }),
         );
     };
-    let database = match sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(api.pool())
-        .await
+    let database = match tokio::time::timeout(
+        DATABASE_PROBE_TIMEOUT,
+        sqlx::query_scalar::<_, i32>("SELECT 1").fetch_one(api.pool()),
+    )
+    .await
     {
-        Ok(1) => "ok",
+        Ok(Ok(1)) => "ok",
         _ => "failed",
     };
     let storage = if storage_ready(api.volumes().clone()).await {

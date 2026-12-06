@@ -75,6 +75,16 @@ without a qualified lock, image pins or readable TLS material so a broken
 installation can be inspected and shut down. `install --resume` continues a
 partially created project instead of adopting or deleting existing resources.
 
+**Bundled PostgreSQL is the default.** An existing PostgreSQL server is also a
+first-class option: configure
+`MELODEE_DATABASE_MODE=external` with `MELODEE_DB_ADMIN_URL` and
+`MELODEE_DB_APP_URL`, then run `pull`, `preflight` and `install`. Melodee connects
+to that database, owns only its schema and application data, and never creates,
+starts, stops or deletes the external server, its roles or unrelated databases.
+The same API image, schema and forward-only migrations are used in both modes.
+See [configuration](docs/configuration.md#database-deployment-modes) and
+[installation](docs/installation.md#choose-a-database-topology).
+
 `install` applies the initial schema, proves the non-root API can write the
 mounted storage, registers `/media/library` as the first Storage Volume, starts
 the stack and waits for `/readyz`; `install --resume` continues a partial install

@@ -29,13 +29,26 @@ KEYS = {
     'postgres': ('docker.io/library/postgres', 'MELODEE_POSTGRES_IMAGE'),
     'proxy': ('docker.io/library/nginx', 'MELODEE_PROXY_IMAGE'),
 }
-SETTINGS = {'COMPOSE_PROJECT_NAME', 'MELODEE_HOSTNAME', 'MELODEE_BIND_IP', 'MELODEE_DB_PASSWORD',
+SETTINGS = {'COMPOSE_PROJECT_NAME', 'MELODEE_HOSTNAME', 'MELODEE_BIND_IP',
             'MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH', 'MELODEE_CLI_PATH'}
+BUNDLED_SETTINGS = {'MELODEE_DB_PASSWORD'}
 # Added after the first installations existed: optional in an existing private
 # .env, written by `configure`, and never interpolated from the caller's
-# environment. It is the numeric group the non-root API joins to reach storage.
-OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD'}
-ENV_KEYS = SETTINGS | OPTIONAL_SETTINGS | {v[1] for v in KEYS.values()}
+# environment. MELODEE_DATABASE_MODE defaults to `bundled`, so a pre-existing
+# private .env keeps its documented behavior without an edit.
+OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_DATABASE_MODE',
+                     'MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL', 'MELODEE_DB_CLIENT_IMAGE',
+                     'MELODEE_DB_TLS_CA_PATH'}
+ENV_KEYS = SETTINGS | BUNDLED_SETTINGS | OPTIONAL_SETTINGS | {v[1] for v in KEYS.values()}
+DATABASE_MODES = {'bundled', 'external'}
+DATABASE_URL_KEYS = {'MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL'}
+# Values are literal, never sourced by a shell. Ordinary settings stay on the
+# narrow path; PostgreSQL URLs additionally allow percent-encoding, IPv6
+# brackets and TLS query parameters. `$` is excluded so Compose interpolation
+# can never reinterpret a credential or URL written by the operator.
+ENV_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@-]*\Z')
+DATABASE_URL_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@?&=%+~\[\]!*(),;-]*\Z')
+CLIENT_IMAGE_RE = re.compile(r'[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}\Z')
 # Provider configuration is read from the private `config/api.env` file that
 # Compose mounts as the API service environment. Every key is allowlisted and
 # value-checked here; core runtime settings and the disposable test credential
@@ -117,12 +130,21 @@ def read_env(path: Path = ENV) -> dict[str, str]:
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         key, sep, value = line.partition('=')
-        if not sep or key not in ENV_KEYS or key in values or not re.fullmatch(r'[A-Za-z0-9_./:@-]*', value):
+        pattern = DATABASE_URL_VALUE_RE if key in DATABASE_URL_KEYS else ENV_VALUE_RE
+        if not sep or key not in ENV_KEYS or key in values or not pattern.fullmatch(value):
             raise Failure(f'Invalid/duplicate .env entry on line {i}; use plain literal values.')
         values[key] = value
-    required = ENV_KEYS - OPTIONAL_SETTINGS
+    values.setdefault('MELODEE_DATABASE_MODE', 'bundled')
+    for key in ('MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL', 'MELODEE_DB_CLIENT_IMAGE'):
+        values.setdefault(key, '')
+    values.setdefault('MELODEE_DB_TLS_CA_PATH', './config/db')
+    if not values['MELODEE_DB_TLS_CA_PATH']:
+        values['MELODEE_DB_TLS_CA_PATH'] = './config/db'
+    required = SETTINGS | BUNDLED_SETTINGS
+    if values['MELODEE_DATABASE_MODE'] == 'external':
+        required |= DATABASE_URL_KEYS
     if not required.issubset(values):
-        raise Failure('Missing .env keys; compare .env.example.')
+        raise Failure('Missing .env keys; compare .env.example and the selected database mode.')
     values.setdefault('MELODEE_STORAGE_GID', str(os.getgid()))
     validate_settings(values)
     return values
@@ -133,7 +155,67 @@ def complete_pins(values: dict[str, str]) -> bool:
     return all(values[env_key] for _, env_key in KEYS.values())
 
 
+def parse_database_url(raw: str, key: str) -> dict:
+    """Validate a literal PostgreSQL connection URL without exposing it.
+
+    Returns parsed components for diagnostics. The URL itself is never included
+    in an error message; only the key and a credential-free target are named.
+    """
+    from urllib.parse import parse_qsl, unquote, urlsplit
+
+    if not raw or any(ch in raw for ch in ' \t\r\n\0'):
+        raise Failure(f'{key}: a PostgreSQL URL is required and must not contain whitespace.')
+    if '$' in raw:
+        raise Failure(f'{key}: dollar signs are not supported; percent-encode special characters.')
+    try:
+        parsed = urlsplit(raw)
+        port = parsed.port
+    except ValueError as exc:
+        raise Failure(f'{key}: invalid PostgreSQL URL ({exc}).') from exc
+    if parsed.scheme not in {'postgres', 'postgresql'}:
+        raise Failure(f'{key}: URL scheme must be postgres or postgresql.')
+    if not parsed.hostname:
+        raise Failure(f'{key}: URL must name a host (DNS name or IP address).')
+    if port is not None and not 1 <= port <= 65535:
+        raise Failure(f'{key}: URL port must be between 1 and 65535.')
+    database = unquote(parsed.path.lstrip('/'))
+    if not database or '/' in database:
+        raise Failure(f'{key}: URL must name exactly one database.')
+    if not unquote(parsed.username or ''):
+        raise Failure(f'{key}: URL must include a database user.')
+    if parsed.fragment:
+        raise Failure(f'{key}: URL fragments are not supported.')
+    query = dict(parse_qsl(parsed.query, keep_blank_values=True, strict_parsing=False))
+    sslmode = query.get('sslmode')
+    if sslmode is not None and sslmode not in {'disable', 'allow', 'prefer', 'require',
+                                               'verify-ca', 'verify-full'}:
+        raise Failure(f'{key}: sslmode must be disable, allow, prefer, require, verify-ca or verify-full.')
+    sslrootcert = query.get('sslrootcert')
+    if sslrootcert is not None and not sslrootcert.startswith('/etc/melodee-db/'):
+        raise Failure(f'{key}: sslrootcert must be below /etc/melodee-db/ so the configured '
+                      'certificate directory can be mounted into the API.')
+    return {'host': parsed.hostname, 'port': port or 5432, 'database': database,
+            'user': unquote(parsed.username or ''), 'sslmode': sslmode or 'prefer',
+            'sslrootcert': sslrootcert}
+
+
+def redact_database_url(raw: str) -> str:
+    """Credential-free target for diagnostic output; never returns the password."""
+    try:
+        parts = parse_database_url(raw, 'database URL')
+    except Failure:
+        return '<invalid database URL>'
+    return f'{parts["host"]}:{parts["port"]}/{parts["database"]}'
+
+
 def validate_settings(values: dict[str, str]) -> None:
+    values.setdefault('MELODEE_DATABASE_MODE', 'bundled')
+    values.setdefault('MELODEE_DB_TLS_CA_PATH', './config/db')
+    if not values['MELODEE_DB_TLS_CA_PATH']:
+        values['MELODEE_DB_TLS_CA_PATH'] = './config/db'
+    mode = values['MELODEE_DATABASE_MODE']
+    if mode not in DATABASE_MODES:
+        raise Failure('MELODEE_DATABASE_MODE must be bundled or external.')
     if not HOST_RE.fullmatch(values['MELODEE_HOSTNAME']):
         raise Failure('Hostname must be a lowercase DNS name, without scheme, port or path.')
     try:
@@ -157,13 +239,31 @@ def validate_settings(values: dict[str, str]) -> None:
             values['MELODEE_DB_PASSWORD'] == values['MELODEE_APP_DB_PASSWORD']):
         raise Failure('Bootstrap and application database passwords must be independently '
                       'generated; reusing one credential defeats least privilege.')
+    if mode == 'external':
+        for key in DATABASE_URL_KEYS:
+            if not values.get(key):
+                raise Failure(f'{key} is required when MELODEE_DATABASE_MODE=external.')
+            parse_database_url(values[key], key)
+        client_image = values.get('MELODEE_DB_CLIENT_IMAGE', '')
+        if client_image and not CLIENT_IMAGE_RE.fullmatch(client_image):
+            raise Failure('MELODEE_DB_CLIENT_IMAGE must be an immutable '
+                          'repository@sha256:<64 hex> reference.')
+    else:
+        for key in DATABASE_URL_KEYS:
+            if values.get(key):
+                raise Failure(f'{key} conflicts with MELODEE_DATABASE_MODE=bundled. '
+                              'Set MELODEE_DATABASE_MODE=external or remove the external URL; '
+                              'bundled is never selected implicitly when an external URL is present.')
+        if values.get('MELODEE_DB_CLIENT_IMAGE'):
+            raise Failure('MELODEE_DB_CLIENT_IMAGE is only used in external mode.')
     try:
         storage_gid = int(values['MELODEE_STORAGE_GID'])
     except (KeyError, ValueError) as exc:
         raise Failure('MELODEE_STORAGE_GID must be a numeric host group id.') from exc
     if not 1 <= storage_gid <= 2**31 - 1:
         raise Failure('MELODEE_STORAGE_GID must be a non-root numeric group id.')
-    for key in ('MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH', 'MELODEE_CLI_PATH'):
+    for key in ('MELODEE_LIBRARY_PATH', 'MELODEE_INBOUND_PATH', 'MELODEE_TLS_PATH',
+                'MELODEE_CLI_PATH', 'MELODEE_DB_TLS_CA_PATH'):
         if not PATH_RE.fullmatch(values[key]) or values[key] in {'.', '/', '..'}:
             raise Failure(f'{key}: use a simple, dedicated path without spaces or shell syntax.')
         if '..' in Path(values[key]).parts:
@@ -223,6 +323,25 @@ def validate_paths(values: dict[str, str]) -> None:
             raise Failure(f'{key}: directory group {info.st_gid} does not match '
                           f'MELODEE_STORAGE_GID {storage_gid}; chgrp the mount to that group '
                           'or correct .env. Ownership is never changed automatically.')
+    ca_value = values.get('MELODEE_DB_TLS_CA_PATH')
+    if ca_value:
+        ca_path = resolved(ca_value)
+        if not ca_path.is_dir() or ca_path == Path('/') or ca_path == ROOT:
+            raise Failure('MELODEE_DB_TLS_CA_PATH: missing or unsafe directory; create it before '
+                          'preflight. The default ./config/db is sufficient when no private CA is used.')
+        if not os.access(ca_path, os.R_OK | os.X_OK):
+            raise Failure('MELODEE_DB_TLS_CA_PATH: directory is not readable by the current operator.')
+    if values.get('MELODEE_DATABASE_MODE') == 'external':
+        for key in DATABASE_URL_KEYS:
+            sslrootcert = parse_database_url(values.get(key, ''), key).get('sslrootcert')
+            if not sslrootcert:
+                continue
+            relative = sslrootcert.removeprefix('/etc/melodee-db/')
+            certificate = ca_path / relative
+            if certificate.is_symlink() or not certificate.is_file():
+                raise Failure(f'{key}: sslrootcert file is missing below MELODEE_DB_TLS_CA_PATH.')
+            if not os.access(certificate, os.R_OK):
+                raise Failure(f'{key}: sslrootcert file is not readable by the current operator.')
     validate_provider_file(ROOT / 'config/api.env', values)
 
 
@@ -320,29 +439,57 @@ def private_write(path: Path, content: str) -> None:
         file.write(content)
 
 
-def configure(hostname: str, bind: str, project: str) -> None:
+def configure(hostname: str, bind: str, project: str, database_mode: str = 'bundled',
+              db_admin_url: str | None = None, db_app_url: str | None = None,
+              db_client_image: str | None = None) -> None:
     lock = read_lock()
+    if database_mode not in DATABASE_MODES:
+        raise Failure('--database-mode must be bundled or external.')
+    if database_mode == 'external' and (not db_admin_url or not db_app_url):
+        raise Failure('External mode requires --db-admin-url (migration/backup role) and '
+                      '--db-app-url (restricted runtime role). Provide literal PostgreSQL URLs; '
+                      'Melodee never creates an external database or role.')
+    if database_mode == 'bundled' and (db_admin_url or db_app_url or db_client_image):
+        raise Failure('External database values are only accepted with --database-mode external.')
     values = {'COMPOSE_PROJECT_NAME': project, 'MELODEE_HOSTNAME': hostname,
               'MELODEE_BIND_IP': bind, 'MELODEE_DB_PASSWORD': secrets.token_hex(32),
               'MELODEE_APP_DB_PASSWORD': secrets.token_hex(32),
               'MELODEE_STORAGE_GID': str(os.getgid()),
+              'MELODEE_DATABASE_MODE': database_mode,
+              'MELODEE_DB_ADMIN_URL': db_admin_url or '',
+              'MELODEE_DB_APP_URL': db_app_url or '',
+              'MELODEE_DB_CLIENT_IMAGE': db_client_image or '',
+              'MELODEE_DB_TLS_CA_PATH': './config/db',
               'MELODEE_LIBRARY_PATH': './data/library', 'MELODEE_INBOUND_PATH': './data/inbound',
               'MELODEE_TLS_PATH': './secrets/tls', 'MELODEE_CLI_PATH': './cli-work'}
     for item in lock['components'].values():
         values[item['env']] = item['image'] or ''
     validate_settings(values)
     if ENV.exists() or ENV.is_symlink():
-        raise Failure('.env already exists. Refusing to overwrite secrets/settings.')
-    for key, mode in (('MELODEE_LIBRARY_PATH', 0o2770), ('MELODEE_INBOUND_PATH', 0o2770),
-                      ('MELODEE_TLS_PATH', 0o700), ('MELODEE_CLI_PATH', 0o700)):
+        raise Failure('.env already exists. Refusing to overwrite secrets/settings or change '
+                      'the database mode implicitly.')
+    for key, mode_bits in (('MELODEE_LIBRARY_PATH', 0o2770), ('MELODEE_INBOUND_PATH', 0o2770),
+                           ('MELODEE_TLS_PATH', 0o700), ('MELODEE_CLI_PATH', 0o700),
+                           ('MELODEE_DB_TLS_CA_PATH', 0o700)):
         path = resolved(values[key])
-        path.mkdir(parents=True, mode=mode, exist_ok=True)
-        path.chmod(mode)
+        path.mkdir(parents=True, mode=mode_bits, exist_ok=True)
+        path.chmod(mode_bits)
     private_write(ENV, '# Local private settings. Do not commit.\n' + ''.join(f'{k}={v}\n' for k, v in values.items()))
     print('Created private .env and local directory scaffolding. No containers started.')
+    print(f'Database mode: {database_mode}.')
     print(f'Storage directories are mode 2770 and group {values["MELODEE_STORAGE_GID"]} so the '
           'non-root API joins that group without world-writable permissions.')
     print('Local default paths were created under ./data, ./secrets and ./cli-work.')
+    if database_mode == 'bundled':
+        print('The bundled PostgreSQL profile is selected; its image pin comes from '
+              'versions.lock.json and its data volume is created on first install.')
+    else:
+        print('External mode selected. Melodee will not create, start, stop or remove the '
+              'external PostgreSQL server, its database or its roles.')
+        print(f'Migration/backup target: {redact_database_url(values["MELODEE_DB_ADMIN_URL"])}')
+        print(f'Runtime target: {redact_database_url(values["MELODEE_DB_APP_URL"])}')
+        print('The bundled database passwords in .env are generated for Compose interpolation '
+              'only; they are never used or sent to the external server in this mode.')
     print('If you will use a NAS or another host path, edit .env and mount it on the host '
           'before preflight. Preflight refuses a missing path; it cannot detect a mount '
           'that disappeared behind an existing directory. chgrp the mount to '
@@ -351,7 +498,11 @@ def configure(hostname: str, bind: str, project: str) -> None:
     if lock['status'] == 'starter':
         print('BLOCKED: release lock has no qualified image pins. See design/STATUS.md.')
     print('Next: install a trusted TLS certificate, then run:')
-    print('  python3 scripts/system.py preflight')
+    if database_mode == 'external':
+        print('  python3 scripts/system.py pull              # API/client images for validation')
+        print('  python3 scripts/system.py preflight         # real external DB prerequisites')
+    else:
+        print('  python3 scripts/system.py preflight')
     print('  python3 scripts/system.py install            # migrate + register storage + start')
     print('  python3 scripts/system.py bootstrap --name "Administrator"')
     print('The install step registers /media/library as the initial Storage Volume and then '
@@ -366,22 +517,51 @@ def check_pins(values: dict[str, str], lock: dict, candidate: bool) -> None:
             raise Failure(f'{name}: local pin differs from versions.lock.json; review before changing it.')
 
 
+def database_mode(values: dict[str, str]) -> str:
+    return values.get('MELODEE_DATABASE_MODE', 'bundled')
+
+
 def admin_database_url(values: dict[str, str]) -> str:
+    """The migration/bootstrap/backup credential; never given to the long-running API."""
+    if database_mode(values) == 'external':
+        return values['MELODEE_DB_ADMIN_URL']
     return f'postgres://melodee:{values["MELODEE_DB_PASSWORD"]}@postgres:5432/melodee'
 
 
+def app_database_url(values: dict[str, str]) -> str:
+    """The restricted runtime credential used by the long-running API."""
+    if database_mode(values) == 'external':
+        return values['MELODEE_DB_APP_URL']
+    return f'postgres://melodee_app:{values["MELODEE_APP_DB_PASSWORD"]}@postgres:5432/melodee'
+
+
 def compose_cmd(values: dict[str, str], *args: str) -> list[str]:
+    files = ['-f', str(ROOT / 'compose.yaml')]
+    if database_mode(values) == 'external':
+        files += ['-f', str(ROOT / 'compose.external.yaml')]
     return ['docker', 'compose', '--project-directory', str(ROOT), '--env-file', str(ENV),
-            '-f', str(ROOT / 'compose.yaml'), '-p', values['COMPOSE_PROJECT_NAME'], *args]
+            *files, '-p', values['COMPOSE_PROJECT_NAME'], *args]
 
 
 def clean_environment() -> dict[str, str]:
     # Compose's shell environment overrides .env. Keep local file authoritative.
-    return {k: v for k, v in os.environ.items() if k not in ENV_KEYS and not k.startswith('COMPOSE_')}
+    # The runtime database URL is always injected explicitly for the one-shot
+    # command that needs it, never inherited from the caller's shell.
+    return {k: v for k, v in os.environ.items()
+            if k not in ENV_KEYS and k not in {'MELODEE_DATABASE_URL', 'MELODEE_TEST_DATABASE_URL'}
+            and not k.startswith('COMPOSE_')}
 
 
 def compose(values: dict[str, str], *args: str, **kwargs):
-    return subprocess.run(compose_cmd(values, *args), env=clean_environment(), cwd=ROOT, check=True, **kwargs)
+    environment = kwargs.pop('env', None) or clean_environment()
+    return subprocess.run(compose_cmd(values, *args), env=environment, cwd=ROOT, check=True, **kwargs)
+
+
+def compose_with_database_url(values: dict[str, str], url: str, *args: str, **kwargs):
+    """Run a one-shot Compose command with the URL in the environment, not argv."""
+    environment = clean_environment()
+    environment['MELODEE_DATABASE_URL'] = url
+    return compose(values, *args, env=environment, **kwargs)
 
 
 def docker_output(args: list[str]) -> str:
@@ -389,7 +569,82 @@ def docker_output(args: list[str]) -> str:
                           check=True, capture_output=True, text=True).stdout
 
 
-def preflight(candidate: bool = False, docker: bool = True) -> dict[str, str]:
+def client_image(values: dict[str, str]) -> str:
+    """The one-shot PostgreSQL client used for backup/restore and compatibility.
+
+    External mode prefers MELODEE_DB_CLIENT_IMAGE. When it is empty, the pinned
+    bundled PostgreSQL image is a valid client only for a server of the same or
+    older major; preflight checks the actual server version and refuses a
+    downgrade before any dump is attempted.
+    """
+    if database_mode(values) == 'external' and values.get('MELODEE_DB_CLIENT_IMAGE'):
+        return values['MELODEE_DB_CLIENT_IMAGE']
+    return values['MELODEE_POSTGRES_IMAGE']
+
+
+def require_local_image(reference: str, action: str = 'preflight') -> None:
+    result = subprocess.run(['docker', 'image', 'inspect', reference], env=clean_environment(),
+                            cwd=ROOT, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise Failure(f'Required image is not present locally: {reference}. '
+                      f'Run `python3 scripts/system.py pull` before {action}; '
+                      'preflight never pulls an unverified image implicitly.')
+
+
+def runtime_major(version: str) -> int:
+    match = re.search(r'(\d+)\.\d+', version) or re.search(r'(\d+)', version)
+    if not match:
+        raise Failure('Could not determine the PostgreSQL server major version.')
+    return int(match.group(1))
+
+
+def client_tool_version(image: str) -> str:
+    result = subprocess.run(['docker', 'run', '--rm', '--network', 'none', image,
+                             'pg_dump', '--version'], env=clean_environment(), cwd=ROOT,
+                            capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        detail = (result.stdout or '') + (result.stderr or '')
+        raise Failure('The configured PostgreSQL client image could not run pg_dump. '
+                      f'{detail.strip().splitlines()[-1] if detail.strip() else "no output"}')
+    return (result.stdout or '').strip()
+
+
+def external_database_preflight(values: dict[str, str]) -> int:
+    """Validate external database prerequisites with the real API image and credentials."""
+    for reference in (values['MELODEE_API_IMAGE'], client_image(values)):
+        require_local_image(reference, 'external preflight')
+    results = {}
+    for role, key in (('migration', 'MELODEE_DB_ADMIN_URL'), ('runtime', 'MELODEE_DB_APP_URL')):
+        result = compose_with_database_url(
+            values, values[key], 'run', '--rm', '--no-deps', '-T',
+            '-e', 'MELODEE_DATABASE_URL', 'schema-check',
+            'db', 'preflight', '--role', role, check=False, capture_output=True, text=True)
+        output = ((result.stdout or '') + (result.stderr or '')).strip()
+        if result.returncode != 0:
+            last = output.splitlines()[-1] if output else 'no detail'
+            raise Failure(f'External database preflight failed for the {role} role at '
+                          f'{redact_database_url(values[key])}: {last}. See docs/configuration.md.')
+        results[role] = output
+        print(output)
+    server_major = None
+    for line in results['migration'].splitlines():
+        match = re.match(r'\s*server_major:\s*(\d+)\s*$', line)
+        if match:
+            server_major = int(match.group(1))
+    if server_major is None:
+        raise Failure('External database preflight did not report the server major version.')
+    client_major = runtime_major(client_tool_version(client_image(values)))
+    if client_major < server_major:
+        raise Failure(f'PostgreSQL client major {client_major} cannot dump server major '
+                      f'{server_major}. Configure MELODEE_DB_CLIENT_IMAGE with an immutable '
+                      f'postgres:{server_major} client image (docs/configuration.md).')
+    print(f'External database preflight passed: server major {server_major}, '
+          f'pg_dump client major {client_major}. No migrations or data were written.')
+    return server_major
+
+
+def preflight(candidate: bool = False, docker: bool = True,
+              database_check: bool = True) -> dict[str, str]:
     lock, values = read_lock(), read_env()
     if not values.get('MELODEE_APP_DB_PASSWORD'):
         raise Failure('MELODEE_APP_DB_PASSWORD is missing. Existing installations must run '
@@ -399,7 +654,10 @@ def preflight(candidate: bool = False, docker: bool = True) -> dict[str, str]:
     validate_paths(values)
     if docker:
         # Do not print rendered config; it contains DB credentials.
-        compose(values, '--profile', 'tools', 'config', '--quiet', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        compose(values, '--profile', 'tools', 'config', '--quiet',
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if database_check and database_mode(values) == 'external':
+        external_database_preflight(values)
     warn_non_loopback_bind(values)
     return values
 
@@ -457,17 +715,28 @@ def storage_probe(values: dict[str, str]) -> None:
 
 def register_volume(values: dict[str, str], name: str = 'Library', kind: str = 'local') -> None:
     """Idempotently initialise and register the initial Storage Volume."""
-    result = compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
-                     f'MELODEE_DATABASE_URL={admin_database_url(values)}',
-                     'api', 'storage', 'init',
-                     '--name', name, '--kind', kind, '--mount', '/media/library',
-                     check=False, capture_output=True, text=True)
+    result = compose_with_database_url(
+        values, admin_database_url(values), 'run', '--rm', '--no-deps', '-T',
+        '-e', 'MELODEE_DATABASE_URL', 'api', 'storage', 'init',
+        '--name', name, '--kind', kind, '--mount', '/media/library',
+        check=False, capture_output=True, text=True)
     output = ((result.stdout or '') + (result.stderr or '')).strip()
     if result.returncode != 0:
         raise Failure('Initial Storage Volume registration failed: '
                       f'{output.splitlines()[-1] if output else "no detail"}. '
                       'Verify the mounted library and the volume marker; see docs/installation.md.')
     print(output)
+
+
+def pull_images(values: dict[str, str]) -> None:
+    """Retrieve the images selected by the deployment mode."""
+    compose(values, '--profile', 'tools', 'pull')
+    if database_mode(values) == 'external':
+        reference = client_image(values)
+        if not reference:
+            raise Failure('No PostgreSQL client image is available for external backup/preflight. '
+                          'Configure MELODEE_DB_CLIENT_IMAGE or a bundled PostgreSQL image pin.')
+        subprocess.run(['docker', 'pull', reference], env=clean_environment(), cwd=ROOT, check=True)
 
 
 def wait_ready(values: dict[str, str], timeout: int = 180) -> None:
@@ -485,10 +754,62 @@ def wait_ready(values: dict[str, str], timeout: int = 180) -> None:
                   'database and a writable registered Storage Volume.')
 
 
+def grant_external_runtime_role(values: dict[str, str]) -> None:
+    """Grant the documented runtime privileges inside the configured Melodee database.
+
+    This is an idempotent schema-level grant as the migration role. It never
+    creates a role or database and never touches unrelated databases.
+    """
+    admin_url = values['MELODEE_DB_ADMIN_URL']
+    require_local_image(client_image(values), 'external installation')
+    app = parse_database_url(values['MELODEE_DB_APP_URL'], 'MELODEE_DB_APP_URL')
+    database = parse_database_url(admin_url, 'MELODEE_DB_ADMIN_URL')['database']
+    if app['database'] != database:
+        raise Failure('MELODEE_DB_ADMIN_URL and MELODEE_DB_APP_URL must name the same database.')
+    role = app['user'].replace('"', '""')
+    quoted_role = f'"{role}"'
+    quoted_database = '"' + database.replace('"', '""') + '"'
+    sql = (
+        f'GRANT CONNECT, TEMPORARY ON DATABASE {quoted_database} TO {quoted_role};\n'
+        f'GRANT USAGE ON SCHEMA public TO {quoted_role};\n'
+        f'GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {quoted_role};\n'
+        f'GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {quoted_role};\n'
+        f'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO {quoted_role};\n'
+        f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE '
+        f'ON TABLES TO {quoted_role};\n'
+        f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES '
+        f'TO {quoted_role};\n'
+        f'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO {quoted_role};'
+    )
+    environment, mounts = postgres_client_environment(values, admin_url)
+    result = subprocess.run(
+        ['docker', 'run', '--rm', *mounts, '--env', 'PGHOST', '--env', 'PGPORT',
+         '--env', 'PGDATABASE', '--env', 'PGUSER', '--env', 'PGCONNECT_TIMEOUT',
+         '--env', 'PGPASSWORD', '--env', 'PGSSLMODE', '--env', 'PGSSLROOTCERT',
+         '--env', 'PGSSLCERT', '--env', 'PGSSLKEY', '--env', 'PGAPPNAME',
+         '--env', 'PGOPTIONS', '--env', 'PGTARGETSESSIONATTRS',
+         client_image(values), 'psql', '-v', 'ON_ERROR_STOP=1', '-c', sql],
+        env=environment, cwd=ROOT, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        detail = ((result.stdout or '') + (result.stderr or '')).strip()
+        raise Failure('Could not grant the external runtime role its Melodee schema privileges: '
+                      f'{detail.splitlines()[-1] if detail else "no output"}. '
+                      'Verify that the migration role can administer its own schema.')
+    print(f'External runtime role {app["user"]} granted least-privilege schema access.')
+
+
 def install(values: dict[str, str], resume: bool = False, storage_name: str = 'Library',
             storage_kind: str = 'local') -> None:
     """First install or explicit resume. Never silently adopts another project's data."""
     resources = project_resources(values['COMPOSE_PROJECT_NAME'])
+    if database_mode(values) == 'external':
+        bundled_containers = [name for name in resources['containers'] if '-postgres-' in name]
+        bundled_volume = f"{values['COMPOSE_PROJECT_NAME']}_postgres-data"
+        if bundled_containers or bundled_volume in resources['volumes']:
+            raise Failure('External mode found bundled PostgreSQL resources for this project '
+                          f'({", ".join(bundled_containers) or bundled_volume}). Stop and remove '
+                          'them only after a verified recovery point, or choose a new '
+                          'COMPOSE_PROJECT_NAME; external mode never manages a local database.')
     present = any(resources.values())
     if present and not resume:
         found = ', '.join(sorted({*resources['containers'], *resources['volumes'], *resources['networks']}))
@@ -501,17 +822,23 @@ def install(values: dict[str, str], resume: bool = False, storage_name: str = 'L
             print('WARNING: Melodee database volume(s) exist for other Compose project(s): '
                   + ', '.join(others) + '. Changing COMPOSE_PROJECT_NAME does not migrate data.',
                   file=sys.stderr)
-    compose(values, '--profile', 'tools', 'pull')
-    compose(values, 'up', '-d', '--wait', 'postgres')
+    pull_images(values)
+    if database_mode(values) == 'external':
+        external_database_preflight(values)
+    else:
+        compose(values, 'up', '-d', '--wait', 'postgres')
     # Prove the non-root API identity can reach storage before any schema work.
     storage_probe(values)
     # migrate applies pending migrations and is expected to be idempotent for a
     # partial install; --check --require-current proves the result before serve.
     admin_url = admin_database_url(values)
-    compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
-            f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate')
-    compose(values, 'run', '--rm', '--no-deps', '-T', '-e',
-            f'MELODEE_DATABASE_URL={admin_url}', 'api', 'migrate', '--check', '--require-current')
+    compose_with_database_url(values, admin_url, 'run', '--rm', '--no-deps', '-T',
+                              '-e', 'MELODEE_DATABASE_URL', 'api', 'migrate')
+    compose_with_database_url(values, admin_url, 'run', '--rm', '--no-deps', '-T',
+                              '-e', 'MELODEE_DATABASE_URL', 'api', 'migrate',
+                              '--check', '--require-current')
+    if database_mode(values) == 'external':
+        grant_external_runtime_role(values)
     # Register the first volume before the API is expected to report readiness.
     # This is idempotent; the on-disk marker wins over a generated identity.
     register_volume(values, storage_name, storage_kind)
@@ -554,6 +881,11 @@ def db_credential_transition() -> None:
     atomically. The database, volumes and catalog are never deleted or recreated.
     """
     values = read_env()
+    if database_mode(values) == 'external':
+        raise Failure('db-credential-transition manages the bundled PostgreSQL role only. '
+                      'External database roles and credentials are owned by the installation '
+                      'owner; rotate them with the external server administrator and update '
+                      'MELODEE_DB_ADMIN_URL and MELODEE_DB_APP_URL in the private .env.')
     if values.get('MELODEE_APP_DB_PASSWORD'):
         print('An application credential is already configured; rotating it to a new '
               'independent value.')
@@ -628,6 +960,13 @@ def status(values: dict[str, str]) -> None:
         print(f'Release lock: {lock["status"]} ({lock["distribution_version"]}).')
     except (Failure, OSError, ValueError) as exc:
         print(f'Release lock: INVALID ({exc}).')
+    mode = database_mode(values)
+    print(f'Database mode: {mode}.')
+    if mode == 'external':
+        print(f'External database target: {redact_database_url(values["MELODEE_DB_ADMIN_URL"])} '
+              '(server lifecycle owned by the installation owner).')
+    else:
+        print('Bundled PostgreSQL: managed by this Compose project on the private database network.')
     project = values['COMPOSE_PROJECT_NAME']
     print(f'Compose project: {project}.')
     table = docker_output(['ps', '-a', '--filter', f'label=com.docker.compose.project={project}',
@@ -724,6 +1063,64 @@ def cli(args: list[str]) -> int:
     return subprocess.run(cmd, env=clean_environment(), cwd=ROOT).returncode
 
 
+def postgres_client_environment(values: dict[str, str], url: str) -> tuple[dict[str, str], list[str]]:
+    """Environment and mounts for a one-shot PostgreSQL client container.
+
+    Credentials travel in the container environment, never in process arguments.
+    The optional CA directory is mounted read-only at the path preflight requires.
+    """
+    from urllib.parse import parse_qsl, unquote, urlsplit
+    parsed = urlsplit(url)
+    target = parse_database_url(url, 'database URL')
+    environment = clean_environment()
+    pg_host = ('host.docker.internal'
+               if target['host'] in {'127.0.0.1', 'localhost', '::1'} else target['host'])
+    environment.update({
+        'PGHOST': pg_host,
+        'PGPORT': str(target['port']),
+        'PGDATABASE': target['database'],
+        'PGUSER': target['user'],
+        'PGCONNECT_TIMEOUT': '15',
+    })
+    password = unquote(parsed.password or '')
+    if password:
+        environment['PGPASSWORD'] = password
+    mapping = {'sslmode': 'PGSSLMODE', 'sslrootcert': 'PGSSLROOTCERT',
+               'sslcert': 'PGSSLCERT', 'sslkey': 'PGSSLKEY',
+               'connect_timeout': 'PGCONNECT_TIMEOUT', 'application_name': 'PGAPPNAME',
+               'options': 'PGOPTIONS', 'target_session_attrs': 'PGTARGETSESSIONATTRS'}
+    mounts: list[str] = ['--add-host', 'host.docker.internal:host-gateway']
+    for key, value in parse_qsl(parsed.query, keep_blank_values=True):
+        if key in mapping:
+            environment[mapping[key]] = value
+    if target.get('sslrootcert'):
+        ca_path = resolved(values.get('MELODEE_DB_TLS_CA_PATH', './config/db'))
+        mounts += ['-v', f'{ca_path}:/etc/melodee-db:ro']
+    return environment, mounts
+
+
+def database_server_major(values: dict[str, str], url: str) -> int:
+    """Query the server major with the configured client, using environment credentials."""
+    environment, mounts = postgres_client_environment(values, url)
+    result = subprocess.run(
+        ['docker', 'run', '--rm', *mounts, '--env', 'PGHOST', '--env', 'PGPORT',
+         '--env', 'PGDATABASE', '--env', 'PGUSER', '--env', 'PGCONNECT_TIMEOUT',
+         '--env', 'PGPASSWORD', '--env', 'PGSSLMODE', '--env', 'PGSSLROOTCERT',
+         '--env', 'PGSSLCERT', '--env', 'PGSSLKEY', '--env', 'PGAPPNAME',
+         '--env', 'PGOPTIONS', '--env', 'PGTARGETSESSIONATTRS',
+         client_image(values), 'psql', '-tAc', 'SHOW server_version_num'],
+        env=environment, cwd=ROOT, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        detail = ((result.stdout or '') + (result.stderr or '')).strip()
+        raise Failure('Could not query the external PostgreSQL server: '
+                      f'{detail.splitlines()[-1] if detail else "no output"}. '
+                      'Check MELODEE_DB_ADMIN_URL, network access and TLS configuration.')
+    raw = (result.stdout or '').strip()
+    if not raw.isdigit():
+        raise Failure('The external PostgreSQL server did not report a version number.')
+    return int(raw)//10000
+
+
 def db_backup(values: dict[str, str]) -> None:
     target = ROOT / 'backups'
     target.mkdir(mode=0o700, exist_ok=True)
@@ -732,8 +1129,30 @@ def db_backup(values: dict[str, str]) -> None:
     stamp = dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     dest = target / f'melodee-db-{stamp}-{secrets.token_hex(3)}.dump'
     try:
-        with os.fdopen(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as out:
-            compose(values, 'exec', '-T', 'postgres', 'pg_dump', '-U', 'melodee', '-d', 'melodee', '-Fc', stdout=out)
+        if database_mode(values) == 'external':
+            url = values['MELODEE_DB_ADMIN_URL']
+            require_local_image(client_image(values), 'database backup')
+            target_parse = parse_database_url(url, 'MELODEE_DB_ADMIN_URL')
+            server_major = database_server_major(values, url)
+            client_major = runtime_major(client_tool_version(client_image(values)))
+            if client_major < server_major:
+                raise Failure(f'PostgreSQL client major {client_major} cannot dump server major '
+                              f'{server_major}. Configure MELODEE_DB_CLIENT_IMAGE with a matching '
+                              'immutable postgres client image.')
+            environment, mounts = postgres_client_environment(values, url)
+            with os.fdopen(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as out:
+                subprocess.run(
+                    ['docker', 'run', '--rm', *mounts, '--env', 'PGHOST', '--env', 'PGPORT',
+                     '--env', 'PGDATABASE', '--env', 'PGUSER', '--env', 'PGCONNECT_TIMEOUT',
+                     '--env', 'PGPASSWORD', '--env', 'PGSSLMODE', '--env', 'PGSSLROOTCERT',
+                     '--env', 'PGSSLCERT', '--env', 'PGSSLKEY', '--env', 'PGAPPNAME',
+                     '--env', 'PGOPTIONS', '--env', 'PGTARGETSESSIONATTRS',
+                     client_image(values), 'pg_dump', '-Fc', '-d', target_parse['database']],
+                    env=environment, cwd=ROOT, check=True, stdout=out)
+        else:
+            with os.fdopen(os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as out:
+                compose(values, 'exec', '-T', 'postgres', 'pg_dump', '-U', 'melodee', '-d', 'melodee',
+                        '-Fc', stdout=out)
         with dest.open('rb') as file:
             digest = hashlib.file_digest(file, 'sha256').hexdigest()
         private_write(dest.with_suffix('.dump.sha256'), f'{digest}  {dest.name}\n')
@@ -766,6 +1185,14 @@ def main() -> int:
     conf.add_argument('--hostname', required=True)
     conf.add_argument('--bind-ip', default='127.0.0.1')
     conf.add_argument('--project', default='melodee')
+    conf.add_argument('--database-mode', choices=sorted(DATABASE_MODES), default='bundled',
+                      help='bundled (default) or an owner-managed external PostgreSQL server')
+    conf.add_argument('--db-admin-url', default=None,
+                      help='external migration/backup PostgreSQL URL (never printed)')
+    conf.add_argument('--db-app-url', default=None,
+                      help='external restricted runtime PostgreSQL URL (never printed)')
+    conf.add_argument('--db-client-image', default=None,
+                      help='immutable postgres client image matching the external server major')
     for action in ('preflight', 'pull', 'install', 'start', 'status', 'stop', 'bootstrap', 'db-backup',
                    'smoke', 'storage-check', 'storage-init', 'ready', 'db-credential-transition'):
         sub = subs.add_parser(action)
@@ -784,7 +1211,8 @@ def main() -> int:
             sub.add_argument('--kind', default='local', choices=['local', 'nas', 'nfs', 'other'])
     args = parser.parse_args()
     if args.action == 'configure':
-        configure(args.hostname, args.bind_ip, args.project)
+        configure(args.hostname, args.bind_ip, args.project, args.database_mode,
+                  args.db_admin_url, args.db_app_url, args.db_client_image)
         return 0
     if args.action == 'db-credential-transition':
         db_credential_transition()
@@ -792,12 +1220,16 @@ def main() -> int:
     if args.action in CONFIG_ONLY_ACTIONS:
         values = read_env()
         warn_non_loopback_bind(values)
+    elif args.action in {'pull', 'install'}:
+        # These actions retrieve images before external database validation.
+        values = preflight(args.candidate, database_check=False)
     else:
         values = preflight(args.candidate)
     if args.action == 'preflight':
-        print('Configuration, pins and Compose interpolation checked. Not system qualification.')
+        print('Configuration, pins, Compose interpolation and the selected database '
+              'topology checked. Not system qualification.')
     elif args.action == 'pull':
-        compose(values, '--profile', 'tools', 'pull')
+        pull_images(values)
     elif args.action == 'install':
         install(values, resume=args.resume, storage_name=args.storage_name, storage_kind=args.storage_kind)
     elif args.action == 'start':
@@ -815,9 +1247,9 @@ def main() -> int:
     elif args.action == 'bootstrap':
         if not sys.stdin.isatty() or not sys.stdout.isatty():
             raise Failure('Bootstrap prints a one-time secret; run from a private interactive terminal.')
-        compose(values, 'run', '--rm', '--no-deps', '-e',
-                f'MELODEE_DATABASE_URL={admin_database_url(values)}',
-                'api', 'bootstrap', '--name', args.name)
+        compose_with_database_url(values, admin_database_url(values), 'run', '--rm', '--no-deps',
+                                  '-e', 'MELODEE_DATABASE_URL', 'api', 'bootstrap',
+                                  '--name', args.name)
     elif args.action == 'db-backup':
         db_backup(values)
     elif args.action == 'smoke':

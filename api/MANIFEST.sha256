@@ -27,7 +27,7 @@ a2232de621efbd80a96c2c1bfee9d4db232a9b84c844e04c53f0eb467c3b7c22  ../design/ADR/
 ef6b12ca2e527e063f4aa5399d5e874fe1e1f4165c6359929ecb9ac168bb10b7  ../design/ADR/0017-session-refresh.md
 d3acad9f8d1704dc9678a960ba2c962b0bf2d9e8023acf2ad0dc6fb1a7b670fd  ../design/ADR/0018-ingestion-pipeline-as-built.md
 fde7785bc7dd21aa63a424387ec2a55ef0ee4dd303b16057b94bc98a6588d463  ../design/ADR/0019-mql-engine-as-built.md
-31d5cf88222081d3010f21d5c0fdd1b1c2d23aa84c47c9de8afcf10ce4e01d1b  ../design/ADR/README.md
+b6f03ec7e71e50dd7acd74774e8fc8f6fe1db5157f0931d18405be1d5fbee632  ../design/ADR/README.md
 7322124b4fdf5afefed3c550108d111600d7d832e680e64cea972ad8f479f68d  design/architecture/01-catalog.md
 6dccaccebfe8135c49128f8cc977571c2db505209605d6e233330b090ff14fa2  design/architecture/02-query-and-playlists.md
 5b61b1f1a75bee9f8944775d68081abedd683e490f7ae00da5e3dd535fa4913e  design/architecture/03-storage-and-media.md
@@ -53,3 +53,4 @@ be4107e694d2c14974a17a888dee0a86aefef055448b738347c0c6ee7f67803d  ../design/ADR/
 026985ada462188e42fc30b93dd6961590360ae26d46d87f7182497674e6b0eb  ../design/ADR/0040-mql-artist-release-listener-state.md
 b189add0c16baba2c79de2e99849f52144dc9811f9db72c20b4133555a78697d  ../design/ADR/0041-portable-entity-listener-state.md
 0d3a8812a5b580ebd182da68ca377a8e3e91b17616031cb2e7ce66a64ae450b0  ../design/ADR/0042-entity-dislikes-and-pins.md
+b6d88e726e3f9d0bda4012380bf94c53d93fe99f61704420c000b7f98a1007d7  ../design/ADR/0044-external-postgresql.md
