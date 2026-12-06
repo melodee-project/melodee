@@ -134,6 +134,43 @@ impl Builder {
                 "EXISTS (SELECT 1 FROM track_dislike td \
                   WHERE td.track_id = t.id AND td.account_id = $1)"
             }
+            Field::ArtistFavorite => {
+                "(EXISTS (SELECT 1 FROM track_artist_credit tac \
+                   JOIN artist_favorite af ON af.artist_id = tac.artist_id \
+                     AND af.account_id = $1 \
+                   WHERE tac.track_id = t.id AND tac.role = 'primary_artist') \
+                  OR (NOT EXISTS (SELECT 1 FROM track_artist_credit tac \
+                                  WHERE tac.track_id = t.id AND tac.role = 'primary_artist') \
+                      AND EXISTS (SELECT 1 FROM release_membership rm \
+                        JOIN release r ON r.id = rm.release_id \
+                        JOIN artist_favorite af ON af.artist_id = r.main_artist_id \
+                          AND af.account_id = $1 \
+                        WHERE rm.track_id = t.id)))"
+            }
+            Field::ArtistRating => {
+                "COALESCE((SELECT ar.rating FROM track_artist_credit tac \
+                   JOIN artist_rating ar ON ar.artist_id = tac.artist_id \
+                     AND ar.account_id = $1 \
+                   WHERE tac.track_id = t.id AND tac.role = 'primary_artist' \
+                   ORDER BY tac.position LIMIT 1), \
+                  (SELECT ar.rating FROM release_membership rm \
+                   JOIN release r ON r.id = rm.release_id \
+                   JOIN artist_rating ar ON ar.artist_id = r.main_artist_id \
+                     AND ar.account_id = $1 \
+                   WHERE rm.track_id = t.id ORDER BY rm.release_id LIMIT 1))"
+            }
+            Field::ReleaseFavorite => {
+                "EXISTS (SELECT 1 FROM release_membership rm \
+                  JOIN release_favorite rf ON rf.release_id = rm.release_id \
+                    AND rf.account_id = $1 \
+                  WHERE rm.track_id = t.id)"
+            }
+            Field::ReleaseRating => {
+                "(SELECT rr.rating FROM release_membership rm \
+                  JOIN release_rating rr ON rr.release_id = rm.release_id \
+                    AND rr.account_id = $1 \
+                  WHERE rm.track_id = t.id ORDER BY rm.release_id LIMIT 1)"
+            }
             Field::HistoryPlayCount => {
                 "(SELECT count(*)::bigint FROM listening_event e \
                   WHERE e.track_id = t.id AND e.listener_namespace = 'account' \
@@ -579,6 +616,27 @@ mod tests {
                     || compiled.sql.contains("tg.track_id = t.id")
             );
         }
+    }
+
+    #[test]
+    fn artist_and_release_preference_fields_compile() {
+        let compiled = plan_sql(
+            &program("artist.preference.rating >= 4 and release.preference.favorite"),
+            None,
+            10,
+        );
+        assert!(compiled.sql.contains("artist_rating"), "{}", compiled.sql);
+        assert!(
+            compiled.sql.contains("release_favorite"),
+            "{}",
+            compiled.sql
+        );
+
+        let compiled = plan_sql(&program("release.preference.rating > 3"), None, 10);
+        assert!(compiled.sql.contains("release_rating"), "{}", compiled.sql);
+
+        let compiled = plan_sql(&program("artist.preference.favorite"), None, 10);
+        assert!(compiled.sql.contains("artist_favorite"), "{}", compiled.sql);
     }
 
     #[test]

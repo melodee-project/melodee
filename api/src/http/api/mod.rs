@@ -646,6 +646,30 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/tracks/{track_id}/stream", get(stream::stream))
         .route("/api/v1/favorites", get(favorites::list))
+        .route("/api/v1/favorites/artists", get(favorites::list_artists))
+        .route(
+            "/api/v1/artists/{artist_id}/favorite",
+            get(favorites::artist_state)
+                .put(favorites::artist_set)
+                .delete(favorites::artist_remove),
+        )
+        .route(
+            "/api/v1/artists/{artist_id}/rating",
+            put(listener::set_artist_rating).delete(listener::clear_artist_rating),
+        )
+        .route(
+            "/api/v1/releases/{release_id}/favorite",
+            get(favorites::release_state)
+                .put(favorites::release_set)
+                .delete(favorites::release_remove),
+        )
+        .route(
+            "/api/v1/releases/{release_id}/rating",
+            put(listener::set_release_rating).delete(listener::clear_release_rating),
+        )
+        .route("/api/v1/ratings/artists", get(listener::rated_artists))
+        .route("/api/v1/ratings/releases", get(listener::rated_releases))
+        .route("/api/v1/ratings/tracks", get(listener::rated_tracks))
         .route("/api/v1/genres", get(listener::genres))
         .route(
             "/api/v1/tracks/{track_id}/listener-state",
@@ -1692,6 +1716,22 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
             "PUT" => Some("listener.write"),
             _ => None,
         };
+    }
+    if (path.starts_with("/api/v1/artists/") || path.starts_with("/api/v1/releases/"))
+        && (path.ends_with("/favorite") || path.ends_with("/rating"))
+    {
+        return match method {
+            "GET" => Some("listener.read"),
+            "PUT" | "DELETE" => Some(if path.ends_with("/favorite") {
+                "catalog.favorite.write"
+            } else {
+                "listener.write"
+            }),
+            _ => None,
+        };
+    }
+    if path == "/api/v1/favorites/artists" || path.starts_with("/api/v1/ratings/") {
+        return (method == "GET").then_some("listener.read");
     }
     if path.starts_with("/api/v1/tracks/")
         && (path.ends_with("/listener-state")

@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — Entity-level Artist and Release listener state (2026-12-05)
+
+Additive listener-state work under ADR-0039 and ADR-0040. No release, tag, image
+publication or production import is authorized or implied.
+
+- **API.** Heart and rate canonical Artists and Releases:
+  `GET/PUT/DELETE /api/v1/artists/{artist_id}/favorite`,
+  `PUT/DELETE /api/v1/artists/{artist_id}/rating`, and the equivalent Release
+  routes. List hearted Artists with `GET /api/v1/favorites/artists`; list rated
+  Artists, Releases and Tracks with `GET /api/v1/ratings/{artists,releases,tracks}`
+  and inclusive `minRating`/`maxRating` filters. Existing Track favorite,
+  rating, dislike and `GET /api/v1/favorites` behavior is unchanged.
+- **MQL.** Adds `artist.preference.favorite`, `artist.preference.rating`,
+  `release.preference.favorite` and `release.preference.rating` as Track-scoped
+  fields. `preference.rating > 3` continues to query Track ratings; the new
+  fields let a Track query follow its credited Artist and containing Release.
+- **Database.** Migration 0083 adds typed `artist_favorite`, `artist_rating`,
+  `release_favorite` and `release_rating` tables with account/entity primary keys
+  and rating checks.
+- **Contract.** OpenAPI 1.2.0 grows to 205 paths, 242 operations and 287 schemas;
+  every consumer copy and generated binding is refreshed.
+- **Tests/governance.** Disposable-database integration coverage for toggling,
+  rating, lists, account isolation and MQL; ADR-0039 and ADR-0040 record the
+  identity, persistence and query decisions.
+
 ## Unreleased — Legacy listener-state import (2026-12-05)
 
 Additive migration work. No release, tag, image publication, deployment or import

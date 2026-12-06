@@ -247,6 +247,8 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0036](0036-passkey-browser-boundary.md) | Passkey browser boundary | Accepted | component; auth-ui; legacy record; approval provenance exception |
 | [ADR-0037](0037-release-versioning.md) | CalVer release versioning and contract declaration | Accepted | component; auth-ui; legacy record; approval provenance exception |
 | [ADR-0038](0038-per-request-summary-deduplication.md) | Per-request summary deduplication for dynamic playlist protocol lists | Accepted | component; api; amends ADR-0021 summary planning |
+| [ADR-0039](0039-entity-artist-release-listener-state.md) | Entity-level Artist and Release listener state | Accepted | cross-component; api, cli, admin-ui; accepted 2026-12-05; favorite/rating facts and lists |
+| [ADR-0040](0040-mql-artist-release-listener-state.md) | Artist and Release listener state in MQL | Accepted | component; api; accepted 2026-12-05; Track-scoped related-entity fields |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

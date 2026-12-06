@@ -7,7 +7,7 @@ baseline; the policy is in [ADR-0016](../../design/ADR/0016-ecosystem-versioning
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 1de31b07f497845d1b6c12c062c11a1e88c59c8102e2ad2527a7c473a3bc0406 |
+| SHA-256 | 2ea399297139dfa87202aeb69c6584506ad1f6a67269f789fbe592eb350c846e |
 | Artifact bytes | 512,724 |
 | Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
 | Served | `GET /api/v1/openapi.json` |

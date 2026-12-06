@@ -5,7 +5,7 @@
 //! keys never leave this module. Account-scoped reads (favorites) always bind the
 //! authenticated account, never a client-supplied one.
 
-use melodee_domain::ids::TrackId;
+use melodee_domain::ids::{ReleaseId, TrackId};
 use melodee_domain::public_id::{PublicId, kind};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
@@ -1736,4 +1736,225 @@ pub async fn search_page(
         next_releases,
         next_tracks,
     })
+}
+
+/// One rated Artist summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RatedArtistRow {
+    /// Public identifier.
+    pub public_id: PublicId<kind::Artist>,
+    /// Display name.
+    pub display_name: String,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Epoch milliseconds of the rating.
+    pub rated_at_ms: i64,
+}
+
+/// One rated Release summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RatedReleaseRow {
+    /// Public identifier.
+    pub public_id: PublicId<kind::Release>,
+    /// Release title.
+    pub title: String,
+    /// Main Artist display name.
+    pub main_artist: String,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Epoch milliseconds of the rating.
+    pub rated_at_ms: i64,
+}
+
+/// One rated Track summary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RatedTrackRow {
+    /// Public identifier.
+    pub public_id: PublicId<kind::Track>,
+    /// Track title.
+    pub title: String,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Epoch milliseconds of the rating.
+    pub rated_at_ms: i64,
+}
+
+/// Resolve a Release public id to its internal key.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn release_key(pool: &PgPool, public_id: Uuid) -> Result<Option<ReleaseId>, StoreError> {
+    let row: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM release WHERE public_id = $1 AND retired_at IS NULL")
+            .bind(public_id)
+            .fetch_optional(pool)
+            .await?;
+    row.map(|(id,)| ReleaseId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string())))
+        .transpose()
+}
+
+/// Favorite Artists for an account, oldest first with a stable tie-breaker.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn favorite_artists_page(
+    pool: &PgPool,
+    account: i64,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ArtistRow>, StoreError> {
+    let rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name \
+         FROM artist_favorite f JOIN artist a ON a.id = f.artist_id \
+         WHERE f.account_id = $1 AND a.retired_at IS NULL \
+           AND ($2::uuid IS NULL OR (f.favorited_at, f.artist_id) > ( \
+                 SELECT f2.favorited_at, f2.artist_id FROM artist_favorite f2 \
+                 JOIN artist a2 ON a2.id = f2.artist_id \
+                 WHERE f2.account_id = $1 AND a2.public_id = $2)) \
+         ORDER BY f.favorited_at, f.artist_id LIMIT $3",
+    )
+    .bind(account)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(public_id, display_name)| ArtistRow {
+            public_id: PublicId::from_uuid(public_id),
+            display_name,
+        })
+        .collect())
+}
+
+/// Rated Artists for an account, newest rating first.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn rated_artists_page(
+    pool: &PgPool,
+    account: i64,
+    min_rating: i16,
+    max_rating: i16,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<RatedArtistRow>, StoreError> {
+    let rows: Vec<(Uuid, String, i16, i64)> = sqlx::query_as(
+        "SELECT a.public_id, a.display_name, ar.rating, \
+                (EXTRACT(EPOCH FROM ar.rated_at) * 1000)::bigint \
+         FROM artist_rating ar JOIN artist a ON a.id = ar.artist_id \
+         WHERE ar.account_id = $1 AND a.retired_at IS NULL \
+           AND ar.rating BETWEEN $2 AND $3 \
+           AND ($4::uuid IS NULL OR (ar.rated_at, ar.artist_id) < ( \
+                 SELECT ar2.rated_at, ar2.artist_id FROM artist_rating ar2 \
+                 JOIN artist a2 ON a2.id = ar2.artist_id \
+                 WHERE ar2.account_id = $1 AND a2.public_id = $4)) \
+         ORDER BY ar.rated_at DESC, ar.artist_id DESC LIMIT $5",
+    )
+    .bind(account)
+    .bind(min_rating)
+    .bind(max_rating)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, display_name, rating, rated_at_ms)| RatedArtistRow {
+                public_id: PublicId::from_uuid(public_id),
+                display_name,
+                rating,
+                rated_at_ms,
+            },
+        )
+        .collect())
+}
+
+/// Rated Releases for an account, newest rating first.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn rated_releases_page(
+    pool: &PgPool,
+    account: i64,
+    min_rating: i16,
+    max_rating: i16,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<RatedReleaseRow>, StoreError> {
+    let rows: Vec<(Uuid, String, String, i16, i64)> = sqlx::query_as(
+        "SELECT r.public_id, r.title, a.display_name, rr.rating, \
+                (EXTRACT(EPOCH FROM rr.rated_at) * 1000)::bigint \
+         FROM release_rating rr JOIN release r ON r.id = rr.release_id \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE rr.account_id = $1 AND r.retired_at IS NULL \
+           AND rr.rating BETWEEN $2 AND $3 \
+           AND ($4::uuid IS NULL OR (rr.rated_at, rr.release_id) < ( \
+                 SELECT rr2.rated_at, rr2.release_id FROM release_rating rr2 \
+                 JOIN release r2 ON r2.id = rr2.release_id \
+                 WHERE rr2.account_id = $1 AND r2.public_id = $4)) \
+         ORDER BY rr.rated_at DESC, rr.release_id DESC LIMIT $5",
+    )
+    .bind(account)
+    .bind(min_rating)
+    .bind(max_rating)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, title, main_artist, rating, rated_at_ms)| RatedReleaseRow {
+                public_id: PublicId::from_uuid(public_id),
+                title,
+                main_artist,
+                rating,
+                rated_at_ms,
+            },
+        )
+        .collect())
+}
+
+/// Rated Tracks for an account, newest rating first.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn rated_tracks_page(
+    pool: &PgPool,
+    account: i64,
+    min_rating: i16,
+    max_rating: i16,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<RatedTrackRow>, StoreError> {
+    let rows: Vec<(Uuid, String, i16, i64)> = sqlx::query_as(
+        "SELECT t.public_id, t.title, tr.rating, \
+                (EXTRACT(EPOCH FROM tr.rated_at) * 1000)::bigint \
+         FROM track_rating tr JOIN track t ON t.id = tr.track_id \
+         WHERE tr.account_id = $1 AND t.retired_at IS NULL \
+           AND tr.rating BETWEEN $2 AND $3 \
+           AND ($4::uuid IS NULL OR (tr.rated_at, tr.track_id) < ( \
+                 SELECT tr2.rated_at, tr2.track_id FROM track_rating tr2 \
+                 JOIN track t2 ON t2.id = tr2.track_id \
+                 WHERE tr2.account_id = $1 AND t2.public_id = $4)) \
+         ORDER BY tr.rated_at DESC, tr.track_id DESC LIMIT $5",
+    )
+    .bind(account)
+    .bind(min_rating)
+    .bind(max_rating)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(public_id, title, rating, rated_at_ms)| RatedTrackRow {
+            public_id: PublicId::from_uuid(public_id),
+            title,
+            rating,
+            rated_at_ms,
+        })
+        .collect())
 }

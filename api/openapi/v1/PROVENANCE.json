@@ -5,8 +5,8 @@
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "1de31b07f497845d1b6c12c062c11a1e88c59c8102e2ad2527a7c473a3bc0406",
-  "artifactBytes": 607300,
+  "artifactSha256": "2ea399297139dfa87202aeb69c6584506ad1f6a67269f789fbe592eb350c846e",
+  "artifactBytes": 638198,
   "sourceDevelopmentRevision": "f77dba9ea1b85bece26cb72b19088f3f41087371",
   "sourceDevelopmentRevisionShort": "f77dba9",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -21,10 +21,10 @@
     "status": "internal development-era pre-release contract revision; never published as a supported public API version"
   },
   "counts": {
-    "paths": 197,
-    "operations": 228,
+    "paths": 205,
+    "operations": 242,
     "administrativeOperations": 100,
-    "schemas": 279
+    "schemas": 287
   },
   "note": "1.1.0 is the independent-audit remediation contract for the unpublished 1.0.0/1.0.1 baseline. It restores legacy request compatibility (device approval, optional prune bodies, legacy Track UUID cursor), documents search continuation and the session list response, and marks additive response fields optional. The 12-value AutomationScope vocabulary and the additive paths/schemas remain; exhaustive clients must treat unknown scope values as unsupported. Not published and not production-qualified.",
   "comparison": {

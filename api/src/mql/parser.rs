@@ -39,7 +39,7 @@ pub struct FieldSpec {
 }
 
 /// The versioned web-facing registry.
-pub const FIELDS: [FieldSpec; 19] = [
+pub const FIELDS: [FieldSpec; 23] = [
     FieldSpec {
         name: "track.title",
         kind: ValueKind::String,
@@ -176,6 +176,42 @@ pub const FIELDS: [FieldSpec; 19] = [
         description: "The requesting account's dislike fact.",
     },
     FieldSpec {
+        name: "artist.preference.favorite",
+        kind: ValueKind::Bool,
+        nullable: false,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: false,
+        description: "Whether the Track's credited Artist is favorited by the requesting account.",
+    },
+    FieldSpec {
+        name: "artist.preference.rating",
+        kind: ValueKind::Int,
+        nullable: true,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: true,
+        description: "The requesting account's rating of the Track's credited Artist (1–5); null when unrated.",
+    },
+    FieldSpec {
+        name: "release.preference.favorite",
+        kind: ValueKind::Bool,
+        nullable: false,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: false,
+        description: "Whether a Release containing the Track is favorited by the requesting account.",
+    },
+    FieldSpec {
+        name: "release.preference.rating",
+        kind: ValueKind::Int,
+        nullable: true,
+        scope: "current_listener",
+        cost: "indexed",
+        sortable: true,
+        description: "The requesting account's rating of a Release containing the Track (1–5); null when unrated.",
+    },
+    FieldSpec {
         name: "history.play_count",
         kind: ValueKind::Int,
         nullable: false,
@@ -228,7 +264,7 @@ pub struct Registry {
     /// MQL version.
     pub version: &'static str,
     /// Fields.
-    pub fields: [FieldSpec; 19],
+    pub fields: [FieldSpec; 23],
 }
 
 /// A registered field.
@@ -264,6 +300,14 @@ pub enum Field {
     Rating,
     /// `preference.disliked`
     Disliked,
+    /// `artist.preference.favorite`
+    ArtistFavorite,
+    /// `artist.preference.rating`
+    ArtistRating,
+    /// `release.preference.favorite`
+    ReleaseFavorite,
+    /// `release.preference.rating`
+    ReleaseRating,
     /// `history.play_count`
     HistoryPlayCount,
     /// `history.last_played_ms`
@@ -292,6 +336,10 @@ impl Field {
             "preference.favorite" => Self::Favorite,
             "preference.rating" => Self::Rating,
             "preference.disliked" => Self::Disliked,
+            "artist.preference.favorite" => Self::ArtistFavorite,
+            "artist.preference.rating" => Self::ArtistRating,
+            "release.preference.favorite" => Self::ReleaseFavorite,
+            "release.preference.rating" => Self::ReleaseRating,
             "history.play_count" => Self::HistoryPlayCount,
             "history.last_played_ms" => Self::HistoryLastPlayed,
             "history.played_total_ms" => Self::HistoryPlayedTotal,

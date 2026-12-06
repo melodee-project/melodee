@@ -403,6 +403,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "dynamic_playlist_interchange",
         sql: include_str!("../../migrations/0082_dynamic_playlist_interchange.sql"),
     },
+    Migration {
+        version: 83,
+        description: "entity_listener_state",
+        sql: include_str!("../../migrations/0083_entity_listener_state.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

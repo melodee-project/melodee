@@ -112,3 +112,127 @@ pub async fn favorite_tracks(pool: &PgPool, account: i64) -> Result<Vec<TrackId>
         .map(|(id,)| TrackId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string())))
         .collect()
 }
+
+/// Mark an Artist as a favorite for an account, idempotently.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure or a missing account/Artist.
+pub async fn set_artist_favorite(
+    pool: &PgPool,
+    account: i64,
+    artist: melodee_domain::ids::ArtistId,
+    source: &str,
+) -> Result<RecordOutcome<()>, StoreError> {
+    let inserted: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO artist_favorite (account_id, artist_id, source) VALUES ($1, $2, $3) \
+         ON CONFLICT (account_id, artist_id) DO NOTHING RETURNING artist_id",
+    )
+    .bind(account)
+    .bind(artist.raw())
+    .bind(source)
+    .fetch_optional(pool)
+    .await?;
+    Ok(if inserted.is_some() {
+        RecordOutcome::Recorded(())
+    } else {
+        RecordOutcome::AlreadyRecorded(())
+    })
+}
+
+/// Remove an Artist favorite; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_artist_favorite(
+    pool: &PgPool,
+    account: i64,
+    artist: melodee_domain::ids::ArtistId,
+) -> Result<bool, StoreError> {
+    let result =
+        sqlx::query("DELETE FROM artist_favorite WHERE account_id = $1 AND artist_id = $2")
+            .bind(account)
+            .bind(artist.raw())
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Whether one Artist is a favorite for an account.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn is_artist_favorite(
+    pool: &PgPool,
+    account: i64,
+    artist: melodee_domain::ids::ArtistId,
+) -> Result<bool, StoreError> {
+    let row: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM artist_favorite WHERE account_id = $1 AND artist_id = $2")
+            .bind(account)
+            .bind(artist.raw())
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.is_some())
+}
+
+/// Mark a Release as a favorite for an account, idempotently.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure or a missing account/Release.
+pub async fn set_release_favorite(
+    pool: &PgPool,
+    account: i64,
+    release: melodee_domain::ids::ReleaseId,
+    source: &str,
+) -> Result<RecordOutcome<()>, StoreError> {
+    let inserted: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO release_favorite (account_id, release_id, source) VALUES ($1, $2, $3) \
+         ON CONFLICT (account_id, release_id) DO NOTHING RETURNING release_id",
+    )
+    .bind(account)
+    .bind(release.raw())
+    .bind(source)
+    .fetch_optional(pool)
+    .await?;
+    Ok(if inserted.is_some() {
+        RecordOutcome::Recorded(())
+    } else {
+        RecordOutcome::AlreadyRecorded(())
+    })
+}
+
+/// Remove a Release favorite; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_release_favorite(
+    pool: &PgPool,
+    account: i64,
+    release: melodee_domain::ids::ReleaseId,
+) -> Result<bool, StoreError> {
+    let result =
+        sqlx::query("DELETE FROM release_favorite WHERE account_id = $1 AND release_id = $2")
+            .bind(account)
+            .bind(release.raw())
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Whether one Release is a favorite for an account.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn is_release_favorite(
+    pool: &PgPool,
+    account: i64,
+    release: melodee_domain::ids::ReleaseId,
+) -> Result<bool, StoreError> {
+    let row: Option<(i32,)> =
+        sqlx::query_as("SELECT 1 FROM release_favorite WHERE account_id = $1 AND release_id = $2")
+            .bind(account)
+            .bind(release.raw())
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.is_some())
+}

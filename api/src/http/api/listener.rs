@@ -11,8 +11,12 @@ use axum::http::StatusCode;
 use melodee_domain::public_id::kind;
 use serde::{Deserialize, Serialize};
 
-use super::{ApiError, Authenticated, catalog::TrackDto, path_id, require_capability};
+use super::{
+    ApiError, Authenticated, ListResponse, Page, PageQuery, catalog::TrackDto, path_id,
+    require_capability,
+};
 use crate::http::AppState;
+use crate::store::catalog;
 use crate::store::listener;
 use crate::store::query;
 
@@ -402,4 +406,279 @@ pub async fn admin_set_genres(
             .await
             .map_err(ApiError::from_store)?,
     ))
+}
+
+/// One rated Artist.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RatedArtistDto {
+    /// Canonical Artist id.
+    pub id: String,
+    /// Display name.
+    pub name: String,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Epoch milliseconds of the rating.
+    pub rated_at_millis: i64,
+}
+
+/// One rated Release.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RatedReleaseDto {
+    /// Canonical Release id.
+    pub id: String,
+    /// Release title.
+    pub title: String,
+    /// Main Artist display name.
+    pub main_artist: String,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Epoch milliseconds of the rating.
+    pub rated_at_millis: i64,
+}
+
+/// One rated Track.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RatedTrackDto {
+    /// Canonical Track id.
+    pub id: String,
+    /// Track title.
+    pub title: String,
+    /// Rating 1–5.
+    pub rating: i16,
+    /// Epoch milliseconds of the rating.
+    pub rated_at_millis: i64,
+}
+
+/// Bounded rating-filter query.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RatedQuery {
+    /// Page size (1–100).
+    pub limit: Option<u32>,
+    /// Opaque public-id cursor.
+    pub cursor: Option<String>,
+    /// Inclusive minimum rating, default 1.
+    pub min_rating: Option<i16>,
+    /// Inclusive maximum rating, default 5.
+    pub max_rating: Option<i16>,
+}
+
+impl RatedQuery {
+    fn parse(&self) -> Result<(Page, i16, i16), ApiError> {
+        let page = PageQuery {
+            limit: self.limit,
+            cursor: self.cursor.clone(),
+        }
+        .parse()?;
+        let min = self.min_rating.unwrap_or(1);
+        let max = self.max_rating.unwrap_or(5);
+        if !(1..=5).contains(&min) || !(1..=5).contains(&max) || min > max {
+            return Err(ApiError::bad_request(
+                "invalid_rating_filter",
+                "minRating and maxRating must be 1-5 and minRating <= maxRating",
+            ));
+        }
+        Ok((page, min, max))
+    }
+}
+
+async fn artist_key(
+    api: &super::NativeApi,
+    artist_id: &str,
+) -> Result<melodee_domain::ids::ArtistId, ApiError> {
+    let public = path_id::<kind::Artist>(artist_id, "artist")?;
+    catalog::artist_key(api.pool(), public)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("artist"))
+}
+
+async fn release_key(
+    api: &super::NativeApi,
+    release_id: &str,
+) -> Result<melodee_domain::ids::ReleaseId, ApiError> {
+    let public = path_id::<kind::Release>(release_id, "release")?;
+    query::release_key(api.pool(), public.as_uuid())
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("release"))
+}
+
+fn rating_error(error: crate::store::StoreError) -> ApiError {
+    match error {
+        crate::store::StoreError::InvalidInput(message) => {
+            ApiError::bad_request("invalid_rating", message)
+        }
+        other => ApiError::from_store(other),
+    }
+}
+
+/// `PUT /api/v1/artists/{artist_id}/rating`
+pub async fn set_artist_rating(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+    Json(body): Json<RatingBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = artist_key(&api, &artist_id).await?;
+    listener::set_artist_rating(
+        api.pool(),
+        authenticated.account.public_id().as_uuid(),
+        key,
+        body.rating,
+        "native_api",
+    )
+    .await
+    .map_err(rating_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/artists/{artist_id}/rating`
+pub async fn clear_artist_rating(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(artist_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = artist_key(&api, &artist_id).await?;
+    listener::remove_artist_rating(api.pool(), authenticated.account.public_id().as_uuid(), key)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/releases/{release_id}/rating`
+pub async fn set_release_rating(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+    Json(body): Json<RatingBody>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = release_key(&api, &release_id).await?;
+    listener::set_release_rating(
+        api.pool(),
+        authenticated.account.public_id().as_uuid(),
+        key,
+        body.rating,
+        "native_api",
+    )
+    .await
+    .map_err(rating_error)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/releases/{release_id}/rating`
+pub async fn clear_release_rating(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(release_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = api(&state)?;
+    let key = release_key(&api, &release_id).await?;
+    listener::remove_release_rating(api.pool(), authenticated.account.public_id().as_uuid(), key)
+        .await
+        .map_err(ApiError::from_store)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /api/v1/ratings/artists`
+pub async fn rated_artists(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<RatedQuery>,
+) -> Result<Json<ListResponse<RatedArtistDto>>, ApiError> {
+    let api = api(&state)?;
+    let (page, min, max) = query.parse()?;
+    let rows = query::rated_artists_page(
+        api.pool(),
+        authenticated.account_key,
+        min,
+        max,
+        page.after,
+        page.limit,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let items: Vec<RatedArtistDto> = rows
+        .into_iter()
+        .map(|row| RatedArtistDto {
+            id: row.public_id.to_hyphenated(),
+            name: row.display_name,
+            rating: row.rating,
+            rated_at_millis: row.rated_at_ms,
+        })
+        .collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
+        row.id.clone()
+    })))
+}
+
+/// `GET /api/v1/ratings/releases`
+pub async fn rated_releases(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<RatedQuery>,
+) -> Result<Json<ListResponse<RatedReleaseDto>>, ApiError> {
+    let api = api(&state)?;
+    let (page, min, max) = query.parse()?;
+    let rows = query::rated_releases_page(
+        api.pool(),
+        authenticated.account_key,
+        min,
+        max,
+        page.after,
+        page.limit,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let items: Vec<RatedReleaseDto> = rows
+        .into_iter()
+        .map(|row| RatedReleaseDto {
+            id: row.public_id.to_hyphenated(),
+            title: row.title,
+            main_artist: row.main_artist,
+            rating: row.rating,
+            rated_at_millis: row.rated_at_ms,
+        })
+        .collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
+        row.id.clone()
+    })))
+}
+
+/// `GET /api/v1/ratings/tracks`
+pub async fn rated_tracks(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<RatedQuery>,
+) -> Result<Json<ListResponse<RatedTrackDto>>, ApiError> {
+    let api = api(&state)?;
+    let (page, min, max) = query.parse()?;
+    let rows = query::rated_tracks_page(
+        api.pool(),
+        authenticated.account_key,
+        min,
+        max,
+        page.after,
+        page.limit,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let items: Vec<RatedTrackDto> = rows
+        .into_iter()
+        .map(|row| RatedTrackDto {
+            id: row.public_id.to_hyphenated(),
+            title: row.title,
+            rating: row.rating,
+            rated_at_millis: row.rated_at_ms,
+        })
+        .collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
+        row.id.clone()
+    })))
 }

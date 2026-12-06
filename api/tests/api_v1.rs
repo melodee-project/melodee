@@ -6222,7 +6222,15 @@ async fn mql_validates_types_with_positions_and_executes_parameterized_queries()
     assert_eq!(status, StatusCode::OK);
     assert_eq!(registry["version"], "mql/1");
     let fields = registry["fields"].as_array().expect("fields");
-    assert_eq!(fields.len(), 19);
+    assert_eq!(fields.len(), 23);
+    for name in [
+        "artist.preference.favorite",
+        "artist.preference.rating",
+        "release.preference.favorite",
+        "release.preference.rating",
+    ] {
+        assert!(fields.iter().any(|field| field["name"] == name), "{name}");
+    }
     assert!(
         fields
             .iter()
@@ -7768,6 +7776,278 @@ async fn user_state_portability_previews_applies_and_round_trips() {
             .expect("summaries")
             .iter()
             .any(|summary| summary["playCount"] == 42)
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn artist_and_release_listener_state_is_toggleable_ratable_and_queryable() {
+    let harness = Harness::create("entity-state", 2, 2).await;
+    let release_id = harness.release_id.to_hyphenated();
+    let track_one = harness.track_ids[0].to_hyphenated();
+    let track_two = harness.track_ids[1].to_hyphenated();
+    let (status, release) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{release}");
+    let artist_id = release["mainArtist"]["id"]
+        .as_str()
+        .expect("artist id")
+        .to_owned();
+
+    // Artist favorite: set, read, list, account isolation.
+    let (status, state) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/artists/{artist_id}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["favorite"], true);
+    let (status, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{artist_id}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(state["favorite"], true);
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/favorites/artists",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|artist| artist["id"] == artist_id),
+        "{page}"
+    );
+    let (_, other) = harness
+        .json(
+            "GET",
+            "/api/v1/favorites/artists",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        other["items"].as_array().expect("items"),
+        &Vec::<serde_json::Value>::new()
+    );
+
+    // Artist rating: set, filter, invalid value, replace.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/artists/{artist_id}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, rated) = harness
+        .json(
+            "GET",
+            "/api/v1/ratings/artists?minRating=4",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{rated}");
+    assert!(
+        rated["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|artist| artist["id"] == artist_id && artist["rating"] == 5),
+        "{rated}"
+    );
+    let (_, low) = harness
+        .json(
+            "GET",
+            "/api/v1/ratings/artists?maxRating=3",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        low["items"].as_array().expect("items"),
+        &Vec::<serde_json::Value>::new()
+    );
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/artists/{artist_id}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 0 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(error["error"]["code"], "invalid_rating");
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/artists/{artist_id}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 4 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // Release favorite and rating.
+    let (status, state) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/releases/{release_id}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{state}");
+    assert_eq!(state["favorite"], true);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/releases/{release_id}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 4 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, rated) = harness
+        .json(
+            "GET",
+            "/api/v1/ratings/releases?minRating=4",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert!(
+        rated["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|release| release["id"] == release_id && release["rating"] == 4),
+        "{rated}"
+    );
+
+    // Track ratings list and the existing track favorites list.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track_one}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track_two}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 2 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, rated) = harness
+        .json(
+            "GET",
+            "/api/v1/ratings/tracks?minRating=4",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    let rated = rated["items"].as_array().expect("items");
+    assert!(rated.iter().any(|track| track["id"] == track_one));
+    assert!(!rated.iter().any(|track| track["id"] == track_two));
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{track_one}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, favorites) = harness
+        .json("GET", "/api/v1/favorites", Some(&harness.token_a), None)
+        .await;
+    assert!(
+        favorites["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .any(|track| track["id"] == track_one),
+        "{favorites}"
+    );
+
+    // MQL sees Track ratings and the Track's Artist/Release state.
+    for (query, expected_track) in [
+        ("preference.rating > 3", &track_one),
+        ("artist.preference.favorite", &track_one),
+        ("artist.preference.rating >= 4", &track_one),
+        ("release.preference.favorite", &track_one),
+        ("release.preference.rating >= 4", &track_one),
+    ] {
+        let (status, result) = harness
+            .json(
+                "POST",
+                "/api/v1/mql/execute",
+                Some(&harness.token_a),
+                Some(json!({ "query": query, "limit": 50 })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{query}: {result}");
+        assert!(
+            result["items"]
+                .as_array()
+                .expect("items")
+                .iter()
+                .any(|track| track["id"] == *expected_track),
+            "{query}: {result}"
+        );
+    }
+
+    // Clearing the entity state removes it from the lists.
+    let (status, _) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/artists/{artist_id}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/favorites/artists",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        page["items"].as_array().expect("items"),
+        &Vec::<serde_json::Value>::new()
     );
 
     harness.cleanup().await;

@@ -5,7 +5,7 @@
 //! erase a rating. Preferences are per account and genre exclusions only affect
 //! automatic playback selection.
 
-use melodee_domain::ids::TrackId;
+use melodee_domain::ids::{ArtistId, ReleaseId, TrackId};
 use melodee_domain::public_id::{PublicId, kind};
 use sqlx::PgPool;
 use sqlx::types::Uuid;
@@ -485,4 +485,105 @@ pub async fn autoplay_candidates(
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
+/// Set or replace an Artist rating (1–5), idempotent per account/Artist.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account/Artist or invalid rating.
+pub async fn set_artist_rating(
+    pool: &PgPool,
+    account: Uuid,
+    artist: ArtistId,
+    rating: i16,
+    source: &str,
+) -> Result<(), StoreError> {
+    if !(1..=5).contains(&rating) {
+        return Err(StoreError::InvalidInput(
+            "rating must be between 1 and 5".to_owned(),
+        ));
+    }
+    let account_key = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO artist_rating (account_id, artist_id, rating, source) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (account_id, artist_id) DO UPDATE SET rating = EXCLUDED.rating, \
+             rated_at = now(), source = EXCLUDED.source",
+    )
+    .bind(account_key)
+    .bind(artist.raw())
+    .bind(rating)
+    .bind(source)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove an Artist rating; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_artist_rating(
+    pool: &PgPool,
+    account: Uuid,
+    artist: ArtistId,
+) -> Result<bool, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let result = sqlx::query("DELETE FROM artist_rating WHERE account_id = $1 AND artist_id = $2")
+        .bind(account_key)
+        .bind(artist.raw())
+        .execute(pool)
+        .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Set or replace a Release rating (1–5), idempotent per account/Release.
+///
+/// # Errors
+/// Returns [`StoreError`] for a missing account/Release or invalid rating.
+pub async fn set_release_rating(
+    pool: &PgPool,
+    account: Uuid,
+    release: ReleaseId,
+    rating: i16,
+    source: &str,
+) -> Result<(), StoreError> {
+    if !(1..=5).contains(&rating) {
+        return Err(StoreError::InvalidInput(
+            "rating must be between 1 and 5".to_owned(),
+        ));
+    }
+    let account_key = account_key(pool, account).await?;
+    sqlx::query(
+        "INSERT INTO release_rating (account_id, release_id, rating, source) \
+         VALUES ($1, $2, $3, $4) \
+         ON CONFLICT (account_id, release_id) DO UPDATE SET rating = EXCLUDED.rating, \
+             rated_at = now(), source = EXCLUDED.source",
+    )
+    .bind(account_key)
+    .bind(release.raw())
+    .bind(rating)
+    .bind(source)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove a Release rating; returns whether a row was removed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn remove_release_rating(
+    pool: &PgPool,
+    account: Uuid,
+    release: ReleaseId,
+) -> Result<bool, StoreError> {
+    let account_key = account_key(pool, account).await?;
+    let result =
+        sqlx::query("DELETE FROM release_rating WHERE account_id = $1 AND release_id = $2")
+            .bind(account_key)
+            .bind(release.raw())
+            .execute(pool)
+            .await?;
+    Ok(result.rows_affected() > 0)
 }
