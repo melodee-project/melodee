@@ -505,6 +505,8 @@ struct TrackRefDoc {
     legacy_ref: Option<String>,
     title: Option<String>,
     artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    release: Option<String>,
     duration_ms: Option<u64>,
 }
 

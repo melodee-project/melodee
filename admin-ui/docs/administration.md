@@ -194,6 +194,14 @@ editor exists.
 - `/system/legacy` previews a legacy export and field dispositions; it performs no
   writes. `/system/legacy/reconcile` reports matched/ambiguous/unmatched rows and
   downloads the returned report client-side. No migration commit exists.
+- `/system/legacy/user-state` imports a `melodee-user-state/1` document
+  (requiring `admin_accounts`) into a selected account. Preview builds a
+  digest-bound plan; apply runs bounded batches until the plan reports `applied`.
+  The page lists conflicts and unresolved legacy references and never deletes a
+  local fact. A statistics panel reports added, already existed, conflicts,
+  pending, distinct missing Tracks/Artists/Releases, and the found/completed
+  percentages. Re-running the preview after the catalog grows matches references
+  that were unresolved before; already-present facts are reported as `skipped`.
 - `/system/status` shows liveness, capability discovery, authentication methods,
   bounded metrics and a SHA-256 comparison of the served OpenAPI. Liveness is not
   readiness; uptime is not reported. No restart, update, log tail, audit feed or
@@ -221,15 +229,19 @@ revision-bound editor. New definitions default to private, inactive, random
 order and 100 Tracks. Save requires successful validation of the current MQL
 source; a lost create retries the same idempotency key, and a revision conflict
 keeps the local draft for an explicit Reload or Reapply decision. Drafts never
-leave component memory. The current personal compatibility update route does
-not carry a result policy, so an existing personal definition's policy is
-read-only in the editor; copy it to a new personal definition to change the
-policy.
+leave component memory. Existing personal definitions can change their result
+policy through the same revision-guarded compatibility update that carries the
+other editable fields.
 
 `/library/playlists/import` previews one JSON definition (maximum 256 KiB) with
 server-owned conversion, acknowledgements and a replace-or-copy conflict
-decision. A detected static snapshot is directed to the documented CLI snapshot
-import rather than being turned into a dynamic definition. The **My rating
+decision. Native `melodee-dynamic-playlist/1` documents carry their own source;
+legacy C# JSON and the C# draft wrapper (for example a `users-starred-songs.json`
+with `schemaVersion: 2`) require the operator to confirm the historical source
+namespace and instance before preview. The source identity only reconciles
+repeated imports; it never grants ownership, management scope or consent. A
+detected static snapshot is directed to the documented CLI snapshot import rather
+than being turned into a dynamic definition. The **My rating
 sharing** dialog manages only the current account's opt-in community rating
 existence; it is never enabled by an import.
 

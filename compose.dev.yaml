@@ -22,6 +22,8 @@ x-dev-api-environment: &dev-api-environment
   MELODEE_WEBAUTHN_RP_ID: ${MELODEE_DEV_HOSTNAME:-melodee.localhost}
   MELODEE_WEBAUTHN_ORIGIN: https://${MELODEE_DEV_HOSTNAME:-melodee.localhost}:${MELODEE_DEV_EDGE_PORT:-8443}
   MELODEE_DEVICE_CLIENT_ID: melodee-cli
+  # First-party Android client used by melodee-android device authorization.
+  MELODEE_DEVICE_CLIENT_IDS: melodee-cli,meloamp,melodee-android
   MELODEE_LOG_FORMAT: text
   MELODEE_LOG_FILTER: ${MELODEE_DEV_LOG_FILTER:-info}
   # Development-only Mailpit relay. Plaintext is opt-in for exactly this host;
@@ -77,7 +79,7 @@ services:
     build:
       context: ${MELODEE_API_SRC:-./api}
       args:
-        VERSION: "1.1.0"
+        VERSION: "1.2.0"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}

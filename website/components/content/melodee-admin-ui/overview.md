@@ -181,8 +181,10 @@ and [`docs/operations.md`](/components/melodee-admin-ui/operations/).
 
 ## Screens and evidence
 
-The design kit contains 63 references: 61 route/action-state views, two
-design-only boards. The implementation covers every applicable product route;
+The design kit contains 68 references: 66 route/action-state views, two
+design-only boards. Five DP-06/DP-07 Dynamic Playlist screens were added to
+the inventory and are covered by component tests; their visual capture is
+pending. The implementation covers every applicable product route;
 design-only boards are mapped to the shared components/state patterns rather
 than served as routes. Coverage, contract constraints and disabled states are
 recorded in:

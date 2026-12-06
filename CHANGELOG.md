@@ -1,5 +1,46 @@
 # Changelog
 
+## Unreleased — Legacy listener-state import (2026-12-05)
+
+Additive migration work. No release, tag, image publication, deployment or import
+of real personal data into a shared environment is authorized or implied.
+
+- **API.** `melodee-user-state/1` preview resolves a legacy reference by
+  deterministic catalog evidence when no explicit mapping exists: a unique,
+  non-retired Track with the same normalized title, a credited Artist with the
+  same normalized name, and a media duration within two seconds. The match is
+  recorded so later previews reuse it; ambiguous or incomplete evidence stays
+  unresolved. The preview route now accepts an 8 MiB document. Preview and plan
+  detail now return `stats`: total, added, already existed, conflicts, pending,
+  unresolved items, distinct missing Tracks/Artists/Releases, and found/complete
+  percentages. The portable Track reference gains an optional `release` hint.
+- **Exporter.** `scripts/export_legacy_user_state.py --portable DIR` writes one
+  `melodee-user-state/1` document per legacy account (with sharding above the
+  API bound) containing Track likes, dislikes, 1–5 ratings, dated plays and play
+  summaries, each with legacy reference and title/artist/duration hints.
+  `--portable-only` skips the schema-1 NDJSON export.
+- **Admin UI.** `/system/legacy/user-state` uploads a portable document, selects
+  the target account, previews conflicts/unresolved references and applies the
+  plan in bounded batches. A statistics panel reports added, already existed,
+  conflicts, pending, missing Tracks/Artists/Releases and found/completed
+  percentages. Re-running after catalog growth matches previously unresolved
+  references; existing facts are skipped, never duplicated.
+- **Docs/tests.** CLI migration and Admin UI administration docs describe the
+  repeatable flow; API integration, exporter unit and Admin UI component tests
+  cover evidence matching, sharding and preview/apply.
+
+## Unreleased — Dynamic Playlist import follow-up
+
+- Admin UI import now accepts legacy C# draft-wrapper JSON (the historical
+  `*.json` files with `schemaVersion: 2`) as well as native
+  `melodee-dynamic-playlist/1` documents. Legacy documents require an explicit
+  source namespace/instance, prefilled for convenience, because the server must
+  not infer historical source identity. Selecting the file and previewing no
+  longer fails silently on missing source identity.
+- Personal existing definitions can change their result policy through the
+  revision-guarded compatibility update; the editor no longer treats it as
+  read-only.
+
 ## Unreleased — Dynamic Playlist feature (2026-12-05)
 
 Additive product work under accepted ADR-0005 and ADR-0020–ADR-0023. No release,

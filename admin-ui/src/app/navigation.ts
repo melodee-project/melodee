@@ -283,6 +283,12 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         requires: ["admin_catalog"],
       },
       {
+        label: "User State Import",
+        to: "/system/legacy/user-state",
+        match: ["/system/legacy/user-state"],
+        requires: ["admin_accounts"],
+      },
+      {
         label: "Appearance",
         to: "/settings/appearance",
         match: ["/settings/appearance"],

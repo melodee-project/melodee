@@ -5192,6 +5192,13 @@
             ],
             "maxLength": 1000
           },
+          "release": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          },
           "durationMs": {
             "type": [
               "integer",
@@ -5714,13 +5721,69 @@
           }
         }
       },
+      "ImportStats": {
+        "type": "object",
+        "required": [
+          "total",
+          "added",
+          "alreadyExisted",
+          "conflicts",
+          "pending",
+          "unresolved",
+          "missingTracks",
+          "missingArtists",
+          "missingReleases",
+          "foundPercent",
+          "completedPercent"
+        ],
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "added": {
+            "type": "integer"
+          },
+          "alreadyExisted": {
+            "type": "integer"
+          },
+          "conflicts": {
+            "type": "integer"
+          },
+          "pending": {
+            "type": "integer"
+          },
+          "unresolved": {
+            "type": "integer"
+          },
+          "missingTracks": {
+            "type": "integer"
+          },
+          "missingArtists": {
+            "type": "integer"
+          },
+          "missingReleases": {
+            "type": "integer"
+          },
+          "foundPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "completedPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        }
+      },
       "ImportPreviewResponse": {
         "type": "object",
         "required": [
           "plan",
           "replayed",
           "conflicts",
-          "unresolved"
+          "unresolved",
+          "stats"
         ],
         "properties": {
           "plan": {
@@ -5728,6 +5791,9 @@
           },
           "replayed": {
             "type": "boolean"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ImportStats"
           },
           "conflicts": {
             "type": "array",
@@ -5747,11 +5813,15 @@
         "type": "object",
         "required": [
           "plan",
-          "items"
+          "items",
+          "stats"
         ],
         "properties": {
           "plan": {
             "$ref": "#/components/schemas/ImportPlan"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ImportStats"
           },
           "items": {
             "type": "array",

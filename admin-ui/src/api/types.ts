@@ -160,3 +160,16 @@ export type MqlField = Schemas["MqlField"];
 export type MqlRegistry = Schemas["MqlRegistry"];
 export type MqlError = Schemas["MqlError"];
 export type MqlValidation = Schemas["MqlValidation"];
+
+// Legacy listener-state import (melodee-user-state/1).
+export type UserStateDocument = Schemas["UserStateDocument"];
+export type ImportPreviewRequest = Schemas["ImportPreviewRequest"];
+export type ImportPreviewResponse = Schemas["ImportPreviewResponse"];
+export type ImportPlan = Schemas["ImportPlan"];
+export type ImportPlanItem = Schemas["ImportPlanItem"];
+export type ImportPlanDetail = Schemas["ImportPlanDetail"];
+export type ImportPlanList = Schemas["ImportPlanList"];
+export type UnresolvedReference = Schemas["UnresolvedReference"];
+export type UnresolvedList = Schemas["UnresolvedList"];
+export type ImportApplyResponse = Schemas["ImportApplyResponse"];
+export type ImportStats = Schemas["ImportStats"];

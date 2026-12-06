@@ -41,6 +41,32 @@ A durable apply job can be followed with `admin jobs watch <job-id>` and cancell
 with `admin jobs cancel <job-id> --reason ... --yes` when the account holds the
 `admin_jobs` capability. Re-running apply after an interrupted batch is safe.
 
+### Legacy references and repeatable migration
+
+A document may name a Track by canonical `trackId`, by an explicit
+`--mapping LEGACY_REF=TRACK_ID`, or by `legacyRef` plus `title`, `artist` and
+`durationMs` hints. For hints, the server first reuses an explicit resolution,
+then attempts one deterministic evidence match: a unique non-retired Track with
+the same normalized title, a credited Artist with the same normalized name, and
+a media duration within two seconds. A `SearchKey` is candidate discovery, never
+identity; ambiguous or incomplete evidence stays unresolved. A successful
+evidence match is recorded so later previews reuse it.
+
+This makes migration incremental. Re-run the export and `state preview` as the
+catalog grows: facts already present are reported as `skipped`, unresolved
+references are matched again, and no local fact is deleted. The Track reference
+also carries optional `release` and `artist` hints; the plan statistics use them
+to report distinct missing Artists and Releases alongside missing Tracks.
+`melodee legacy verify` remains the read-only schema-1 check; the portable
+document workflow is the only server-backed apply path.
+
+Preview and plan detail return `stats` with total, added, already existed,
+conflicts, pending and unresolved counts, distinct missing Tracks/Artists/
+Releases, and `foundPercent`/`completedPercent`. Found means every legacy fact
+matched a canonical Track; completed means applied, already present or protected
+by a newer local fact. 100% means nothing is missing and nothing is still
+pending.
+
 ## Historical schema-1 archive
 
 ```bash

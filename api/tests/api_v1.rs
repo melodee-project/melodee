@@ -7775,6 +7775,166 @@ async fn user_state_portability_previews_applies_and_round_trips() {
 
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
+async fn user_state_import_matches_legacy_evidence_and_is_repeatable() {
+    let harness = Harness::create("portability-evidence", 2, 2).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let title = detail["title"].as_str().expect("title").to_owned();
+    let duration_ms = detail["durationMs"].as_i64().expect("duration");
+    let document = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-csharp",
+            "instance": "evidence-instance",
+            "exportedAtMillis": 1_700_000_000_000_i64
+        },
+        "favorites": [{
+            "track": {
+                "legacyRef": "legacy-evidence-1",
+                "title": title,
+                "artist": "Api Artist",
+                "durationMs": duration_ms
+            },
+            "favoritedAtMillis": 1_650_000_000_000_i64
+        }]
+    });
+    let (status, preview) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": document.clone(), "idempotencyKey": "evidence-1" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{preview}");
+    assert_eq!(
+        preview["unresolved"].as_array().expect("unresolved").len(),
+        0,
+        "{preview}"
+    );
+    assert_eq!(preview["stats"]["total"], 1);
+    assert_eq!(preview["stats"]["added"], 0);
+    assert_eq!(preview["stats"]["pending"], 1);
+    assert_eq!(preview["stats"]["unresolved"], 0);
+    assert_eq!(preview["stats"]["missingTracks"], 0);
+    assert_eq!(preview["stats"]["foundPercent"], 100.0);
+    let plan_id = preview["plan"]["id"].as_str().expect("plan").to_owned();
+    let revision = preview["plan"]["planRevision"].as_i64().expect("revision");
+    let (status, plans) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/imports",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plans}");
+    assert!(
+        plans["items"]
+            .as_array()
+            .expect("plans")
+            .iter()
+            .any(|plan| plan["id"] == plan_id),
+        "{plans}"
+    );
+    let (status, applied) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/user-state/imports/{plan_id}/apply"),
+            Some(&harness.token_a),
+            Some(json!({ "planRevision": revision, "limit": 10 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied}");
+    assert_eq!(applied["status"], "applied");
+    let (status, applied_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/user-state/imports/{plan_id}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{applied_detail}");
+    assert_eq!(applied_detail["stats"]["added"], 1);
+    assert_eq!(applied_detail["stats"]["pending"], 0);
+    assert_eq!(applied_detail["stats"]["completedPercent"], 100.0);
+    let (_, state) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}/listener-state"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(state["favorite"], true);
+
+    // Re-running resolves the same reference and sees the fact as already present.
+    let (status, replay) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": document, "idempotencyKey": "evidence-2" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{replay}");
+    assert_eq!(
+        replay["unresolved"].as_array().expect("unresolved").len(),
+        0
+    );
+    assert_eq!(replay["plan"]["itemCount"], 1);
+    assert_eq!(replay["conflicts"].as_array().expect("conflicts").len(), 0);
+
+    // Evidence that does not name the credited Artist stays unresolved instead of
+    // guessing.
+    let mut unknown = json!({
+        "schema": "melodee-user-state/1",
+        "source": {
+            "namespace": "legacy-csharp",
+            "instance": "evidence-instance",
+            "exportedAtMillis": 1_700_000_000_000_i64
+        },
+        "favorites": [{
+            "track": {
+                "legacyRef": "legacy-evidence-unknown",
+                "title": detail["title"],
+                "artist": "Not The Artist",
+                "durationMs": detail["durationMs"]
+            }
+        }]
+    });
+    unknown["favorites"][0]["track"]["title"] = detail["title"].clone();
+    let (status, unresolved) = harness
+        .json(
+            "POST",
+            "/api/v1/user-state/import/preview",
+            Some(&harness.token_a),
+            Some(json!({ "document": unknown, "idempotencyKey": "evidence-3" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{unresolved}");
+    assert_eq!(
+        unresolved["unresolved"]
+            .as_array()
+            .expect("unresolved")
+            .len(),
+        1
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn s4_vertical_proof_preserves_listener_state_across_releases_import_and_replacement() {
     use melodee_api::store::operations;
 

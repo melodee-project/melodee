@@ -17,7 +17,7 @@ const inventoryPath = path.join(root, "design/design-kit/design/screen-inventory
 const EXPECTED_SURFACE = {
   paths: 197,
   operations: 228,
-  schemas: 278,
+  schemas: 279,
   administrativeOperations: 100,
 };
 
@@ -49,6 +49,7 @@ const REQUIRED_SCHEMAS = [
   "ReportJobs",
   "ReportQuality",
   "ReportIngestion",
+  "ImportStats",
 ];
 
 const GENERATED_HEADER = `/**

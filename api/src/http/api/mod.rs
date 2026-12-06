@@ -757,7 +757,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/user-state/export", get(portability::export))
         .route(
             "/api/v1/user-state/import/preview",
-            post(portability::preview),
+            post(portability::preview).layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)),
         )
         .route("/api/v1/user-state/imports", get(portability::list_plans))
         .route(

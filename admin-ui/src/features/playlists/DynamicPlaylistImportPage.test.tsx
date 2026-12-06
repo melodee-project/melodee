@@ -361,3 +361,49 @@ describe("dynamic playlist import", () => {
     expect(screen.getByLabelText(/Destination scope/)).toHaveValue("personal");
   });
 });
+
+it("sends explicit legacy source identity for draft/C# documents and accepts .bak files", async () => {
+  const { calls } = mockApi([
+    {
+      match: (url, init) =>
+        init?.method === "POST" &&
+        url === "/api/v1/admin/dynamic-playlists/imports/preview",
+      handle: () => jsonResponse(preview()),
+    },
+  ]);
+  renderImport();
+  // The picker must allow the historical `.json.legacy-csharp.bak` backups.
+  const input = screen.getByLabelText(/Definition file/) as HTMLInputElement;
+  expect(input.accept).toContain(".bak");
+  fireEvent.change(textarea(), {
+    target: {
+      value: JSON.stringify({
+        schemaVersion: 2,
+        id: "d2d78711-bd46-46a3-8c6d-c9633ee300bc",
+        isEnabled: true,
+        name: "Your Favorite Songs",
+        comment: "Songs you have favorited (starred).",
+        isPublic: true,
+        forUserId: null,
+        entityType: "songs",
+        mqlQuery: "starred:true",
+        orderBy: "random",
+        songLimit: 100,
+      }),
+    },
+  });
+  const namespace = await screen.findByLabelText(/Legacy source namespace/);
+  expect(namespace).toHaveValue("legacy-csharp");
+  expect(screen.getByLabelText(/Legacy source instance/)).toHaveValue(
+    "admin-ui-import",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Preview plan" }));
+  await waitFor(() => expect(calls).toHaveLength(1));
+  const body = calls[0]!.body as {
+    sourceOverride?: { namespace: string; instance: string };
+  };
+  expect(body.sourceOverride).toEqual({
+    namespace: "legacy-csharp",
+    instance: "admin-ui-import",
+  });
+});

@@ -53,6 +53,16 @@ def check() -> list[str]:
     workspace = re.search(r'^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', manifest, re.MULTILINE | re.DOTALL)
     if not workspace or workspace.group(1) != api_version:
         problems.append(f"api Cargo [workspace.package] version does not match api VERSION {api_version}")
+    # The disposable dev stack pins the API image build arg separately from the
+    # component VERSION; drift here fails the compose build at image time.
+    compose_dev = (ROOT / "compose.dev.yaml").read_text(encoding="utf-8")
+    compose_version = re.search(r'VERSION:\s*"([^"]+)"', compose_dev)
+    if not compose_version or compose_version.group(1) != api_version:
+        problems.append(
+            "compose.dev.yaml api build VERSION "
+            f"{compose_version.group(1) if compose_version else 'missing'!r} "
+            f"!= api VERSION {api_version}"
+        )
     contract = json.loads((ROOT / "api/openapi/v1/openapi.json").read_text(encoding="utf-8"))
     if contract.get("info", {}).get("version") != api_version:
         problems.append(f"OpenAPI info.version {contract.get('info', {}).get('version')} != api VERSION {api_version}")

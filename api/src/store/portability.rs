@@ -23,6 +23,7 @@ use futures_util::TryStreamExt;
 use melodee_domain::ids::TrackId;
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::Timestamp;
+use melodee_domain::text::search_key;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
@@ -83,6 +84,9 @@ pub struct TrackRefDoc {
     pub title: Option<String>,
     /// Optional artist hint for review.
     pub artist: Option<String>,
+    /// Optional Release title hint for review and missing statistics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
     /// Optional duration hint in milliseconds.
     pub duration_ms: Option<u64>,
 }
@@ -325,11 +329,40 @@ pub struct PlanItem {
     pub source_ref: Option<String>,
 }
 
+/// Aggregate import statistics for one plan.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PlanStats {
+    /// Plan items.
+    pub total: i32,
+    /// Items applied.
+    pub added: i32,
+    /// Items already present or protected by a newer local fact.
+    pub already_existed: i32,
+    /// Found items kept as a local conflict.
+    pub conflicts: i32,
+    /// Items still awaiting apply.
+    pub pending: i32,
+    /// Items whose legacy reference is unresolved.
+    pub unresolved: i32,
+    /// Distinct unresolved legacy Track references.
+    pub missing_tracks: i32,
+    /// Distinct Artist hints among unresolved references.
+    pub missing_artists: i32,
+    /// Distinct Release hints among unresolved references.
+    pub missing_releases: i32,
+    /// Found fraction in basis points (`10_000` = 100%).
+    pub found_basis_points: u32,
+    /// Imported-or-already-present fraction in basis points.
+    pub completed_basis_points: u32,
+}
+
 /// Plan detail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlanDetail {
     /// Summary.
     pub plan: PlanSummary,
+    /// Aggregate statistics.
+    pub stats: PlanStats,
     /// Items page.
     pub items: Vec<PlanItem>,
     /// Cursor for the next item page.
@@ -588,10 +621,91 @@ fn track_ref_hints(reference: &TrackRefDoc) -> Option<String> {
     let hints = serde_json::json!({
         "title": reference.title,
         "artist": reference.artist,
+        "release": reference.release,
         "durationMs": reference.duration_ms,
     });
     let text = serde_json::to_string(&hints).unwrap_or_default();
     (text != "{}").then_some(text)
+}
+
+/// Resolve one legacy reference from deterministic catalog evidence.
+///
+/// A normalized search key is candidate discovery, never identity. A resolution
+/// requires exactly one non-retired Track whose normalized title equals the
+/// hint, whose credited Artist (the Track primary Artist, else the Release main
+/// Artist) has the same normalized name, and whose media duration is within two
+/// seconds. Incomplete or ambiguous evidence stays unresolved for review, and
+/// the match is recorded so a later preview reuses the same decision.
+async fn match_legacy_evidence(
+    pool: &PgPool,
+    account: Uuid,
+    source: &SourceRef,
+    legacy_ref: &str,
+    reference: &TrackRefDoc,
+) -> Result<Option<i64>, StoreError> {
+    let Some(title) = reference.title.as_deref().and_then(search_key) else {
+        return Ok(None);
+    };
+    let Some(artist) = reference.artist.as_deref().and_then(search_key) else {
+        return Ok(None);
+    };
+    let Some(duration_ms) = reference
+        .duration_ms
+        .and_then(|value| i64::try_from(value).ok())
+    else {
+        return Ok(None);
+    };
+    let candidates: Vec<(i64,)> = sqlx::query_as(
+        "SELECT t.id FROM track t \
+         WHERE t.title_key = $1 AND t.retired_at IS NULL \
+           AND EXISTS (SELECT 1 FROM media_asset ma WHERE ma.track_id = t.id \
+                       AND ma.duration_ms IS NOT NULL \
+                       AND abs(ma.duration_ms - $2) <= 2000) \
+           AND (EXISTS (SELECT 1 FROM track_artist_credit tac \
+                        JOIN artist a ON a.id = tac.artist_id \
+                        WHERE tac.track_id = t.id AND tac.role = 'primary_artist' \
+                          AND a.name_key = $3) \
+                OR (NOT EXISTS (SELECT 1 FROM track_artist_credit tac \
+                                WHERE tac.track_id = t.id AND tac.role = 'primary_artist') \
+                    AND EXISTS (SELECT 1 FROM release_membership rm \
+                                JOIN release r ON r.id = rm.release_id \
+                                JOIN artist a ON a.id = r.main_artist_id \
+                                WHERE rm.track_id = t.id AND a.name_key = $3))) \
+         LIMIT 2",
+    )
+    .bind(title.as_str())
+    .bind(duration_ms)
+    .bind(artist.as_str())
+    .fetch_all(pool)
+    .await?;
+    let [(track,)] = candidates.as_slice() else {
+        return Ok(None);
+    };
+    // The legacy reference table bounds its own column; a longer reference is
+    // still resolvable for this plan, it just cannot be persisted for reuse.
+    if legacy_ref.chars().count() <= 300 {
+        let target = account_key(pool, account).await?;
+        sqlx::query(
+            "INSERT INTO user_state_unresolved \
+             (public_id, account_id, source_namespace, source_instance, legacy_ref, hints, \
+              resolved_track_id, resolved_at) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, now()) \
+             ON CONFLICT (account_id, source_namespace, source_instance, legacy_ref) \
+             DO UPDATE SET resolved_track_id = EXCLUDED.resolved_track_id, \
+                           resolved_at = EXCLUDED.resolved_at, \
+                           hints = COALESCE(EXCLUDED.hints, user_state_unresolved.hints)",
+        )
+        .bind(PublicId::<kind::Operation>::generate().as_uuid())
+        .bind(target)
+        .bind(&source.namespace)
+        .bind(&source.instance)
+        .bind(legacy_ref)
+        .bind(track_ref_hints(reference).as_deref())
+        .bind(track)
+        .execute(pool)
+        .await?;
+    }
+    Ok(Some(*track))
 }
 
 fn document_digest(
@@ -657,6 +771,10 @@ async fn resolve_track(
                 Some(track) => Ok(track.raw()),
                 None => Err(Some(legacy.clone())),
             });
+        }
+        if let Some(track) = match_legacy_evidence(pool, account, source, legacy, reference).await?
+        {
+            return Ok(Ok(track));
         }
         return Ok(Err(Some(legacy.clone())));
     }
@@ -875,7 +993,7 @@ pub async fn preview(
                 unresolved.push((legacy.unwrap_or_default(), track_ref_hints(&event.track)));
                 pending.push(PendingItem {
                     kind: "history_event",
-                    source_ref: Some(event.id.clone()),
+                    source_ref: track_ref_label(&event.track),
                     decision: "unresolved",
                     target_track: None,
                     detail: Some("legacy reference needs review".to_owned()),
@@ -1119,19 +1237,83 @@ pub async fn plan_by_public(
 pub async fn list_plans(
     pool: &PgPool,
     account: Uuid,
+    include_all: bool,
     limit: u32,
 ) -> Result<Vec<PlanSummary>, StoreError> {
     let rows: Vec<RawPlan> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{PLAN_SELECT} WHERE a.public_id = $1 ORDER BY p.id DESC LIMIT $2"
+        "{PLAN_SELECT} WHERE ($2 OR a.public_id = $1) ORDER BY p.id DESC LIMIT $3"
     )))
     .bind(account)
+    .bind(include_all)
     .bind(i64::from(limit))
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(plan_from).collect())
 }
 
-/// Plan detail with a bounded item page.
+fn basis_points(part: i32, total: i32) -> u32 {
+    if total <= 0 {
+        return 10_000;
+    }
+    let scaled = (i64::from(part.max(0)) * 10_000) / i64::from(total);
+    u32::try_from(scaled.clamp(0, 10_000)).unwrap_or(0)
+}
+
+/// Aggregate one plan's decisions plus the distinct unresolved Track, Artist and
+/// Release hints. Counts come from the plan items, never from the whole account,
+/// so a later plan cannot inflate an earlier report.
+async fn plan_stats(pool: &PgPool, plan_id: i64) -> Result<PlanStats, StoreError> {
+    let decisions: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT decision, count(*) FROM user_state_import_item WHERE plan_id = $1 \
+         GROUP BY decision",
+    )
+    .bind(plan_id)
+    .fetch_all(pool)
+    .await?;
+    let mut stats = PlanStats::default();
+    for (decision, count) in decisions {
+        let count = i32::try_from(count).unwrap_or(i32::MAX);
+        stats.total = stats.total.saturating_add(count);
+        match decision.as_str() {
+            "applied" => stats.added = stats.added.saturating_add(count),
+            "skipped" | "skip_newer" => {
+                stats.already_existed = stats.already_existed.saturating_add(count);
+            }
+            "conflict" => stats.conflicts = stats.conflicts.saturating_add(count),
+            "apply" => stats.pending = stats.pending.saturating_add(count),
+            "unresolved" => stats.unresolved = stats.unresolved.saturating_add(count),
+            _ => {}
+        }
+    }
+    let missing: (i64, i64, i64) = sqlx::query_as(
+        "SELECT count(DISTINCT u.legacy_ref), \
+                count(DISTINCT NULLIF(u.hints::jsonb->>'artist', '')), \
+                count(DISTINCT NULLIF(u.hints::jsonb->>'release', '')) \
+         FROM user_state_import_item i \
+         JOIN user_state_import p ON p.id = i.plan_id \
+         JOIN user_state_unresolved u ON u.account_id = p.account_id \
+           AND u.source_namespace = p.source_namespace \
+           AND u.source_instance = p.source_instance \
+           AND u.legacy_ref = i.source_ref \
+         WHERE i.plan_id = $1 AND i.decision = 'unresolved'",
+    )
+    .bind(plan_id)
+    .fetch_one(pool)
+    .await?;
+    stats.missing_tracks = i32::try_from(missing.0).unwrap_or(i32::MAX);
+    stats.missing_artists = i32::try_from(missing.1).unwrap_or(i32::MAX);
+    stats.missing_releases = i32::try_from(missing.2).unwrap_or(i32::MAX);
+    let found = stats.total.saturating_sub(stats.unresolved);
+    let satisfied = stats
+        .added
+        .saturating_add(stats.already_existed)
+        .saturating_add(stats.conflicts);
+    stats.found_basis_points = basis_points(found, stats.total);
+    stats.completed_basis_points = basis_points(satisfied, stats.total);
+    Ok(stats)
+}
+
+/// Plan detail with a bounded item page and aggregate statistics.
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
@@ -1174,8 +1356,10 @@ pub async fn plan_detail(
     } else {
         None
     };
+    let stats = plan_stats(pool, plan_id.0).await?;
     Ok(Some(PlanDetail {
         plan: summary,
+        stats,
         items,
         next_ordinal,
     }))

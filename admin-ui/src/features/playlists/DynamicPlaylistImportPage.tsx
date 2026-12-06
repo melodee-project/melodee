@@ -77,6 +77,8 @@ export function DynamicPlaylistImportPage() {
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   const [mode, setMode] = useState<DefinitionImportMode>("create");
+  const [sourceNamespace, setSourceNamespace] = useState("legacy-csharp");
+  const [sourceInstance, setSourceInstance] = useState("admin-ui-import");
   const [preview, setPreview] = useState<DefinitionImportPreview | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<ApiError | null>(null);
@@ -95,6 +97,16 @@ export function DynamicPlaylistImportPage() {
   const document = parsed.ok ? parsed.document : null;
   const snapshot = document ? detectSnapshot(document) : null;
   const byteCount = utf8ByteLength(text);
+  // A native document carries its own source. Legacy C# configuration and the
+  // draft wrapper omit it, so the operator must name the historical source
+  // namespace/instance explicitly; the server never infers ownership from it.
+  const isLegacyDocument = Boolean(document) && !readString(document, "schema");
+  const sourceOverrideInvalid =
+    isLegacyDocument &&
+    (sourceNamespace.trim().length === 0 ||
+      sourceNamespace.trim().length > 200 ||
+      sourceInstance.trim().length === 0 ||
+      sourceInstance.trim().length > 200);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 10_000);
@@ -164,6 +176,14 @@ export function DynamicPlaylistImportPage() {
       const body: Parameters<typeof previewDynamicPlaylistImport>[0] = {
         document: parsed.document,
         mode,
+        ...(isLegacyDocument
+          ? {
+              sourceOverride: {
+                namespace: sourceNamespace.trim(),
+                instance: sourceInstance.trim(),
+              },
+            }
+          : {}),
         ...(mode === "replace" && replaceTarget
           ? {
               targetPlaylistId: replaceTarget.id,
@@ -289,14 +309,55 @@ export function DynamicPlaylistImportPage() {
               <input
                 id="import-file"
                 type="file"
-                accept=".json,application/json"
+                accept=".json,.bak,application/json"
                 onChange={(event) => void onFile(event.currentTarget.files?.[0])}
               />
               <small>
-                Maximum 256 KiB. The file extension is assistance only; the server
-                validates the contents. {fileName ? `Selected: ${fileName}.` : ""}
+                Maximum 256 KiB. Native `melodee-dynamic-playlist/1`, draft-wrapper and
+                legacy C# JSON are accepted, including `.json.legacy-csharp.bak`
+                backups; the server validates contents.
+                {fileName ? ` Selected: ${fileName}.` : ""}
               </small>
             </div>
+
+            {isLegacyDocument ? (
+              <div className="form-grid">
+                <div className="field">
+                  <label htmlFor="import-source-namespace">
+                    Legacy source namespace
+                  </label>
+                  <input
+                    id="import-source-namespace"
+                    value={sourceNamespace}
+                    maxLength={200}
+                    onChange={(event) => {
+                      setSourceNamespace(event.currentTarget.value);
+                      invalidatePlan();
+                    }}
+                    aria-invalid={sourceNamespace.trim().length === 0 || undefined}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="import-source-instance">Legacy source instance</label>
+                  <input
+                    id="import-source-instance"
+                    value={sourceInstance}
+                    maxLength={200}
+                    onChange={(event) => {
+                      setSourceInstance(event.currentTarget.value);
+                      invalidatePlan();
+                    }}
+                    aria-invalid={sourceInstance.trim().length === 0 || undefined}
+                  />
+                </div>
+                <small>
+                  Legacy C# files and draft wrappers omit source identity. Name the
+                  historical namespace and installation instance so repeated imports
+                  reconcile to the same definition. This never grants ownership,
+                  management scope or consent.
+                </small>
+              </div>
+            ) : null}
 
             <div className="field">
               <label htmlFor="import-paste">Or paste UTF-8 JSON</label>
@@ -385,6 +446,7 @@ export function DynamicPlaylistImportPage() {
                 disabled={
                   !parsed.ok ||
                   Boolean(snapshot?.isSnapshot) ||
+                  sourceOverrideInvalid ||
                   (mode === "replace" && !replaceTarget)
                 }
                 onClick={() => void requestPreview()}
@@ -401,6 +463,14 @@ export function DynamicPlaylistImportPage() {
               ) : null}
             </div>
 
+            {sourceOverrideInvalid ? (
+              <Notice tone="danger" title="Legacy source identity required">
+                <p>
+                  Enter a namespace and instance of 1–200 characters before previewing
+                  this legacy document.
+                </p>
+              </Notice>
+            ) : null}
             {previewError ? <MutationError error={previewError} /> : null}
             {applyError ? <MutationError error={applyError} /> : null}
 

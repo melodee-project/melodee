@@ -22,8 +22,8 @@ use super::{ApiError, Authenticated, MAX_PAGE_SIZE, path_id, system_now_ms};
 use crate::http::AppState;
 use crate::store::operations;
 use crate::store::portability::{
-    self, ApplyOutcome, LegacyMapping, PlanDetail, PlanItem, PlanSummary, PreviewOutcome,
-    UserStateDocument,
+    self, ApplyOutcome, LegacyMapping, PlanDetail, PlanItem, PlanStats, PlanSummary,
+    PreviewOutcome, UserStateDocument,
 };
 
 /// Preview request.
@@ -130,14 +130,62 @@ impl From<PlanItem> for ItemDto {
     }
 }
 
+/// Aggregate import statistics.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportStatsDto {
+    /// Plan items.
+    pub total: i32,
+    /// Items applied.
+    pub added: i32,
+    /// Items already present or protected by a newer local fact.
+    pub already_existed: i32,
+    /// Found items kept as a local conflict.
+    pub conflicts: i32,
+    /// Items still awaiting apply.
+    pub pending: i32,
+    /// Items whose legacy reference is unresolved.
+    pub unresolved: i32,
+    /// Distinct unresolved legacy Track references.
+    pub missing_tracks: i32,
+    /// Distinct Artist hints among unresolved references.
+    pub missing_artists: i32,
+    /// Distinct Release hints among unresolved references.
+    pub missing_releases: i32,
+    /// Found fraction, 0–100.
+    pub found_percent: f64,
+    /// Imported-or-already-present fraction, 0–100.
+    pub completed_percent: f64,
+}
+
+impl From<PlanStats> for ImportStatsDto {
+    fn from(stats: PlanStats) -> Self {
+        Self {
+            total: stats.total,
+            added: stats.added,
+            already_existed: stats.already_existed,
+            conflicts: stats.conflicts,
+            pending: stats.pending,
+            unresolved: stats.unresolved,
+            missing_tracks: stats.missing_tracks,
+            missing_artists: stats.missing_artists,
+            missing_releases: stats.missing_releases,
+            found_percent: f64::from(stats.found_basis_points) / 100.0,
+            completed_percent: f64::from(stats.completed_basis_points) / 100.0,
+        }
+    }
+}
+
 /// Preview response.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewResponse {
     /// Plan.
     pub plan: PlanDto,
     /// Whether an identical request was replayed.
     pub replayed: bool,
+    /// Aggregate statistics.
+    pub stats: ImportStatsDto,
     /// Conflicts discovered during preview.
     pub conflicts: Vec<ItemDto>,
     /// Unresolved references discovered during preview.
@@ -145,11 +193,13 @@ pub struct PreviewResponse {
 }
 
 /// Plan detail response.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanDetailResponse {
     /// Plan.
     pub plan: PlanDto,
+    /// Aggregate statistics.
+    pub stats: ImportStatsDto,
     /// Items.
     pub items: Vec<ItemDto>,
     /// Next item cursor.
@@ -438,6 +488,7 @@ pub async fn preview(
         Json(PreviewResponse {
             plan: PlanDto::from(outcome.plan),
             replayed: outcome.replayed,
+            stats: ImportStatsDto::from(detail.stats),
             conflicts,
             unresolved,
         }),
@@ -452,9 +503,14 @@ pub async fn list_plans(
 ) -> Result<Json<PlanListResponse>, ApiError> {
     let api = api(&state)?;
     let limit = page_limit(query.limit, 25)?;
+    let include_all =
+        operations::has_capability(api.pool(), authenticated.account_key, "admin_accounts")
+            .await
+            .map_err(ApiError::from_store)?;
     let plans = portability::list_plans(
         api.pool(),
         authenticated.account.public_id().as_uuid(),
+        include_all,
         limit,
     )
     .await
@@ -481,6 +537,7 @@ pub async fn plan_detail(
             .ok_or_else(|| ApiError::not_found("user-state import plan"))?;
     Ok(Json(PlanDetailResponse {
         plan: PlanDto::from(detail.plan),
+        stats: ImportStatsDto::from(detail.stats),
         items: detail.items.into_iter().map(ItemDto::from).collect(),
         next_cursor: detail.next_ordinal,
     }))

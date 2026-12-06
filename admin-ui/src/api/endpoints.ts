@@ -42,6 +42,11 @@ import type {
   CorrectionDocument,
   CorrectionImportReport,
   GenreRegistry,
+  ImportApplyResponse,
+  ImportPlan,
+  ImportPlanDetail,
+  ImportPlanList,
+  ImportPreviewResponse,
   InboundEntry,
   InboxNotification,
   JobControl,
@@ -93,6 +98,8 @@ import type {
   StorageVolume,
   TrackDetail,
   TrackLocks,
+  UnresolvedList,
+  UserStateDocument,
   DynamicPlaylistDefinition,
   DynamicPlaylistPage,
   DynamicPlaylistCreate,
@@ -918,6 +925,57 @@ export const reconcileLegacy = (
 ): Promise<ReconcileReport> =>
   postJson("adminLegacyReconcile", "/api/v1/admin/legacy/reconcile", document);
 
+// ---------------------------------------------------------------------------
+// Legacy listener-state import (melodee-user-state/1)
+// ---------------------------------------------------------------------------
+
+export const previewUserStateImport = (
+  document: UserStateDocument,
+  targetAccountId: string,
+  idempotencyKey: string,
+): Promise<ImportPreviewResponse> =>
+  postJson("previewUserStateImport", "/api/v1/user-state/import/preview", {
+    document,
+    targetAccountId,
+    idempotencyKey,
+  });
+
+export const listUserStateImports = (
+  limit: number,
+  signal?: AbortSignal,
+): Promise<ImportPlanList> =>
+  getJson(
+    "listUserStateImports",
+    `/api/v1/user-state/imports${query({ limit })}`,
+    signal,
+  );
+
+export const getUserStateImport = (
+  planId: string,
+  signal?: AbortSignal,
+): Promise<ImportPlanDetail> =>
+  getJson("getUserStateImport", `/api/v1/user-state/imports/${enc(planId)}`, signal);
+
+export const applyUserStateImport = (
+  planId: string,
+  planRevision: number,
+  limit: number,
+): Promise<ImportApplyResponse> =>
+  postJson("applyUserStateImport", `/api/v1/user-state/imports/${enc(planId)}/apply`, {
+    planRevision,
+    limit,
+  });
+
+export const listUserStateUnresolved = (
+  limit: number,
+  signal?: AbortSignal,
+): Promise<UnresolvedList> =>
+  getJson(
+    "listUserStateUnresolved",
+    `/api/v1/user-state/unresolved${query({ limit })}`,
+    signal,
+  );
+
 export type {
   AccountCapability,
   AccountSession,
@@ -938,6 +996,11 @@ export type {
   CorrectionDocument,
   CorrectionImportReport,
   GenreRegistry,
+  ImportApplyResponse,
+  ImportPlan,
+  ImportPlanDetail,
+  ImportPlanList,
+  ImportPreviewResponse,
   InboundEntry,
   InboxNotification,
   JobControl,
@@ -988,6 +1051,8 @@ export type {
   StorageVolume,
   TrackDetail,
   TrackLocks,
+  UnresolvedList,
+  UserStateDocument,
 };
 
 // ---------------------------------------------------------------------------

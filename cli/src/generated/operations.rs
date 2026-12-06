@@ -21,7 +21,7 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.2.0";
 pub const CONTRACT_SHA256: &str =
-    "67d6fd61f52de55e9f3341870db01c2016c87ad308ababbac981fd127d8af7af";
+    "1de31b07f497845d1b6c12c062c11a1e88c59c8102e2ad2527a7c473a3bc0406";
 pub const OPERATION_COUNT: usize = 228;
 
 /// Published automation/device scope vocabulary.

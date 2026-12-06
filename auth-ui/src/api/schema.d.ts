@@ -4902,6 +4902,7 @@ export interface components {
             legacyRef?: string | null;
             title?: string | null;
             artist?: string | null;
+            release?: string | null;
             durationMs?: number | null;
         };
         PortableFavorite: {
@@ -5032,14 +5033,29 @@ export interface components {
             targetAccountId?: string | null;
             idempotencyKey?: string | null;
         };
+        ImportStats: {
+            total: number;
+            added: number;
+            alreadyExisted: number;
+            conflicts: number;
+            pending: number;
+            unresolved: number;
+            missingTracks: number;
+            missingArtists: number;
+            missingReleases: number;
+            foundPercent: number;
+            completedPercent: number;
+        };
         ImportPreviewResponse: {
             plan: components["schemas"]["ImportPlan"];
             replayed: boolean;
+            stats: components["schemas"]["ImportStats"];
             conflicts: components["schemas"]["ImportPlanItem"][];
             unresolved: components["schemas"]["ImportPlanItem"][];
         };
         ImportPlanDetail: {
             plan: components["schemas"]["ImportPlan"];
+            stats: components["schemas"]["ImportStats"];
             items: components["schemas"]["ImportPlanItem"][];
             nextCursor?: number | null;
         };

@@ -137,3 +137,43 @@ test("catalog dynamic playlist create, preview, activate and distinct exports ar
   expect([204, 409]).toContain(retired.status());
   expect(errors).toEqual([]);
 });
+
+test("legacy draft JSON imports with explicit source identity", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/admin/library/playlists/import?scope=catalog", {
+    waitUntil: "domcontentloaded",
+  });
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Import definition JSON" }),
+  ).toBeVisible();
+  const draft = JSON.stringify({
+    schemaVersion: 2,
+    id: "d2d78711-bd46-46a3-8c6d-c9633ee300bc",
+    isEnabled: true,
+    name: "Integration Draft Favorites",
+    comment: "Songs you have favorited (starred).",
+    isPublic: true,
+    forUserId: null,
+    entityType: "songs",
+    mqlQuery: "starred:true",
+    orderBy: "random",
+    songLimit: 100,
+  });
+  await page.setInputFiles("#import-file", {
+    name: "users-starred-songs.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(draft, "utf8"),
+  });
+  await expect(page.getByLabel(/Legacy source namespace/)).toHaveValue("legacy-csharp");
+  await page.getByLabel(/Legacy source instance/).fill("e2e-dynamic-import");
+  await page.getByRole("button", { name: "Preview plan" }).click();
+  await expect(page.getByText("preference.favorite = true")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByRole("button", { name: "Apply reviewed plan" }).click();
+  await expect(page).toHaveURL(/\/admin\/library\/playlists\/[0-9a-f-]{36}$/, {
+    timeout: 20_000,
+  });
+  await expect(page.getByText("Integration Draft Favorites").first()).toBeVisible();
+  await expect(page.getByText("Active").first()).toBeVisible();
+});

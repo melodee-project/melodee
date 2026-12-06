@@ -238,6 +238,10 @@ const LegacyReconcilePage = lazyPage(
   () => import("../features/legacy/LegacyReconcilePage"),
   "LegacyReconcilePage",
 );
+const UserStateImportPage = lazyPage(
+  () => import("../features/legacy/UserStateImportPage"),
+  "UserStateImportPage",
+);
 const SystemStatusPage = lazyPage(
   () => import("../features/system/SystemStatusPage"),
   "SystemStatusPage",
@@ -328,6 +332,7 @@ export const router = createBrowserRouter(
         { path: "settings/notifications", element: <NotificationPreferencesPage /> },
         { path: "system/legacy", element: <LegacyPage /> },
         { path: "system/legacy/reconcile", element: <LegacyReconcilePage /> },
+        { path: "system/legacy/user-state", element: <UserStateImportPage /> },
         { path: "system/status", element: <SystemStatusPage /> },
         { path: "settings/appearance", element: <AppearancePage /> },
         { path: "*", element: <NotFoundPage /> },
