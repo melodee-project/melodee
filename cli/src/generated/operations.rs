@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.3.0";
 pub const CONTRACT_SHA256: &str =
-    "b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e";
-pub const OPERATION_COUNT: usize = 257;
+    "1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3";
+pub const OPERATION_COUNT: usize = 258;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -3375,6 +3375,20 @@ pub const OPERATIONS: &[Operation] = &[
             "sort",
             "direction",
         ],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("PageTrack"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "randomTracks",
+        method: "GET",
+        path: "/api/v1/tracks/random",
+        tag: "catalog",
+        scope: Some("listener.read"),
+        path_params: &[],
+        query_params: &["limit", "genre", "fromYear", "toYear", "excludeDisliked"],
         request_schema: None,
         request_content: &[],
         response_schema: Some("PageTrack"),

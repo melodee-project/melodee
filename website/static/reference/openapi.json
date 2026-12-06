@@ -4,7 +4,7 @@
     "title": "Melodee Native API",
     "version": "1.3.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API 1.3.0. Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The URL major remains /api/v1. Not published and not production-qualified.",
+    "description": "Melodee native API 1.3.0. Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The additive GET /api/v1/tracks/random operation returns a bounded random selection of Tracks eligible under the same automatic-playback policy. The URL major remains /api/v1. Not published and not production-qualified.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -9916,6 +9916,122 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/tracks/random": {
+      "get": {
+        "operationId": "randomTracks",
+        "summary": "Random eligible Tracks",
+        "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, and no caller dislike when excludeDisliked is true. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "description": "Maximum number of Tracks to return."
+          },
+          {
+            "name": "genre",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "description": "Canonical genre name; exact match."
+          },
+          {
+            "name": "fromYear",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1877,
+              "maximum": 2200
+            },
+            "description": "Earliest Release original year (inclusive)."
+          },
+          {
+            "name": "toYear",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1877,
+              "maximum": 2200
+            },
+            "description": "Latest Release original year (inclusive)."
+          },
+          {
+            "name": "excludeDisliked",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            },
+            "description": "Exclude Tracks the caller dislikes (default true)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Random selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageTrack"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tracks/{track_id}": {
@@ -27423,6 +27539,6 @@
     "releaseBaseline": false,
     "previousArtifactVersion": "1.2.0",
     "previousArtifactSha256": "3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9",
-    "note": "Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state from the same account-scoped tables as the listener-state routes. URL major remains /api/v1. Not published and not production-qualified."
+    "note": "Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state from the same account-scoped tables as the listener-state routes. GET /api/v1/tracks/random adds an explicit bounded random selection over the same eligibility policy. URL major remains /api/v1. Not published and not production-qualified."
   }
 }

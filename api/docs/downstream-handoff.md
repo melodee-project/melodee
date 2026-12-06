@@ -4,9 +4,9 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.3.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e
-- **Artifact bytes:** 672,767
-- **Surface:** 212 paths / 257 operations / 100 administrative operations /
+- **SHA-256:** 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3
+- **Artifact bytes:** 676,521
+- **Surface:** 213 paths / 258 operations / 100 administrative operations /
   304 schemas
 - **Source development revision:** `ebd40f48a284b895bae50736f33678ecd3b1ff4a`
 - **Status:** additive catalog-detail listener-state feature candidate — **not
@@ -20,6 +20,14 @@ unauthenticated` and never see listener state. The property is additive and
 optional in the schema for strict consumers, while the current server always
 emits it on an authenticated detail response. Clients that ignore unknown
 response fields need no code change.
+
+The current candidate also adds `randomTracks`
+(`GET /api/v1/tracks/random?limit=50`), which returns up to 100 distinct Tracks in
+uniformly random order from the caller's automatic-playback eligibility set. It
+accepts optional canonical `genre`, inclusive `fromYear`/`toYear` and
+`excludeDisliked` (default true) filters, is authorized exactly like
+`autoplayCandidates` (`listener.read` for automation credentials), sets
+`Cache-Control: no-store`, and returns `PageTrack` without `nextCursor`.
 
 The remainder of this document preserves the 1.0.0/1.1.0 handoff and adoption
 guidance; version-specific claims below are historical unless they refer to the
@@ -86,7 +94,7 @@ development-era pin from the release baseline.
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.3.0` |
 | URL major | `1` |
-| SHA-256 | b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e |
+| SHA-256 | 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 |
 | Previous candidate version | `1.2.0` |
 | Previous candidate SHA-256 | `3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9` |
 | Previous development version | `1.8.0` |
@@ -277,7 +285,7 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e and its
+   1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 and its
    `info.version` is `1.3.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
@@ -332,7 +340,7 @@ Before declaring the integration complete:
 
 ## 10. Dynamic playlist consumer handoff (contract `1.3.0` candidate)
 
-Authoritative artifact SHA-256: `b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e`.
+Authoritative artifact SHA-256: `1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3`.
 
 Android/MeloAmp are independent repositories and were not modified. A client that
 adopts the dynamic playlist feature must:

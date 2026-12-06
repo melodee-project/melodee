@@ -82,6 +82,10 @@ def scope_for(path: str, method: str):
         return "listener.read" if method == "GET" else (
             "listener.write" if method == "PUT" else None
         )
+    if path == "/api/v1/tracks/random":
+        # Random eligible Tracks share the autoplay/listener policy, not the
+        # generic catalog read scope.
+        return "listener.read" if method == "GET" else None
     # Listener-owned state uses the dedicated listener scopes so a device
     # credential never needs an administrative scope for its own playlists,
     # history, notifications, shares or user-state import/export.

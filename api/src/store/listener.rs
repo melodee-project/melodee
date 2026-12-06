@@ -49,6 +49,21 @@ impl Default for ListenerPreference {
     }
 }
 
+/// Bounded filters for a random eligible-Track selection.
+#[derive(Debug, Clone, Copy)]
+pub struct RandomTrackFilter<'a> {
+    /// Maximum number of Track public ids to return.
+    pub limit: u32,
+    /// Canonical genre name (exact, case-insensitive match).
+    pub genre: Option<&'a str>,
+    /// Earliest Release original year (inclusive).
+    pub from_year: Option<i16>,
+    /// Latest Release original year (inclusive).
+    pub to_year: Option<i16>,
+    /// Exclude Tracks the caller dislikes.
+    pub exclude_disliked: bool,
+}
+
 /// Resolve an account public id to its database key.
 async fn account_key(pool: &PgPool, account: Uuid) -> Result<i64, StoreError> {
     let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM account WHERE public_id = $1")
@@ -537,6 +552,144 @@ pub async fn autoplay_candidates(
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
+/// Track eligibility for the explicit random selection. It mirrors the
+/// automatic-playback policy; the caller's persisted genre exclusions are reused
+/// directly and are never re-derived from a request or a second setting.
+const RANDOM_TRACK_ELIGIBLE: &str = "\
+    t.retired_at IS NULL \
+    AND t.preferred_asset_id IS NOT NULL \
+    AND EXISTS (SELECT 1 FROM asset_location l \
+                JOIN media_asset m ON m.id = t.preferred_asset_id \
+                WHERE l.asset_id = t.preferred_asset_id \
+                  AND l.state IN ('published', 'verified') \
+                  AND m.lifecycle_state = 'available') \
+    AND ($5::boolean = FALSE OR NOT EXISTS ( \
+          SELECT 1 FROM track_dislike d \
+          WHERE d.account_id = $1 AND d.track_id = t.id)) \
+    AND NOT EXISTS ( \
+          SELECT 1 FROM track_genre tg \
+          JOIN account_genre_exclusion e ON e.genre_id = tg.genre_id \
+          WHERE e.account_id = $1 AND tg.track_id = t.id) \
+    AND ($2::bigint IS NULL OR EXISTS ( \
+          SELECT 1 FROM track_genre tg2 \
+          WHERE tg2.track_id = t.id AND tg2.genre_id = $2)) \
+    AND (($3::smallint IS NULL AND $4::smallint IS NULL) OR EXISTS ( \
+          SELECT 1 FROM release_membership m2 \
+          JOIN release r2 ON r2.id = m2.release_id \
+          WHERE m2.track_id = t.id AND r2.retired_at IS NULL \
+            AND ($3::smallint IS NULL OR r2.original_year >= $3) \
+            AND ($4::smallint IS NULL OR r2.original_year <= $4)))";
+
+/// Bounded sampling limits for the explicit random selection.
+const RANDOM_TRACK_MAX_ATTEMPTS: usize = 4;
+const RANDOM_TRACK_SAMPLE_MIN: i64 = 64;
+const RANDOM_TRACK_SAMPLE_MAX: i64 = 512;
+
+/// Random eligible Track public ids for an account.
+///
+/// The selection samples candidate ids uniformly from the Track primary-key
+/// range instead of sorting the catalog with `ORDER BY random()`. Each attempt
+/// looks up at most `8 * remaining` (capped at 512) sampled ids through the
+/// primary-key index and applies the eligibility policy to that bounded set.
+/// Sampling stops after at most four attempts, so the work per request is
+/// bounded even when a filter is selective; `{ "items": [] }` is a valid result
+/// when too few eligible rows are sampled. A final bounded reorder randomizes
+/// both the returned subset and its order.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an unknown canonical genre and
+/// [`StoreError`] for database failure.
+pub async fn random_tracks(
+    pool: &PgPool,
+    account: Uuid,
+    filter: &RandomTrackFilter<'_>,
+) -> Result<Vec<Uuid>, StoreError> {
+    if filter.limit == 0 {
+        return Ok(Vec::new());
+    }
+    let limit = i64::from(filter.limit);
+    let account_key = account_key(pool, account).await?;
+    let genre_id = match filter.genre {
+        None => None,
+        Some(name) => {
+            let key = crate::genres::normalize_key(name);
+            let row: Option<(i64,)> = sqlx::query_as("SELECT id FROM genre WHERE name_key = $1")
+                .bind(&key)
+                .fetch_optional(pool)
+                .await?;
+            Some(
+                row.ok_or_else(|| {
+                    StoreError::InvalidInput(format!("unknown canonical genre {name:?}"))
+                })?
+                .0,
+            )
+        }
+    };
+    let (low, high): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(min(id), 0)::bigint, COALESCE(max(id), 0)::bigint FROM track",
+    )
+    .fetch_one(pool)
+    .await?;
+    if high < low || high <= 0 {
+        return Ok(Vec::new());
+    }
+    let sample_sql = format!(
+        "WITH picks AS ( \
+           SELECT DISTINCT \
+             ($6::bigint + floor(random() * (($7::bigint - $6::bigint) + 1)))::bigint AS id \
+           FROM generate_series(1, $8::int) \
+         ) \
+         SELECT t.public_id FROM picks p JOIN track t ON t.id = p.id \
+         WHERE {RANDOM_TRACK_ELIGIBLE} \
+         ORDER BY random() LIMIT $9::bigint"
+    );
+    let mut selected: Vec<Uuid> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..RANDOM_TRACK_MAX_ATTEMPTS {
+        let remaining = limit - i64::try_from(selected.len()).unwrap_or(limit);
+        if remaining <= 0 {
+            break;
+        }
+        let sample = remaining
+            .saturating_mul(8)
+            .clamp(RANDOM_TRACK_SAMPLE_MIN, RANDOM_TRACK_SAMPLE_MAX);
+        let rows: Vec<(Uuid,)> = sqlx::query_as(sqlx::AssertSqlSafe(sample_sql.clone()))
+            .bind(account_key)
+            .bind(genre_id)
+            .bind(filter.from_year)
+            .bind(filter.to_year)
+            .bind(filter.exclude_disliked)
+            .bind(low)
+            .bind(high)
+            .bind(i32::try_from(sample).unwrap_or(i32::MAX))
+            .bind(remaining)
+            .fetch_all(pool)
+            .await?;
+        for (public_id,) in rows {
+            if seen.insert(public_id) {
+                selected.push(public_id);
+                if i64::try_from(selected.len()).unwrap_or(i64::MAX) >= limit {
+                    break;
+                }
+            }
+        }
+    }
+    if selected.len() <= 1 {
+        return Ok(selected);
+    }
+    // The candidate set is bounded; reordering it randomizes both the chosen
+    // subset and the order included in the response.
+    let ordered: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT t.public_id FROM track t \
+         WHERE t.public_id = ANY($1) ORDER BY random() LIMIT $2::bigint",
+    )
+    .bind(selected.as_slice())
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(ordered.into_iter().map(|(id,)| id).collect())
 }
 
 /// Set or replace an Artist rating (1–5), idempotent per account/Artist.

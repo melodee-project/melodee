@@ -498,6 +498,14 @@ async fn unauthenticated_and_invalid_tokens_are_rejected_with_correlation_ids() 
     assert_eq!(error["error"]["code"], "unauthenticated");
     assert!(headers.contains_key("x-request-id"));
 
+    let (status, headers, bytes) = harness
+        .call("GET", "/api/v1/tracks/random", None, None, &[])
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let error: Value = serde_json::from_slice(&bytes).expect("error json");
+    assert_eq!(error["error"]["code"], "unauthenticated");
+    assert!(headers.contains_key("x-request-id"));
+
     let (status, _, _) = harness
         .call("GET", "/api/v1/tracks", Some("not-a-token"), None, &[])
         .await;
@@ -2416,6 +2424,7 @@ async fn automation_scopes_reach_jobs_collection_and_listener_state() {
         ),
         ("GET", "/api/v1/genres".to_owned(), None),
         ("GET", "/api/v1/playback/autoplay".to_owned(), None),
+        ("GET", "/api/v1/tracks/random".to_owned(), None),
         (
             "GET",
             "/api/v1/stats/listening?fromMillis=1767225600000&toMillis=1769904000000".to_owned(),
@@ -2528,6 +2537,14 @@ async fn automation_scopes_reach_jobs_collection_and_listener_state() {
         status,
         StatusCode::FORBIDDEN,
         "catalog.read cannot read another listener surface"
+    );
+    let (status, _) = harness
+        .json("GET", "/api/v1/tracks/random", Some(&catalog_token), None)
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "random Tracks share the autoplay listener.read requirement"
     );
     harness.cleanup().await;
 }
@@ -16729,5 +16746,393 @@ async fn dynamic_playlist_definition_evaluation_and_export_http_contract() {
         )
         .await;
     assert_eq!(status, StatusCode::CONFLICT);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one fixture exercises ordering, validation, policy and sampling
+async fn random_tracks_returns_bounded_distinct_playable_eligible_tracks() {
+    use std::collections::HashSet;
+
+    use melodee_api::store::listener::{self as listener_store, ListenerPreference};
+
+    let harness = Harness::create("random-tracks", 1, 5).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let token_a = harness.token_a.as_str();
+    let token_b = harness.token_b.as_str();
+
+    // Every parameter violation uses the stable Error envelope.
+    for uri in [
+        "/api/v1/tracks/random?limit=0",
+        "/api/v1/tracks/random?limit=101",
+        "/api/v1/tracks/random?limit=not-a-number",
+        "/api/v1/tracks/random?fromYear=1876",
+        "/api/v1/tracks/random?toYear=2201",
+        "/api/v1/tracks/random?fromYear=not-a-year",
+        "/api/v1/tracks/random?fromYear=2020&toYear=2010",
+        "/api/v1/tracks/random?excludeDisliked=maybe",
+        "/api/v1/tracks/random?genre=Melodee%20Scrapecore",
+    ] {
+        let (status, error) = harness.json("GET", uri, Some(token_a), None).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}: {error}");
+        assert!(
+            error["error"]["code"].is_string(),
+            "{uri} did not return the stable Error envelope: {error}"
+        );
+    }
+
+    // The literal `random` segment reaches the static route, not `{track_id}`.
+    let (status, page) = harness
+        .json("GET", "/api/v1/tracks/random?limit=50", Some(token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    validate_against_published(&document, "/api/v1/tracks/random", "get", 200, &page)
+        .unwrap_or_else(|errors| panic!("random tracks schema: {errors:?}"));
+    assert_eq!(page["items"].as_array().expect("items").len(), 5);
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{}", harness.track_ids[0].to_hyphenated()),
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the parameterized detail route still works"
+    );
+
+    // The response is account-scoped and must never be cached by a shared cache.
+    let (status, headers, bytes) = harness
+        .call("GET", "/api/v1/tracks/random", Some(token_a), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        headers
+            .get("cache-control")
+            .and_then(|value| value.to_str().ok()),
+        Some("no-store")
+    );
+    assert!(!bytes.is_empty(), "random selection must have a JSON body");
+    let item_ids = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].as_str().expect("id").to_owned())
+            .collect()
+    };
+    let as_set = |ids: &[String]| -> HashSet<String> { ids.iter().cloned().collect() };
+
+    let pool = &harness.db.pool;
+    let mut raw_ids = Vec::with_capacity(harness.track_ids.len());
+    for public in &harness.track_ids {
+        let id: i64 = sqlx::query_scalar("SELECT id FROM track WHERE public_id = $1")
+            .bind(public.as_uuid())
+            .fetch_one(pool)
+            .await
+            .expect("track key");
+        raw_ids.push(id);
+    }
+    let release_key: i64 = sqlx::query_scalar("SELECT id FROM release WHERE public_id = $1")
+        .bind(harness.release_id.as_uuid())
+        .fetch_one(pool)
+        .await
+        .expect("release key");
+    let main_artist: i64 = sqlx::query_scalar("SELECT main_artist_id FROM release WHERE id = $1")
+        .bind(release_key)
+        .fetch_one(pool)
+        .await
+        .expect("main artist");
+    // Tracks 1-4 share the 1999 Release; track 5 moves to a 2020 Release so the
+    // year filters can distinguish them without timestamp ambiguity.
+    sqlx::query("UPDATE release SET original_year = 1999 WHERE id = $1")
+        .bind(release_key)
+        .execute(pool)
+        .await
+        .expect("first release year");
+    let second_release: i64 = sqlx::query_scalar(
+        "INSERT INTO release \
+         (public_id, title, title_key, release_kind, classification, main_artist_id, \
+          original_year, year_precision) \
+         VALUES ($1, 'Random Second Release', 'random second release', 'real', 'studio', $2, 2020, 'year') \
+         RETURNING id",
+    )
+    .bind(PublicId::<kind::Release>::generate().as_uuid())
+    .bind(main_artist)
+    .fetch_one(pool)
+    .await
+    .expect("second release");
+    sqlx::query("DELETE FROM release_membership WHERE track_id = $1")
+        .bind(raw_ids[4])
+        .execute(pool)
+        .await
+        .expect("remove first membership");
+    sqlx::query(
+        "INSERT INTO release_membership \
+         (public_id, release_id, track_id, disc_number, position, is_addition) \
+         VALUES ($1, $2, $3, 1, 1, false)",
+    )
+    .bind(PublicId::<kind::Membership>::generate().as_uuid())
+    .bind(second_release)
+    .bind(raw_ids[4])
+    .execute(pool)
+    .await
+    .expect("second membership");
+
+    // A preferred asset is required, so this Track is never eligible.
+    let assetless = PublicId::<kind::Track>::generate();
+    sqlx::query(
+        "INSERT INTO track (public_id, title, title_key) VALUES ($1, 'Assetless', 'assetless')",
+    )
+    .bind(assetless.as_uuid())
+    .execute(pool)
+    .await
+    .expect("assetless track");
+    listener_store::set_track_genres(pool, assetless.as_uuid(), &["Rock".to_owned()], "test")
+        .await
+        .expect("assetless genre");
+
+    // Track 1 is disliked; track 2 carries an excluded genre; tracks 3 and 4
+    // carry the filter genre. Track 5 has no genre and stays eligible.
+    listener_store::set_track_genres(
+        pool,
+        harness.track_ids[0].as_uuid(),
+        &["Rock".to_owned()],
+        "test",
+    )
+    .await
+    .expect("genre 1");
+    listener_store::set_track_genres(
+        pool,
+        harness.track_ids[1].as_uuid(),
+        &["Christmas".to_owned()],
+        "test",
+    )
+    .await
+    .expect("genre 2");
+    listener_store::set_track_genres(
+        pool,
+        harness.track_ids[2].as_uuid(),
+        &["Rock".to_owned()],
+        "test",
+    )
+    .await
+    .expect("genre 3");
+    let christmas: sqlx::types::Uuid =
+        sqlx::query_scalar("SELECT public_id FROM genre WHERE name_key = 'christmas'")
+            .fetch_one(pool)
+            .await
+            .expect("christmas genre");
+    listener_store::set_preferences(
+        pool,
+        harness.account_a.as_uuid(),
+        &ListenerPreference {
+            autoplay_enabled: true,
+            prefer_lossless: false,
+            scrobble_enabled: true,
+            excluded_genres: vec![PublicId::<kind::Genre>::from_uuid(christmas)],
+        },
+    )
+    .await
+    .expect("preferences");
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!(
+                "/api/v1/tracks/{}/dislike",
+                harness.track_ids[0].to_hyphenated()
+            ),
+            Some(token_a),
+            Some(json!({ "dislike": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let favorite_track = harness.track_ids[2].to_hyphenated();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{favorite_track}/favorite"),
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // Default policy: playable, no excluded genre, no caller dislike.
+    let (status, page) = harness
+        .json("GET", "/api/v1/tracks/random?limit=50", Some(token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    let default_ids = item_ids(&page);
+    let default_set = as_set(&default_ids);
+    assert_eq!(
+        default_ids.len(),
+        default_set.len(),
+        "duplicate Track in one page"
+    );
+    assert_eq!(
+        default_set,
+        as_set(&[
+            harness.track_ids[2].to_hyphenated(),
+            harness.track_ids[3].to_hyphenated(),
+            harness.track_ids[4].to_hyphenated(),
+        ]),
+        "default eligibility: {page}"
+    );
+    let favorite_item = page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["id"] == favorite_track)
+        .expect("favorite Track is eligible");
+    assert_eq!(favorite_item["favorite"], true);
+    let (_, other_page) = harness
+        .json("GET", "/api/v1/tracks/random?limit=50", Some(token_b), None)
+        .await;
+    let other_item = other_page["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["id"] == favorite_track)
+        .expect("other account sees its own eligible set");
+    assert_eq!(other_item["favorite"], false, "favorite is caller-scoped");
+
+    // excludeDisliked=false restores the disliked Track but never the excluded
+    // genre or the assetless Track.
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&excludeDisliked=false",
+            Some(token_a),
+            None,
+        )
+        .await;
+    let restored = as_set(&item_ids(&page));
+    assert!(restored.contains(&harness.track_ids[0].to_hyphenated()));
+    assert!(!restored.contains(&harness.track_ids[1].to_hyphenated()));
+    assert!(!restored.contains(&assetless.to_hyphenated()));
+
+    // Exact canonical genre filtering.
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&genre=Rock",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        as_set(&item_ids(&page)),
+        as_set(&[harness.track_ids[2].to_hyphenated()])
+    );
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&genre=Rock&excludeDisliked=false",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        as_set(&item_ids(&page)),
+        as_set(&[
+            harness.track_ids[0].to_hyphenated(),
+            harness.track_ids[2].to_hyphenated(),
+        ])
+    );
+    // An excluded genre is still ineligible when it is the requested genre.
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&genre=Christmas",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(item_ids(&page).is_empty(), "{page}");
+    // A known canonical genre with no matches is an empty page, not a 400.
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&genre=Polka",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(item_ids(&page).is_empty(), "{page}");
+
+    // Release original-year range, inclusive.
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&fromYear=2010",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        as_set(&item_ids(&page)),
+        as_set(&[harness.track_ids[4].to_hyphenated()])
+    );
+    let (_, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&toYear=2000",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(
+        as_set(&item_ids(&page)),
+        as_set(&[
+            harness.track_ids[2].to_hyphenated(),
+            harness.track_ids[3].to_hyphenated(),
+        ])
+    );
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=50&fromYear=2010&toYear=2015",
+            Some(token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(item_ids(&page).is_empty(), "{page}");
+
+    // limit is a hard bound, and one page never repeats a Track.
+    for _ in 0..20 {
+        let (status, page) = harness
+            .json("GET", "/api/v1/tracks/random?limit=2", Some(token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let ids = item_ids(&page);
+        assert!(ids.len() <= 2, "{page}");
+        assert_eq!(ids.len(), as_set(&ids).len(), "duplicate Track: {page}");
+    }
+
+    // Repeated calls vary. Assert set properties, not an exact sequence.
+    let mut observed = HashSet::new();
+    for _ in 0..40 {
+        let (status, page) = harness
+            .json("GET", "/api/v1/tracks/random?limit=1", Some(token_a), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let ids = item_ids(&page);
+        assert_eq!(ids.len(), 1, "{page}");
+        observed.insert(ids[0].clone());
+    }
+    assert!(
+        observed.len() > 1,
+        "random selection did not vary across repeated calls: {observed:?}"
+    );
+
     harness.cleanup().await;
 }

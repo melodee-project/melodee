@@ -123,6 +123,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tracks/random": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Random eligible Tracks
+         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, and no caller dislike when excludeDisliked is true. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.
+         */
+        get: operations["randomTracks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tracks/{track_id}": {
         parameters: {
             query?: never;
@@ -6518,6 +6538,64 @@ export interface operations {
                 };
             };
             /** @description Stable error envelope */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    randomTracks: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of Tracks to return. */
+                limit?: number;
+                /** @description Canonical genre name; exact match. */
+                genre?: string;
+                /** @description Earliest Release original year (inclusive). */
+                fromYear?: number;
+                /** @description Latest Release original year (inclusive). */
+                toYear?: number;
+                /** @description Exclude Tracks the caller dislikes (default true). */
+                excludeDisliked?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Random selection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTrack"];
+                };
+            };
+            /** @description Invalid request */
             400: {
                 headers: {
                     [name: string]: unknown;

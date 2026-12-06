@@ -4,7 +4,7 @@
   "title": "Melodee Native API",
   "version": "1.3.0",
   "openapi": "3.1.0",
-  "description": "Melodee native API 1.3.0. Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The URL major remains /api/v1. Not published and not production-qualified.",
+  "description": "Melodee native API 1.3.0. Additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate: Artist, Release and Track detail responses embed the authenticated caller's favorite, rating, dislike and pin state. The additive GET /api/v1/tracks/random operation returns a bounded random selection of Tracks eligible under the same automatic-playback policy. The URL major remains /api/v1. Not published and not production-qualified.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e"
+    "sha256": "1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3"
   },
   "servers": [
     {
@@ -52,7 +52,7 @@
     },
     {
       "name": "catalog",
-      "count": 9
+      "count": 10
     },
     {
       "name": "playback",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 212,
-  "operationCount": 257,
+  "pathCount": 213,
+  "operationCount": 258,
   "operations": [
     {
       "method": "GET",
@@ -9660,6 +9660,95 @@
         {
           "status": "404",
           "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/tracks/random",
+      "operationId": "randomTracks",
+      "anchor": "operation-randomtracks",
+      "tag": "catalog",
+      "summary": "Random eligible Tracks",
+      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, and no caller dislike when excludeDisliked is true. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Maximum number of Tracks to return."
+        },
+        {
+          "name": "genre",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Canonical genre name; exact match."
+        },
+        {
+          "name": "fromYear",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Earliest Release original year (inclusive)."
+        },
+        {
+          "name": "toYear",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Latest Release original year (inclusive)."
+        },
+        {
+          "name": "excludeDisliked",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Exclude Tracks the caller dislikes (default true)."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Random selection",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
           "contentTypes": [
             "application/json"
           ]

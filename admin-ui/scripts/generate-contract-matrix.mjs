@@ -104,6 +104,10 @@ function automationScopeFor(method, servicePath) {
   ) {
     return method === "GET" ? "catalog.admin.read" : "catalog.admin.write";
   }
+  if (servicePath === "/api/v1/tracks/random") {
+    // Random eligible Tracks share the autoplay/listener policy.
+    return method === "GET" ? "listener.read" : null;
+  }
   if (
     method === "GET" &&
     (servicePath === "/api/v1/capabilities" ||

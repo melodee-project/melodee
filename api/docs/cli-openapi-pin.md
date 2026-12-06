@@ -8,15 +8,19 @@ in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e |
-| Artifact bytes | 672,767 |
+| SHA-256 | 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 |
+| Artifact bytes | 676,521 |
 | Source development revision | `ebd40f48a284b895bae50736f33678ecd3b1ff4a` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.3.0` |
 | ETag | `"openapi-1.3.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 212 / 257 (100 administrative) |
+| Paths / operations | 213 / 258 (100 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |
+
+The candidate also publishes `randomTracks` (`GET /api/v1/tracks/random`), an
+additive read operation authorized like `autoplayCandidates`; clients that ignore
+unknown operations need no code change.
 
 The `melodee-cli` owner should vendor this artifact into its
 `contracts/openapi/v1/openapi.json`, update its pinned digest and expected

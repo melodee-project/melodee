@@ -638,6 +638,9 @@ pub fn router() -> Router<AppState> {
             get(catalog::release_detail),
         )
         .route("/api/v1/tracks", get(catalog::list_tracks))
+        // Static routes must precede the parameterized Track route so a future
+        // path shape cannot capture the literal segment.
+        .route("/api/v1/tracks/random", get(catalog::random_tracks))
         .route("/api/v1/tracks/{track_id}", get(catalog::track_detail))
         .route(
             "/api/v1/tracks/{track_id}/favorite",
@@ -1786,6 +1789,7 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     }
     if path == "/api/v1/stats/listening"
         || path == "/api/v1/playback/autoplay"
+        || path == "/api/v1/tracks/random"
         || path == "/api/v1/genres"
     {
         return (method == "GET").then_some("listener.read");

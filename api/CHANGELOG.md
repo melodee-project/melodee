@@ -6,6 +6,38 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## Unreleased — random eligible Tracks (additive to the 1.3.0 candidate)
+
+Governing records: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md) for the
+additive contract change and [ADR-0042](../design/ADR/0042-entity-dislikes-and-pins.md)
+for the account-scoped dislike and genre-exclusion policy reused by selection.
+
+### Random eligible Track surface
+
+- New authenticated `GET /api/v1/tracks/random` (`randomTracks`) returns up to
+  `limit` distinct Tracks (1–100, default 50) in uniformly random order as
+  `PageTrack` (`{"items": [...]}`), with no `nextCursor`.
+- Eligibility matches automatic playback: a playable preferred asset, no
+  caller-excluded canonical genre, and no caller dislike when
+  `excludeDisliked=true` (default). Optional canonical `genre` (exact match) and
+  inclusive Release `fromYear`/`toYear` filters narrow the set. Unknown genre,
+  malformed parameters and inverted year ranges return `400` with the stable
+  `Error` envelope.
+- Authorization is the same as `GET /api/v1/playback/autoplay`: bearer or cookie
+  authentication and the `listener.read` automation scope. The caller's own
+  `favorite` flag is joined in one batch query, and responses set
+  `Cache-Control: no-store`. `{ "items": [] }` is valid.
+- Selection samples a bounded set of random Track primary-key ids, applies
+  eligibility to that set, and reorders the bounded result. It avoids a full
+  `ORDER BY random()` catalog sort and caps sampling at four attempts.
+- The static `/api/v1/tracks/random` route is registered before
+  `/api/v1/tracks/{track_id}`, with tests covering validation, account-scoped
+  exclusions, genre/year filters, no duplicates, the limit bound, empty sets,
+  route ordering, repeated-call variation and the `401`/`403` boundaries.
+- OpenAPI 1.3.0 (feature candidate) grows additively to 213 paths / 258
+  operations / 304 schemas; consumer copies and generated bindings are
+  re-vendored. Not published and not production-qualified.
+
 ## 1.3.0 — Catalog detail listener state — NOT PUBLISHED
 
 Governing records: [ADR-0039](../design/ADR/0039-entity-artist-release-listener-state.md),

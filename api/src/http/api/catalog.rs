@@ -2,6 +2,8 @@
 
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use melodee_domain::public_id::kind;
@@ -588,6 +590,136 @@ pub async fn list_tracks(
 fn kind_uuid(value: &str) -> Result<sqlx::types::Uuid, ApiError> {
     sqlx::types::Uuid::parse_str(value)
         .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor Track is not valid"))
+}
+
+/// Random eligible-Track query.
+///
+/// String fields are parsed explicitly so every validation failure uses the
+/// stable `Error` envelope instead of the extractor's plain-text rejection.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct RandomTracksQuery {
+    /// Maximum number of Tracks (1–100, default 50).
+    pub limit: Option<String>,
+    /// Canonical genre name, exact match.
+    pub genre: Option<String>,
+    /// Earliest Release original year.
+    pub from_year: Option<String>,
+    /// Latest Release original year.
+    pub to_year: Option<String>,
+    /// Whether to exclude the caller's disliked Tracks (default true).
+    pub exclude_disliked: Option<String>,
+}
+
+fn parse_random_year(value: Option<&str>, field: &'static str) -> Result<Option<i16>, ApiError> {
+    value
+        .map(|raw| {
+            let year = raw.parse::<i16>().map_err(|_| {
+                ApiError::bad_request(
+                    "invalid_year",
+                    format!("{field} must be an integer between 1877 and 2200"),
+                )
+            })?;
+            if !(1877..=2200).contains(&year) {
+                return Err(ApiError::bad_request(
+                    "invalid_year",
+                    format!("{field} must be between 1877 and 2200"),
+                ));
+            }
+            Ok(year)
+        })
+        .transpose()
+}
+
+/// `GET /api/v1/tracks/random`
+///
+/// Returns up to `limit` distinct Tracks eligible for automatic playback, in
+/// uniformly random order. The endpoint is not paged; `items` may be empty.
+pub async fn random_tracks(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<RandomTracksQuery>,
+) -> Result<Response, ApiError> {
+    let api = api(&state)?;
+    let limit = match query.limit.as_deref() {
+        None => 50,
+        Some(raw) => raw.parse::<u32>().map_err(|_| {
+            ApiError::bad_request(
+                "invalid_limit",
+                "limit must be an integer between 1 and 100",
+            )
+        })?,
+    };
+    if !(1..=MAX_PAGE_SIZE).contains(&limit) {
+        return Err(ApiError::bad_request(
+            "invalid_limit",
+            format!("limit must be between 1 and {MAX_PAGE_SIZE}"),
+        ));
+    }
+    if let Some(genre) = query.genre.as_deref() {
+        let length = genre.chars().count();
+        if length == 0 || length > MAX_SEARCH_CHARS {
+            return Err(ApiError::bad_request(
+                "invalid_genre",
+                format!("genre must be 1-{MAX_SEARCH_CHARS} characters"),
+            ));
+        }
+    }
+    let from_year = parse_random_year(query.from_year.as_deref(), "fromYear")?;
+    let to_year = parse_random_year(query.to_year.as_deref(), "toYear")?;
+    if let (Some(from), Some(to)) = (from_year, to_year)
+        && from > to
+    {
+        return Err(ApiError::bad_request(
+            "invalid_year_range",
+            "fromYear must be less than or equal to toYear",
+        ));
+    }
+    let exclude_disliked = match query.exclude_disliked.as_deref() {
+        None => true,
+        Some(raw) => raw.parse::<bool>().map_err(|_| {
+            ApiError::bad_request(
+                "invalid_exclude_disliked",
+                "excludeDisliked must be true or false",
+            )
+        })?,
+    };
+    let ids = listener::random_tracks(
+        api.pool(),
+        authenticated.account.public_id().as_uuid(),
+        &listener::RandomTrackFilter {
+            limit,
+            genre: query.genre.as_deref(),
+            from_year,
+            to_year,
+            exclude_disliked,
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        crate::store::StoreError::InvalidInput(message) => {
+            ApiError::bad_request("invalid_genre", message)
+        }
+        other => ApiError::from_store(other),
+    })?;
+    let items = query::tracks_for_ids(api.pool(), authenticated.account_key, &ids)
+        .await
+        .map_err(ApiError::from_store)?
+        .into_iter()
+        .map(TrackDto::from)
+        .collect();
+    let mut response = (
+        StatusCode::OK,
+        Json(ListResponse {
+            items,
+            next_cursor: None,
+        }),
+    )
+        .into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
 }
 
 /// `GET /api/v1/tracks/{track_id}`

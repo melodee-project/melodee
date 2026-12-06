@@ -85,6 +85,30 @@ candidates ordered by a seeded hash. It excludes:
 Search, Track detail, favorite lists and explicit streaming **never** apply these
 filters. An excluded genre must not hide music the listener asks for directly.
 
+## Random eligible Tracks
+
+`GET /api/v1/tracks/random` is the explicit, non-paged counterpart to autoplay.
+It returns `{"items": [Track…]}` with up to `limit` distinct Tracks (1–100,
+default 50) in uniformly random order. The same eligibility policy applies: a
+playable preferred asset, no caller-excluded canonical genre, and no caller
+dislike when `excludeDisliked=true` (the default). Optional filters narrow the
+eligible set:
+
+| Parameter | Meaning |
+|---|---|
+| `limit` | 1–100, default 50; the response may contain fewer Tracks |
+| `genre` | canonical genre name, exact match (case-insensitive); unknown names are `400 invalid_genre` |
+| `fromYear` / `toYear` | inclusive Release original-year range, 1877–2200; `fromYear > toYear` is `400 invalid_year_range` |
+| `excludeDisliked` | `true` (default) excludes the caller's disliked Tracks; `false` includes them |
+
+The route requires the same authorization as
+`GET /api/v1/playback/autoplay` (`listener.read` for automation credentials;
+anonymous requests get `401 unauthenticated`), reports the caller's own
+`favorite` flag, and always sets `Cache-Control: no-store`. `{ "items": [] }` is
+a valid result when the eligible set is empty. Selection samples a bounded set
+of random Track primary-key ids and applies eligibility only to that set rather
+than sorting the whole catalog with `ORDER BY random()`.
+
 ## Verification
 
 `tests/api_v1.rs::listener_state_keeps_favorite_rating_dislike_and_genre_exclusions_separate`
