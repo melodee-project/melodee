@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3"
+    "sha256": "af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d"
   },
   "servers": [
     {
@@ -52,7 +52,7 @@
     },
     {
       "name": "catalog",
-      "count": 10
+      "count": 11
     },
     {
       "name": "playback",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 213,
-  "operationCount": 258,
+  "pathCount": 214,
+  "operationCount": 259,
   "operations": [
     {
       "method": "GET",
@@ -9468,6 +9468,42 @@
         {
           "status": "400",
           "description": "Stable error envelope",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/stats/catalog",
+      "operationId": "catalogStatistics",
+      "anchor": "operation-catalogstatistics",
+      "tag": "catalog",
+      "summary": "Instance catalog totals and qualified play count",
+      "description": "Instance-wide, not listener-scoped: active Artists, Releases and Tracks, the sum of known preferred durations, and the number of qualified plays recorded by the API. Only listening_event rows with qualification='qualified' count; imported summaries and legacy cumulative counters are not included.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Catalog statistics",
           "contentTypes": [
             "application/json"
           ]

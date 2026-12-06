@@ -8,7 +8,7 @@ in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 |
+| SHA-256 | af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d |
 | Artifact bytes | 676,521 |
 | Source development revision | `ebd40f48a284b895bae50736f33678ecd3b1ff4a` |
 | Served | `GET /api/v1/openapi.json` |

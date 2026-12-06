@@ -4,7 +4,7 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.3.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3
+- **SHA-256:** af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d
 - **Artifact bytes:** 676,521
 - **Surface:** 213 paths / 258 operations / 100 administrative operations /
   304 schemas
@@ -94,7 +94,7 @@ development-era pin from the release baseline.
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.3.0` |
 | URL major | `1` |
-| SHA-256 | 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 |
+| SHA-256 | af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d |
 | Previous candidate version | `1.2.0` |
 | Previous candidate SHA-256 | `3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9` |
 | Previous development version | `1.8.0` |
@@ -285,7 +285,7 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 and its
+   af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d and its
    `info.version` is `1.3.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
@@ -340,7 +340,7 @@ Before declaring the integration complete:
 
 ## 10. Dynamic playlist consumer handoff (contract `1.3.0` candidate)
 
-Authoritative artifact SHA-256: `1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3`.
+Authoritative artifact SHA-256: `af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d`.
 
 Android/MeloAmp are independent repositories and were not modified. A client that
 adopts the dynamic playlist feature must:

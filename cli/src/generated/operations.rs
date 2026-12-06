@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.3.0";
 pub const CONTRACT_SHA256: &str =
-    "1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3";
-pub const OPERATION_COUNT: usize = 258;
+    "af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d";
+pub const OPERATION_COUNT: usize = 259;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -3342,6 +3342,20 @@ pub const OPERATIONS: &[Operation] = &[
         response_schema: None,
         response_content: &[],
         success_status: Some(204),
+    },
+    Operation {
+        id: "catalogStatistics",
+        method: "GET",
+        path: "/api/v1/stats/catalog",
+        tag: "catalog",
+        scope: None,
+        path_params: &[],
+        query_params: &[],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("CatalogStats"),
+        response_content: &["application/json"],
+        success_status: Some(200),
     },
     Operation {
         id: "listeningStatistics",

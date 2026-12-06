@@ -2430,6 +2430,7 @@ async fn automation_scopes_reach_jobs_collection_and_listener_state() {
             "/api/v1/stats/listening?fromMillis=1767225600000&toMillis=1769904000000".to_owned(),
             None,
         ),
+        ("GET", "/api/v1/stats/catalog".to_owned(), None),
         (
             "POST",
             "/api/v1/mql/validate".to_owned(),
@@ -7183,6 +7184,20 @@ async fn listening_history_and_charts_report_only_qualified_account_plays() {
     assert_eq!(summary["topTracks"][0]["plays"], 1);
     assert_eq!(summary["topArtists"][0]["name"], "Api Artist");
     assert_eq!(summary["topReleases"][0]["title"], "Api Album");
+
+    // Instance-wide totals are not scoped to the requesting account: account B
+    // has no plays, yet sees the two qualified plays account A recorded.
+    let (status, catalog) = harness
+        .json("GET", "/api/v1/stats/catalog", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{catalog}");
+    validate_against_published(&document, "/api/v1/stats/catalog", "get", 200, &catalog)
+        .unwrap_or_else(|errors| panic!("catalog stats schema: {errors:?}"));
+    assert_eq!(catalog["plays"], 2);
+    assert_eq!(catalog["tracks"], 2);
+    assert_eq!(catalog["releases"], 1);
+    assert!(catalog["artists"].as_i64().unwrap_or(0) >= 1);
+    assert!(catalog["totalDurationMs"].as_i64().unwrap_or(0) > 0);
 
     let (status, local) = harness
         .json(

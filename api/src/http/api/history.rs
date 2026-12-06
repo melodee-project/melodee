@@ -6,11 +6,12 @@
 
 use axum::Json;
 use axum::extract::{Extension, Query, State};
+use axum::http::{HeaderMap, HeaderValue, header};
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, Authenticated, MAX_PAGE_SIZE, system_now_ms};
 use crate::http::AppState;
-use crate::store::history;
+use crate::store::{history, reports};
 
 /// Default report window in days.
 pub const DEFAULT_WINDOW_DAYS: i64 = 30;
@@ -396,4 +397,48 @@ pub async fn listening_stats(
             })
             .collect(),
     }))
+}
+
+/// API-wide Catalog and qualified-play totals.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogStatsDto {
+    /// Qualified live plays across every account.
+    pub plays: i64,
+    /// Active canonical Artists (including the reserved system identity).
+    pub artists: i64,
+    /// Active Releases.
+    pub releases: i64,
+    /// Active Tracks.
+    pub tracks: i64,
+    /// Sum of known preferred durations.
+    pub total_duration_ms: i64,
+}
+
+/// `GET /api/v1/stats/catalog`
+///
+/// Instance-wide, not listener-scoped: the dashboard shows the Catalog itself and
+/// the total number of qualified plays the API has recorded. Only
+/// `listening_event` rows with `qualification = 'qualified'` count; imported
+/// summaries and legacy cumulative counters are not plays recorded by this API.
+pub async fn catalog_stats(
+    State(state): State<AppState>,
+    Extension(_authenticated): Extension<Authenticated>,
+) -> Result<(HeaderMap, Json<CatalogStatsDto>), ApiError> {
+    let api = api(&state)?;
+    let summary = reports::instance_summary(api.pool())
+        .await
+        .map_err(ApiError::from_store)?;
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok((
+        headers,
+        Json(CatalogStatsDto {
+            plays: summary.plays,
+            artists: summary.artists,
+            releases: summary.releases,
+            tracks: summary.tracks,
+            total_duration_ms: summary.total_duration_ms,
+        }),
+    ))
 }

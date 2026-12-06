@@ -482,6 +482,47 @@ pub async fn catalog_summary(pool: &PgPool) -> Result<CatalogSummary, StoreError
     })
 }
 
+/// API-wide Catalog and qualified-play totals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstanceSummary {
+    /// Qualified live plays across every account.
+    pub plays: i64,
+    /// Active canonical Artists (including the reserved system identity).
+    pub artists: i64,
+    /// Active Releases.
+    pub releases: i64,
+    /// Active Tracks.
+    pub tracks: i64,
+    /// Sum of known preferred durations.
+    pub total_duration_ms: i64,
+}
+
+/// Instance-wide Catalog totals plus the qualified live play count.
+///
+/// Play counts come from `listening_event` only: an imported summary or a legacy
+/// cumulative count is not a play recorded by this API. The Catalog fields reuse
+/// [`catalog_summary`] so the dashboard and the administrative report cannot
+/// disagree.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn instance_summary(pool: &PgPool) -> Result<InstanceSummary, StoreError> {
+    let catalog = catalog_summary(pool).await?;
+    let plays: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM listening_event WHERE qualification = 'qualified'",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(InstanceSummary {
+        plays,
+        artists: catalog.artists,
+        releases: catalog.releases,
+        tracks: catalog.tracks,
+        total_duration_ms: catalog.total_duration_ms,
+    })
+}
+
 /// Live storage summary.
 ///
 /// # Errors

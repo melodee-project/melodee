@@ -2502,6 +2502,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Instance catalog totals and qualified play count
+         * @description Instance-wide, not listener-scoped: active Artists, Releases and Tracks, the sum of known preferred durations, and the number of qualified plays recorded by the API. Only listening_event rows with qualification='qualified' count; imported summaries and legacy cumulative counters are not included.
+         */
+        get: operations["catalogStatistics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user-state/export": {
         parameters: {
             query?: never;
@@ -5299,6 +5319,18 @@ export interface components {
             topTracks: components["schemas"]["TrackChartRow"][];
             topArtists: components["schemas"]["ArtistChartRow"][];
             topReleases: components["schemas"]["ReleaseChartRow"][];
+        };
+        CatalogStats: {
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            artists: number;
+            /** Format: int64 */
+            releases: number;
+            /** Format: int64 */
+            tracks: number;
+            /** Format: int64 */
+            totalDurationMs: number;
         };
         PortableTrackRef: {
             /** Format: uuid */
@@ -14725,6 +14757,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    catalogStatistics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog statistics */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogStats"];
                 };
             };
             /** @description Authentication/authorization error */

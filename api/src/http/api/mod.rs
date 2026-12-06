@@ -847,6 +847,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/history", get(history::history_page))
         .route("/api/v1/history/recent", get(history::recent))
         .route("/api/v1/stats/listening", get(history::listening_stats))
+        .route("/api/v1/stats/catalog", get(history::catalog_stats))
         .route(
             "/api/v1/playlists",
             get(playlists::list).post(playlists::create),
@@ -1788,6 +1789,7 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         };
     }
     if path == "/api/v1/stats/listening"
+        || path == "/api/v1/stats/catalog"
         || path == "/api/v1/playback/autoplay"
         || path == "/api/v1/tracks/random"
         || path == "/api/v1/genres"

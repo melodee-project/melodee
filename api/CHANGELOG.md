@@ -34,8 +34,16 @@ for the account-scoped dislike and genre-exclusion policy reused by selection.
   `/api/v1/tracks/{track_id}`, with tests covering validation, account-scoped
   exclusions, genre/year filters, no duplicates, the limit bound, empty sets,
   route ordering, repeated-call variation and the `401`/`403` boundaries.
-- OpenAPI 1.3.0 (feature candidate) grows additively to 213 paths / 258
-  operations / 304 schemas; consumer copies and generated bindings are
+- New authenticated `GET /api/v1/stats/catalog` (`catalogStatistics`) returns
+  instance-wide `CatalogStats` totals for the desktop dashboard: active
+  `artists`, `releases` and `tracks`, the sum of known preferred
+  `totalDurationMs`, and the count of qualified live `plays` across every
+  account. Only `listening_event` rows with `qualification = 'qualified'`
+  count; imported summaries and legacy cumulative counters are excluded.
+  Authorization is the `listener.read` automation scope, and the response is
+  `no-store`.
+- OpenAPI 1.3.0 (feature candidate) grows additively to 214 paths / 259
+  operations / 305 schemas; consumer copies and generated bindings are
   re-vendored. Not published and not production-qualified.
 
 ## 1.3.0 — Catalog detail listener state — NOT PUBLISHED

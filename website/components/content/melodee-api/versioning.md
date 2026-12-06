@@ -29,9 +29,9 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.3.0` |
 | URL major | `1` |
-| SHA-256 | b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e |
-| Artifact bytes | 672,767 |
-| Paths / operations | 212 / 257 |
+| SHA-256 | af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d |
+| Artifact bytes | 676,521 |
+| Paths / operations | 213 / 258 |
 | Administrative operations | 100 |
 | Schemas | 304 |
 | Source development revision | `ebd40f48a284b895bae50736f33678ecd3b1ff4a` |
@@ -47,7 +47,12 @@ bearer token or session cookie. The `listenerState` property is additive and
 optional in the schema for strict-consumer compatibility; the current server
 always emits it on an authenticated detail response. The URL major remains
 `/api/v1`; this MINOR bump records additive surface and behavior, not a published
-release. Production qualification remains separate.
+release. The same unpublished candidate also adds the explicit
+`GET /api/v1/tracks/random` operation, a bounded uniformly random selection over
+the automatic-playback eligibility set (playable preferred asset, no caller
+excluded genre, caller dislike policy, canonical genre and Release original-year
+filters). It reuses the existing listener authorization and the persisted genre
+exclusions. Production qualification remains separate.
 
 Full provenance is recorded in
 [`openapi/v1/PROVENANCE.json`](https://github.com/melodee-project/melodee/blob/main/api/openapi/v1/PROVENANCE.json). The runtime version

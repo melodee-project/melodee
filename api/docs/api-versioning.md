@@ -20,7 +20,7 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.3.0` |
 | URL major | `1` |
-| SHA-256 | 1b0186ca114606fb89f7a43366b578ca02e692aefaa04e3d5d1a30599bddd6f3 |
+| SHA-256 | af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d |
 | Artifact bytes | 676,521 |
 | Paths / operations | 213 / 258 |
 | Administrative operations | 100 |
