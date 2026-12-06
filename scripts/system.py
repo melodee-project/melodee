@@ -38,9 +38,10 @@ BUNDLED_SETTINGS = {'MELODEE_DB_PASSWORD'}
 # private .env keeps its documented behavior without an edit.
 OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_DATABASE_MODE',
                      'MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL', 'MELODEE_DB_CLIENT_IMAGE',
-                     'MELODEE_DB_TLS_CA_PATH'}
+                     'MELODEE_DB_TLS_CA_PATH', 'MELODEE_EDGE_MODE', 'MELODEE_EDGE_PORT'}
 ENV_KEYS = SETTINGS | BUNDLED_SETTINGS | OPTIONAL_SETTINGS | {v[1] for v in KEYS.values()}
 DATABASE_MODES = {'bundled', 'external'}
+EDGE_MODES = {'tls', 'proxy-front'}
 DATABASE_URL_KEYS = {'MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL'}
 # Values are literal, never sourced by a shell. Ordinary settings stay on the
 # narrow path; PostgreSQL URLs additionally allow percent-encoding, IPv6
@@ -216,6 +217,15 @@ def validate_settings(values: dict[str, str]) -> None:
     mode = values['MELODEE_DATABASE_MODE']
     if mode not in DATABASE_MODES:
         raise Failure('MELODEE_DATABASE_MODE must be bundled or external.')
+    values.setdefault('MELODEE_EDGE_MODE', 'tls')
+    edge_mode = values['MELODEE_EDGE_MODE']
+    if edge_mode not in EDGE_MODES:
+        raise Failure('MELODEE_EDGE_MODE must be tls or proxy-front.')
+    edge_port = values.get('MELODEE_EDGE_PORT', '')
+    if edge_port and not (edge_port.isdigit() and 1 <= int(edge_port) <= 65535):
+        raise Failure('MELODEE_EDGE_PORT must be a TCP port number.')
+    if edge_port and edge_mode != 'proxy-front':
+        raise Failure('MELODEE_EDGE_PORT is only used with MELODEE_EDGE_MODE=proxy-front.')
     if not HOST_RE.fullmatch(values['MELODEE_HOSTNAME']):
         raise Failure('Hostname must be a lowercase DNS name, without scheme, port or path.')
     try:
@@ -521,6 +531,10 @@ def database_mode(values: dict[str, str]) -> str:
     return values.get('MELODEE_DATABASE_MODE', 'bundled')
 
 
+def edge_mode(values: dict[str, str]) -> str:
+    return values.get('MELODEE_EDGE_MODE', 'tls')
+
+
 def admin_database_url(values: dict[str, str]) -> str:
     """The migration/bootstrap/backup credential; never given to the long-running API."""
     if database_mode(values) == 'external':
@@ -539,6 +553,8 @@ def compose_cmd(values: dict[str, str], *args: str) -> list[str]:
     files = ['-f', str(ROOT / 'compose.yaml')]
     if database_mode(values) == 'external':
         files += ['-f', str(ROOT / 'compose.external.yaml')]
+    if edge_mode(values) == 'proxy-front':
+        files += ['-f', str(ROOT / 'compose.proxy-front.yaml')]
     return ['docker', 'compose', '--project-directory', str(ROOT), '--env-file', str(ENV),
             *files, '-p', values['COMPOSE_PROJECT_NAME'], *args]
 

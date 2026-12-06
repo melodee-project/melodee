@@ -32,6 +32,7 @@ class SystemTests(unittest.TestCase):
                            MELODEE_DATABASE_MODE='bundled', MELODEE_DB_ADMIN_URL='',
                            MELODEE_DB_APP_URL='', MELODEE_DB_CLIENT_IMAGE='',
                            MELODEE_DB_TLS_CA_PATH='./config/db',
+                           MELODEE_EDGE_MODE='tls', MELODEE_EDGE_PORT='',
                            MELODEE_LIBRARY_PATH='./data/library', MELODEE_INBOUND_PATH='./data/inbound',
                            MELODEE_TLS_PATH='./secrets/tls', MELODEE_CLI_PATH='./cli-work',
                            MELODEE_STORAGE_GID=str(os.getgid()))

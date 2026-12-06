@@ -1,0 +1,144 @@
+# Reverse-proxy-front edge: plain HTTP behind an operator TLS-terminating proxy
+# (e.g. Caddy). The front proxy sets X-Forwarded-* for the public origin; this
+# listener must never be published directly. See ADR-0046.
+limit_req_zone $binary_remote_addr zone=melodee_shares:10m rate=30r/m;
+# Defence in depth for credential-bearing sign-in/device/passkey endpoints. The
+# API enforces its own global/per-source admission budgets; this edge ceiling is
+# deliberately generous so ordinary sign-in and passkey/Google flows are not
+# throttled, while a single source cannot hammer the auth surface.
+limit_req_zone $binary_remote_addr zone=melodee_auth:10m rate=120r/m;
+
+# Edge logging is bounded and credential-safe: the access log records only the
+# request method, a route class (never the path or query string), status, timing,
+# upstream result and nginx's per-request id. Credentials, share tokens, magic
+# links, device codes and personal media identifiers therefore never reach the
+# log. Error/warn entries are kept because a silent edge is not diagnosable.
+map $status $melodee_loggable {
+    ~^[45] 1;
+    default 0;
+}
+# Collapse every path to a route class. Share tokens live in the path, so they
+# must never be logged even when the query string is excluded.
+map $uri $melodee_route {
+    default "other";
+    / "root";
+    /admin "admin-redirect";
+    /auth "auth-redirect";
+    ~^/admin/ "admin";
+    ~^/auth/ "auth";
+    ~^/assets/ "ui-assets";
+    /version.json "version";
+    /healthz "healthz";
+    /readyz "readyz";
+    ~^/api/v1/public/shares "share";
+    ~^/api/v1/auth/ "auth-api";
+    ~^/api/ "api";
+    ~^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) "compat-api";
+}
+log_format melodee_safe '$remote_addr [$time_iso8601] "$request_method $melodee_route" '
+                        '$status $body_bytes_sent rt=$request_time '
+                        'urt=$upstream_response_time ustatus=$upstream_status '
+                        'request_id=$request_id';
+
+server {
+    listen 8080;
+    server_name ${MELODEE_HOSTNAME};
+    server_tokens off;
+    # Emit relative redirects so a published host port (development 8443/8543)
+    # cannot leak an internal container port into Location.
+    absolute_redirect off;
+    # Only 4xx/5xx are logged, with a route class and timing (never the raw
+    # path or query string). ERROR-level nginx messages embed the full request
+    # line (including share tokens and query credentials), so the error log
+    # stays at crit; 4xx/5xx and upstream timeouts are covered by the redacted
+    # access log above.
+    access_log /dev/stdout melodee_safe if=$melodee_loggable;
+    error_log /var/log/nginx/error.log crit;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    gzip on;
+    gzip_vary on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+    # Browser/UI default. API routes override this with a provisional bound below.
+    client_max_body_size 1m;
+    # Docker DNS resolves replacement containers dynamically. Preserve URI and args.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $api http://api:8080;
+    set $auth http://auth-ui:8080;
+    set $admin http://admin-ui:8080;
+    if ($host != ${MELODEE_HOSTNAME}) { return 421; }
+
+    location = / { return 302 /admin/; }
+    location = /admin { return 308 /admin/; }
+    location = /auth {
+        # The redirect carries the reviewed Auth policy too, so a client that
+        # inspects the redirect cannot see a header-less origin response.
+        include /etc/nginx/melodee-auth-security-headers.conf;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        return 308 /auth/login;
+    }
+    location ^~ /admin/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $admin;
+    }
+    location ^~ /auth/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
+    # Current Auth UI emits root-based Vite assets; Admin UI uses /admin/assets/.
+    location ^~ /assets/ {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
+    location = /version.json {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $auth;
+    }
+    location ^~ /api/v1/public/shares/ {
+        limit_req zone=melodee_shares burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location = /api/v1/public/shares {
+        limit_req zone=melodee_shares burst=20 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    # Credential-bearing auth surface: per-source edge limit (defence in depth).
+    location ^~ /api/v1/auth/ {
+        limit_req zone=melodee_auth burst=60 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $api;
+    }
+    location ^~ /api/ {
+        # Provisional API request bound; qualify exact per-route upload/artwork
+        # limits against the selected API contract (D-06). Share routes keep 1m.
+        client_max_body_size 16m;
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    location = /healthz {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $api;
+    }
+    location = /readyz {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        proxy_pass $api;
+    }
+    # Initial compatibility route inventory from upstream Auth UI config;
+    # qualify complete OpenSubsonic/Jellyfin paths (including any /emby/ prefix
+    # and other top-level client routes) against the selected API.
+    location ~ ^/(rest|System|Users|Items|Audio|Sessions|Playlists)(/|$) {
+        include /etc/nginx/conf.d/melodee-proxy.inc;
+        include /etc/nginx/conf.d/melodee-streaming.inc;
+        proxy_pass $api;
+    }
+    # Unknown routes never become an Auth/Admin SPA.
+    location / { return 404; }
+}

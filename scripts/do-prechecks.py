@@ -350,8 +350,16 @@ def root_checks(args: argparse.Namespace) -> int:
                             '--profile', 'tools', 'config', '--quiet']
         if run_captured('Docker Compose external interpolation', external_command, env=external_env) != 0:
             return 1
-        print('PASS: real Docker Compose interpolation for bundled and external topologies '
-              '(no pull/start).')
+        front_env = dict(env)
+        front_env.update({'MELODEE_EDGE_MODE': 'proxy-front', 'MELODEE_EDGE_PORT': '5000'})
+        front_command = ['docker', 'compose', '--env-file', '/dev/null',
+                         '-f', str(ROOT / 'compose.yaml'),
+                         '-f', str(ROOT / 'compose.proxy-front.yaml'),
+                         '--profile', 'tools', 'config', '--quiet']
+        if run_captured('Docker Compose proxy-front interpolation', front_command, env=front_env) != 0:
+            return 1
+        print('PASS: real Docker Compose interpolation for bundled, external and proxy-front '
+              'topologies (no pull/start).')
     elif args.require_compose:
         print('FAIL: Docker Compose unavailable.', file=sys.stderr)
         return 1

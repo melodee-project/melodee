@@ -242,3 +242,15 @@ Place a certificate chain and key in `MELODEE_TLS_PATH`. The edge serves HTTPS o
 specific LAN/VPN address and apply a host firewall; public exposure requires the
 separate security review. Certificate replacement and renewal are described in
 [operations](operations.md).
+
+### Reverse-proxy front mode (ADR-0046)
+
+When an operator runs their own TLS-terminating reverse proxy (for example
+Caddy) in front of the service, the bundled edge can instead serve plain HTTP
+behind it: set `MELODEE_EDGE_MODE=proxy-front` and, optionally,
+`MELODEE_EDGE_PORT` (default 5000). The edge then listens on internal port
+8080 without TLS and publishes on that port; the front proxy remains the only
+public origin and keeps its `X-Forwarded-*`/streaming configuration. No TLS
+material is required on the Melodee host in this mode. The plain listener must
+never be published to untrusted networks. Absence of the mode key keeps the
+bundled TLS edge.

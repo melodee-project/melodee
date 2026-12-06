@@ -254,6 +254,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0043](0043-instance-wide-statistics-surface.md) | Instance-wide catalog and qualified-play statistics | Proposed | component; api; proposed 2026-12-06; listener.read exposure and ADR-0014 coverage metadata open |
 | [ADR-0044](0044-external-postgresql.md) | External PostgreSQL as a first-class deployment mode | Accepted | platform; distribution, infrastructure, api; owner-directed 2026-12-06; bundled remains default; external lifecycle owned by the installation owner |
 | [ADR-0045](0045-product-version-tracks-api.md) | Product version tracks the API version | Accepted | platform; distribution, api; owner-directed 2026-12-06; root VERSION and lock distribution_version equal the API SemVer; UI/CLI keep CalVer |
+| [ADR-0046](0046-reverse-proxy-front.md) | Reverse-proxy front edge mode | Accepted | platform; distribution, infrastructure, api; owner-directed 2026-12-06; opt-in plain HTTP edge behind an operator TLS proxy; bundled TLS edge remains default |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
