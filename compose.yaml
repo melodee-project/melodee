@@ -9,8 +9,12 @@ x-logging: &logging
     max-file: "3"
 x-api-common: &api-common
   image: ${MELODEE_API_IMAGE:?populate a verified API image pin}
-  # The image runs as its own unprivileged user; it reaches operator storage only
-  # through this shared group. Directories are mode 2770, never world-writable.
+  # The API runs as the operator storage identity (uid/gid 1000) so it can
+  # consume operator-written drop directories and share NAS ownership with the
+  # operator; the image's own system user remains a fallback identity and the
+  # shared storage group still applies. Directories are group-writable with
+  # setgid, never world-writable.
+  user: "${MELODEE_API_UID:-999}:${MELODEE_API_GID:-999}"
   group_add: ['${MELODEE_STORAGE_GID:?configure a storage group id}']
   environment:
     MELODEE_DATABASE_URL: postgres://melodee_app:${MELODEE_APP_DB_PASSWORD:?configure the application DB password}@postgres:5432/melodee
