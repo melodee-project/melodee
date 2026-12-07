@@ -128,6 +128,11 @@ pub struct ReleaseInput {
     pub tracks: Vec<TrackInput>,
 }
 
+/// Stable review reason for ADR-0052 membership slot variant conflicts: the
+/// observation's `(release, disc, position)` slot is held by a different
+/// canonical Track.
+const MEMBERSHIP_VARIANT_CONFLICT: &str = "ingest.membership_variant_conflict";
+
 /// What the pipeline did with one Track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackAction {
@@ -717,6 +722,9 @@ pub async fn ingest_release_fenced(
             display_title: track.display_title.as_ref(),
             source_edition: track.source_edition.as_deref(),
         };
+        // ADR-0052: a slot already held by a different canonical Track is a
+        // variant conflict that enters review, never a hard failure.
+        let slot_occupant = ingest_store::membership_occupant(pool, &membership).await?;
 
         // A digest proves byte identity, not semantic identity. Reuse a Track only
         // when its canonical identity (normalized title + exact primary-Artist
@@ -743,6 +751,59 @@ pub async fn ingest_release_fenced(
                 .collect();
             match compatible.as_slice() {
                 [owner] => {
+                    // ADR-0052: the slot is held by a different canonical
+                    // Track; the variant conflict enters review and the
+                    // incumbent membership stays authoritative.
+                    if let Some(occupant) = slot_occupant.filter(|occ| *occ != owner.track) {
+                        let subsumed = crate::store::review::resolved_distinct_decision(
+                            pool,
+                            input.operation,
+                            &track_public_id,
+                            MEMBERSHIP_VARIANT_CONFLICT,
+                        )
+                        .await?;
+                        if subsumed {
+                            let occupant_ref = ingest_store::track_ref(pool, occupant).await?;
+                            crate::metrics::WORK.record_exact_reuse();
+                            effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                            effects.assets_reused = effects.assets_reused.saturating_add(1);
+                            any_membership = true;
+                            any_reuse = true;
+                            resolve_timer.finish(StageOutcome::Succeeded);
+                            reports.push(TrackReport {
+                                position: track.position,
+                                title: track.title.clone(),
+                                action: TrackAction::Reused,
+                                track: Some(occupant_ref),
+                                asset_id: None,
+                                digest: Some(source_digest.clone()),
+                                reason: None,
+                            });
+                            continue;
+                        }
+                        crate::metrics::WORK.record_conflict_review();
+                        resolve_timer.finish(StageOutcome::Review);
+                        let review = record_review(
+                            pool,
+                            input,
+                            &track_public_id,
+                            Some(&track.source),
+                            MEMBERSHIP_VARIANT_CONFLICT,
+                            &[FieldName::TrackTitle.as_str()],
+                        )
+                        .await?;
+                        reviews.push(review);
+                        reports.push(TrackReport {
+                            position: track.position,
+                            title: track.title.clone(),
+                            action: TrackAction::Review,
+                            track: None,
+                            asset_id: None,
+                            digest: Some(source_digest.clone()),
+                            reason: Some(ReasonCode::RequiredFieldMissing),
+                        });
+                        continue;
+                    }
                     // Exact bytes with the same canonical identity: reuse the
                     // immutable asset and Track. The only possible new effect is
                     // a membership (or nothing). Unrelated digest owners are
@@ -889,6 +950,61 @@ pub async fn ingest_release_fenced(
             });
             continue;
         };
+        // ADR-0052: check the slot before publication so an undecided variant
+        // conflict never orphans a published object.
+        let target_track = match &target {
+            TrackTarget::Existing(id) => Some(*id),
+            _ => None,
+        };
+        if let Some(occupant) = slot_occupant.filter(|occ| target_track != Some(*occ)) {
+            let subsumed = crate::store::review::resolved_distinct_decision(
+                pool,
+                input.operation,
+                &track_public_id,
+                MEMBERSHIP_VARIANT_CONFLICT,
+            )
+            .await?;
+            if subsumed {
+                let occupant_ref = ingest_store::track_ref(pool, occupant).await?;
+                effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                effects.assets_reused = effects.assets_reused.saturating_add(1);
+                any_membership = true;
+                any_reuse = true;
+                reports.push(TrackReport {
+                    position: track.position,
+                    title: track.title.clone(),
+                    action: TrackAction::Reused,
+                    track: Some(occupant_ref),
+                    asset_id: None,
+                    digest: Some(source_digest.clone()),
+                    reason: None,
+                });
+                resolve_timer.finish(StageOutcome::Succeeded);
+                continue;
+            }
+            crate::metrics::WORK.record_conflict_review();
+            resolve_timer.finish(StageOutcome::Review);
+            let review = record_review(
+                pool,
+                input,
+                &track_public_id,
+                Some(&track.source),
+                MEMBERSHIP_VARIANT_CONFLICT,
+                &[FieldName::TrackTitle.as_str()],
+            )
+            .await?;
+            reviews.push(review);
+            reports.push(TrackReport {
+                position: track.position,
+                title: track.title.clone(),
+                action: TrackAction::Review,
+                track: None,
+                asset_id: None,
+                digest: Some(source_digest.clone()),
+                reason: Some(ReasonCode::RequiredFieldMissing),
+            });
+            continue;
+        }
         resolve_timer.finish(StageOutcome::Succeeded);
 
         let publish_timer = StageTimer::start(Stage::Publish);

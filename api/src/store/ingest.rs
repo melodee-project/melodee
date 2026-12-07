@@ -600,6 +600,37 @@ pub async fn ensure_membership(
     Ok(result)
 }
 
+/// The Track currently holding one membership slot, if any.
+///
+/// ADR-0052: the ingestion pipeline uses this point-read to detect that an
+/// observation's `(release, disc, position)` slot is held by a different
+/// canonical Track before it commits or publishes, so the variant conflict
+/// enters the review queue instead of hard-failing the job.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for out-of-range disc/position or a
+/// corrupt row key, and [`StoreError`] for database failure.
+pub async fn membership_occupant(
+    pool: &PgPool,
+    membership: &MembershipInput<'_>,
+) -> Result<Option<TrackId>, StoreError> {
+    let disc = i16::try_from(membership.disc.get())
+        .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?;
+    let position = i16::try_from(membership.position.get())
+        .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?;
+    let row: Option<(i64,)> = sqlx::query_as(
+        "SELECT track_id FROM release_membership \
+         WHERE release_id = $1 AND disc_number = $2 AND position = $3",
+    )
+    .bind(membership.release_id.raw())
+    .bind(disc)
+    .bind(position)
+    .fetch_optional(pool)
+    .await?;
+    row.map(|(id,)| TrackId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string())))
+        .transpose()
+}
+
 /// Read a canonical Track reference by key.
 ///
 /// # Errors

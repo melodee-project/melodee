@@ -402,6 +402,115 @@ async fn exact_bytes_with_conflicting_semantics_review_then_share_bytes_as_disti
 
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
+async fn occupied_membership_slot_with_a_different_title_variant_is_reviewed_then_subsumed() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "slot-variant").await;
+    let workspace = WorkDir::create("slot-variant").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let incumbent_file = Space::tagged_mp3(&space.root, "incumbent.mp3", 440, &[]);
+    let variant_file = Space::tagged_mp3(&space.root, "variant.mp3", 880, &[]);
+
+    let first_operation = OperationId::generate();
+    let first = release(
+        first_operation,
+        "Shared Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(
+            &incumbent_file,
+            "Alpha Song",
+            1,
+            &["Artist One"],
+            false,
+        )],
+    );
+    let first_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    assert_eq!(first_report.effects.memberships_added, 1);
+
+    // Different verified bytes and a truncated title variant at the occupied
+    // position: ADR-0052 sends the slot conflict to review, not to a hard fail.
+    let second_operation = OperationId::generate();
+    let second = release(
+        second_operation,
+        "Shared Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&variant_file, "Alpha", 1, &["Artist One"], false)],
+    );
+    let conflict = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("conflicting ingest");
+    assert_eq!(conflict.reviews.len(), 1, "slot conflict enters review");
+    assert_eq!(
+        conflict.reviews[0].reason, "ingest.membership_variant_conflict",
+        "the review names the membership slot conflict"
+    );
+    assert_eq!(conflict.effects.tracks_created, 0);
+    assert_eq!(conflict.effects.memberships_added, 0);
+
+    let open = review_store::open_reviews(&db.pool, second_operation)
+        .await
+        .expect("open reviews");
+    assert_eq!(open.len(), 1);
+    review_store::resolve_review(
+        &db.pool,
+        open[0].id,
+        "resolved",
+        "incumbent canonical; subsume the truncated variant",
+    )
+    .await
+    .expect("resolve review");
+
+    let subsumed = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("subsumed ingest");
+    assert_eq!(subsumed.reviews.len(), 0);
+    assert_eq!(subsumed.effects.tracks_created, 0);
+    assert_eq!(subsumed.effects.assets_created, 0);
+    assert_eq!(subsumed.effects.memberships_added, 0);
+    assert_eq!(subsumed.effects.tracks_reused, 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn original_reissue_delta_and_virtual_release_are_canonical_and_idempotent() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "canonical").await;

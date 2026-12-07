@@ -260,6 +260,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0049](0049-account-profile-and-avatar.md) | Account profile editing and custom avatars | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-06; account artwork owner kind and account-scoped routes |
 | [ADR-0050](0050-inbound-video-handling.md) | Inbound video handling for automatic ingestion | Accepted | cross-component; api, distribution; owner-directed 2026-12-06; video-only skip and default-true mixed-folder deletion |
 | [ADR-0051](0051-auto-ingest-quiescence-gate.md) | Automatic ingestion enqueues only after observed quiescence | Accepted | cross-component; api; owner-directed 2026-12-07; enqueue only after the content signature is unchanged across two consecutive scans |
+| [ADR-0052](0052-membership-variant-conflict-review.md) | Membership slot variant conflicts enter the review queue | Accepted | component; api; owner-directed 2026-12-07; occupied (release, disc, position) slot held by a different Track opens ingest.membership_variant_conflict; resolved case subsumes |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
