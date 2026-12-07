@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.3.3",
+  "version": "1.4.0",
   "openapi": "3.1.0",
-  "description": "Melodee native API 1.3.3. 1.3.3 raises the auto-ingest scan safety bounds (1000 albums / 200000 entries per scan) so operator-scale drops scan without failing, with no contract-surface change. The URL major remains /api/v1. Not published and not production-qualified.",
+  "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6"
+    "sha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 100
+      "count": 107
     },
     {
       "name": "favorites",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 214,
-  "operationCount": 259,
+  "pathCount": 215,
+  "operationCount": 266,
   "operations": [
     {
       "method": "GET",
@@ -190,6 +190,295 @@
         {
           "status": "404",
           "description": "Unknown account",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/accounts/{account_id}",
+      "operationId": "updateAdminAccount",
+      "anchor": "operation-updateadminaccount",
+      "tag": "admin",
+      "summary": "Edit an account profile",
+      "description": "Updates the account display name. The normalized active-account duplicate rule is enforced; the change is audited. Requires admin_accounts and recent authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "account_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "UpdateAdminAccountRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated account",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid display name",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Unknown account",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Display name already in use",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid input",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/{account_id}/avatar",
+      "operationId": "deleteAdminAccountAvatar",
+      "anchor": "operation-deleteadminaccountavatar",
+      "tag": "admin",
+      "summary": "Delete an account's custom avatar",
+      "description": "Removes the current avatar revision and its derivatives. Requires admin_accounts and recent authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "account_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Avatar deleted",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Unknown account or no custom avatar",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/{account_id}/avatar",
+      "operationId": "getAdminAccountAvatar",
+      "anchor": "operation-getadminaccountavatar",
+      "tag": "admin",
+      "summary": "Serve an account's custom avatar",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "account_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Avatar image bytes",
+          "contentTypes": [
+            "image/jpeg",
+            "image/png"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "No custom avatar",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Avatar storage volume is not mounted",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/accounts/{account_id}/avatar",
+      "operationId": "uploadAdminAccountAvatar",
+      "anchor": "operation-uploadadminaccountavatar",
+      "tag": "admin",
+      "summary": "Upload a custom account avatar",
+      "description": "Accepts image/jpeg or image/png bytes up to 10 MiB and stores the new revision. Requires admin_accounts and recent authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "account_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "image/jpeg",
+          "image/png"
+        ],
+        "schemas": [
+          {
+            "contentType": "image/jpeg",
+            "schema": "string"
+          },
+          {
+            "contentType": "image/png",
+            "schema": "string"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "201",
+          "description": "Stored avatar revision",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid avatar bytes or media type",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Unknown account",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "413",
+          "description": "Avatar exceeds the upload bound",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "No writable storage volume is mounted",
           "contentTypes": [
             "application/json"
           ]
@@ -646,6 +935,89 @@
         {
           "status": "404",
           "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/artists/{artist_id}",
+      "operationId": "deleteAdminArtist",
+      "anchor": "operation-deleteadminartist",
+      "tag": "admin",
+      "summary": "Delete an Artist",
+      "description": "Deletes the Artist and its Owned rows. When deleteReleases is true, every Release whose main Artist is this Artist is deleted first. The reserved system Artist cannot be deleted.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "deleteReleases",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Delete every Release whose main Artist is this Artist first."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Deletion report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid identifier or option",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Unknown entity",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Deletion refused by a catalog invariant",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API or storage is unavailable",
           "contentTypes": [
             "application/json"
           ]
@@ -4035,6 +4407,89 @@
       ]
     },
     {
+      "method": "DELETE",
+      "path": "/api/v1/admin/releases/{release_id}",
+      "operationId": "deleteAdminRelease",
+      "anchor": "operation-deleteadminrelease",
+      "tag": "admin",
+      "summary": "Delete a Release",
+      "description": "Deletes the Release and its memberships, credits and listener state. When deleteTracks is true, exclusive Tracks are deleted and Tracks shared with another Release are detached, not deleted.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        },
+        {
+          "name": "deleteTracks",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Delete the Release's exclusive Tracks; shared Tracks are detached."
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Deletion report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid identifier or option",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Unknown entity",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Deletion refused by a catalog invariant",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API or storage is unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "PUT",
       "path": "/api/v1/admin/releases/{release_id}",
       "operationId": "adminUpdateRelease",
@@ -5686,6 +6141,80 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/admin/tracks/{track_id}",
+      "operationId": "deleteAdminTrack",
+      "anchor": "operation-deleteadmintrack",
+      "tag": "admin",
+      "summary": "Delete a Track",
+      "description": "Deletes the Track, its memberships, media assets, artwork, playlist entries and listener state. Play history for the Track is deleted because listening_event.track_id is required; there is no exception.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "track_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Deletion report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid identifier or option",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Unknown entity",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Deletion refused by a catalog invariant",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Native API or storage is unavailable",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

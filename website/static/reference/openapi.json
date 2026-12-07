@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.3.3",
+    "version": "1.4.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API 1.3.3. 1.3.3 raises the auto-ingest scan safety bounds (1000 albums / 200000 entries per scan) so operator-scale drops scan without failing, with no contract-surface change. The URL major remains /api/v1. Not published and not production-qualified.",
+    "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -72,7 +72,8 @@
         "required": [
           "status",
           "service",
-          "version"
+          "version",
+          "startedAtMillis"
         ],
         "properties": {
           "status": {
@@ -83,6 +84,11 @@
           },
           "version": {
             "type": "string"
+          },
+          "startedAtMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Process start time in Unix epoch milliseconds. Clients derive uptime from this stable value."
           }
         }
       },
@@ -4267,6 +4273,13 @@
             "items": {
               "$ref": "#/components/schemas/AccountCapability"
             }
+          },
+          "avatarRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -9465,6 +9478,116 @@
           "evaluationTtlSeconds": {
             "type": "integer",
             "minimum": 1
+          }
+        }
+      },
+      "UpdateAdminAccountRequest": {
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        }
+      },
+      "AccountAvatar": {
+        "type": "object",
+        "required": [
+          "revision",
+          "width",
+          "height",
+          "mediaType"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mediaType": {
+            "type": "string",
+            "enum": [
+              "image/jpeg",
+              "image/png"
+            ]
+          }
+        }
+      },
+      "CatalogDeletionReport": {
+        "type": "object",
+        "required": [
+          "releasesDeleted",
+          "tracksDeleted",
+          "tracksDetached",
+          "membershipsDeleted",
+          "creditsDeleted",
+          "listenerRowsDeleted",
+          "assetsDeleted",
+          "artworkRowsDeleted",
+          "redirectsDeleted",
+          "mergeRowsDeleted",
+          "sharesDeleted",
+          "storageCleanupPending"
+        ],
+        "properties": {
+          "releasesDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDetached": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "membershipsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "creditsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "listenerRowsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assetsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artworkRowsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "redirectsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mergeRowsDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sharesDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "storageCleanupPending": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       }
@@ -17566,6 +17689,115 @@
             }
           }
         }
+      },
+      "put": {
+        "operationId": "updateAdminAccount",
+        "summary": "Edit an account profile",
+        "description": "Updates the account display name. The normalized active-account duplicate rule is enforced; the change is audited. Requires admin_accounts and recent authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdminAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid display name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Display name already in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/accounts/{account_id}/status": {
@@ -24246,6 +24478,115 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteAdminArtist",
+        "summary": "Delete an Artist",
+        "description": "Deletes the Artist and its Owned rows. When deleteReleases is true, every Release whose main Artist is this Artist is deleted first. The reserved system Artist cannot be deleted.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deleteReleases",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Delete every Release whose main Artist is this Artist first."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogDeletionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifier or option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Deletion refused by a catalog invariant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/releases/{release_id}": {
@@ -24347,6 +24688,115 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "deleteAdminRelease",
+        "summary": "Delete a Release",
+        "description": "Deletes the Release and its memberships, credits and listener state. When deleteTracks is true, exclusive Tracks are deleted and Tracks shared with another Release are detached, not deleted.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deleteTracks",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "Delete the Release's exclusive Tracks; shared Tracks are detached."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogDeletionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifier or option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Deletion refused by a catalog invariant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API or storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/tracks/{track_id}": {
@@ -24438,6 +24888,105 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAdminTrack",
+        "summary": "Delete a Track",
+        "description": "Deletes the Track, its memberships, media assets, artwork, playlist entries and listener state. Play history for the Track is deleted because listening_event.track_id is required; there is no exception.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deletion report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogDeletionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid identifier or option",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Deletion refused by a catalog invariant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Native API or storage is unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -27611,16 +28160,281 @@
           }
         }
       }
+    },
+    "/api/v1/admin/accounts/{account_id}/avatar": {
+      "get": {
+        "operationId": "getAdminAccountAvatar",
+        "summary": "Serve an account's custom avatar",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Avatar image bytes",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No custom avatar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Avatar storage volume is not mounted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "uploadAdminAccountAvatar",
+        "summary": "Upload a custom account avatar",
+        "description": "Accepts image/jpeg or image/png bytes up to 10 MiB and stores the new revision. Requires admin_accounts and recent authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Stored avatar revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAvatar"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid avatar bytes or media type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Avatar exceeds the upload bound",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No writable storage volume is mounted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAdminAccountAvatar",
+        "summary": "Delete an account's custom avatar",
+        "description": "Removes the current avatar revision and its derivatives. Requires admin_accounts and recent authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Avatar deleted"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown account or no custom avatar",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.3.3",
+    "contractVersion": "1.4.0",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.3.2",
-    "previousArtifactSha256": "3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4",
-    "note": "Operational release: auto-ingest scan safety bounds raised to 1000 albums and 200000 entries per scan. No contract-surface change over 1.3.2. Not published and not production-qualified."
+    "previousArtifactVersion": "1.3.3",
+    "previousArtifactSha256": "e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6",
+    "note": "Candidate: administrative catalog deletion, account profile/avatar, and liveness start time. Additive under /api/v1; not published and not production-qualified."
   }
 }

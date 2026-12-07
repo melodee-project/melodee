@@ -128,8 +128,9 @@ It answers `503` with `not_ready` until both are available; it is never a restar
 signal. Unknown paths answer `404` and an unsupported method answers `405` by
 default.
 
-`version` is the compiled **release** version (`1.0.0` at the first official
-baseline). Root `VERSION` is the authoritative release version; the design
+`version` is the compiled **release** version (`1.4.0` for the current
+candidate; `1.0.0` was the first official baseline). Root `VERSION` is the
+authoritative release version; the design
 baseline identity (`0.2.0`) remains recorded in the design package and the
 `design-v0.2.0` tag. See [API versioning](api-versioning.md) and
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).

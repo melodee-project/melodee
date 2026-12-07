@@ -26,7 +26,7 @@ import {
 } from "../../design-system/layout";
 import { AsyncBoundary } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
-import { formatDateTime, formatTime } from "../../shared/format";
+import { formatDateTime, formatTime, formatUptime } from "../../shared/format";
 
 function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)]
@@ -98,7 +98,7 @@ export function SystemStatusPage() {
     <>
       <PageHeader
         title="System Status"
-        description="Verified liveness, service capabilities and bounded metrics. Liveness is not readiness, and no uptime or audit claim is inferred."
+        description="Verified liveness, service capabilities and bounded metrics. Liveness is not readiness. Uptime is the time since the API process reported its start; no audit claim is inferred."
         actions={
           <>
             <Button
@@ -195,7 +195,12 @@ export function SystemStatusPage() {
                     term: "Readiness",
                     value: "Not exposed by this screen; liveness ≠ readiness",
                   },
-                  { term: "Uptime", value: "Not reported" },
+                  {
+                    term: "Uptime",
+                    value: health.data?.startedAtMillis
+                      ? (formatUptime(health.data.startedAtMillis) ?? "Unavailable")
+                      : "Unavailable",
+                  },
                 ]}
               />
             ) : null}
@@ -285,7 +290,7 @@ export function SystemStatusPage() {
           )}
         </Panel>
 
-        <Panel title="Served contract drift" icon={<IconServer size={17} />}>
+        <Panel title="Contract consistency" icon={<IconServer size={17} />}>
           <AsyncBoundary
             status={served.status}
             error={served.error}
@@ -294,9 +299,12 @@ export function SystemStatusPage() {
           >
             <KeyValueList
               items={[
-                { term: "Pinned contract version", value: __CONTRACT_VERSION__ },
                 {
-                  term: "Pinned SHA-256",
+                  term: "Admin UI contract version",
+                  value: __CONTRACT_VERSION__,
+                },
+                {
+                  term: "Admin UI contract SHA-256",
                   value: <span className="mono-block">{__CONTRACT_SHA256__}</span>,
                 },
                 { term: "Served title", value: servedInfo?.title ?? "Unavailable" },
@@ -316,22 +324,29 @@ export function SystemStatusPage() {
                   ),
                 },
                 {
-                  term: "Drift",
+                  term: "Consistency",
                   value:
                     !served.data || servedHash === null ? (
                       <StatusPill tone="neutral" label="Not determined" />
                     ) : hashMatches && versionMatches ? (
-                      <StatusPill tone="success" label="Served contract matches pin" />
+                      <StatusPill
+                        tone="success"
+                        label="Admin UI and API contract match"
+                      />
                     ) : (
-                      <StatusPill tone="danger" label="Drift detected" />
+                      <StatusPill tone="danger" label="Contract mismatch" />
                     ),
                 },
               ]}
             />
             <p className="muted-block">
-              The comparison fetches the served OpenAPI document and hashes it in the
-              browser. A mismatch is a contract-drift warning, not an automatic
-              compatibility claim.
+              This compares two revisions of the same contract: the Admin UI's vendored
+              copy (fixed when this build was produced) and the OpenAPI document served
+              by the running API. A mismatch is not an API health failure; it means the
+              Admin UI image and the API were built from different contract revisions.
+              Rebuild and redeploy the Admin UI from the API's contract revision to
+              clear it. This is a deployment consistency check, not a compatibility
+              claim.
             </p>
           </AsyncBoundary>
         </Panel>
@@ -393,8 +408,9 @@ export function SystemStatusPage() {
           />
         </Panel>
         <p className="subtle tiny">
-          No environment, uptime or latency is inferred. Server version strings are
-          displayed exactly as returned.
+          No environment or latency is inferred. Uptime is derived from the
+          server-reported process start time. Server version strings are displayed
+          exactly as returned.
         </p>
       </div>
     </>

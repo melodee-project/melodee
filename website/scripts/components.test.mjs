@@ -14,7 +14,7 @@ test('reviewed component provenance validates offline', () => {
   const report = validateComponents();
   assert.deepEqual(report.problems, []);
   assert.equal(report.components, 6);
-  assert.equal(report.docs, 41);
+  assert.equal(report.docs, 42);
 });
 
 test('component sources and versions are exact and explicit', () => {
@@ -85,6 +85,6 @@ test('generated guides carry front matter, provenance and working link targets',
 test('component sidebar is generated from the manifest', async () => {
   const sidebar = (await import(path.join(website, 'components/sidebar.js'))).default;
   const categories = Object.values(sidebar).flat();
-  assert.equal(categories.flatMap(category => category.items).length, 41);
+  assert.equal(categories.flatMap(category => category.items).length, 42);
   assert.ok(categories.some(category => category.label.startsWith(`API · ${contract.info.version}`)));
 });

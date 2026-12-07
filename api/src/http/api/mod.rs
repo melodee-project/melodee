@@ -36,6 +36,7 @@ mod compat_credentials;
 mod contacts;
 mod cookies;
 mod corrections;
+mod deletion;
 mod device;
 mod dynamic_playlists;
 mod editing;
@@ -138,6 +139,11 @@ impl VolumeRegistry {
     #[must_use]
     pub fn get(&self, id: i64) -> Option<&Volume> {
         self.volumes.get(&id)
+    }
+
+    /// Every registered volume handle, in key order.
+    pub fn handles(&self) -> impl Iterator<Item = (i64, &Volume)> {
+        self.volumes.iter().map(|(id, volume)| (*id, volume))
     }
 
     /// A writable registered handle, preferring the first by key.
@@ -964,7 +970,13 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/admin/accounts", get(admin_accounts::list))
         .route(
             "/api/v1/admin/accounts/{account_id}",
-            get(admin_accounts::detail),
+            get(admin_accounts::detail).put(admin_accounts::update_profile),
+        )
+        .route(
+            "/api/v1/admin/accounts/{account_id}/avatar",
+            get(admin_accounts::avatar)
+                .post(admin_accounts::upload_avatar)
+                .delete(admin_accounts::delete_avatar),
         )
         .route(
             "/api/v1/admin/accounts/{account_id}/status",
@@ -1049,7 +1061,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/tracks/{track_id}",
-            put(editing::update_track),
+            put(editing::update_track).delete(deletion::delete_track),
         )
         .route(
             "/api/v1/admin/tracks/{track_id}/credits",
@@ -1073,7 +1085,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/releases/{release_id}",
-            put(editing::update_release),
+            put(editing::update_release).delete(deletion::delete_release),
         )
         .route(
             "/api/v1/admin/releases/{release_id}/locks",
@@ -1085,7 +1097,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/artists/{artist_id}",
-            put(editing::update_artist),
+            put(editing::update_artist).delete(deletion::delete_artist),
         )
         .route(
             "/api/v1/admin/artists/{artist_id}/locks",
@@ -2217,6 +2229,16 @@ impl ApiError {
                 Self::conflict("lock_conflict", format!("an active lock protects {scope}"))
             }
             StoreError::MergeNotEligible { reason } => Self::conflict("merge_not_eligible", reason),
+            StoreError::ReservedArtistProtected => Self::conflict(
+                "reserved_artist",
+                "the reserved system Artist cannot be deleted",
+            ),
+            StoreError::ArtistHasReleases { releases } => Self::conflict(
+                "artist_has_releases",
+                format!(
+                    "the Artist still owns {releases} Release(s); enable deleteReleases to delete them"
+                ),
+            ),
             StoreError::MembershipPositionTaken { .. } => Self::conflict(
                 "membership_position_taken",
                 "another Track occupies this membership position",

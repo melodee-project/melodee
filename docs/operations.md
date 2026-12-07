@@ -87,7 +87,7 @@ its server-side warning or error without logging headers or bodies.
 | `job`, `kind`, `attempt`, `state`, `reason`, `terminal_failure`, `elapsed_ms` | `job finished` | Diagnose retries (`retry_scheduled`), terminal failures (`failed`), cancellation and run time. Failures log at `error`, retries/cancel at `warn`. |
 | `source`, `tracks`, `reviews`, `terminal` | `release ingested` | Confirm what an ingest job actually published or reviewed. |
 | `source`, `reason`, `missing` | `ingest source rejected` / `ingest source incomplete` / `ingest failed` | See why a dropped release did not publish, including the missing required fields. |
-| `candidates`, `enqueued`, `skipped`, `removed`, `deferred`, `consumeFailed`, `consumeReason`, `purged` | `auto-ingest scan` | See what a watcher scan found, queued and consumed. Idle scans do not log; failures log at `warn`. |
+| `candidates`, `enqueued`, `skipped`, `removed`, `deferred`, `consumeFailed`, `consumeReason`, `purged`, `deleteVideos`, `videoFilesDeleted`, `videoOnlySkipped`, `videoDeleteFailed`, `videoDeleteReason` | `auto-ingest scan` | See what a watcher scan found, queued, consumed and did to video files. Idle scans do not log; failures log at `warn`. |
 | `reason` | scheduler, storage and notification warnings | Stable reason codes; the same code is stored on the job/attempt row. |
 
 Typical first checks:
@@ -158,6 +158,19 @@ example created before this rule existed), repair it with
 its own disposable tree automatically). Nothing else is different: the same
 validation, exact-duplicate merging and job diagnostics apply, and manual
 ingestion stays available.
+
+Video handling is enabled by default. A watched folder that contains video files
+but no music anywhere beneath it is ignored entirely: it is not queued and its
+files are not deleted. A folder that is a release candidate (it contains music)
+has every non-hidden regular video file beneath it deleted before ingestion, and
+the video extensions are `3g2`, `3gp`, `avi`, `divx`, `flv`, `m2ts`, `m4v`,
+`mkv`, `mov`, `mp4`, `mpeg`, `mpg`, `ogv`, `ts`, `vob`, `webm`, `wmv` and
+`xvid`. Audio, artwork, cue sheets and other sidecars are never deleted by this
+policy. Set `MELODEE_AUTO_INGEST_DELETE_VIDEOS=false` to leave videos in place.
+A deletion failure keeps that folder unqueued for the scan and records
+`videoDeleteFailed`/`videoDeleteReason`; the next scan retries. This pre-ingest
+cleanup is a narrow exception to the usual "commit before delete" rule and does
+not apply to manual ingestion.
 
 A folder leaves the drop after its ingestion is complete: once the ingest job
 has committed one Track for every audio file in the folder, the next scan

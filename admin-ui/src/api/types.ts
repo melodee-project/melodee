@@ -60,6 +60,8 @@ export type SnapshotCreated = Schemas["SnapshotCreated"];
 export type SnapshotKind = "catalog" | "storage" | "quality" | "jobs" | "providers";
 
 export type AdminAccount = Schemas["AdminAccount"];
+export type AccountAvatar = Schemas["AccountAvatar"];
+export type CatalogDeletionReport = Schemas["CatalogDeletionReport"];
 export type AdminAccountPage = Schemas["AdminAccountPage"];
 export type AccountCapability = Schemas["AccountCapability"];
 export type AccountSession = {

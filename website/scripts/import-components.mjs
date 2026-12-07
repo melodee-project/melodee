@@ -46,6 +46,7 @@ const COMPONENTS = [
     compatibility: `Native contract ${contractVersion} (URL major /api/v${apiMajor}). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.`,
     docs: [
       ['docs/api-versioning.md', 'versioning', 'Versioning'],
+      ['docs/contract-compatibility.md', 'contract-compatibility', 'Contract compatibility'],
       ['docs/browser-sessions.md', 'browser-sessions', 'Browser & native sessions'],
       ['docs/mql.md', 'mql', 'MQL'],
       ['docs/public-sharing.md', 'public-sharing', 'Public sharing'],

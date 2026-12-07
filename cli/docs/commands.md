@@ -1,7 +1,7 @@
 # Commands
 
-Implemented against the pinned native API contract **1.3.0** candidate. The
-recorded live verification used the never-published `1.0.0` baseline; `1.3.0`
+Implemented against the pinned native API contract **1.4.0** candidate. The
+recorded live verification used the never-published `1.0.0` baseline; `1.4.0`
 live re-qualification is pending. Run `melodee --help` for the exact current
 surface. There are no placeholder commands for unavailable contracts.
 
@@ -169,12 +169,13 @@ applies the owner's real archive.
 | `admin jobs enqueue-ingest\|enqueue-normalize VOLUME ...` | Native ingest/normalize enqueue for an active volume and safe inbound path |
 | `admin storage volumes\|assets\|asset\|inbound\|volume-update` | Volume, asset inventory/detail and inbound policy |
 | `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle |
-| `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary |
+| `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary, and permanent deletion (`delete ID [--delete-releases\|--delete-tracks] --yes`) |
 | `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail |
 | `admin catalog reviews\|review-show\|review-resolve\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows |
 | `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG (1 byte–10 MiB) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
-| `admin accounts list\|show\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, capabilities and session revocation; disabling revokes sessions and automation credentials |
+| `admin accounts list\|show\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials |
+| `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB |
 | `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes` | Account invitation lifecycle; the one-time enrollment token is written only to a private `--out` file |
 | `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test |
 | `admin metrics` | Prometheus text exposition |

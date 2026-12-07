@@ -30,6 +30,8 @@ pub struct AccountSummary {
     pub passkeys: i64,
     /// Active capabilities, sorted.
     pub capabilities: Vec<String>,
+    /// Current custom avatar revision, if one has been uploaded.
+    pub avatar_revision: Option<i32>,
 }
 
 type RawAccount = (
@@ -41,6 +43,7 @@ type RawAccount = (
     i64,
     i64,
     Option<Vec<String>>,
+    Option<i32>,
 );
 
 fn summarize(row: RawAccount) -> AccountSummary {
@@ -53,6 +56,7 @@ fn summarize(row: RawAccount) -> AccountSummary {
         verified_contacts,
         passkeys,
         capabilities,
+        avatar_revision,
     ) = row;
     AccountSummary {
         public_id: PublicId::from_uuid(public_id),
@@ -63,6 +67,7 @@ fn summarize(row: RawAccount) -> AccountSummary {
         verified_contacts,
         passkeys,
         capabilities: capabilities.unwrap_or_default(),
+        avatar_revision,
     }
 }
 
@@ -89,7 +94,10 @@ pub async fn list(
                    AND p.revoked_at IS NULL)::bigint, \
                 (SELECT array_agg(cap.capability ORDER BY cap.capability) \
                    FROM account_capability cap \
-                   WHERE cap.account_id = a.id AND cap.revoked_at IS NULL) \
+                   WHERE cap.account_id = a.id AND cap.revoked_at IS NULL), \
+                (SELECT av.revision FROM artwork av \
+                   WHERE av.owner_kind = 'account' AND av.owner_public_id = a.public_id \
+                     AND av.retired_at IS NULL LIMIT 1) \
          FROM account a \
          WHERE ($1::text IS NULL OR a.display_name ILIKE '%' || $1 || '%') \
            AND ($2::uuid IS NULL OR a.id > (SELECT id FROM account WHERE public_id = $2)) \
@@ -122,7 +130,10 @@ pub async fn detail(
                    AND p.revoked_at IS NULL)::bigint, \
                 (SELECT array_agg(cap.capability ORDER BY cap.capability) \
                    FROM account_capability cap \
-                   WHERE cap.account_id = a.id AND cap.revoked_at IS NULL) \
+                   WHERE cap.account_id = a.id AND cap.revoked_at IS NULL), \
+                (SELECT av.revision FROM artwork av \
+                   WHERE av.owner_kind = 'account' AND av.owner_public_id = a.public_id \
+                     AND av.retired_at IS NULL LIMIT 1) \
          FROM account a WHERE a.public_id = $1",
     )
     .bind(account.as_uuid())
@@ -207,6 +218,62 @@ pub async fn set_status(
     .bind(actor)
     .bind(account.to_hyphenated())
     .bind(format!("status={status}"))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Update an account's display name.
+///
+/// The normalized duplicate rule matches account provisioning: an active
+/// account's display name stays unique, while the account itself may be
+/// re-saved without colliding with its own row.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an invalid name,
+/// [`StoreError::AccountExists`] for an active duplicate and
+/// [`StoreError::NotFound`] for an unknown account.
+pub async fn update_display_name(
+    pool: &PgPool,
+    account: PublicId<kind::Account>,
+    display_name: &str,
+    actor: &str,
+) -> Result<(), StoreError> {
+    let display_name = super::invitations::validate_display_name(display_name)?;
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(ADMINISTRATION_LOCK)
+        .execute(&mut *tx)
+        .await?;
+    let duplicate: Option<(i64,)> = sqlx::query_as(
+        "SELECT id FROM account WHERE lower(btrim(display_name)) = lower(btrim($1)) \
+           AND status = 'active' AND public_id <> $2 LIMIT 1",
+    )
+    .bind(&display_name)
+    .bind(account.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    if duplicate.is_some() {
+        return Err(StoreError::AccountExists { display_name });
+    }
+    let updated = sqlx::query(
+        "UPDATE account SET display_name = $2, updated_at = now() WHERE public_id = $1",
+    )
+    .bind(account.as_uuid())
+    .bind(&display_name)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Err(StoreError::NotFound);
+    }
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) \
+         VALUES ($1, 'account.display_name', $2, $3)",
+    )
+    .bind(actor)
+    .bind(account.to_hyphenated())
+    .bind(format!("displayName={display_name}"))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

@@ -2,8 +2,8 @@
 
 This document describes how the Melodee ecosystem prepares and versions releases.
 It is a **prepared process**, not a publication authorization. The `1.0.0` API
-baseline is preserved and was never published; `1.1.0` is the independent-review
-remediation candidate. Neither is deployed or production-qualified.
+baseline is preserved and was never published; `1.4.0` is the current additive
+candidate. No candidate is deployed or production-qualified.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
 

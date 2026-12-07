@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.3.3** by `scripts/admin_inventory.py`.
-Total: **100** administrative operations.
+Generated from OpenAPI **1.4.0** by `scripts/admin_inventory.py`.
+Total: **107** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 18 |
-| `catalog.admin.write` | 34 |
-| `interactive-only` | 20 |
+| `catalog.admin.write` | 37 |
+| `interactive-only` | 24 |
 | `operations.read` | 7 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
@@ -21,10 +21,15 @@ Total: **100** administrative operations.
 | `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | `interactive-only` | `admin_accounts` |
 | `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | `interactive-only` | `admin_accounts` |
 | `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | `interactive-only` | `admin_accounts` |
+| `updateAdminAccount` | PUT | `/api/v1/admin/accounts/{account_id}` | `interactive-only` | `admin_accounts` |
+| `deleteAdminAccountAvatar` | DELETE | `/api/v1/admin/accounts/{account_id}/avatar` | `interactive-only` | `admin_accounts` |
+| `getAdminAccountAvatar` | GET | `/api/v1/admin/accounts/{account_id}/avatar` | `interactive-only` | `admin_accounts` |
+| `uploadAdminAccountAvatar` | POST | `/api/v1/admin/accounts/{account_id}/avatar` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `interactive-only` | `admin_accounts` |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `interactive-only` | `admin_accounts` |
+| `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
@@ -79,6 +84,7 @@ Total: **100** administrative operations.
 | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `providers.write` | `admin_providers` |
 | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | `catalog.admin.read` | `admin_catalog` |
 | `adminReassessQuality` | POST | `/api/v1/admin/quality/reassess` | `catalog.admin.write` | `admin_catalog` |
+| `deleteAdminRelease` | DELETE | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |
@@ -105,6 +111,7 @@ Total: **100** administrative operations.
 | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `interactive-only` | `admin_storage` |
 | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `interactive-only` | `admin_storage` |
 | `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `interactive-only` | `admin_storage` |
+| `deleteAdminTrack` | DELETE | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseTrackAsset` | DELETE | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin_catalog` |
 | `adminLockTrackAsset` | PUT | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin_catalog` |

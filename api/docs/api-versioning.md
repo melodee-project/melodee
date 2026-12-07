@@ -1,9 +1,10 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **1.3.3**
-(the operational background-job concurrency knob; no contract-surface change
-over 1.3.1; 1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never published). The ecosystem policy is recorded in
+Versioning for release and contract metadata. The current contract is **1.4.0**
+(additive administrative catalog deletion, account profile/avatar editing and a
+liveness process-start timestamp; 1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never
+published). The ecosystem policy is recorded in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
@@ -12,19 +13,19 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.3.3`
-- `ETag: "openapi-1.3.3"`
+- `X-Melodee-API-Version: 1.4.0`
+- `ETag: "openapi-1.4.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.3.3` |
+| Contract version | `1.4.0` |
 | URL major | `1` |
-| SHA-256 | e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6 |
-| Artifact bytes | 678,830 |
-| Paths / operations | 214 / 259 |
-| Administrative operations | 100 |
-| Schemas | 305 |
+| SHA-256 | 997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded |
+| Artifact bytes | 701,072 |
+| Paths / operations | 215 / 266 |
+| Administrative operations | 107 |
+| Schemas | 308 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 
 1.0.0 is preserved as the first prepared release baseline and was never
@@ -107,6 +108,10 @@ of downloading the artifact, and keeps the OpenAPI document available for client
 that deliberately want it. They should pin the release baseline and its SHA-256, and declare the
 supported API contract range and required capabilities independently of their own
 (application) version.
+
+The compatibility decision table, required evidence and the owner-decision cases
+for additive-but-breaking changes are in
+[contract compatibility](contract-compatibility.md).
 
 Unknown response fields must be ignored; missing optional fields and `null` are
 meaningful. Additive fields and new optional parameters may appear in a later

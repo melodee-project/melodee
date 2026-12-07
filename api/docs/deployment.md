@@ -31,8 +31,8 @@ docker run --rm --entrypoint /usr/local/bin/melodee-api \
 docker image inspect --format '{{json .Config.Labels}}' melodee-api:"$(cat VERSION)"-candidate
 ```
 
-`--version` must print `melodee-api 1.1.0`, and the labels must report the same
-version and revision. The 1.0.0 baseline and 1.1.0 remediation candidate are not
+`--version` must print `melodee-api 1.4.0`, and the labels must report the same
+version and revision. The current candidate and every earlier baseline are not
 published; see
 [release process](release-process.md).
 

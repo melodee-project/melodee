@@ -64,6 +64,14 @@ consumer bindings and land in one commit. Never edit a vendored copy or a
 generated binding by hand. Never change wire behaviour by accident: publication
 and compatibility claims need the API component's release process.
 
+**API contract compatibility (ADR-0016).** PATCH is a backward-compatible
+correction, MINOR a backward-compatible addition, and MAJOR a breaking change.
+Breaking means a removed operation, an incompatible schema change, or
+incompatible authentication/authorization semantics; it requires a new URL major
+(`/api/v2`). Never remove or redefine a published `/api/v1` operation. Every
+contract change must re-vendor, regenerate bindings and cite its ADR; use the
+[compatibility table](api/docs/contract-compatibility.md) for the classification.
+
 ## Versions and tags
 
 The root `VERSION` is the product SemVer version; `versions.lock.json` records the

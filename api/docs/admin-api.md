@@ -1,9 +1,9 @@
 # Administrative API additions (development-era 1.7.0–1.8.0)
 
 > These sections describe development-era revisions and retain their historical
-> version labels. The authoritative current contract is native API **1.0.0**
-> ([versioning](api-versioning.md)); the reset changed metadata only and did not
-> remove or redefine these operations.
+> version labels. The authoritative current contract is native API **1.4.0**
+> ([versioning](api-versioning.md)); the development-era reset changed metadata
+> only and did not remove or redefine these operations.
 
 ## Jobs
 

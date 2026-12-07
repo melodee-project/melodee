@@ -24,6 +24,7 @@ one IPv4 bind address and one host.
 | `MELODEE_TLS_PATH` | Host directory with `fullchain.pem` and `privkey.pem`; read-only in the edge. |
 | `MELODEE_CLI_PATH` | Private host workspace mounted at `/workspace` only for the CLI. |
 | `MELODEE_CA_FILE` / `MELODEE_CA_BUNDLE` | Optional host-only launcher input: absolute path to a read-only PEM certificate bundle for a private CA. Not stored in `.env`; see [CLI](cli.md). |
+| `MELODEE_AUTO_INGEST_DELETE_VIDEOS` | Automatic ingestion: delete video files from a watched drop folder that also contains music files. A folder with videos and no music anywhere beneath it is ignored. Default `true`; set `false` to leave videos in place. |
 | `MELODEE_*_IMAGE` | Six immutable references matching `versions.lock.json`. No `latest`. |
 
 `install` verifies the mounts before migrating: library and inbound must be

@@ -1,11 +1,11 @@
 {
-  "contractVersion": "1.3.3",
-  "artifactSha256": "e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6",
-  "totalAdminOperations": 100,
+  "contractVersion": "1.4.0",
+  "artifactSha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded",
+  "totalAdminOperations": 107,
   "byScope": {
     "catalog.admin.read": 18,
-    "catalog.admin.write": 34,
-    "interactive-only": 20,
+    "catalog.admin.write": 37,
+    "interactive-only": 24,
     "operations.read": 7,
     "operations.write": 11,
     "providers.read": 1,
@@ -64,6 +64,46 @@
       ]
     },
     {
+      "operationId": "updateAdminAccount",
+      "method": "PUT",
+      "path": "/api/v1/admin/accounts/{account_id}",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "deleteAdminAccountAvatar",
+      "method": "DELETE",
+      "path": "/api/v1/admin/accounts/{account_id}/avatar",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "getAdminAccountAvatar",
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/{account_id}/avatar",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "uploadAdminAccountAvatar",
+      "method": "POST",
+      "path": "/api/v1/admin/accounts/{account_id}/avatar",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "revokeAdminAccountCapability",
       "method": "DELETE",
       "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
@@ -99,6 +139,16 @@
       "path": "/api/v1/admin/accounts/{account_id}/status",
       "scope": "interactive-only",
       "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "deleteAdminArtist",
+      "method": "DELETE",
+      "path": "/api/v1/admin/artists/{artist_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]
@@ -644,6 +694,16 @@
       ]
     },
     {
+      "operationId": "deleteAdminRelease",
+      "method": "DELETE",
+      "path": "/api/v1/admin/releases/{release_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminUpdateRelease",
       "method": "PUT",
       "path": "/api/v1/admin/releases/{release_id}",
@@ -899,6 +959,16 @@
       "path": "/api/v1/admin/storage/volumes/{volume_id}",
       "scope": "interactive-only",
       "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "deleteAdminTrack",
+      "method": "DELETE",
+      "path": "/api/v1/admin/tracks/{track_id}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]

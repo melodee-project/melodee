@@ -6,6 +6,24 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.4.0 — Administrative deletion, account avatars and uptime — NOT PUBLISHED
+
+- Adds `DELETE /api/v1/admin/artists/{artist_id}` (optional `deleteReleases`),
+  `DELETE /api/v1/admin/releases/{release_id}` (optional `deleteTracks`) and
+  `DELETE /api/v1/admin/tracks/{track_id}`. Deletion is transactional,
+  reference-aware and returns a count report; the reserved system Artist is
+  protected, and shared Tracks are detached rather than deleted.
+- Adds `PUT /api/v1/admin/accounts/{account_id}` and
+  `POST|GET|DELETE /api/v1/admin/accounts/{account_id}/avatar`. Account avatars
+  reuse the storage-backed artwork pipeline (migration 0086) and are gated by
+  `admin_accounts`; they are never served from the public artwork route.
+- Adds `startedAtMillis` to `GET /healthz` so the Dashboard and System Status can
+  report time since the API process started.
+- Automatic ingestion: `MELODEE_AUTO_INGEST_DELETE_VIDEOS` (default `true`)
+  deletes video files from a watched drop folder that also contains music; a
+  folder with videos and no music anywhere beneath it is ignored.
+- The URL major remains `/api/v1`; existing operations are unchanged.
+
 ## 1.3.3 — Auto-ingest scan bounds raise — NOT PUBLISHED
 
 - Raises `AUTO_INGEST_MAX_ALBUMS` from 200 to 1000 and `AUTO_INGEST_MAX_ENTRIES`

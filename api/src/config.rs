@@ -110,6 +110,11 @@ pub const ENV_JOB_MAX_SLOTS: &str = "MELODEE_JOB_MAX_SLOTS";
 /// Default concurrent background job attempts per process.
 pub const DEFAULT_JOB_MAX_SLOTS: usize = 4;
 
+/// Delete video files found inside a music-bearing automatic-ingest directory.
+pub const ENV_AUTO_INGEST_DELETE_VIDEOS: &str = "MELODEE_AUTO_INGEST_DELETE_VIDEOS";
+/// Default for [`ENV_AUTO_INGEST_DELETE_VIDEOS`]: delete videos in mixed folders.
+pub const DEFAULT_AUTO_INGEST_DELETE_VIDEOS: bool = true;
+
 /// Default HTTP listen address: loopback only, never a public interface.
 pub const DEFAULT_HTTP_BIND: &str = "127.0.0.1:8080";
 /// Default tracing filter: informational and above.
@@ -130,6 +135,8 @@ pub struct Settings {
     pub db_max_connections: u32,
     /// Process-local ceiling on concurrently running background job attempts.
     pub job_max_slots: usize,
+    /// Whether the watcher deletes video files from music-bearing drop folders.
+    pub auto_ingest_delete_videos: bool,
     /// Optional authentication mail configuration.
     pub smtp: Option<SmtpSettings>,
     /// Optional Google ID-token configuration.
@@ -172,6 +179,12 @@ impl Settings {
     #[must_use]
     pub fn job_max_slots(&self) -> usize {
         self.job_max_slots
+    }
+
+    /// Whether the watcher deletes video files from music-bearing drop folders.
+    #[must_use]
+    pub fn auto_ingest_delete_videos(&self) -> bool {
+        self.auto_ingest_delete_videos
     }
 
     /// Optional authentication mail configuration.
@@ -280,6 +293,7 @@ impl Settings {
 
         let db_max_connections = parse_db_max_connections(&vars)?;
         let job_max_slots = parse_job_max_slots(&vars)?;
+        let auto_ingest_delete_videos = parse_auto_ingest_delete_videos(&vars)?;
         let smtp = parse_smtp(&vars)?;
         let google = parse_google(&vars)?;
         let webauthn = parse_webauthn(&vars)?;
@@ -372,6 +386,7 @@ impl Settings {
             database,
             db_max_connections,
             job_max_slots,
+            auto_ingest_delete_videos,
             smtp,
             google,
             webauthn,
@@ -1148,6 +1163,13 @@ pub enum ConfigError {
     TestCredentialRequiresGuard,
     /// The disposable test credential is invalid.
     InvalidTestCredential(&'static str),
+    /// A boolean setting is not a recognized true/false value.
+    InvalidBoolean {
+        /// The environment variable name.
+        variable: &'static str,
+        /// The rejected value.
+        value: String,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -1190,6 +1212,10 @@ impl fmt::Display for ConfigError {
             Self::InvalidTestCredential(reason) => {
                 write!(formatter, "disposable CLI credential: {reason}")
             }
+            Self::InvalidBoolean { variable, value } => write!(
+                formatter,
+                "{variable}={value:?} is not a boolean; use true/false, yes/no, on/off or 1/0"
+            ),
             Self::InvalidLogFormat { value } => write!(
                 formatter,
                 "{ENV_LOG_FORMAT}={value:?} is not supported; use \"{}\" or \"{}\"",
@@ -1201,6 +1227,28 @@ impl fmt::Display for ConfigError {
 }
 
 impl Error for ConfigError {}
+
+fn parse_auto_ingest_delete_videos(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<bool, ConfigError> {
+    let Some(raw) = vars.get(ENV_AUTO_INGEST_DELETE_VIDEOS) else {
+        return Ok(DEFAULT_AUTO_INGEST_DELETE_VIDEOS);
+    };
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err(ConfigError::EmptyValue {
+            variable: ENV_AUTO_INGEST_DELETE_VIDEOS,
+        });
+    }
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" | "1" => Ok(true),
+        "false" | "no" | "off" | "0" => Ok(false),
+        _ => Err(ConfigError::InvalidBoolean {
+            variable: ENV_AUTO_INGEST_DELETE_VIDEOS,
+            value: value.to_owned(),
+        }),
+    }
+}
 
 fn parse_job_max_slots(
     vars: &std::collections::BTreeMap<String, String>,
@@ -1358,6 +1406,36 @@ mod tests {
         assert!(matches!(
             settings(&[(ENV_JOB_MAX_SLOTS, "33")]),
             Err(ConfigError::InvalidCapacity { .. })
+        ));
+    }
+
+    #[test]
+    fn auto_ingest_delete_videos_defaults_true_and_parses_strictly() {
+        let defaults = settings(&[]).expect("defaults");
+        assert!(defaults.auto_ingest_delete_videos());
+        for (raw, expected) in [
+            ("true", true),
+            ("TRUE", true),
+            ("yes", true),
+            ("on", true),
+            ("1", true),
+            ("false", false),
+            ("FALSE", false),
+            ("no", false),
+            ("off", false),
+            ("0", false),
+        ] {
+            let configured = settings(&[(ENV_AUTO_INGEST_DELETE_VIDEOS, raw)])
+                .unwrap_or_else(|error| panic!("{raw}: {error}"));
+            assert_eq!(configured.auto_ingest_delete_videos(), expected, "{raw}");
+        }
+        assert!(matches!(
+            settings(&[(ENV_AUTO_INGEST_DELETE_VIDEOS, "maybe")]),
+            Err(ConfigError::InvalidBoolean { .. })
+        ));
+        assert!(matches!(
+            settings(&[(ENV_AUTO_INGEST_DELETE_VIDEOS, "")]),
+            Err(ConfigError::EmptyValue { .. })
         ));
     }
 

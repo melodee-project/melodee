@@ -389,7 +389,12 @@ const server = createServer(async (request, response) => {
   try {
     // ------------------------------------------------------------------ meta
     if (method === "GET" && pathname === "/healthz") {
-      respond(200, { status: "ok", service: "melodee-api", version: "1.0.1" });
+      respond(200, {
+        status: "ok",
+        service: "melodee-api",
+        version: "1.0.1",
+        startedAtMillis: Date.now() - 86_400_000,
+      });
       return;
     }
     if (method === "GET" && pathname === "/readyz") {

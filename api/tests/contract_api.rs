@@ -21,6 +21,8 @@ struct LivenessContract {
     status: String,
     service: String,
     version: String,
+    #[serde(rename = "startedAtMillis")]
+    started_at_millis: i64,
 }
 
 async fn fetch_liveness() -> (StatusCode, String, Vec<u8>) {
@@ -80,6 +82,10 @@ async fn liveness_body_matches_declared_contract() {
     assert_eq!(decoded.status, "ok");
     assert_eq!(decoded.service, env!("CARGO_PKG_NAME"));
     assert_eq!(decoded.version, env!("CARGO_PKG_VERSION"));
+    assert!(
+        decoded.started_at_millis > 0,
+        "process start time is required"
+    );
 }
 
 #[tokio::test]
@@ -91,7 +97,7 @@ async fn liveness_body_is_a_json_object_not_an_array_or_string() {
     let object = value.as_object().expect("checked above");
     let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
     keys.sort_unstable();
-    assert_eq!(keys, ["service", "status", "version"]);
+    assert_eq!(keys, ["service", "startedAtMillis", "status", "version"]);
 }
 
 #[tokio::test]
@@ -362,7 +368,7 @@ fn administrative_inventory_is_complete_and_scope_classified() {
     assert_eq!(inventory["totalAdminOperations"], admin_count);
     assert_eq!(inventory["byScope"]["operations.write"], 11);
     assert_eq!(inventory["byScope"]["operations.read"], 7);
-    assert_eq!(inventory["byScope"]["interactive-only"], 20);
+    assert_eq!(inventory["byScope"]["interactive-only"], 24);
     assert_eq!(inventory["byScope"]["reporting.read"], 8);
     assert_eq!(inventory["byScope"]["providers.read"], 1);
     assert_eq!(inventory["byScope"]["providers.write"], 1);

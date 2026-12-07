@@ -1,3 +1,9 @@
+> **Historical evidence.** This record describes the 1.1.0 independent-audit
+> remediation candidate at the time it was written. It is preserved as evidence
+> and is not a current-contract statement. For current values use
+> `api/openapi/v1/PROVENANCE.json` and the artifact itself; the current
+> compatibility decision table is `api/docs/contract-compatibility.md`.
+
 # API contract compatibility
 
 ## Version

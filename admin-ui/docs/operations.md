@@ -6,8 +6,9 @@ They do not replace the API runbook and do not authorize production changes.
 ## Routine checks
 
 1. **System Status** — verify liveness is `ok`, the served OpenAPI version/SHA-256
-   matches the pinned contract, and authentication/bootstrap state is expected.
-   Liveness is not readiness; uptime and latency are not reported.
+   matches the Admin UI's vendored contract, and authentication/bootstrap state
+   is expected. Liveness is not readiness. Uptime is the time since the API
+   process reported its start; latency is not reported.
 2. **Dashboard** — review the real catalog/job/storage/quality summaries, failed
    jobs, failed notification deliveries and open provider circuits. Missing
    reports are shown as unavailable, not zero.

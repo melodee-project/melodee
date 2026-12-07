@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
-import { useParams, useSearchParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { MultiSelect, Select, TextInput } from "@mantine/core";
 import {
   IconAlertTriangle,
@@ -9,6 +9,7 @@ import {
   IconLock,
   IconMusic,
   IconRefresh,
+  IconTrash,
   IconUser,
 } from "@tabler/icons-react";
 import {
@@ -45,6 +46,7 @@ import { DataTable, type Column } from "../../design-system/DataTable";
 import { TrackPreview } from "../../design-system/TrackPreview";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
+import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { formatBytes, formatDuration, humanizeToken } from "../../shared/format";
 import { assetStatus } from "../../shared/status";
 
@@ -435,6 +437,8 @@ type TrackTab = (typeof TRACK_TABS)[number]["key"];
 
 function TrackDetailView({ trackId }: { trackId: string }) {
   const { notify } = useToast();
+  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState(false);
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const storageDenied = capabilities.check("admin_storage") === "denied";
@@ -671,8 +675,25 @@ function TrackDetailView({ trackId }: { trackId: string }) {
             >
               Locks
             </LinkButton>
+            <Button
+              variant="danger"
+              icon={<IconTrash size={15} />}
+              disabled={catalogDenied}
+              onClick={() => setDeleting(true)}
+            >
+              Delete track
+            </Button>
           </>
         }
+      />
+
+      <CatalogDeleteDialog
+        kind="track"
+        id={trackId}
+        label={track.data?.title ?? "Track"}
+        opened={deleting}
+        onCancel={() => setDeleting(false)}
+        onDeleted={() => navigate("/library/tracks")}
       />
 
       <AsyncBoundary

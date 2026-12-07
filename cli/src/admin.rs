@@ -496,6 +496,14 @@ pub enum ArtistCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Permanently delete an Artist; optionally delete its Releases first.
+    Delete {
+        id: String,
+        #[arg(long)]
+        delete_releases: bool,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -538,6 +546,14 @@ pub enum ReleaseCommand {
         main_artist_id: Option<String>,
         #[arg(long)]
         classification: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Permanently delete a Release; optionally take its exclusive Tracks.
+    Delete {
+        id: String,
+        #[arg(long)]
+        delete_tracks: bool,
         #[arg(long)]
         yes: bool,
     },
@@ -616,6 +632,12 @@ pub enum TrackCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Permanently delete a Track and all its dependent rows.
+    Delete {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -685,6 +707,36 @@ pub enum AccountsCommand {
     },
     /// Cancel a pending account invitation.
     CancelInvitation {
+        id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Edit an account display name.
+    Update {
+        id: String,
+        #[arg(long)]
+        display_name: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Upload a custom JPEG/PNG account avatar.
+    AvatarUpload {
+        id: String,
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        content_type: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Download the current custom account avatar to a file.
+    AvatarShow {
+        id: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Remove the current custom account avatar.
+    AvatarDelete {
         id: String,
         #[arg(long)]
         yes: bool,
@@ -1766,6 +1818,24 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     Some(&body),
                 )?))
             }
+            ArtistCommand::Delete {
+                id: artist,
+                delete_releases,
+                yes,
+            } => {
+                confirm("delete Artist", artist, *yes)?;
+                let mut query = Vec::new();
+                if *delete_releases {
+                    query.push(("deleteReleases".to_owned(), "true".to_owned()));
+                }
+                Ok(Outcome::Report(call(
+                    client,
+                    "DELETE",
+                    &format!("api/v1/admin/artists/{}", public_id(artist)?),
+                    &query,
+                    None,
+                )?))
+            }
         },
         CatalogCommand::Release { command } => match command {
             ReleaseCommand::Classify {
@@ -1861,6 +1931,24 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     &format!("api/v1/admin/releases/{}", public_id(release)?),
                     &[],
                     Some(&body),
+                )?))
+            }
+            ReleaseCommand::Delete {
+                id: release,
+                delete_tracks,
+                yes,
+            } => {
+                confirm("delete Release", release, *yes)?;
+                let mut query = Vec::new();
+                if *delete_tracks {
+                    query.push(("deleteTracks".to_owned(), "true".to_owned()));
+                }
+                Ok(Outcome::Report(call(
+                    client,
+                    "DELETE",
+                    &format!("api/v1/admin/releases/{}", public_id(release)?),
+                    &query,
+                    None,
                 )?))
             }
         },
@@ -2029,6 +2117,16 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     &format!("api/v1/admin/tracks/{}/credits", public_id(track)?),
                     &[],
                     Some(&json!({"revision": revision, "credits": credits})),
+                )?))
+            }
+            TrackCommand::Delete { id: track, yes } => {
+                confirm("delete Track", track, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "DELETE",
+                    &format!("api/v1/admin/tracks/{}", public_id(track)?),
+                    &[],
+                    None,
                 )?))
             }
         },
@@ -2447,6 +2545,90 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                 None,
             )?))
         }
+        AccountsCommand::Update {
+            id,
+            display_name,
+            yes,
+        } => {
+            confirm("edit account display name", id, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "PUT",
+                &format!("api/v1/admin/accounts/{}", public_id(id)?),
+                &[],
+                Some(&json!({"displayName": display_name})),
+            )?))
+        }
+        AccountsCommand::AvatarUpload {
+            id,
+            file,
+            content_type,
+            yes,
+        } => {
+            confirm("upload account avatar", id, *yes)?;
+            let bytes = fs::read(file).map_err(|_| CliError::io("cannot read avatar file"))?;
+            if bytes.is_empty() || bytes.len() > 10 * 1024 * 1024 {
+                return Err(CliError::input("avatar must be between 1 byte and 10 MiB"));
+            }
+            let content_type = content_type.clone().unwrap_or_else(|| {
+                match file
+                    .extension()
+                    .and_then(|value| value.to_str())
+                    .unwrap_or("")
+                {
+                    "png" => "image/png",
+                    _ => "image/jpeg",
+                }
+                .to_owned()
+            });
+            if content_type != "image/jpeg" && content_type != "image/png" {
+                return Err(CliError::input(
+                    "avatar content type must be image/jpeg or image/png",
+                ));
+            }
+            let value = client
+                .admin_upload(
+                    &format!("api/v1/admin/accounts/{}/avatar", public_id(id)?),
+                    &content_type,
+                    bytes,
+                )
+                .map_err(forbidden_context)?;
+            Ok(Outcome::Report(value))
+        }
+        AccountsCommand::AvatarShow { id, out } => {
+            let response = client
+                .admin_stream(
+                    &format!("api/v1/admin/accounts/{}/avatar", public_id(id)?),
+                    &[],
+                    "image/jpeg, image/png",
+                )
+                .map_err(forbidden_context)?;
+            let content_type = response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default();
+            if !content_type.starts_with("image/") {
+                return Err(CliError::contract("avatar response is not an image"));
+            }
+            write_stream(response, Some(out))?;
+            Ok(Outcome::Written)
+        }
+        AccountsCommand::AvatarDelete { id, yes } => {
+            confirm("delete account avatar", id, *yes)?;
+            let value = call(
+                client,
+                "DELETE",
+                &format!("api/v1/admin/accounts/{}/avatar", public_id(id)?),
+                &[],
+                None,
+            )?;
+            Ok(Outcome::Report(if value.is_null() {
+                json!({"deleted": true, "account_id": id})
+            } else {
+                value
+            }))
+        }
         AccountsCommand::Invitations { limit, cursor } => {
             let query = page_query(*limit, cursor.as_deref())?;
             Ok(Outcome::Report(call(
@@ -2723,6 +2905,13 @@ fn coverage_command(id: &str) -> &'static str {
         "adminListOwnerArtworks" => "admin artwork owners ...",
         "adminGetOwnerArtwork" => "admin artwork owner-show ID",
         "adminGetStorageAsset" => "admin storage asset ID",
+        "deleteAdminArtist" => "admin catalog artist delete ID [--delete-releases] --yes",
+        "deleteAdminRelease" => "admin catalog release delete ID [--delete-tracks] --yes",
+        "deleteAdminTrack" => "admin catalog track delete ID --yes",
+        "updateAdminAccount" => "admin accounts update ID --display-name NAME --yes",
+        "uploadAdminAccountAvatar" => "admin accounts avatar-upload ID --file ... --yes",
+        "getAdminAccountAvatar" => "admin accounts avatar-show ID --out FILE",
+        "deleteAdminAccountAvatar" => "admin accounts avatar-delete ID --yes",
         "listAdminAccountInvitations" => "admin accounts invitations ...",
         "createAdminAccountInvitation" => {
             "admin accounts invite --display-name NAME --out FILE --yes"
@@ -2863,6 +3052,15 @@ fn coverage_limitation(id: &str) -> &'static str {
         }
         "enqueueIngest" | "enqueueNormalize" => {
             "requires an active volume and a safety-checked inbound path"
+        }
+        "deleteAdminArtist" | "deleteAdminRelease" | "deleteAdminTrack" => {
+            "permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted"
+        }
+        "updateAdminAccount"
+        | "uploadAdminAccountAvatar"
+        | "getAdminAccountAvatar"
+        | "deleteAdminAccountAvatar" => {
+            "requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB"
         }
         _ => "",
     }

@@ -1,5 +1,24 @@
 # Status
 
+## 1.4.0 candidate — administrative deletion, account avatars, inbound video policy (2026-12-06)
+
+- Contract `1.4.0` adds administrative Artist/Release/Track deletion with explicit
+  `deleteReleases`/`deleteTracks` options (ADR-0048), account display-name editing
+  and custom avatars backed by the artwork/storage pipeline (ADR-0049), and a
+  liveness `startedAtMillis` field used for real uptime. Automatic ingestion now
+  skips video-only drop folders and deletes videos from music-bearing folders
+  under default-true `MELODEE_AUTO_INGEST_DELETE_VIDEOS` (ADR-0050).
+- Admin UI: delete controls on Artist/Release/Track detail screens, account
+  Profile/Avatar panels, real uptime on `/admin/` and `/admin/system/status`, the
+  "Notifications" button label, and a clearly labelled Admin-UI-vs-API contract
+  consistency panel.
+- Automated evidence: API unit/contract tests and disposable-database deletion,
+  cascade and avatar tests pass; `make contracts-check`, `make versions` and
+  `make static` pass. The full API precheck verdict is recorded in the session
+  handoff. This is a local candidate, not an independent acceptance, publication
+  or production qualification; real-corpus deletion, shared-Track cascade and
+  real-browser avatar qualification remain open.
+
 ## ADR governance migration to `design/ADR/` (2026-12-05)
 
 - The owner instruction recorded in

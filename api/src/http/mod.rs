@@ -11,7 +11,7 @@
 pub mod api;
 pub mod health;
 
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use axum::Router;
@@ -26,11 +26,28 @@ use tracing::Instrument;
 
 pub use api::{NativeApi, VolumeRegistry};
 
+/// Process start time in Unix epoch milliseconds, captured once per process.
+///
+/// Uptime is derived from this stable value rather than a per-request duration,
+/// so repeated liveness responses stay byte-identical and a client can compute
+/// the elapsed time itself.
+fn process_started_at_millis() -> i64 {
+    static STARTED: OnceLock<i64> = OnceLock::new();
+    *STARTED.get_or_init(|| {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |duration| {
+                i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+            })
+    })
+}
+
 /// Process identity reported by the liveness endpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildInfo {
     service: &'static str,
     version: &'static str,
+    started_at_millis: i64,
 }
 
 impl BuildInfo {
@@ -40,13 +57,24 @@ impl BuildInfo {
         Self {
             service: env!("CARGO_PKG_NAME"),
             version: env!("CARGO_PKG_VERSION"),
+            started_at_millis: process_started_at_millis(),
         }
     }
 
     /// Construct an explicit identity, used by contract tests.
     #[must_use]
     pub fn new(service: &'static str, version: &'static str) -> Self {
-        Self { service, version }
+        Self {
+            service,
+            version,
+            started_at_millis: process_started_at_millis(),
+        }
+    }
+
+    /// When this process started, in Unix epoch milliseconds.
+    #[must_use]
+    pub fn started_at_millis(&self) -> i64 {
+        self.started_at_millis
     }
 
     /// The service name.

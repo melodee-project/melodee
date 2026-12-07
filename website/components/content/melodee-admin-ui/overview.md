@@ -15,7 +15,7 @@ device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
 **Release status:** release candidate `2026.11.0-rc.0`, pinned to the native API
-contract **1.1.0** (`api/openapi/v1/openapi.json`, SHA-256 `7ec27e49…`) in this
+contract **1.4.0** (`api/openapi/v1/openapi.json`, SHA-256 `997bd040bfa8…`) in this
 consolidated repository. Not published, deployed, production qualified or
 security-reviewed. Read [Readiness](#readiness-and-known-blockers)
 before making availability claims.

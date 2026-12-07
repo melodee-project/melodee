@@ -52,6 +52,38 @@ export function formatDuration(ms: number | null | undefined): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/**
+ * Human-readable time since a process start timestamp.
+ *
+ * The value is derived from the server-reported start time, never inferred from
+ * the time this page was opened. Returns null when the start time is unknown.
+ */
+export function formatUptime(
+  startedAtMillis: number | null | undefined,
+  now: number = Date.now(),
+): string | null {
+  if (
+    startedAtMillis === null ||
+    startedAtMillis === undefined ||
+    !Number.isFinite(startedAtMillis) ||
+    startedAtMillis <= 0 ||
+    !Number.isFinite(now)
+  ) {
+    return null;
+  }
+  const elapsed = Math.max(0, now - startedAtMillis);
+  const totalSeconds = Math.floor(elapsed / 1000);
+  if (totalSeconds < 60) return `${totalSeconds}s`;
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0) parts.push(`${hours}h`);
+  parts.push(`${minutes}m`);
+  return parts.join(" ");
+}
+
 export function formatInterval(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms) || ms <= 0) return DASH;
   if (ms % 3_600_000 === 0) return `${ms / 3_600_000} h`;

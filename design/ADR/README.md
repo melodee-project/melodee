@@ -256,6 +256,9 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0045](0045-product-version-tracks-api.md) | Product version tracks the API version | Accepted | platform; distribution, api; owner-directed 2026-12-06; root VERSION and lock distribution_version equal the API SemVer; UI/CLI keep CalVer |
 | [ADR-0046](0046-reverse-proxy-front.md) | Reverse-proxy front edge mode | Accepted | platform; distribution, infrastructure, api; owner-directed 2026-12-06; opt-in plain HTTP edge behind an operator TLS proxy; bundled TLS edge remains default |
 | [ADR-0047](0047-inbound-sibling-of-volume.md) | Inbound drop root is a sibling of the volume mount | Accepted | platform; api, infrastructure; owner-directed 2026-12-06; inbound bound at /media/inbound next to /media/library; library root stays managed-only |
+| [ADR-0048](0048-administrative-catalog-deletion.md) | Administrative catalog deletion | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-06; Artist/Release/Track hard deletion with explicit cascades |
+| [ADR-0049](0049-account-profile-and-avatar.md) | Account profile editing and custom avatars | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-06; account artwork owner kind and account-scoped routes |
+| [ADR-0050](0050-inbound-video-handling.md) | Inbound video handling for automatic ingestion | Accepted | cross-component; api, distribution; owner-directed 2026-12-06; video-only skip and default-true mixed-folder deletion |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

@@ -79,6 +79,7 @@ async fn main() -> ExitCode {
             api.pool().clone(),
             shutdown,
             settings.job_max_slots(),
+            settings.auto_ingest_delete_videos(),
         ))
     });
     let notifier = state.api().and_then(|api| {
@@ -306,8 +307,9 @@ async fn worker_loop(
     pool: sqlx::PgPool,
     shutdown: melodee_api::cancel::CancellationToken,
     max_slots: usize,
+    auto_ingest_delete_videos: bool,
 ) {
-    let handlers = Arc::new(LibraryHandlers::new());
+    let handlers = Arc::new(LibraryHandlers::new().with_delete_videos(auto_ingest_delete_videos));
     if let Err(error) = jobs_runtime::run_worker(
         pool,
         "api-worker",

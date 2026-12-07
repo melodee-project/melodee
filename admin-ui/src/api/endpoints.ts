@@ -13,6 +13,7 @@ import {
   putNoContent,
 } from "./transport";
 import type {
+  AccountAvatar,
   AccountCapability,
   AccountSession,
   OwnerArtworkPage,
@@ -35,6 +36,7 @@ import type {
   AutomationTokenIssued,
   CalibrationReport,
   Capabilities,
+  CatalogDeletionReport,
   CompatibilityCredential,
   CompatibilityCredentialCreated,
   CompatibilityCredentialList,
@@ -772,6 +774,34 @@ export const getAdminAccount = (
 ): Promise<AdminAccount> =>
   getJson("getAdminAccount", `/api/v1/admin/accounts/${enc(accountId)}`, signal);
 
+export const updateAdminAccount = (
+  accountId: string,
+  displayName: string,
+): Promise<AdminAccount> =>
+  putJson("updateAdminAccount", `/api/v1/admin/accounts/${enc(accountId)}`, {
+    displayName,
+  });
+
+export const uploadAdminAccountAvatar = (
+  accountId: string,
+  file: Blob,
+  contentType: string,
+): Promise<AccountAvatar> =>
+  postBinary(
+    "uploadAdminAccountAvatar",
+    `/api/v1/admin/accounts/${enc(accountId)}/avatar`,
+    file,
+    contentType,
+  );
+
+export const getAdminAccountAvatar = (
+  accountId: string,
+  signal?: AbortSignal,
+): Promise<Blob> => getBlob(`/api/v1/admin/accounts/${enc(accountId)}/avatar`, signal);
+
+export const deleteAdminAccountAvatar = (accountId: string): Promise<void> =>
+  deleteNoContent(`/api/v1/admin/accounts/${enc(accountId)}/avatar`);
+
 export const setAdminAccountStatus = (
   accountId: string,
   status: "active" | "disabled",
@@ -1029,6 +1059,7 @@ export const listUserStateUnresolved = (
   );
 
 export type {
+  AccountAvatar,
   AccountCapability,
   AccountSession,
   AdminAccount,
@@ -1041,6 +1072,7 @@ export type {
   AutomationTokenIssued,
   CalibrationReport,
   Capabilities,
+  CatalogDeletionReport,
   CompatibilityCredential,
   CompatibilityCredentialCreated,
   CompatibilityCredentialList,
@@ -1206,6 +1238,27 @@ export const updateTrack = (
   body: { revision: number; title: string },
 ): Promise<EditResult> =>
   putJson("adminUpdateTrack", `/api/v1/admin/tracks/${enc(trackId)}`, body);
+
+export const deleteAdminArtist = (
+  artistId: string,
+  deleteReleases: boolean,
+): Promise<CatalogDeletionReport> =>
+  deleteJson(
+    "deleteAdminArtist",
+    `/api/v1/admin/artists/${enc(artistId)}${query({ deleteReleases })}`,
+  );
+
+export const deleteAdminRelease = (
+  releaseId: string,
+  deleteTracks: boolean,
+): Promise<CatalogDeletionReport> =>
+  deleteJson(
+    "deleteAdminRelease",
+    `/api/v1/admin/releases/${enc(releaseId)}${query({ deleteTracks })}`,
+  );
+
+export const deleteAdminTrack = (trackId: string): Promise<CatalogDeletionReport> =>
+  deleteJson("deleteAdminTrack", `/api/v1/admin/tracks/${enc(trackId)}`);
 
 export const replaceTrackCredits = (
   trackId: string,

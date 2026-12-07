@@ -1,24 +1,17 @@
 # API contract pin and reconciliation
 
-Authoritative source: `melodee-api` commit
-`0267c458207082337d9baf1130deeb65f43c9d4a`, `openapi/v1/openapi.json`,
-`info.version = 1.1.0`, artifact SHA-256
-`f31cca80be3f71950c34aebee84e56a4e1c41da9fdbc6e78b87e300af58ba28d`, 512724 bytes,
-176 paths, 201 operations, 247 schemas and 76 administrative operations.
+Authoritative source: `api/openapi/v1/openapi.json` in this consolidated
+repository, `info.version = 1.4.0`, artifact SHA-256
+`997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded`, 701072 bytes,
+215 paths, 266 operations, 308 schemas and 107 administrative operations.
 
-The design kit recorded the 1.0.0 artifact blob
-(`83f7ea2bbf113a10ab1d6c9bba334416aaed7017`). The 1.1.0 artifact is the
-independent-review remediation candidate for that never-published 1.0.0 baseline:
-public-share pagination uses opaque composite string cursors, a metadata open
-starts a bounded playback-authorization window reported as
-`playbackExpiresAtMillis`, and `ShareRecipientItem` reports the optional
-`discNumber`. No path, operation or schema count changed. The earlier
-`1.6.2`/`1.8.0` versions were internal development-era revisions, never supported
-public versions. Provenance is stored in `contracts/openapi/PROVENANCE.json` and
-the upstream artifact's own provenance. The sibling API worktree had uncommitted
-owner changes to Rust sources; they were not modified or consumed, and the
-vendored artifact's blob (`f43ae7e1f7f70e394ac4c048d02384aa39ca89a6`) matches
-committed `0267c458` and the inspected working-tree file.
+`1.4.0` adds administrative Artist/Release/Track deletion, account profile and
+avatar operations, and the `startedAtMillis` liveness field. The URL major
+remains `/api/v1`; published operations are preserved. Development-era revisions
+(`1.6.2`/`1.8.0`) remain internal history, never supported public versions.
+Provenance is stored in `contracts/openapi/PROVENANCE.json` and the upstream
+artifact's own provenance. The vendored copy is byte-identical to the
+authoritative artifact.
 
 ## Vendored artifact and generation
 

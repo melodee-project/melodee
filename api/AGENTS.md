@@ -102,6 +102,14 @@ Accepted decisions require an explicit recorded change when the user changes dir
 
 Do not inherit the old Rust schema, UI, migrations, or release contract merely to preserve sunk work. Reuse independently useful components only after assessing their behavior and dependencies. Historical source reports are evidence, not implementation instructions.
 
+**API contract compatibility.** [ADR-0016](../design/ADR/0016-ecosystem-versioning.md)
+classifies PATCH as a backward-compatible correction, MINOR as a backward-compatible
+addition, and MAJOR as a breaking change: removed operations, an incompatible
+schema change, or incompatible authentication/authorization semantics. A MAJOR
+requires a new URL major (`/api/v2`); never remove or redefine a published
+`/api/v1` operation. Re-vendor, regenerate bindings and cite the ADR. Use the
+[compatibility guide](docs/contract-compatibility.md) for decisions and evidence.
+
 ## Definition of done — the pre-commit gate
 
 `scripts/do-prechecks.py` is the repository's single, authoritative quality gate.

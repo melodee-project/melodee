@@ -36,6 +36,7 @@ pub const STATUS_LIVE: &str = "ok";
 /// `tests/contract_api.rs`, so adding or removing a field is a deliberate
 /// contract change rather than an accident.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LivenessResponse {
     /// Fixed marker that the process answered a liveness probe.
     pub status: &'static str,
@@ -43,6 +44,8 @@ pub struct LivenessResponse {
     pub service: &'static str,
     /// Server version (not the design baseline version).
     pub version: &'static str,
+    /// When this process started, in Unix epoch milliseconds.
+    pub started_at_millis: i64,
 }
 
 /// Report that the process can serve requests.
@@ -54,6 +57,7 @@ pub async fn liveness(State(state): State<AppState>) -> (StatusCode, Json<Livene
             status: STATUS_LIVE,
             service: build.service(),
             version: build.version(),
+            started_at_millis: build.started_at_millis(),
         }),
     )
 }

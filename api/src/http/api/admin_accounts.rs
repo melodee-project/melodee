@@ -6,13 +6,16 @@
 //! objects, token digests, contact addresses or listener state.
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::{Extension, Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use melodee_domain::public_id::kind;
 use melodee_domain::reporting::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, Authenticated, path_id, require_capability, require_recent, system_now_ms};
+use crate::artwork::{self, ArtworkError, OwnerKind};
 use crate::http::AppState;
 use crate::store::accounts::{self, AccountSummary};
 use crate::store::operations;
@@ -37,6 +40,8 @@ pub struct AccountDto {
     pub passkeys: i64,
     /// Active capabilities.
     pub capabilities: Vec<String>,
+    /// Current custom avatar revision, or `null` when the account has none.
+    pub avatar_revision: Option<i32>,
 }
 
 impl From<AccountSummary> for AccountDto {
@@ -50,6 +55,7 @@ impl From<AccountSummary> for AccountDto {
             verified_contacts: summary.verified_contacts,
             passkeys: summary.passkeys,
             capabilities: summary.capabilities,
+            avatar_revision: summary.avatar_revision,
         }
     }
 }
@@ -262,4 +268,196 @@ pub async fn revoke_sessions(
     .await
     .map_err(ApiError::from_store)?;
     Ok(Json(RevokedSessionsDto { revoked }))
+}
+
+/// Profile update body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProfileBody {
+    /// New display name (1-200 characters).
+    pub display_name: String,
+}
+
+/// `PUT /api/v1/admin/accounts/{account_id}` — edit an account profile.
+pub async fn update_profile(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(account_id): Path<String>,
+    Json(body): Json<UpdateProfileBody>,
+) -> Result<Json<AccountDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
+    let account = path_id::<kind::Account>(&account_id, "account")?;
+    let actor = authenticated.account.public_id().to_hyphenated();
+    accounts::update_display_name(api.pool(), account, &body.display_name, &actor)
+        .await
+        .map_err(|error| match error {
+            crate::store::StoreError::InvalidInput(message) => {
+                ApiError::bad_request("invalid_display_name", message)
+            }
+            crate::store::StoreError::AccountExists { .. } => ApiError::conflict(
+                "display_name_taken",
+                "an active account already uses that display name",
+            ),
+            crate::store::StoreError::NotFound => ApiError::not_found("account"),
+            other => ApiError::from_store(other),
+        })?;
+    let found = accounts::detail(api.pool(), account)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("account"))?;
+    Ok(Json(AccountDto::from(found)))
+}
+
+/// Account avatar metadata.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountAvatarDto {
+    /// Artwork revision.
+    pub revision: i32,
+    /// Source width.
+    pub width: u32,
+    /// Source height.
+    pub height: u32,
+    /// Stored source media type.
+    pub media_type: String,
+}
+
+const MAX_AVATAR_BYTES: usize = 10 * 1024 * 1024;
+
+fn avatar_error(error: ArtworkError) -> ApiError {
+    match error {
+        ArtworkError::Invalid(detail) => ApiError::bad_request("invalid_avatar", detail),
+        ArtworkError::NotFound => ApiError::not_found("account"),
+        ArtworkError::Store(error) => ApiError::from_store(error),
+        ArtworkError::Storage(error) => ApiError::unavailable(format!("storage: {error}")),
+        ArtworkError::Process(detail) => ApiError::internal(detail),
+    }
+}
+
+/// `POST /api/v1/admin/accounts/{account_id}/avatar` — upload a custom avatar.
+pub async fn upload_avatar(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(account_id): Path<String>,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Result<(StatusCode, Json<AccountAvatarDto>), ApiError> {
+    let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
+    let account = path_id::<kind::Account>(&account_id, "account")?;
+    accounts::require_active(api.pool(), account)
+        .await
+        .map_err(|_| ApiError::not_found("account"))?;
+    if bytes.is_empty() || bytes.len() > MAX_AVATAR_BYTES {
+        return Err(ApiError::bad_request(
+            "invalid_avatar",
+            "avatar body must be between 1 byte and 10 MiB",
+        ));
+    }
+    let media_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_owned();
+    let prepared =
+        tokio::task::spawn_blocking(move || artwork::prepare(bytes.as_ref(), &media_type))
+            .await
+            .map_err(|error| ApiError::internal(format!("avatar worker failed: {error}")))?
+            .map_err(avatar_error)?;
+    let (volume_id, volume) = api
+        .volumes()
+        .writable()
+        .ok_or_else(|| ApiError::unavailable("no writable storage volume is mounted"))?;
+    let volume = volume.clone();
+    let record = artwork::import(
+        api.pool(),
+        &volume,
+        volume_id,
+        OwnerKind::Account,
+        account.as_uuid(),
+        &prepared,
+        "upload",
+        Timestamp::from_millis(system_now_ms()),
+    )
+    .await
+    .map_err(avatar_error)?;
+    Ok((
+        StatusCode::CREATED,
+        Json(AccountAvatarDto {
+            revision: record.revision,
+            width: record.width,
+            height: record.height,
+            media_type: prepared.media_type,
+        }),
+    ))
+}
+
+/// `GET /api/v1/admin/accounts/{account_id}/avatar` — serve the custom avatar.
+pub async fn avatar(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(account_id): Path<String>,
+) -> Result<Response, ApiError> {
+    let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    let account = path_id::<kind::Account>(&account_id, "account")?;
+    let source = artwork::current_source(api.pool(), OwnerKind::Account, account.as_uuid())
+        .await
+        .map_err(avatar_error)?
+        .ok_or_else(|| ApiError::not_found("avatar"))?;
+    let volume = api
+        .volumes()
+        .get(source.volume_id)
+        .ok_or_else(|| ApiError::unavailable("avatar storage volume is not mounted"))?;
+    let bytes = volume
+        .read_object(&source.relative_path)
+        .map_err(|error| ApiError::unavailable(format!("avatar bytes: {error}")))?;
+    let mut response = (StatusCode::OK, bytes).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_str(&source.media_type)
+            .unwrap_or_else(|_| header::HeaderValue::from_static("application/octet-stream")),
+    );
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("private, max-age=60"),
+    );
+    Ok(response)
+}
+
+/// `DELETE /api/v1/admin/accounts/{account_id}/avatar` — remove a custom avatar.
+pub async fn delete_avatar(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(account_id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let api = require_capability(&state, &authenticated, "admin_accounts").await?;
+    require_recent(&authenticated)?;
+    let account = path_id::<kind::Account>(&account_id, "account")?;
+    accounts::require_active(api.pool(), account)
+        .await
+        .map_err(|_| ApiError::not_found("account"))?;
+    let paths = artwork::delete_owner(api.pool(), OwnerKind::Account, account.as_uuid())
+        .await
+        .map_err(avatar_error)?;
+    if paths.is_empty() {
+        return Err(ApiError::not_found("avatar"));
+    }
+    // File removal follows the committed row deletion. A shared content-addressed
+    // object is retained, and a missing volume leaves unreferenced bytes for later
+    // cleanup rather than failing the catalog operation.
+    for (volume_id, relative_path) in paths {
+        if artwork::path_referenced_any(api.pool(), volume_id, &relative_path)
+            .await
+            .map_err(avatar_error)?
+        {
+            continue;
+        }
+        if let Some(volume) = api.volumes().get(volume_id)
+            && let Err(error) = volume.remove_object(&relative_path)
+        {
+            tracing::warn!(%error, volume_id, path = %relative_path, "avatar file cleanup failed");
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

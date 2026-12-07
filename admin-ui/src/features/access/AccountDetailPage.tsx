@@ -34,6 +34,7 @@ import { DataTable, type Column } from "../../design-system/DataTable";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { formatCount, formatDateTime } from "../../shared/format";
+import { AccountAvatarPanel, AccountProfilePanel } from "./AccountProfilePanel";
 import {
   accountStatus,
   CAPABILITY_LABELS,
@@ -306,6 +307,26 @@ export function AccountDetailPage() {
                     </Button>
                   </div>
                 </Panel>
+
+                <AccountProfilePanel
+                  account={account.data}
+                  disabledReason={
+                    accountsDenied
+                      ? "The server reports that this account lacks admin_accounts."
+                      : undefined
+                  }
+                  onSaved={account.reload}
+                />
+
+                <AccountAvatarPanel
+                  account={account.data}
+                  disabledReason={
+                    accountsDenied
+                      ? "The server reports that this account lacks admin_accounts."
+                      : undefined
+                  }
+                  onChanged={account.reload}
+                />
 
                 <Panel
                   title="Administrative capabilities"

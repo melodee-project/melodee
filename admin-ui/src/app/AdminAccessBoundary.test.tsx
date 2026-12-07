@@ -64,7 +64,12 @@ function installApi(
     if (url === "/api/v1/auth/capabilities") return jsonResponse(AUTH_CAPABILITIES);
     if (url === "/api/v1/capabilities") return jsonResponse(SERVER_CAPABILITIES);
     if (url === "/healthz") {
-      return jsonResponse({ status: "ok", service: "melodee-api", version: "1.0.1" });
+      return jsonResponse({
+        status: "ok",
+        service: "melodee-api",
+        version: "1.0.1",
+        startedAtMillis: Date.now() - 60_000,
+      });
     }
     if (url === "/api/v1/auth/principal") {
       if (api.principalFailure === "unauthorized") {

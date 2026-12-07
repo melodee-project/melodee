@@ -1,7 +1,13 @@
 import { useState } from "react";
-import { NavLink, useParams } from "react-router";
+import { NavLink, useNavigate, useParams } from "react-router";
 import { Select, TextInput } from "@mantine/core";
-import { IconCheck, IconDisc, IconPhoto, IconShieldCheck } from "@tabler/icons-react";
+import {
+  IconCheck,
+  IconDisc,
+  IconPhoto,
+  IconShieldCheck,
+  IconTrash,
+} from "@tabler/icons-react";
 import {
   getRelease,
   getReleaseLocks,
@@ -30,6 +36,7 @@ import {
 import { DataTable, type Column } from "../../design-system/DataTable";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
+import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { humanizeToken } from "../../shared/format";
 import { RELEASE_CLASSIFICATIONS } from "../../shared/status";
 
@@ -300,6 +307,8 @@ function ReleaseEditForm({
 
 export function ReleaseDetailPage() {
   const { releaseId = "" } = useParams();
+  const navigate = useNavigate();
+  const [deleting, setDeleting] = useState(false);
   usePageTitle("Release detail");
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
@@ -333,8 +342,24 @@ export function ReleaseDetailPage() {
             >
               Artwork
             </LinkButton>
+            <Button
+              variant="danger"
+              icon={<IconTrash size={15} />}
+              disabled={catalogDenied}
+              onClick={() => setDeleting(true)}
+            >
+              Delete release
+            </Button>
           </>
         }
+      />
+      <CatalogDeleteDialog
+        kind="release"
+        id={releaseId}
+        label={release.data?.title ?? "Release"}
+        opened={deleting}
+        onCancel={() => setDeleting(false)}
+        onDeleted={() => navigate("/library/releases")}
       />
       <AsyncBoundary
         status={release.status}

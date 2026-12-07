@@ -212,9 +212,10 @@ editor exists.
   percentages. Re-running the preview after the catalog grows matches references
   that were unresolved before; already-present facts are reported as `skipped`.
 - `/system/status` shows liveness, capability discovery, authentication methods,
-  bounded metrics and a SHA-256 comparison of the served OpenAPI. Liveness is not
-  readiness; uptime is not reported. No restart, update, log tail, audit feed or
-  backup control exists.
+  bounded metrics, uptime derived from the API-reported process start time, and a
+  SHA-256 comparison of the served OpenAPI against the Admin UI's vendored
+  contract. Liveness is not readiness. No restart, update, log tail, audit feed
+  or backup control exists.
 
 ### Dynamic Playlists
 

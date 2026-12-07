@@ -2019,7 +2019,11 @@ export interface paths {
         };
         /** Account lifecycle detail */
         get: operations["getAdminAccount"];
-        put?: never;
+        /**
+         * Edit an account profile
+         * @description Updates the account display name. The normalized active-account duplicate rule is enforced; the change is audited. Requires admin_accounts and recent authentication.
+         */
+        put: operations["updateAdminAccount"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3265,7 +3269,11 @@ export interface paths {
          */
         put: operations["adminUpdateArtist"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete an Artist
+         * @description Deletes the Artist and its Owned rows. When deleteReleases is true, every Release whose main Artist is this Artist is deleted first. The reserved system Artist cannot be deleted.
+         */
+        delete: operations["deleteAdminArtist"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3285,7 +3293,11 @@ export interface paths {
          */
         put: operations["adminUpdateRelease"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a Release
+         * @description Deletes the Release and its memberships, credits and listener state. When deleteTracks is true, exclusive Tracks are deleted and Tracks shared with another Release are detached, not deleted.
+         */
+        delete: operations["deleteAdminRelease"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3302,7 +3314,11 @@ export interface paths {
         /** Correct a Track title under optimistic revision */
         put: operations["adminUpdateTrack"];
         post?: never;
-        delete?: never;
+        /**
+         * Delete a Track
+         * @description Deletes the Track, its memberships, media assets, artwork, playlist entries and listener state. Play history for the Track is deleted because listening_event.track_id is required; there is no exception.
+         */
+        delete: operations["deleteAdminTrack"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3828,6 +3844,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{account_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Serve an account's custom avatar */
+        get: operations["getAdminAccountAvatar"];
+        put?: never;
+        /**
+         * Upload a custom account avatar
+         * @description Accepts image/jpeg or image/png bytes up to 10 MiB and stores the new revision. Requires admin_accounts and recent authentication.
+         */
+        post: operations["uploadAdminAccountAvatar"];
+        /**
+         * Delete an account's custom avatar
+         * @description Removes the current avatar revision and its derivatives. Requires admin_accounts and recent authentication.
+         */
+        delete: operations["deleteAdminAccountAvatar"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3844,6 +3885,11 @@ export interface components {
             status: "ok";
             service: string;
             version: string;
+            /**
+             * Format: int64
+             * @description Process start time in Unix epoch milliseconds. Clients derive uptime from this stable value.
+             */
+            startedAtMillis: number;
         };
         Capabilities: {
             apiVersion: string;
@@ -4968,6 +5014,8 @@ export interface components {
             /** Format: int64 */
             passkeys: number;
             capabilities: components["schemas"]["AccountCapability"][];
+            /** Format: int32 */
+            avatarRevision?: number | null;
         };
         AdminAccountPage: {
             items: components["schemas"]["AdminAccount"][];
@@ -6304,6 +6352,45 @@ export interface components {
             maxTracks: number;
             maxPageSize: number;
             evaluationTtlSeconds: number;
+        };
+        UpdateAdminAccountRequest: {
+            displayName: string;
+        };
+        AccountAvatar: {
+            /** Format: int32 */
+            revision: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            height: number;
+            /** @enum {string} */
+            mediaType: "image/jpeg" | "image/png";
+        };
+        CatalogDeletionReport: {
+            /** Format: int64 */
+            releasesDeleted: number;
+            /** Format: int64 */
+            tracksDeleted: number;
+            /** Format: int64 */
+            tracksDetached: number;
+            /** Format: int64 */
+            membershipsDeleted: number;
+            /** Format: int64 */
+            creditsDeleted: number;
+            /** Format: int64 */
+            listenerRowsDeleted: number;
+            /** Format: int64 */
+            assetsDeleted: number;
+            /** Format: int64 */
+            artworkRowsDeleted: number;
+            /** Format: int64 */
+            redirectsDeleted: number;
+            /** Format: int64 */
+            mergeRowsDeleted: number;
+            /** Format: int64 */
+            sharesDeleted: number;
+            /** Format: int64 */
+            storageCleanupPending: number;
         };
     };
     responses: never;
@@ -12959,6 +13046,86 @@ export interface operations {
             };
         };
     };
+    updateAdminAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated account */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAccount"];
+                };
+            };
+            /** @description Invalid display name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Display name already in use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid input */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     setAdminAccountStatus: {
         parameters: {
             query?: never;
@@ -17714,6 +17881,85 @@ export interface operations {
             };
         };
     };
+    deleteAdminArtist: {
+        parameters: {
+            query?: {
+                /** @description Delete every Release whose main Artist is this Artist first. */
+                deleteReleases?: boolean;
+            };
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogDeletionReport"];
+                };
+            };
+            /** @description Invalid identifier or option */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown entity */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Deletion refused by a catalog invariant */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API or storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     adminUpdateRelease: {
         parameters: {
             query?: never;
@@ -17785,6 +18031,85 @@ export interface operations {
             };
         };
     };
+    deleteAdminRelease: {
+        parameters: {
+            query?: {
+                /** @description Delete the Release's exclusive Tracks; shared Tracks are detached. */
+                deleteTracks?: boolean;
+            };
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogDeletionReport"];
+                };
+            };
+            /** @description Invalid identifier or option */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown entity */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Deletion refused by a catalog invariant */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API or storage is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     adminUpdateTrack: {
         parameters: {
             query?: never;
@@ -17847,6 +18172,82 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAdminTrack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deletion report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogDeletionReport"];
+                };
+            };
+            /** @description Invalid identifier or option */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown entity */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Deletion refused by a catalog invariant */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Native API or storage is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20017,6 +20418,193 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getAdminAccountAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avatar image bytes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No custom avatar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Avatar storage volume is not mounted */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    uploadAdminAccountAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/jpeg": string;
+                "image/png": string;
+            };
+        };
+        responses: {
+            /** @description Stored avatar revision */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountAvatar"];
+                };
+            };
+            /** @description Invalid avatar bytes or media type */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown account */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Avatar exceeds the upload bound */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No writable storage volume is mounted */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteAdminAccountAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avatar deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unknown account or no custom avatar */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

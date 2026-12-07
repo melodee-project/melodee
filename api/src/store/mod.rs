@@ -20,6 +20,7 @@ pub mod charts;
 pub mod community_sharing;
 pub mod compat;
 pub mod correction;
+pub mod deletion;
 pub mod editing;
 pub mod favorites;
 pub mod fingerprint;
@@ -94,8 +95,13 @@ pub enum StoreError {
         /// Hex digest of the duplicated content.
         content_digest: String,
     },
-    /// The reserved system Artist cannot be merged or redirected.
+    /// The reserved system Artist cannot be merged, redirected or deleted.
     ReservedArtistProtected,
+    /// An Artist still owns Releases and the caller did not request their deletion.
+    ArtistHasReleases {
+        /// Number of Releases whose main Artist is the target.
+        releases: i64,
+    },
     /// A redirect would create a loop.
     RedirectCycle,
     /// The catalog commit no longer belongs to the current job attempt.
@@ -178,6 +184,7 @@ impl StoreError {
             Self::AssetNotOwnedByTrack => "store.asset.track_mismatch",
             Self::DuplicateAsset { .. } => "store.asset.duplicate",
             Self::ReservedArtistProtected => "store.artist.reserved",
+            Self::ArtistHasReleases { .. } => "store.artist.has_releases",
             Self::RedirectCycle => "store.redirect.cycle",
             Self::StaleAttempt => "store.attempt.stale",
             Self::EffectConflict { .. } => "store.effect.conflict",
@@ -242,6 +249,10 @@ impl core::fmt::Display for StoreError {
             Self::ReservedArtistProtected => {
                 formatter.write_str("the reserved system Artist cannot participate in a merge")
             }
+            Self::ArtistHasReleases { releases } => write!(
+                formatter,
+                "the Artist still owns {releases} Release(s); request their deletion first"
+            ),
             Self::RedirectCycle => formatter.write_str("the identity redirect would create a loop"),
             Self::StaleAttempt => {
                 formatter.write_str("the job attempt no longer owns the catalog commit")

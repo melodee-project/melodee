@@ -17155,3 +17155,258 @@ async fn random_tracks_returns_bounded_distinct_playable_eligible_tracks() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+async fn admin_catalog_deletion_of_a_track_removes_dependents_and_is_capability_gated() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-delete-track", 1, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let uri = format!("/api/v1/admin/tracks/{track}");
+
+    // No capability: forbidden before any row is touched.
+    let (status, error) = harness
+        .json("DELETE", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert_eq!(harness.count("track").await, 1);
+
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let (status, report) = harness
+        .json("DELETE", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["tracksDeleted"], 1, "{report}");
+    assert_eq!(report["membershipsDeleted"], 1, "{report}");
+    assert_eq!(report["assetsDeleted"], 1, "{report}");
+    assert_eq!(harness.count("track").await, 0);
+    assert_eq!(harness.count("media_asset").await, 0);
+    assert_eq!(harness.count("release_membership").await, 0);
+
+    // The public detail path is gone, and a second delete is an explicit 404.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{track}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = harness
+        .json("DELETE", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn administrative_deletion_cannot_remove_the_reserved_system_artist() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-delete-system-artist", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let system_artist: String = sqlx::query_scalar(
+        "SELECT public_id::text FROM artist WHERE system_key = 'various_artists'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("system artist");
+    let (status, error) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/artists/{system_artist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"]["code"], "reserved_artist");
+    assert_eq!(harness.count("artist").await, 2);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn admin_catalog_artist_deletion_requires_the_release_cascade_then_deletes() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-delete-artist", 1, 1).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let artist = detail["mainArtist"]["id"]
+        .as_str()
+        .expect("artist id")
+        .to_owned();
+    let uri = format!("/api/v1/admin/artists/{artist}");
+    let artists_before = harness.count("artist").await;
+
+    // A Release still names the Artist as main Artist; without the explicit
+    // cascade the deletion is refused and nothing changes.
+    let (status, error) = harness
+        .json("DELETE", &uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"]["code"], "artist_has_releases");
+    assert_eq!(harness.count("artist").await, artists_before);
+    assert_eq!(harness.count("release").await, 1);
+
+    let (status, report) = harness
+        .json(
+            "DELETE",
+            &format!("{uri}?deleteReleases=true"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["releasesDeleted"], 1, "{report}");
+    // The Artist option deletes Releases only; the Track stays canonical.
+    assert_eq!(report["tracksDeleted"], 0, "{report}");
+    assert_eq!(harness.count("artist").await, artists_before - 1);
+    assert_eq!(harness.count("release").await, 0);
+    assert_eq!(harness.count("track").await, 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn admin_catalog_release_deletion_can_take_its_exclusive_tracks() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-delete-release", 1, 2).await;
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("capability");
+    let release = harness.release_id.to_hyphenated();
+    let (status, report) = harness
+        .json(
+            "DELETE",
+            &format!("/api/v1/admin/releases/{release}?deleteTracks=true"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["releasesDeleted"], 1, "{report}");
+    assert_eq!(report["tracksDeleted"], 2, "{report}");
+    assert_eq!(report["membershipsDeleted"], 2, "{report}");
+    assert_eq!(harness.count("release").await, 0);
+    assert_eq!(harness.count("track").await, 0);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn administrative_account_profile_and_avatar_lifecycle() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("admin-account-avatar", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("capability");
+    let account_a = harness.account_a.to_hyphenated();
+    let account_b = harness.account_b.to_hyphenated();
+
+    let (status, renamed) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}"),
+            Some(&harness.token_a),
+            Some(json!({ "displayName": "Renamed Tester B" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["displayName"], "Renamed Tester B");
+    assert_eq!(renamed["avatarRevision"], Value::Null, "{renamed}");
+
+    // The active-account duplicate rule still applies to edits.
+    let (status, self_account) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/accounts/{account_a}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{self_account}");
+    let own_name = self_account["displayName"]
+        .as_str()
+        .expect("display name")
+        .to_owned();
+    let (status, error) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/accounts/{account_b}"),
+            Some(&harness.token_a),
+            Some(json!({ "displayName": own_name })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"]["code"], "display_name_taken");
+
+    // Upload, read and delete a real JPEG avatar.
+    let bytes = std::fs::read("assets/artwork/artist.jpg").expect("avatar fixture");
+    let avatar_uri = format!("/api/v1/admin/accounts/{account_b}/avatar");
+    let (status, _, body) = harness
+        .call_raw(
+            "POST",
+            &avatar_uri,
+            Some(&harness.token_a),
+            "image/jpeg",
+            bytes,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let uploaded: Value = serde_json::from_slice(&body).expect("avatar json");
+    assert_eq!(uploaded["revision"], 1, "{uploaded}");
+
+    let (status, headers, body) = harness
+        .call("GET", &avatar_uri, Some(&harness.token_a), None, &[])
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_ne!(body.len(), 0, "avatar body must not be empty");
+
+    let (status, _, body) = harness
+        .call("DELETE", &avatar_uri, Some(&harness.token_a), None, &[])
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NO_CONTENT,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let (status, _) = harness
+        .json("GET", &avatar_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}

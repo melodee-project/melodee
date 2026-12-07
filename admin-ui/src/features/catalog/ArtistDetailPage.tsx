@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Select, TextInput } from "@mantine/core";
 import {
   IconCheck,
@@ -7,6 +7,7 @@ import {
   IconPhoto,
   IconPlus,
   IconShieldCheck,
+  IconTrash,
   IconUser,
 } from "@tabler/icons-react";
 import {
@@ -40,6 +41,7 @@ import { DataTable } from "../../design-system/DataTable";
 import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
+import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { humanizeToken } from "../../shared/format";
 
 function AliasForm({ artistId, onSaved }: { artistId: string; onSaved: () => void }) {
@@ -391,7 +393,9 @@ function ArtistEditForm({
 
 export function ArtistDetailPage() {
   const { artistId = "" } = useParams();
+  const navigate = useNavigate();
   const [cursor, setCursor] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const artist = useApiResource(
@@ -415,10 +419,26 @@ export function ArtistDetailPage() {
             <LinkButton to="/library/artists">Back to Artists</LinkButton>
             <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
+            <Button
+              variant="danger"
+              icon={<IconTrash size={15} />}
+              disabled={catalogDenied}
+              onClick={() => setDeleting(true)}
+            >
+              Delete artist
+            </Button>
           </>
         }
       />
 
+      <CatalogDeleteDialog
+        kind="artist"
+        id={artistId}
+        label={artist.data?.name ?? "Artist"}
+        opened={deleting}
+        onCancel={() => setDeleting(false)}
+        onDeleted={() => navigate("/library/artists")}
+      />
       <AsyncBoundary
         status={artist.status}
         error={artist.error}

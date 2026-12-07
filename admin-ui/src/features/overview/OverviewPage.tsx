@@ -48,6 +48,7 @@ import {
   formatCount,
   formatDateTime,
   formatTime,
+  formatUptime,
   humanizeToken,
   parseTimestamp,
   utcTitle,
@@ -559,7 +560,7 @@ export function OverviewPage() {
           <Panel
             title="Current alerts"
             icon={<IconAlertTriangle size={17} />}
-            actions={<LinkButton to="/system/notifications">Deliveries</LinkButton>}
+            actions={<LinkButton to="/system/notifications">Notifications</LinkButton>}
             flush
           >
             <PanelState
@@ -676,7 +677,12 @@ export function OverviewPage() {
                     ? formatDateTime(health.updatedAt)
                     : "Not checked",
                 },
-                { term: "Uptime", value: "Not reported" },
+                {
+                  term: "Uptime",
+                  value: health.data?.startedAtMillis
+                    ? (formatUptime(health.data.startedAtMillis) ?? "Unavailable")
+                    : "Unavailable",
+                },
               ]}
             />
           </Panel>
@@ -736,7 +742,8 @@ export function OverviewPage() {
             {capabilities.checkedAt
               ? formatDateTime(capabilities.checkedAt)
               : "not yet"}
-            . No uptime, latency, storage utilization or activity feed is inferred.
+            . Uptime is derived from the server-reported process start time; latency,
+            storage utilization and activity are not inferred.
           </p>
         </div>
       </div>

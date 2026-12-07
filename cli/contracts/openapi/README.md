@@ -7,20 +7,21 @@ Do not hand-edit the copy in this client.
 | Item | Value |
 |---|---|
 | Source repository | `melodee-project/melodee` |
-| Contract status | remediation candidate; not published, not production-qualified |
+| Contract status | additive candidate; not published, not production-qualified |
 | Release tag | none for the current candidate; consolidated baseline tag `v1.0.0` |
 | Source path | `api/openapi/v1/openapi.json` |
 | OpenAPI | 3.1.0 |
-| Contract version | `1.3.0` |
+| Contract version | `1.4.0` |
 | URL major | `1` (`x-melodee-api-major`) |
-| SHA-256 | `b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e` |
-| Size | 672,767 bytes |
-| Surface | 212 paths / 257 operations / 100 administrative operations / 304 schemas |
+| SHA-256 | `997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded` |
+| Size | 701,072 bytes |
+| Surface | 215 paths / 266 operations / 107 administrative operations / 308 schemas |
 
-The `1.3.0` artifact is the additive catalog-detail listener-state candidate
-over the unpublished `1.2.0` and `1.1.0` candidates. None of these versions is
-published or production-qualified. The previous candidates and the `1.0.0`
-baseline remain historical reference material.
+The `1.4.0` artifact adds administrative catalog deletion, account
+profile/avatar operations and the liveness `startedAtMillis` field over the
+unpublished `1.3.x` candidates. None of these versions is published or
+production-qualified. The previous candidates and the `1.0.0` baseline remain
+historical reference material.
 
 The vendored bytes and the generated provenance pin are produced by the root
 regeneration entry point, never by hand:
@@ -29,12 +30,12 @@ regeneration entry point, never by hand:
 make contracts-generate          # validate, re-vendor, regenerate every consumer
 make contracts-check             # fail on any stale vendored or generated artifact
 sha256sum contracts/openapi/v1/openapi.json
-# b88136758de534d5d3d4de785922d3d7bc7f7cf65e1014e3c505b8fa396c0f5e
+# 997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded
 ```
 
 The contract is served at `GET /api/v1/openapi.json` without authentication. The
 live real-stack suite checks that the served bytes, the
-`X-Melodee-API-Version: 1.3.0` header and the `"openapi-1.3.0"` ETag agree with
+`X-Melodee-API-Version: 1.4.0` header and the `"openapi-1.4.0"` ETag agree with
 this artifact.
 
 ## Changes through the 1.1.0 candidate

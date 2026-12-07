@@ -51,6 +51,8 @@ pub enum OwnerKind {
     Track,
     /// Playlist cover.
     Playlist,
+    /// Account avatar.
+    Account,
 }
 
 impl OwnerKind {
@@ -62,6 +64,7 @@ impl OwnerKind {
             Self::Release => "release",
             Self::Track => "track",
             Self::Playlist => "playlist",
+            Self::Account => "account",
         }
     }
 
@@ -73,6 +76,7 @@ impl OwnerKind {
             "release" => Some(Self::Release),
             "track" => Some(Self::Track),
             "playlist" => Some(Self::Playlist),
+            "account" => Some(Self::Account),
             _ => None,
         }
     }
@@ -83,6 +87,7 @@ impl OwnerKind {
             Self::Release => "release",
             Self::Track => "track",
             Self::Playlist => "playlist",
+            Self::Account => "account",
         }
     }
 }
@@ -94,7 +99,7 @@ impl OwnerKind {
 #[must_use]
 pub fn default_artwork(kind: OwnerKind) -> &'static [u8] {
     match kind {
-        OwnerKind::Artist => DEFAULT_ARTIST_ARTWORK,
+        OwnerKind::Artist | OwnerKind::Account => DEFAULT_ARTIST_ARTWORK,
         OwnerKind::Release | OwnerKind::Track => DEFAULT_RELEASE_ARTWORK,
         OwnerKind::Playlist => DEFAULT_PLAYLIST_ARTWORK,
     }
@@ -545,15 +550,129 @@ pub async fn owner_exists(
     owner_kind: OwnerKind,
     owner_public_id: Uuid,
 ) -> Result<bool, ArtworkError> {
-    let query = format!(
-        "SELECT 1 FROM {} WHERE public_id = $1 AND retired_at IS NULL",
-        owner_kind.table()
-    );
+    // An account has no retirement column; a live account row is the owner.
+    let query = if owner_kind == OwnerKind::Account {
+        "SELECT 1 FROM account WHERE public_id = $1".to_owned()
+    } else {
+        format!(
+            "SELECT 1 FROM {} WHERE public_id = $1 AND retired_at IS NULL",
+            owner_kind.table()
+        )
+    };
     let row: Option<(i32,)> = sqlx::query_as(sqlx::AssertSqlSafe(query))
         .bind(owner_public_id)
         .fetch_optional(pool)
         .await?;
     Ok(row.is_some())
+}
+
+/// Current original artwork source for an owner, if a current revision exists.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurrentSource {
+    /// Storage Volume key holding the original bytes.
+    pub volume_id: i64,
+    /// Volume-relative path of the original bytes.
+    pub relative_path: String,
+    /// Stored media type (`image/jpeg` or `image/png`).
+    pub media_type: String,
+}
+
+/// Load the owner's current original artwork bytes reference.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for database failure.
+pub async fn current_source(
+    pool: &PgPool,
+    owner_kind: OwnerKind,
+    owner_public_id: Uuid,
+) -> Result<Option<CurrentSource>, ArtworkError> {
+    let row: Option<(i64, String, String)> = sqlx::query_as(
+        "SELECT storage_volume_id, relative_path, media_type FROM artwork \
+         WHERE owner_kind = $1 AND owner_public_id = $2 AND retired_at IS NULL",
+    )
+    .bind(owner_kind.as_str())
+    .bind(owner_public_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(
+        row.map(|(volume_id, relative_path, media_type)| CurrentSource {
+            volume_id,
+            relative_path,
+            media_type,
+        }),
+    )
+}
+
+/// Delete every artwork revision (original and derivatives) for an owner.
+///
+/// The returned `(volume_id, relative_path)` pairs are objects that may now be
+/// unreferenced. Callers must check [`path_referenced_any`] before removing a
+/// file, because content-addressed objects can be shared by several owners.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for database failure.
+pub async fn delete_owner(
+    pool: &PgPool,
+    owner_kind: OwnerKind,
+    owner_public_id: Uuid,
+) -> Result<Vec<(i64, String)>, ArtworkError> {
+    let mut tx = pool.begin().await?;
+    let variants: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT v.storage_volume_id, v.relative_path FROM artwork_variant v \
+         JOIN artwork a ON a.id = v.artwork_id \
+         WHERE a.owner_kind = $1 AND a.owner_public_id = $2",
+    )
+    .bind(owner_kind.as_str())
+    .bind(owner_public_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    let originals: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT storage_volume_id, relative_path FROM artwork \
+         WHERE owner_kind = $1 AND owner_public_id = $2",
+    )
+    .bind(owner_kind.as_str())
+    .bind(owner_public_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM artwork_variant WHERE artwork_id IN ( \
+            SELECT id FROM artwork WHERE owner_kind = $1 AND owner_public_id = $2)",
+    )
+    .bind(owner_kind.as_str())
+    .bind(owner_public_id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM artwork WHERE owner_kind = $1 AND owner_public_id = $2")
+        .bind(owner_kind.as_str())
+        .bind(owner_public_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    let mut paths = originals;
+    paths.extend(variants);
+    Ok(paths)
+}
+
+/// Whether any artwork original or derivative still references a path.
+///
+/// # Errors
+/// Returns [`ArtworkError`] for database failure.
+pub async fn path_referenced_any(
+    pool: &PgPool,
+    volume_id: i64,
+    relative_path: &str,
+) -> Result<bool, ArtworkError> {
+    let found: Option<(i32,)> = sqlx::query_as(
+        "SELECT 1 FROM artwork WHERE storage_volume_id = $1 AND relative_path = $2 \
+         UNION ALL \
+         SELECT 1 FROM artwork_variant WHERE storage_volume_id = $1 AND relative_path = $2 \
+         LIMIT 1",
+    )
+    .bind(volume_id)
+    .bind(relative_path)
+    .fetch_optional(pool)
+    .await?;
+    Ok(found.is_some())
 }
 
 /// Resolve any catalog/artwork public id to its artwork owner.

@@ -1584,14 +1584,32 @@ fn resolve_inbound_output(
 /// reported review, rejection or a partial publication is left in place for the
 /// operator, and the durable per-directory scan state keeps repeated scans of
 /// pending content idempotent.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct AutoIngestHandler;
+#[derive(Debug, Clone, Copy)]
+pub struct AutoIngestHandler {
+    /// Whether video files inside a music-bearing directory are deleted.
+    delete_videos: bool,
+}
 
 impl AutoIngestHandler {
-    /// Build the handler.
+    /// Build the handler with the documented default (delete videos).
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self {
+            delete_videos: true,
+        }
+    }
+
+    /// Override the video-deletion policy (configuration wiring and tests).
+    #[must_use]
+    pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
+        self.delete_videos = delete_videos;
+        self
+    }
+}
+
+impl Default for AutoIngestHandler {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -1622,6 +1640,50 @@ pub struct AutoIngestCandidate {
 #[must_use]
 pub fn auto_ingest_audio_extensions() -> &'static [&'static str] {
     crate::ingest::source::audio_extensions()
+}
+
+/// File extensions the watcher treats as video for the inbound-folder policy.
+///
+/// This list is deliberately conservative and extension-based, matching the
+/// watcher's audio classification. `.m4a` is audio and is never listed here.
+pub const AUTO_INGEST_VIDEO_EXTENSIONS: [&str; 18] = [
+    "3g2", "3gp", "avi", "divx", "flv", "m2ts", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "ogv",
+    "ts", "vob", "webm", "wmv", "xvid",
+];
+
+/// Video extensions recognized by the inbound-folder policy.
+#[must_use]
+pub fn auto_ingest_video_extensions() -> &'static [&'static str] {
+    &AUTO_INGEST_VIDEO_EXTENSIONS
+}
+
+fn is_auto_ingest_audio(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| auto_ingest_audio_extensions().contains(&extension.as_str()))
+}
+
+fn is_auto_ingest_video(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| auto_ingest_video_extensions().contains(&extension.as_str()))
+}
+
+/// Outcome of one watcher scan, including the video policy's effects.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct AutoIngestScan {
+    /// Release directories to enqueue.
+    pub candidates: Vec<AutoIngestCandidate>,
+    /// Video-only directories skipped without descending.
+    pub video_only_skipped: usize,
+    /// Video files deleted from music-bearing directories.
+    pub video_files_deleted: usize,
+    /// Music-bearing directories skipped because video deletion failed.
+    pub video_delete_failures: usize,
+    /// First stable failure reason, for the scan audit.
+    pub first_video_delete_failure: Option<&'static str>,
 }
 
 /// Compute the watcher content signature of one release directory: a SHA-256
@@ -1916,6 +1978,33 @@ pub fn scan_auto_ingest_drop(
     volume_root: &std::path::Path,
     drop_directory: &str,
 ) -> Result<Vec<AutoIngestCandidate>, &'static str> {
+    scan_auto_ingest_drop_with_policy(volume_root, drop_directory, true).map(|scan| scan.candidates)
+}
+
+/// Discover release directories under a volume's drop directory with the
+/// inbound video policy applied.
+///
+/// A directory is a release candidate when it contains at least one regular,
+/// non-hidden, non-empty audio file; candidates are not descended further.
+/// A directory that contains video files but no audio anywhere beneath it is
+/// skipped without descending (nothing to ingest). When `delete_videos` is
+/// true, every non-hidden regular video file beneath an emitted candidate is
+/// deleted before the candidate signature is computed; a deletion failure
+/// skips that candidate for this scan so the source is never partially
+/// enqueued.
+///
+/// # Errors
+/// Returns a stable reason code when a path is unsafe or the scan exceeds its
+/// bounds; a missing drop directory is created group-writable (mode 2770 with
+/// setgid), not an error. The container user owns a created drop directory, so
+/// it must stay group-writable or the operator could never drop a release into
+/// the very folder the watcher watches.
+#[allow(clippy::too_many_lines)] // explicit bounded walk and video policy
+pub fn scan_auto_ingest_drop_with_policy(
+    volume_root: &std::path::Path,
+    drop_directory: &str,
+    delete_videos: bool,
+) -> Result<AutoIngestScan, &'static str> {
     let inbound = resolve_inbound_root(volume_root)?;
     let mut drop = inbound.clone();
     for component in safe_inbound_relative(drop_directory)?.components() {
@@ -1943,7 +2032,7 @@ pub fn scan_auto_ingest_drop(
         .map_err(|_| "job.source.unsafe")?
         .to_string_lossy()
         .into_owned();
-    let mut candidates: Vec<AutoIngestCandidate> = Vec::new();
+    let mut scan = AutoIngestScan::default();
     let mut stack: Vec<(std::path::PathBuf, String, usize)> = vec![(drop, String::new(), 0)];
     let mut visited = 0_usize;
     while let Some((directory, prefix, depth)) = stack.pop() {
@@ -1953,6 +2042,7 @@ pub fn scan_auto_ingest_drop(
         }
         entries.sort_by_key(std::fs::DirEntry::file_name);
         let mut has_audio = false;
+        let mut has_video = false;
         let mut subdirectories: Vec<std::path::PathBuf> = Vec::new();
         for entry in entries {
             visited += 1;
@@ -1970,15 +2060,11 @@ pub fn scan_auto_ingest_drop(
                 continue;
             }
             if metadata.is_file() {
-                let extension = entry
-                    .path()
-                    .extension()
-                    .and_then(|value| value.to_str())
-                    .unwrap_or_default()
-                    .to_ascii_lowercase();
-                if auto_ingest_audio_extensions().contains(&extension.as_str())
-                    && metadata.len() > 0
-                {
+                let path = entry.path();
+                if is_auto_ingest_video(&path) {
+                    has_video = true;
+                }
+                if is_auto_ingest_audio(&path) && metadata.len() > 0 {
                     has_audio = true;
                 }
             } else if metadata.is_dir() {
@@ -1986,8 +2072,23 @@ pub fn scan_auto_ingest_drop(
             }
         }
         if has_audio {
-            if candidates.len() >= AUTO_INGEST_MAX_ALBUMS {
+            if scan.candidates.len() >= AUTO_INGEST_MAX_ALBUMS {
                 return Err("job.scan.limit");
+            }
+            if delete_videos {
+                let mut videos_visited = 0_usize;
+                match delete_videos_under(&directory, 0, &mut videos_visited) {
+                    Ok(deleted) => {
+                        scan.video_files_deleted = scan.video_files_deleted.saturating_add(deleted);
+                    }
+                    Err(reason) => {
+                        scan.video_delete_failures = scan.video_delete_failures.saturating_add(1);
+                        scan.first_video_delete_failure.get_or_insert(reason);
+                        // Do not enqueue a folder whose video policy did not
+                        // complete; retry on the next scan.
+                        continue;
+                    }
+                }
             }
             let source_path = if prefix.is_empty() {
                 drop_relative.clone()
@@ -1995,11 +2096,18 @@ pub fn scan_auto_ingest_drop(
                 format!("{drop_relative}/{prefix}")
             };
             safe_inbound_relative(&source_path)?;
-            candidates.push(AutoIngestCandidate {
+            // The signature is computed after deletion so the next scan sees a
+            // stable tree instead of treating the removal as new content.
+            scan.candidates.push(AutoIngestCandidate {
                 source_path,
                 signature: auto_ingest_signature(&directory).map_err(|_| "job.scan.unreadable")?,
                 audio_files: auto_ingest_audio_count(&directory),
             });
+            continue;
+        }
+        // Video files with no music anywhere beneath: ignore the whole subtree.
+        if has_video && !subtree_has_audio(&directory, depth) {
+            scan.video_only_skipped = scan.video_only_skipped.saturating_add(1);
             continue;
         }
         if depth >= AUTO_INGEST_MAX_DEPTH {
@@ -2014,8 +2122,99 @@ pub fn scan_auto_ingest_drop(
             stack.push((directory.join(&subdirectory), next_prefix, depth + 1));
         }
     }
-    candidates.sort_by(|left, right| left.source_path.cmp(&right.source_path));
-    Ok(candidates)
+    scan.candidates
+        .sort_by(|left, right| left.source_path.cmp(&right.source_path));
+    Ok(scan)
+}
+
+/// Whether any audio file exists in the bounded subtree rooted at `directory`.
+///
+/// Used only to avoid pruning a video-bearing parent that still contains music
+/// below it. Unreadable or over-bound subtrees report `true` so the caller
+/// descends and the scan's normal error handling applies instead of silently
+/// discarding music.
+fn subtree_has_audio(directory: &std::path::Path, depth: usize) -> bool {
+    let mut visited = 0_usize;
+    subtree_has_audio_inner(directory, depth, &mut visited)
+}
+
+fn subtree_has_audio_inner(directory: &std::path::Path, depth: usize, visited: &mut usize) -> bool {
+    if depth > AUTO_INGEST_MAX_DEPTH {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return true;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return true;
+        };
+        *visited = visited.saturating_add(1);
+        if *visited > AUTO_INGEST_MAX_ENTRIES {
+            return true;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
+            return true;
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_file() {
+            if is_auto_ingest_audio(&entry.path()) {
+                return true;
+            }
+        } else if metadata.is_dir() && subtree_has_audio_inner(&entry.path(), depth + 1, visited) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Delete non-hidden regular video files beneath a candidate directory.
+///
+/// Symlinks are skipped and the walk is depth/entry bounded. Returns the number
+/// of files removed. Any removal failure aborts the walk with a stable reason so
+/// the caller can keep the source un-enqueued and retry.
+fn delete_videos_under(
+    directory: &std::path::Path,
+    depth: usize,
+    visited: &mut usize,
+) -> Result<usize, &'static str> {
+    if depth > AUTO_INGEST_MAX_DEPTH {
+        return Ok(0);
+    }
+    let entries = std::fs::read_dir(directory).map_err(|_| "job.source.video_delete")?;
+    let mut removed = 0_usize;
+    for entry in entries {
+        let entry = entry.map_err(|_| "job.source.video_delete")?;
+        *visited = visited.saturating_add(1);
+        if *visited > AUTO_INGEST_MAX_ENTRIES {
+            return Err("job.scan.limit");
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let metadata =
+            std::fs::symlink_metadata(entry.path()).map_err(|_| "job.source.video_delete")?;
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_file() {
+            if is_auto_ingest_video(&entry.path()) {
+                std::fs::remove_file(entry.path()).map_err(|_| "job.source.video_delete")?;
+                removed = removed.saturating_add(1);
+            }
+        } else if metadata.is_dir() {
+            removed =
+                removed.saturating_add(delete_videos_under(&entry.path(), depth + 1, visited)?);
+        }
+    }
+    Ok(removed)
 }
 
 /// The calendar year stamped onto ingest jobs enqueued by a watcher.
@@ -2130,13 +2329,18 @@ impl JobHandler for AutoIngestHandler {
         let consume_mount = mount_path.clone();
         let purge_mount = mount_path.clone();
         let drop_owned = drop_directory.to_owned();
+        let delete_videos = self.delete_videos;
         let scan = context
             .run_blocking(move || {
-                scan_auto_ingest_drop(std::path::Path::new(&mount_path), &drop_owned)
+                scan_auto_ingest_drop_with_policy(
+                    std::path::Path::new(&mount_path),
+                    &drop_owned,
+                    delete_videos,
+                )
             })
             .await;
-        let candidates = match scan {
-            Ok(Ok(candidates)) => candidates,
+        let scan = match scan {
+            Ok(Ok(scan)) => scan,
             Ok(Err(reason)) => {
                 if context.is_cancelled() {
                     return HandlerOutcome::Cancelled;
@@ -2145,6 +2349,23 @@ impl JobHandler for AutoIngestHandler {
             }
             Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
         };
+        let candidates = &scan.candidates;
+        if scan.video_delete_failures > 0 {
+            let _ = context
+                .audit(
+                    "ingest.auto.video_delete",
+                    &watcher.public_id.to_hyphenated(),
+                    &format!(
+                        "volume={} failed={} reason={} deleted={}",
+                        volume_public.to_hyphenated(),
+                        scan.video_delete_failures,
+                        scan.first_video_delete_failure
+                            .unwrap_or("job.source.video_delete"),
+                        scan.video_files_deleted,
+                    ),
+                )
+                .await;
+        }
         let purge_drop = drop_directory.to_owned();
         let purged = context
             .run_blocking(move || {
@@ -2180,7 +2401,7 @@ impl JobHandler for AutoIngestHandler {
         let mut deferred = 0_usize;
         let mut consume_failed = 0_usize;
         let mut first_consume_failure: Option<&'static str> = None;
-        for candidate in &candidates {
+        for candidate in candidates {
             if context.is_cancelled() {
                 return HandlerOutcome::Cancelled;
             }
@@ -2342,7 +2563,9 @@ impl JobHandler for AutoIngestHandler {
                 &watcher.public_id.to_hyphenated(),
                 &format!(
                     "volume={} dropDirectory={} candidates={} enqueued={} skipped={} \
-                     removed={} deferred={} consumeFailed={} consumeReason={} purged={}",
+                     removed={} deferred={} consumeFailed={} consumeReason={} purged={} \
+                     deleteVideos={} videoFilesDeleted={} videoOnlySkipped={} videoDeleteFailed={} \
+                     videoDeleteReason={}",
                     volume_public.to_hyphenated(),
                     drop_directory,
                     candidates.len(),
@@ -2352,11 +2575,24 @@ impl JobHandler for AutoIngestHandler {
                     deferred,
                     consume_failed,
                     first_consume_failure.unwrap_or("none"),
-                    purged
+                    purged,
+                    delete_videos,
+                    scan.video_files_deleted,
+                    scan.video_only_skipped,
+                    scan.video_delete_failures,
+                    scan.first_video_delete_failure.unwrap_or("none"),
                 ),
             )
             .await;
-        if enqueued > 0 || removed > 0 || deferred > 0 || consume_failed > 0 || purged > 0 {
+        if enqueued > 0
+            || removed > 0
+            || deferred > 0
+            || consume_failed > 0
+            || purged > 0
+            || scan.video_files_deleted > 0
+            || scan.video_only_skipped > 0
+            || scan.video_delete_failures > 0
+        {
             tracing::info!(
                 job = %context.job.public_id().to_hyphenated(),
                 volume = %volume_public.to_hyphenated(),
@@ -2369,6 +2605,11 @@ impl JobHandler for AutoIngestHandler {
                 consumeFailed = consume_failed,
                 consumeReason = first_consume_failure.unwrap_or("none"),
                 purged,
+                deleteVideos = delete_videos,
+                videoFilesDeleted = scan.video_files_deleted,
+                videoOnlySkipped = scan.video_only_skipped,
+                videoDeleteFailed = scan.video_delete_failures,
+                videoDeleteReason = scan.first_video_delete_failure.unwrap_or("none"),
                 "auto-ingest scan"
             );
         }
@@ -2390,14 +2631,31 @@ async fn retire_watcher(
 /// per-resource limits still decide what may be admitted. A kind without a
 /// registered handler fails permanently and visibly instead of being silently
 /// requeued.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct LibraryHandlers;
+#[derive(Debug, Clone, Copy)]
+pub struct LibraryHandlers {
+    delete_videos: bool,
+}
 
 impl LibraryHandlers {
-    /// Build the composite handler.
+    /// Build the composite handler with the documented video-deletion default.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self {
+            delete_videos: true,
+        }
+    }
+
+    /// Configure the automatic-ingest video-deletion policy.
+    #[must_use]
+    pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
+        self.delete_videos = delete_videos;
+        self
+    }
+}
+
+impl Default for LibraryHandlers {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -2411,7 +2669,12 @@ impl JobHandler for LibraryHandlers {
             JobKind::Probe => ProbeHandler::new().handle(context).await,
             JobKind::Reconcile => ReconcileHandler::new().handle(context).await,
             JobKind::Ingest => IngestHandler::new().handle(context).await,
-            JobKind::AutoIngest => AutoIngestHandler::new().handle(context).await,
+            JobKind::AutoIngest => {
+                AutoIngestHandler::new()
+                    .with_delete_videos(self.delete_videos)
+                    .handle(context)
+                    .await
+            }
             JobKind::Normalize => NormalizeHandler::new().handle(context).await,
             JobKind::ImportState => ImportStateHandler::new().handle(context).await,
         }
@@ -2682,6 +2945,131 @@ mod tests {
         // A zero-byte audio file, hidden trees, symlinked trees, non-audio
         // directories and anything outside the drop directory are not releases;
         // an album's subdirectory is not a second release.
+    }
+
+    #[test]
+    fn scan_skips_video_only_directories_and_deletes_videos_from_mixed_releases() {
+        let fixture = WatcherFixture::create();
+        // Video-only subtree: no candidate, and no file is deleted.
+        fixture.write("inbound/incoming/Movie/trailer.mkv", b"video");
+        fixture.write("inbound/incoming/Movie/Extras/scene.mp4", b"video");
+        // Mixed release: music and video at more than one depth.
+        fixture.write("inbound/incoming/Artist - Album/01.mp3", b"one");
+        fixture.write("inbound/incoming/Artist - Album/concert.mkv", b"video");
+        fixture.write("inbound/incoming/Artist - Album/Disc 1/bonus.MP4", b"video");
+        fixture.write("inbound/incoming/Artist - Album/cover.jpg", b"image");
+        let scan =
+            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", true)
+                .expect("scan");
+        let paths: Vec<&str> = scan
+            .candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(paths, vec!["incoming/Artist - Album"]);
+        assert_eq!(scan.video_only_skipped, 1);
+        assert_eq!(scan.video_files_deleted, 2);
+        assert_eq!(scan.video_delete_failures, 0);
+        assert!(
+            !fixture
+                .root
+                .join("inbound/incoming/Artist - Album/concert.mkv")
+                .exists()
+        );
+        assert!(
+            !fixture
+                .root
+                .join("inbound/incoming/Artist - Album/Disc 1/bonus.MP4")
+                .exists()
+        );
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Artist - Album/01.mp3")
+                .exists(),
+            "audio is never deleted"
+        );
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Artist - Album/cover.jpg")
+                .exists(),
+            "non-video sidecars are retained"
+        );
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Movie/trailer.mkv")
+                .exists(),
+            "a video-only directory is ignored, not deleted"
+        );
+    }
+
+    #[test]
+    fn scan_keeps_videos_when_the_delete_policy_is_disabled() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Album/01.mp3", b"one");
+        fixture.write("inbound/incoming/Album/concert.mkv", b"video");
+        let scan =
+            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", false)
+                .expect("scan");
+        assert_eq!(scan.candidates.len(), 1);
+        assert_eq!(scan.video_files_deleted, 0);
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Album/concert.mkv")
+                .exists(),
+            "the disabled policy leaves video bytes in place"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn scan_video_policy_ignores_hidden_and_symlinked_videos() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Album/01.mp3", b"one");
+        fixture.write("inbound/incoming/Album/.hidden.mkv", b"hidden video");
+        std::os::unix::fs::symlink(
+            fixture.root.join("inbound/incoming/Album/.hidden.mkv"),
+            fixture.root.join("inbound/incoming/Album/link.mkv"),
+        )
+        .expect("symlink");
+        let scan =
+            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", true)
+                .expect("scan");
+        assert_eq!(scan.candidates.len(), 1);
+        assert_eq!(scan.video_files_deleted, 0);
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Album/.hidden.mkv")
+                .exists()
+        );
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Album/link.mkv")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn video_only_parent_with_nested_music_is_not_pruned() {
+        let fixture = WatcherFixture::create();
+        // A stray video at the parent must not hide music in a subdirectory.
+        fixture.write("inbound/incoming/Box/concert.mkv", b"video");
+        fixture.write("inbound/incoming/Box/CD 1/01.mp3", b"one");
+        let scan =
+            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", true)
+                .expect("scan");
+        let paths: Vec<&str> = scan
+            .candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(paths, vec!["incoming/Box/CD 1"]);
+        assert_eq!(scan.video_only_skipped, 0);
     }
 
     #[test]

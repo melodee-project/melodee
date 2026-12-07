@@ -1,26 +1,28 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.3.3`**, URL major
-`1`. It carries the operational background-job concurrency knob with no
-contract-surface change over 1.3.1; the policy is
-in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
+The authoritative native contract is **OpenAPI 3.1, contract `1.4.0`**, URL major
+`1`. It adds administrative catalog deletion, account profile/avatar operations
+and the liveness `startedAtMillis` field, all additively under `/api/v1`; the
+policy is in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6 |
-| Artifact bytes | 678,830 |
+| SHA-256 | 997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded |
+| Artifact bytes | 701,072 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.3.3` |
-| ETag | `"openapi-1.3.3"` |
+| Version header | `X-Melodee-API-Version: 1.4.0` |
+| ETag | `"openapi-1.4.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 214 / 259 (100 administrative) |
+| Paths / operations | 215 / 266 (107 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |
 
 The candidate also publishes `randomTracks` (`GET /api/v1/tracks/random`), an
-additive read operation authorized like `autoplayCandidates`; clients that ignore
-unknown operations need no code change.
+additive read operation authorized like `autoplayCandidates`, and the three
+administrative deletion operations. Clients that ignore unknown operations need
+no code change; a client that wants the new operations must re-vendor the
+artifact and regenerate its typed bindings.
 
 The `melodee-cli` owner should vendor this artifact into its
 `contracts/openapi/v1/openapi.json`, update its pinned digest and expected
@@ -30,9 +32,9 @@ version/ETag, and re-run its contract/live checks. This repository does not modi
 ## Transition from development-era pins
 
 The CLI currently pins development-era contracts (`1.6.2` and earlier). Those were
-internal pre-release revisions, not supported public API releases. Adopt `1.1.0`
-(or the preserved `1.0.0` baseline when reproducing that review)
-explicitly:
+internal pre-release revisions, not supported public API releases. Adopt the
+current `1.4.0` artifact (or a preserved historical baseline only when
+reproducing that review) explicitly:
 
 1. Vendor the artifact from the source development revision above (or the
    repository-server commit that contains it) with
@@ -42,7 +44,7 @@ explicitly:
 3. Regenerate any typed bindings; review schema changes against the
    [comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md).
 4. Update `contracts/api-v1.observed.md` with the new commit and blob digests.
-5. Run unit, contract and the disposable live suite against the 1.1.0 server.
+5. Run unit, contract and the disposable live suite against the 1.4.0 server.
 6. Declare `supportedApiContract: ">=1.0.0 <2.0.0"` (or the reviewed subset this
    release supports) and the required capabilities in the CLI release metadata.
 
@@ -67,5 +69,6 @@ major and is rejected by the client until it implements that major.
 - CLI development pin `1.6.2` (`29c6c9b4…` in the previous handoff) was an
   internal pre-release revision.
 - The 1.7.0 and 1.8.0 development revisions were never public releases.
-- `1.0.0` was the first official baseline; `1.1.0` is its independent-audit corrective
-  remediation candidate and supersedes those development-era pins explicitly.
+- `1.0.0` was the first official baseline; `1.1.0` was its independent-audit
+  corrective candidate. `1.4.0` is the current additive candidate and supersedes
+  those development-era pins explicitly.
