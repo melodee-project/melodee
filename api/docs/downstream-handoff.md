@@ -1,11 +1,11 @@
-# Downstream contract handoff — native API 1.3.2
+# Downstream contract handoff — native API 1.3.3
 
-## Current contract (1.3.2)
+## Current contract (1.3.3)
 
-- **Contract:** OpenAPI 3.1.0, version `1.3.2`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.3.3`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4
-- **Artifact bytes:** 678,892
+- **SHA-256:** e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6
+- **Artifact bytes:** 678,830
 - **Surface:** 214 paths / 259 operations / 100 administrative operations /
   305 schemas
 - **Source development revision:** `ebd40f48a284b895bae50736f33678ecd3b1ff4a`
@@ -92,9 +92,9 @@ development-era pin from the release baseline.
 | Path | `api/openapi/v1/openapi.json` |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.3.2` |
+| Contract version | `1.3.3` |
 | URL major | `1` |
-| SHA-256 | 3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4 |
+| SHA-256 | e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6 |
 | Previous candidate version | `1.3.1` |
 | Previous candidate SHA-256 | `595034387e686c7ff4eecebd8b0f5cee631372e04998490a7ad67e65717eea00` |
 | Previous development version | `1.8.0` |
@@ -285,8 +285,8 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4 and its
-   `info.version` is `1.3.2`.
+   e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6 and its
+   `info.version` is `1.3.3`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
 3. Response schemas are validated (or typed bindings generated) from the artifact.
@@ -294,7 +294,7 @@ Before declaring the integration complete:
 5. A disposable live API (not production) is used for authentication, refresh,
    streaming, playlist/history and negative authorization checks.
 6. The served `GET /api/v1/openapi.json` bytes equal the vendored artifact; the
-   `X-Melodee-API-Version: 1.3.2` header and `"openapi-1.3.2"` ETag are asserted.
+   `X-Melodee-API-Version: 1.3.3` header and `"openapi-1.3.3"` ETag are asserted.
 7. Browser clients never read a session bearer from a response; native clients
    never rely on cookies.
 8. `1.0.0` is adopted explicitly, with no permanent downgrade bypass.
@@ -340,7 +340,7 @@ Before declaring the integration complete:
 
 ## 10. Dynamic playlist consumer handoff (contract `1.3.0` candidate)
 
-Authoritative artifact SHA-256: `3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4`.
+Authoritative artifact SHA-256: `e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6`.
 
 Android/MeloAmp are independent repositories and were not modified. A client that
 adopts the dynamic playlist feature must:

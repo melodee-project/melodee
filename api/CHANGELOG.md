@@ -6,6 +6,14 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.3.3 — Auto-ingest scan bounds raise — NOT PUBLISHED
+
+- Raises `AUTO_INGEST_MAX_ALBUMS` from 200 to 1000 and `AUTO_INGEST_MAX_ENTRIES`
+  from 20,000 to 200,000 per watcher scan. A 200+-release drop previously failed
+  the whole scan with `job.scan.limit`; operator-scale drops now scan in one
+  pass while the runaway guard remains.
+- No contract-surface change over 1.3.2.
+
 ## 1.3.2 — Operational job-concurrency knob — NOT PUBLISHED
 
 - Adds `MELODEE_JOB_MAX_SLOTS` (1-32, default 4): the process-local ceiling on

@@ -7,7 +7,7 @@
 # rerun the component gates.
 # rust:1.100-bookworm index (linux/amd64, linux/arm64) resolved 2026-12-02
 FROM rust:1.100-bookworm@sha256:49b7b30d7c9511319995d1d5f6ad7a1859588064d6d8cb67dac487c548d71d86 AS build
-ARG VERSION=1.3.2
+ARG VERSION=1.3.3
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION ./
 COPY crates ./crates

@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.3.2",
+    "version": "1.3.3",
     "summary": "Versioned native client API",
-    "description": "Melodee native API 1.3.2. 1.3.2 adds the operational MELODEE_JOB_MAX_SLOTS background-job concurrency knob with no contract-surface change over 1.3.1, which moved the auto-ingest inbound root to a sibling mount of the storage volume (ADR-0047). The URL major remains /api/v1. Not published and not production-qualified.",
+    "description": "Melodee native API 1.3.3. 1.3.3 raises the auto-ingest scan safety bounds (1000 albums / 200000 entries per scan) so operator-scale drops scan without failing, with no contract-surface change. The URL major remains /api/v1. Not published and not production-qualified.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -27616,11 +27616,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.3.2",
+    "contractVersion": "1.3.3",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.3.1",
-    "previousArtifactSha256": "595034387e686c7ff4eecebd8b0f5cee631372e04998490a7ad67e65717eea00",
-    "note": "Operational release: MELODEE_JOB_MAX_SLOTS background-job concurrency knob. No contract-surface change over 1.3.1 (sibling inbound topology, ADR-0047). Not published and not production-qualified."
+    "previousArtifactVersion": "1.3.2",
+    "previousArtifactSha256": "3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4",
+    "note": "Operational release: auto-ingest scan safety bounds raised to 1000 albums and 200000 entries per scan. No contract-surface change over 1.3.2. Not published and not production-qualified."
   }
 }

@@ -1,7 +1,7 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **1.3.2**
+Versioning for release and contract metadata. The current contract is **1.3.3**
 (the operational background-job concurrency knob; no contract-surface change
 over 1.3.1; 1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never published). The ecosystem policy is recorded in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
@@ -12,16 +12,16 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.3.2`
-- `ETag: "openapi-1.3.2"`
+- `X-Melodee-API-Version: 1.3.3`
+- `ETag: "openapi-1.3.3"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.3.2` |
+| Contract version | `1.3.3` |
 | URL major | `1` |
-| SHA-256 | 3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4 |
-| Artifact bytes | 678,892 |
+| SHA-256 | e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6 |
+| Artifact bytes | 678,830 |
 | Paths / operations | 214 / 259 |
 | Administrative operations | 100 |
 | Schemas | 305 |

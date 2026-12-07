@@ -1,6 +1,6 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.3.2`**, URL major
+The authoritative native contract is **OpenAPI 3.1, contract `1.3.3`**, URL major
 `1`. It carries the operational background-job concurrency knob with no
 contract-surface change over 1.3.1; the policy is
 in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
@@ -8,12 +8,12 @@ in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4 |
-| Artifact bytes | 678,892 |
+| SHA-256 | e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6 |
+| Artifact bytes | 678,830 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.3.2` |
-| ETag | `"openapi-1.3.2"` |
+| Version header | `X-Melodee-API-Version: 1.3.3` |
+| ETag | `"openapi-1.3.3"` |
 | URL major | `/api/v1` |
 | Paths / operations | 214 / 259 (100 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |

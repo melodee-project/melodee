@@ -1596,9 +1596,9 @@ impl AutoIngestHandler {
 }
 
 /// Maximum watcher directories descended per scan.
-const AUTO_INGEST_MAX_ALBUMS: usize = 200;
+const AUTO_INGEST_MAX_ALBUMS: usize = 1000;
 /// Maximum directory entries visited per scan.
-const AUTO_INGEST_MAX_ENTRIES: usize = 20_000;
+const AUTO_INGEST_MAX_ENTRIES: usize = 200_000;
 /// Maximum drop-directory nesting depth searched for release directories.
 const AUTO_INGEST_MAX_DEPTH: usize = 4;
 /// Ingest child priority, matching the manually submitted ingest endpoint.
