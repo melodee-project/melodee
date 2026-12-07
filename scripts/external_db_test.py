@@ -172,7 +172,8 @@ def expect_failure(binary: Path, arguments: list[str], env: dict[str, str], labe
     return
 
 
-def exercise(server: ExternalServer, binary: Path, run: str, client_image: str) -> None:
+def exercise(server: ExternalServer, binary: Path, run: str, client_image: str,
+             incompatible_client_image: str) -> None:
     values = {
         "MELODEE_DATABASE_MODE": "external",
         "MELODEE_DB_ADMIN_URL": server.admin_url,
@@ -293,7 +294,9 @@ CREATE ROLE melodee_weak LOGIN PASSWORD 'weak-{server.password}';
     out(f"PASS PostgreSQL {server.version} database-only dump ({dumps[0].stat().st_size} bytes)")
     if server.version == "18":
         incompatible = dict(values)
-        incompatible["MELODEE_DB_CLIENT_IMAGE"] = "postgres:17.6-bookworm"
+        # Reuse the PostgreSQL 17 reference this run already pulled and verified;
+        # a bare tag may not exist locally even though the digest-pinned image does.
+        incompatible["MELODEE_DB_CLIENT_IMAGE"] = incompatible_client_image
         try:
             system.db_backup(incompatible)
         except system.Failure as error:
@@ -400,7 +403,7 @@ def main(argv: list[str]) -> int:
         server.keep = args.keep
         try:
             server.start()
-            exercise(server, binary, args.run, images[version])
+            exercise(server, binary, args.run, images[version], images["17"])
         except (HarnessError, system.Failure, recovery.RecoveryError, OSError, ValueError) as error:
             failures.append(f"PostgreSQL {version}: {error}")
             print(f"FAIL: PostgreSQL {version}: {error}", file=sys.stderr)
