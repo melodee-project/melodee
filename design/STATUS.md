@@ -516,7 +516,8 @@ historical [`evidence/STARTER-VERIFICATION.md`](evidence/STARTER-VERIFICATION.md
 
 ## CMA production deployment on LXC 119 (2026-12-06)
 
-- The owner-approved greenfield plan ([SETUP-SERVER.md](SETUP-SERVER.md))
+- The owner-approved greenfield plan (`SETUP-SERVER.md`, operator-local and
+  intentionally untracked in this repository)
   executed phases 1–2 for `music.shildreth.com`: GHCR images published and
   digest-pinned (candidate lock), LXC 119 provisioned with permanent identity,
   external PostgreSQL `melodee_cma` on `pgsql.home.arpa`, reverse-proxy front

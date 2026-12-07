@@ -151,7 +151,7 @@ restart; recovery is removing the mode and restarting.
 |---|---|---|
 | Refines | [ADR-0002](0002-origin-and-storage.md) | Adds an opt-in front-proxy topology to the same-origin edge/storage boundary. |
 | Related | [ADR-0034](0034-browser-security.md) | Browser security behavior is unchanged in this mode. |
-| Related | [design/SETUP-SERVER.md](../SETUP-SERVER.md) | The homelab deployment using this mode. |
+| Related | `design/SETUP-SERVER.md` | The homelab deployment using this mode (operator-local; intentionally untracked in this repository). |
 
 ## 13. Decision authority and lifecycle history
 
