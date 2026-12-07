@@ -2431,10 +2431,30 @@ impl JobHandler for AutoIngestHandler {
                     skipped += 1;
                     continue;
                 }
+                // ADR-0051: never ingest a directory that is still changing.
+                // A signature observed unchanged since the previous scan is
+                // quiescent; a first sighting or a changed directory only
+                // refreshes the seen signature and defers.
+                if state.seen_signature.as_deref() != Some(candidate.signature.as_str()) {
+                    if let Err(error) = crate::store::auto_ingest::record_seen_signature(
+                        context.pool(),
+                        watcher.schedule_id,
+                        &candidate.source_path,
+                        &candidate.signature,
+                    )
+                    .await
+                    {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                    deferred += 1;
+                    continue;
+                }
                 // A directory whose content has not changed since its ingest
                 // job finished is either still waiting for a complete run or is
                 // ready to leave the drop. It is never re-enqueued unchanged.
-                if state.signature == candidate.signature {
+                // ADR-0051: consumption additionally requires an accepted job
+                // so seen-only state rows are never mistaken for completions.
+                if state.signature == candidate.signature && state.last_job_public_id.is_some() {
                     let committed = match state.last_job_public_id {
                         Some(job) => {
                             match crate::store::auto_ingest::committed_track_count(
@@ -2517,6 +2537,21 @@ impl JobHandler for AutoIngestHandler {
                     }
                     continue;
                 }
+            } else {
+                // First sighting (ADR-0051): a directory observed only once is
+                // not quiescent. Record the seen signature and defer.
+                if let Err(error) = crate::store::auto_ingest::record_seen_signature(
+                    context.pool(),
+                    watcher.schedule_id,
+                    &candidate.source_path,
+                    &candidate.signature,
+                )
+                .await
+                {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+                deferred += 1;
+                continue;
             }
             let child_payload = serde_json::json!({
                 "action": "ingest",

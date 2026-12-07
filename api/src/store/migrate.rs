@@ -428,6 +428,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "ingestion_effect_review_required",
         sql: include_str!("../../migrations/0087_ingestion_effect_review_required.sql"),
     },
+    Migration {
+        version: 88,
+        description: "auto_ingest_seen_signature",
+        sql: include_str!("../../migrations/0088_auto_ingest_seen_signature.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

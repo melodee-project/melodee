@@ -3992,7 +3992,55 @@ async fn watcher_consumes_a_fully_ingested_drop_directory() {
             .fetch_one(&db.pool)
             .await
             .expect("queued ingest");
-    assert_eq!(enqueued, 1, "the scan enqueues one ingest job");
+    // ADR-0051: a directory observed for the first time is not quiescent.
+    assert_eq!(
+        enqueued, 0,
+        "a first sighting only records the seen signature"
+    );
+
+    // A directory that keeps changing defers again instead of enqueuing.
+    Space::tagged_mp3(
+        &album,
+        "02 - Inbound Song Two.mp3",
+        520,
+        &[
+            ("title", "Inbound Song Two"),
+            ("artist", "Inbound Artist"),
+            ("album", "Inbound Album"),
+            ("album_artist", "Inbound Artist"),
+            ("track", "2/2"),
+            ("date", "2024"),
+        ],
+    );
+    let changing_scan = enqueue_scan(
+        scan_payload.clone(),
+        Timestamp::from_millis(1_700_000_060_000),
+    )
+    .await;
+    assert_eq!(changing_scan.state, "succeeded", "{changing_scan:?}");
+    let after_change: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'ingest' AND state = 'queued'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("queued ingest");
+    assert_eq!(
+        after_change, 0,
+        "a changed signature defers instead of enqueuing"
+    );
+
+    // Two consecutive scans with an unchanged signature make it quiescent.
+    let stable_scan = enqueue_scan(
+        scan_payload.clone(),
+        Timestamp::from_millis(1_700_000_120_000),
+    )
+    .await;
+    assert_eq!(stable_scan.state, "succeeded", "{stable_scan:?}");
+    let enqueued_stable: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'ingest' AND state = 'queued'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("queued ingest");
+    assert_eq!(enqueued_stable, 1, "a quiescent directory enqueues once");
 
     let ingest = jobs_runtime::run_once_kind(
         &db.pool,
@@ -4019,7 +4067,7 @@ async fn watcher_consumes_a_fully_ingested_drop_directory() {
     );
 
     // The next scan sees the completed job and consumes the whole directory.
-    let second_scan = enqueue_scan(scan_payload, Timestamp::from_millis(1_700_000_060_000)).await;
+    let second_scan = enqueue_scan(scan_payload, Timestamp::from_millis(1_700_000_180_000)).await;
     assert_eq!(second_scan.state, "succeeded", "{second_scan:?}");
     assert!(
         !album.exists(),
@@ -4037,7 +4085,10 @@ async fn watcher_consumes_a_fully_ingested_drop_directory() {
     .fetch_one(&db.pool)
     .await
     .expect("tracks");
-    assert_eq!(retained, 1, "consuming the drop keeps the published Track");
+    assert_eq!(
+        retained, 2,
+        "consuming the drop keeps both published Tracks"
+    );
 
     db.cleanup().await;
 }

@@ -28,6 +28,9 @@ pub const DEFAULT_DROP_DIRECTORY: &str = "incoming";
 /// Advisory-lock key that serializes watcher installation.
 const AUTO_INGEST_SEED_LOCK_KEY: i64 = 0x4D45_4C4F_4449_4E47;
 
+/// Row shape of the `load_album_states` query.
+type AlbumStateRow = (String, String, Option<String>, Option<Uuid>, Option<String>);
+
 /// One directory accepted by a previous scan of a watcher.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AlbumState {
@@ -35,6 +38,8 @@ pub struct AlbumState {
     pub source_path: String,
     /// Content signature recorded at the last accepted scan.
     pub signature: String,
+    /// Content signature observed at the last scan, accepted or not (ADR-0051).
+    pub seen_signature: Option<String>,
     /// State of the enqueueing job, if the job row still exists.
     pub last_job_state: Option<String>,
     /// Public identity of the enqueueing job, used to resolve its committed
@@ -162,11 +167,11 @@ pub async fn load_album_states(
     pool: &PgPool,
     schedule_id: i64,
 ) -> Result<Vec<AlbumState>, StoreError> {
-    let rows: Vec<(String, String, Option<String>, Option<Uuid>)> = sqlx::query_as(
-        "SELECT a.source_path, a.signature, j.state, j.public_id \
-         FROM auto_ingest_album_state a \
-         LEFT JOIN job j ON j.id = a.last_job_id \
-         WHERE a.schedule_id = $1",
+    let rows: Vec<AlbumStateRow> = sqlx::query_as(
+        "SELECT a.source_path, a.signature, j.state, j.public_id, a.seen_signature \
+             FROM auto_ingest_album_state a \
+             LEFT JOIN job j ON j.id = a.last_job_id \
+             WHERE a.schedule_id = $1",
     )
     .bind(schedule_id)
     .fetch_all(pool)
@@ -174,11 +179,14 @@ pub async fn load_album_states(
     Ok(rows
         .into_iter()
         .map(
-            |(source_path, signature, last_job_state, last_job_public_id)| AlbumState {
-                source_path,
-                signature,
-                last_job_state,
-                last_job_public_id: last_job_public_id.map(PublicId::from_uuid),
+            |(source_path, signature, last_job_state, last_job_public_id, seen_signature)| {
+                AlbumState {
+                    source_path,
+                    signature,
+                    seen_signature,
+                    last_job_state,
+                    last_job_public_id: last_job_public_id.map(PublicId::from_uuid),
+                }
             },
         )
         .collect())
@@ -246,16 +254,47 @@ pub async fn record_album_state(
     job: i64,
 ) -> Result<(), StoreError> {
     sqlx::query(
-        "INSERT INTO auto_ingest_album_state (schedule_id, source_path, signature, last_job_id) \
-         VALUES ($1, $2, $3, $4) \
+        "INSERT INTO auto_ingest_album_state \
+         (schedule_id, source_path, signature, last_job_id, seen_signature) \
+         VALUES ($1, $2, $3, $4, $3) \
          ON CONFLICT (schedule_id, source_path) \
          DO UPDATE SET signature = excluded.signature, last_job_id = excluded.last_job_id, \
-                       updated_at = now()",
+                       seen_signature = excluded.seen_signature, updated_at = now()",
     )
     .bind(schedule_id)
     .bind(source_path)
     .bind(signature)
     .bind(job)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Record the signature observed at a scan without accepting the directory.
+///
+/// ADR-0051: the watcher defers a directory until its signature is observed
+/// unchanged across two consecutive scans. This writes the observed signature
+/// for the first sighting and for every scan in which the directory changed;
+/// it never touches the accepted `signature`/`last_job_id` of an existing row.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn record_seen_signature(
+    pool: &PgPool,
+    schedule_id: i64,
+    source_path: &str,
+    signature: &str,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO auto_ingest_album_state \
+         (schedule_id, source_path, signature, last_job_id, seen_signature) \
+         VALUES ($1, $2, $3, NULL, $3) \
+         ON CONFLICT (schedule_id, source_path) \
+         DO UPDATE SET seen_signature = excluded.seen_signature, updated_at = now()",
+    )
+    .bind(schedule_id)
+    .bind(source_path)
+    .bind(signature)
     .execute(pool)
     .await?;
     Ok(())
