@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.4.1",
+  "contractVersion": "1.4.2",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "bbb51ab0262044e1337ce278097d39eceb01e51c00077f3332526010800082f4",
-  "artifactBytes": 701103,
+  "artifactSha256": "cd90c9f02fda41781848221e49e9c2d728ca2768ece4e7684980db631bd9fe68",
+  "artifactBytes": 701061,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -26,15 +26,15 @@
     "administrativeOperations": 107,
     "schemas": 308
   },
-  "note": "Candidate: ingest effect-reporting fix for review-plus-effect runs (migration 0087) and idempotent effect-conflict retries. No contract-surface change over 1.4.0. Not published and not production-qualified.",
+  "note": "Candidate: auto-ingest quiescence gate (ADR-0051, migration 0088). No contract-surface change over 1.4.1. Not published and not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.4.0",
-    "artifactSha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded",
-    "status": "administrative catalog deletion/account-avatar/liveness candidate; superseded by the 1.4.1 ingest effect-reporting fix candidate"
+    "contractVersion": "1.4.1",
+    "artifactSha256": "bbb51ab0262044e1337ce278097d39eceb01e51c00077f3332526010800082f4",
+    "status": "ingest effect-reporting fix candidate; superseded by the 1.4.2 auto-ingest quiescence gate candidate"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",

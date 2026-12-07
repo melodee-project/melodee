@@ -4,6 +4,12 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.2] - 2026-12-07
+
+- Auto-ingest enqueues a drop directory only after two consecutive scans observe
+  an unchanged content signature (ADR-0051); in-flight copies are no longer
+  ingested mid-copy. Migration 0088.
+
 ## [1.4.1] - 2026-12-07
 
 Bug-fix candidate. Not published or production-qualified until the release

@@ -6,6 +6,16 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.4.2 — Auto-ingest waits for write quiescence — NOT PUBLISHED
+
+### Changed
+
+- The auto-ingest watcher enqueues a release directory only after its content
+  signature is observed unchanged across two consecutive scans (ADR-0051).
+  Directories that are still being written are deferred instead of ingested
+  mid-copy; consumption rules are unchanged. Migration 0088 records the last
+  observed signature (`auto_ingest_album_state.seen_signature`).
+
 ## 1.4.1 — Ingest effect reporting no longer fails committed runs — NOT PUBLISHED
 
 ### Fixed

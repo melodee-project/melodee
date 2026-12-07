@@ -1,11 +1,11 @@
-# Downstream contract handoff — native API 1.4.1
+# Downstream contract handoff — native API 1.4.2
 
-## Current contract (1.4.1)
+## Current contract (1.4.2)
 
-- **Contract:** OpenAPI 3.1.0, version `1.4.1`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.4.2`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** bbb51ab0262044e1337ce278097d39eceb01e51c00077f3332526010800082f4
-- **Artifact bytes:** 701,103
+- **SHA-256:** cd90c9f02fda41781848221e49e9c2d728ca2768ece4e7684980db631bd9fe68
+- **Artifact bytes:** 701,061
 - **Surface:** 215 paths / 266 operations / 107 administrative operations /
   308 schemas
 - **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
@@ -17,10 +17,11 @@
 `deleteTracks`) and `DELETE /api/v1/admin/tracks/{track_id}`; account profile
 editing and custom avatar upload/read/delete under
 `/api/v1/admin/accounts/{account_id}/avatar`; and `startedAtMillis` on
-`GET /healthz`. All are additive under `/api/v1`. `1.4.1` is an operational
-candidate: ingest effect reporting records truthful review dispositions and
-effect-conflict retries complete idempotently; no contract-surface change over
-`1.4.0`. The deletion report is a count
+`GET /healthz`. All are additive under `/api/v1`. `1.4.2` adds the auto-ingest
+quiescence gate (ADR-0051: enqueue only after two consecutive scans observe an
+unchanged content signature); `1.4.1` fixed ingest effect reporting for
+review-plus-effect runs. No contract-surface change over `1.4.0`. The deletion
+report is a count
 summary; shared Tracks are detached rather than deleted by a Release cascade.
 Account avatars are authenticated administrator resources, not public artwork.
 Clients that ignore unknown response fields need no code change; a strict decoder

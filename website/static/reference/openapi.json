@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "summary": "Versioned native client API",
     "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
@@ -28430,11 +28430,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.4.1",
+    "contractVersion": "1.4.2",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.4.0",
-    "previousArtifactSha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded",
-    "note": "Candidate: ingest effect-reporting fix for review-plus-effect runs (migration 0087) and idempotent effect-conflict retries. Additive under /api/v1; not published and not production-qualified."
+    "previousArtifactVersion": "1.4.1",
+    "previousArtifactSha256": "bbb51ab0262044e1337ce278097d39eceb01e51c00077f3332526010800082f4",
+    "note": "Candidate: auto-ingest quiescence gate (ADR-0051, migration 0088). No contract-surface change over 1.4.1; not published and not production-qualified."
   }
 }
