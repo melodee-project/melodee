@@ -6,6 +6,23 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.4.3 — Membership slot variant conflicts enter review — NOT PUBLISHED
+
+### Changed
+
+- An ingest observation whose membership slot `(release, disc, position)` is
+  held by a different canonical Track now opens an
+  `ingest.membership_variant_conflict` review case before publication, instead
+  of failing the job with `store.membership.position_taken` until attempts are
+  exhausted. A resolved case subsumes the observation: the incumbent
+  membership stays authoritative and no Track, asset or membership row is
+  created (ADR-0052).
+
+### Added
+
+- `store::ingest::membership_occupant` slot point-read used by the pipeline
+  pre-check.
+
 ## 1.4.2 — Auto-ingest waits for write quiescence — NOT PUBLISHED
 
 ### Changed

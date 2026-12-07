@@ -4,6 +4,14 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.3] - 2026-12-07
+
+- Membership slot variant conflicts enter the review queue (ADR-0052):
+  an ingest observation whose `(release, disc, position)` slot is held by a
+  different canonical Track opens `ingest.membership_variant_conflict` before
+  publication instead of hard-failing the job; a resolved case subsumes the
+  observation and keeps the incumbent membership authoritative.
+
 ## [1.4.2] - 2026-12-07
 
 - Auto-ingest enqueues a drop directory only after two consecutive scans observe

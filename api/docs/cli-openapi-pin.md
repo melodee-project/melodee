@@ -1,6 +1,6 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.4.2`**, URL major
+The authoritative native contract is **OpenAPI 3.1, contract `1.4.3`**, URL major
 `1`. It adds administrative catalog deletion, account profile/avatar operations
 and the liveness `startedAtMillis` field, all additively under `/api/v1`; the
 policy is in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
@@ -8,12 +8,12 @@ policy is in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | cd90c9f02fda41781848221e49e9c2d728ca2768ece4e7684980db631bd9fe68 |
+| SHA-256 | d41cfbfeda8fccddc69e365e40a6371f7d94bcaa42a54c0789d544e890a097f4 |
 | Artifact bytes | 701,061 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.4.2` |
-| ETag | `"openapi-1.4.2"` |
+| Version header | `X-Melodee-API-Version: 1.4.3` |
+| ETag | `"openapi-1.4.3"` |
 | URL major | `/api/v1` |
 | Paths / operations | 215 / 266 (107 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |
