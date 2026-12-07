@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.4.0",
+  "contractVersion": "1.4.1",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded",
-  "artifactBytes": 701072,
+  "artifactSha256": "bbb51ab0262044e1337ce278097d39eceb01e51c00077f3332526010800082f4",
+  "artifactBytes": 701103,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -26,15 +26,15 @@
     "administrativeOperations": 107,
     "schemas": 308
   },
-  "note": "Operational release: auto-ingest scan safety bounds raised to 1000 albums and 200000 entries per scan. No contract-surface change over 1.3.2. Not published and not production-qualified.",
+  "note": "Candidate: ingest effect-reporting fix for review-plus-effect runs (migration 0087) and idempotent effect-conflict retries. No contract-surface change over 1.4.0. Not published and not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.3.3",
-    "artifactSha256": "e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6",
-    "status": "operational auto-ingest scan-bounds candidate; superseded by the 1.4.0 administrative deletion/account-avatar candidate"
+    "contractVersion": "1.4.0",
+    "artifactSha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded",
+    "status": "administrative catalog deletion/account-avatar/liveness candidate; superseded by the 1.4.1 ingest effect-reporting fix candidate"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",
@@ -45,8 +45,8 @@
     "baselineTag": "v1.0.0",
     "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
   },
-  "previousArtifactVersion": "1.3.3",
-  "previousArtifactSha256": "e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6",
+  "previousArtifactVersion": "1.4.0",
+  "previousArtifactSha256": "997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded",
   "previousPreparedBaseline": {
     "contractVersion": "1.0.0",
     "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",

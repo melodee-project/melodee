@@ -6,6 +6,19 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.4.1 — Ingest effect reporting no longer fails committed runs — NOT PUBLISHED
+
+### Fixed
+
+- A run that committed valid per-track effects and also opened review cases
+  terminated `review_required`; the `ingestion_effect` terminal-outcome check
+  rejected that value, so the effect write failed after the domain commit and
+  the job (and its retries) died with `store.database`, leaving committed
+  releases and unconsumed drop entries. Migration 0087 accepts the truthful
+  terminal disposition.
+- An effect already owned by a prior attempt (EffectConflict) now completes a
+  retry idempotently instead of returning a permanent failure.
+
 ## 1.4.0 — Administrative deletion, account avatars and uptime — NOT PUBLISHED
 
 - Adds `DELETE /api/v1/admin/artists/{artist_id}` (optional `deleteReleases`),

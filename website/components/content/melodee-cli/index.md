@@ -15,7 +15,7 @@ custom_edit_url: null
 <dt>Source path</dt><dd><code>cli/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified</dd>
-<dt>Compatibility</dt><dd>Implements the native API 1.4.0 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.</dd>
+<dt>Compatibility</dt><dd>Implements the native API 1.4.1 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.</dd>
 </dl>
 </div>
 

@@ -1133,14 +1133,35 @@ impl JobHandler for IngestHandler {
                     }
                 }
                 Err(crate::store::StoreError::EffectConflict { .. }) => {
+                    // A prior attempt already owns this operation generation's
+                    // effect and the domain effect is committed; complete the
+                    // retry idempotently instead of poisoning it as permanent.
+                    tracing::warn!(
+                        job = %context.job.public_id().to_hyphenated(),
+                        "ingestion effect already committed by a prior attempt; completing retry idempotently"
+                    );
                     let _ = reporting::finish_attempt(
                         context.pool(),
                         context.attempt,
-                        "failed",
-                        Some("ingest.effect_conflict"),
+                        report.outcome.terminal.as_str(),
+                        report
+                            .outcome
+                            .reason
+                            .map(melodee_domain::quality::ReasonCode::as_str),
                     )
                     .await;
-                    return HandlerOutcome::PermanentFailure("ingest.effect_conflict".to_owned());
+                    if let Err(error) = crate::store::jobs::complete(
+                        context.pool(),
+                        context.internal_id,
+                        context.owner_epoch,
+                        "succeeded",
+                        None,
+                        None,
+                    )
+                    .await
+                    {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
                 }
                 Err(error) => {
                     return HandlerOutcome::TransientFailure(error.reason_code().to_owned());

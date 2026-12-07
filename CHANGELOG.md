@@ -4,6 +4,22 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.1] - 2026-12-07
+
+Bug-fix candidate. Not published or production-qualified until the release
+process (publish, pins, qualification, owner approval) completes.
+
+### Fixed
+
+- Ingest runs that committed valid track effects while also opening review
+  cases terminated with `store.database` after the catalog commit: the
+  `ingestion_effect` terminal-outcome check rejected the truthful
+  `review_required` disposition, so the job and every retry failed, leaving
+  committed releases and unconsumed drop entries (observed during the
+  old-library migration). Migration 0087 widens the check.
+- Retries that encounter an effect already owned by a prior attempt now
+  complete idempotently instead of failing permanently.
+
 ## [1.4.0] - 2026-12-06
 
 Candidate product version, not published or production-qualified. API contract
