@@ -40,7 +40,7 @@ test("authenticated shell reads the real API and matches the served contract", a
   await expect(
     page.getByRole("heading", { level: 1, name: "System Status" }),
   ).toBeVisible();
-  await expect(page.getByText("Served contract matches pin")).toBeVisible({
+  await expect(page.getByText("Admin UI and API contract match")).toBeVisible({
     timeout: 15_000,
   });
   const served = await page.request.get(
