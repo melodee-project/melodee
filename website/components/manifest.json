@@ -141,7 +141,7 @@
       "repository": "melodee-project/melodee",
       "sourcePath": "cli",
       "sourceCommit": null,
-      "version": "2026.12.0",
+      "version": "2026.12.1",
       "license": "MIT",
       "status": "source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified",
       "compatibility": "Implements the native API 1.4.4 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.",

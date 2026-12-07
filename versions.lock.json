@@ -16,8 +16,8 @@
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
-      "source_version": "2026.12.0",
-      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.0@sha256:348bf5762c06369f946dc04034913809d26914cc3e2bf1df569f4b7eb7f123d6",
+      "source_version": "2026.12.1",
+      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.1@sha256:348bf5762c06369f946dc04034913809d26914cc3e2bf1df569f4b7eb7f123d6",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
