@@ -29,7 +29,7 @@ related_adrs:
   - ADR-0009
   - ADR-0049
 legacy_ids: []
-qualification: "Behavior direction directed by the owner on 2026-12-07 (multiple legacy artist/release images must be ingested into the catalog); schema and design details await owner acceptance. Implementation planned for API 1.4.6."
+qualification: "Behavior direction directed by the owner on 2026-12-07 (multiple legacy artist/release images must be ingested into the catalog); schema and design details await owner acceptance. Implemented and deployed in API 1.4.6 on 2026-12-07: migration 0090 applied to production (83 current); disposable-cluster suites passed (database 87/87, ingest 39/39, api_v1 105/105, contract_api 8/8); admin UI gallery rendering remains follow-up."
 ---
 
 # ADR 0054 — Legacy multi-image artwork ingestion with artwork roles
@@ -177,7 +177,7 @@ ADR-0016.
 
 | Verification ID | Constraint(s) | Test/check or review method | Expected result | Evidence/status |
 |---|---|---|---|---|
-| V01 | ADR-0054-C01 | `scripts/adr.py check` + migration applied under disposable-DB harness | Constraint rejects other values | Planned |
+| V01 | ADR-0054-C01 | `scripts/adr.py check` + migration applied under disposable-DB harness | Constraint rejects other values | Migration applied under disposable cluster and in production (83 current); constraint rejection not individually exercised |
 | V02 | ADR-0054-C02 | Database-suite artwork tests with an additional row present | `current()` returns primary only | Planned |
 | V03 | ADR-0054-C03, C06 | Database-suite double-import of identical bytes | One non-retired additional row | Planned |
 | V04 | ADR-0054-C04 | Database-suite primary replace with extras present | Extras untouched, primary retired | Planned |
