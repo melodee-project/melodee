@@ -11,25 +11,25 @@
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
       "source_version": "1.3.3",
-      "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:01f872bda5e4ecd7a8515d36ba6329b373ac18326e614324fe2f9d5ccb4855c9",
+      "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:bf424010ef351cec28e31d2ebd7f9649762eddc1bcc66955c3e2b8b87189ed33",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
       "source_version": "2026.12.0",
-      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.0@sha256:9713471825303780c60ac26893849d8805f46fc259dda2c4638e1f4094b34d10",
+      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.0@sha256:348bf5762c06369f946dc04034913809d26914cc3e2bf1df569f4b7eb7f123d6",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
       "repository": "ghcr.io/melodee-project/melodee-auth-ui",
       "source_version": "2026.12.0",
-      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.0@sha256:ba03102f5934ef15fa64c6f71ffa522b2a17529f4992a0d9c10ea88189261e99",
+      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.0@sha256:e946800a804a5abe359ddd37eb7d140f68de507b414b80c033ea64286ccd4783",
       "env": "MELODEE_AUTH_UI_IMAGE"
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
       "source_version": "2026.12.0",
-      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.0@sha256:80afb5ac2d78856b67dcd57e22adbe30d5011901c228c8905d6a07483f97e455",
+      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.0@sha256:b964f8ee1b39986e72757dd9fe890859e9f54e405e0f2aa147afd16078900f64",
       "env": "MELODEE_CLI_IMAGE"
     },
     "postgres": {
