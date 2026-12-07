@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.4.4</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.4.5</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
@@ -30,7 +30,7 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.4.4` |
 | URL major | `1` |
-| SHA-256 | 915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a |
+| SHA-256 | 50912faaa3bbc2c4e48e12c9966b2f62b675e8d3dfe923f6c7c97ec1307d4a4f |
 | Artifact bytes | 701,061 |
 | Paths / operations | 215 / 266 |
 | Administrative operations | 107 |

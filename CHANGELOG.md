@@ -4,6 +4,13 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.5] - 2026-12-07
+
+- Ingestion attaches a conventional `artist.jpg` from a release tree as the
+  resolved release's main-artist artwork when that artist has no current
+  artwork (owner-directed 2026-12-07); best-effort, audited like automatic
+  cover attachment and never fatal to audio ingestion.
+
 ## [1.4.4] - 2026-12-07
 
 - Release completeness is a persisted observation and a Reports view

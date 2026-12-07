@@ -319,6 +319,17 @@ pub async fn ingest_release_with_artwork(
     let report =
         ingest_release(pool, volume, volume_id, owner_epoch, input, workspace, now).await?;
     let cover = attach_cover_for_report(pool, volume, volume_id, input, &report, now).await;
+    if let Some(release) = report.release.as_ref() {
+        let _ = super::cover::attach_artist_artwork(
+            pool,
+            volume,
+            volume_id,
+            release.public_id.as_uuid(),
+            &input.source_root,
+            now,
+        )
+        .await;
+    }
     Ok((report, cover))
 }
 

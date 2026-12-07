@@ -6,16 +6,16 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.1</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 <div class="component-summary">
 <dl>
-<dt>Source version</dt><dd><code>2026.12.0</code></dd>
+<dt>Source version</dt><dd><code>2026.12.1</code></dd>
 <dt>Source path</dt><dd><code>admin-ui/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>release candidate; not published, deployed, production-qualified or security-reviewed</dd>
-<dt>Compatibility</dt><dd>Generated against native API 1.4.4 from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.</dd>
+<dt>Compatibility</dt><dd>Generated against native API 1.4.5 from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.</dd>
 </dl>
 </div>
 

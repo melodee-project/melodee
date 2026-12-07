@@ -417,6 +417,106 @@ pub fn verify_identity_and_read(
     })
 }
 
+/// Attach an automatic artist artwork to a resolved Release's main Artist when
+/// that Artist has no current artwork and the Release tree carries a
+/// conventional `artist.jpg`. Best-effort by design: failures are reported
+/// inside [`CoverOutcome`] and never hold up audio ingestion.
+///
+/// # Errors
+/// Never fails; every failure path yields a [`CoverOutcome`] variant.
+pub async fn attach_artist_artwork(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    release_public_id: Uuid,
+    root: &Path,
+    now: Timestamp,
+) -> CoverOutcome {
+    let Ok(artist) = sqlx::query_scalar(
+        "SELECT a.public_id FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.public_id = $1 AND r.retired_at IS NULL",
+    )
+    .bind(release_public_id)
+    .fetch_optional(pool)
+    .await
+    else {
+        return CoverOutcome::Failed {
+            reason: "artwork.read",
+        };
+    };
+    let Some(artist) = artist else {
+        return CoverOutcome::None;
+    };
+    match artwork::current(pool, OwnerKind::Artist, artist).await {
+        Ok(Some(_)) => return CoverOutcome::AlreadyPresent,
+        Ok(None) => {}
+        Err(_) => {
+            return CoverOutcome::Failed {
+                reason: "artwork.read",
+            };
+        }
+    }
+    let candidate = ["artist.jpg", "Artist.jpg"]
+        .into_iter()
+        .map(|name| root.join(name))
+        .find(|path| path.is_file());
+    let Some(candidate) = candidate else {
+        return CoverOutcome::None;
+    };
+    let Some((bytes, media_type, _width, _height)) = verify_image_file(&candidate) else {
+        return CoverOutcome::Failed {
+            reason: "cover.invalid",
+        };
+    };
+    let media_type = media_type.to_string();
+    let prepared = match tokio::task::spawn_blocking(move || {
+        artwork::prepare(&bytes, &media_type)
+    })
+    .await
+    {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(_)) => {
+            return CoverOutcome::Failed {
+                reason: "cover.invalid",
+            };
+        }
+        Err(_) => {
+            return CoverOutcome::Failed {
+                reason: "cover.prepare",
+            };
+        }
+    };
+    let relative = candidate
+        .strip_prefix(root)
+        .unwrap_or(candidate.as_path())
+        .to_string_lossy()
+        .into_owned();
+    match artwork::import(
+        pool,
+        volume,
+        volume_id,
+        OwnerKind::Artist,
+        artist,
+        &prepared,
+        "auto_ingest",
+        now,
+    )
+    .await
+    {
+        Ok(record) => CoverOutcome::Attached {
+            artwork_id: record.public_id.as_uuid().to_string(),
+            revision: record.revision,
+            origin: format!("file:{relative}"),
+        },
+        Err(artwork::ArtworkError::NotFound) => CoverOutcome::Failed {
+            reason: "artwork.owner_missing",
+        },
+        Err(_) => CoverOutcome::Failed {
+            reason: "artwork.import",
+        },
+    }
+}
+
 /// Attach an automatic cover to one Release if it has none and one is found.
 ///
 /// Best-effort by design: every failure path yields [`CoverOutcome::Failed`]
