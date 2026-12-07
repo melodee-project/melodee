@@ -4,7 +4,7 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.4.3`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** d41cfbfeda8fccddc69e365e40a6371f7d94bcaa42a54c0789d544e890a097f4
+- **SHA-256:** 915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a
 - **Artifact bytes:** 701,061
 - **Surface:** 215 paths / 266 operations / 107 administrative operations /
   308 schemas

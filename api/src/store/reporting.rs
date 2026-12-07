@@ -5,7 +5,7 @@
 //! effect per generation, first-write-wins milestones, and idempotent listening
 //! events. Callers pass domain values; nothing here accepts a binary payload.
 
-use melodee_domain::ids::TrackId;
+use melodee_domain::ids::{ReleaseId, TrackId};
 use melodee_domain::quality::ReasonCode;
 use melodee_domain::reporting::{
     AttemptId, EffectId, IngestionOutcome, Milestone, OperationId, SourceGeneration, Timestamp,
@@ -457,4 +457,59 @@ pub async fn committed_effect(
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(value,)| value))
+}
+
+/// ADR-0053: upsert the observed intended track count for one ingestion source.
+///
+/// The observation is a durable coverage fact captured at ingestion time, not
+/// a reconstruction from logs (DECISIONS D35). Re-running a source refreshes
+/// the count and the observation instant.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for a negative count and [`StoreError`]
+/// for database failure.
+pub async fn record_source_observation(
+    pool: &PgPool,
+    source_path: &str,
+    observed_track_count: i32,
+) -> Result<(), StoreError> {
+    if observed_track_count < 0 {
+        return Err(StoreError::InvalidInput(
+            "observed track count must not be negative".to_owned(),
+        ));
+    }
+    sqlx::query(
+        "INSERT INTO source_observation (public_id, source_path, observed_track_count) \
+         VALUES (gen_random_uuid(), $1, $2) \
+         ON CONFLICT (source_path) DO UPDATE SET \
+           observed_track_count = EXCLUDED.observed_track_count, \
+           observed_at = now()",
+    )
+    .bind(source_path)
+    .bind(observed_track_count)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// ADR-0053: link a source observation to the Release the run resolved.
+///
+/// Only fills a missing link; a later run never rewrites an established one.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn set_observation_release(
+    pool: &PgPool,
+    source_path: &str,
+    release: ReleaseId,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "UPDATE source_observation SET release_id = $2 \
+         WHERE source_path = $1 AND release_id IS NULL",
+    )
+    .bind(source_path)
+    .bind(release.raw())
+    .execute(pool)
+    .await?;
+    Ok(())
 }

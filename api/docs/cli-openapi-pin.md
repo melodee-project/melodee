@@ -8,7 +8,7 @@ policy is in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | d41cfbfeda8fccddc69e365e40a6371f7d94bcaa42a54c0789d544e890a097f4 |
+| SHA-256 | 915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a |
 | Artifact bytes | 701,061 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |

@@ -1192,6 +1192,10 @@ pub fn router() -> Router<AppState> {
             axum::routing::delete(providers::reset),
         )
         .route("/api/v1/admin/reports/catalog", get(reports::catalog))
+        .route(
+            "/api/v1/admin/reports/completeness",
+            get(reports::completeness),
+        )
         .route("/api/v1/admin/reports/storage", get(reports::storage))
         .route("/api/v1/admin/reports/providers", get(reports::providers))
         .route("/api/v1/admin/reports/jobs", get(reports::jobs))

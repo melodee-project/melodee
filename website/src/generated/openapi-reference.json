@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "d41cfbfeda8fccddc69e365e40a6371f7d94bcaa42a54c0789d544e890a097f4"
+    "sha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 107
+      "count": 108
     },
     {
       "name": "favorites",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 215,
-  "operationCount": 266,
+  "pathCount": 216,
+  "operationCount": 267,
   "operations": [
     {
       "method": "GET",
@@ -4848,6 +4848,79 @@
         {
           "status": "200",
           "description": "ReportCatalog",
+          "contentTypes": [
+            "application/json",
+            "text/csv"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/reports/completeness",
+      "operationId": "adminReportCompleteness",
+      "anchor": "operation-adminreportcompleteness",
+      "tag": "admin",
+      "summary": "adminReportCompleteness",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "after",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": "int64",
+          "description": null
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "ReportCompletenessPage",
           "contentTypes": [
             "application/json",
             "text/csv"

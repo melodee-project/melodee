@@ -432,6 +432,17 @@ pub async fn ingest_release_fenced(
     mark(pool, input, Milestone::Discovered, now, fence).await?;
     discover.finish(StageOutcome::Succeeded);
 
+    // ADR-0053: persist the observed intended track count for this source so
+    // the completeness report can compare committed memberships against what
+    // the source intended.
+    let observation_path = input.source_root.display().to_string();
+    reporting::record_source_observation(
+        pool,
+        &observation_path,
+        i32::try_from(input.tracks.len()).unwrap_or(i32::MAX),
+    )
+    .await?;
+
     let mut effects = CommittedEffects::default();
     let mut reviews: Vec<ReviewOutcome> = Vec::new();
     let mut reports: Vec<TrackReport> = Vec::new();
@@ -712,6 +723,9 @@ pub async fn ingest_release_fenced(
         if release.is_none() {
             release = Some(resolve_release(pool, input, main_artist_id, &mut effects).await?);
             mark(pool, input, Milestone::Resolved, now, fence).await?;
+            if let Some(release_ref) = release.as_ref() {
+                reporting::set_observation_release(pool, &observation_path, release_ref.id).await?;
+            }
         }
         let release_ref = release.as_ref().expect("resolved just above");
         let membership = MembershipInput {

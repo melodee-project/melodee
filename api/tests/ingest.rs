@@ -17,6 +17,7 @@ use melodee_api::store::ingest::{
     AssetFacts, AttemptFence, CommitTrackInput, LocationInput, MembershipInput, TrackTarget,
 };
 use melodee_api::store::reporting::RecordOutcome;
+use melodee_api::store::reports as reports_store;
 use melodee_api::store::review as review_store;
 use melodee_api::store::storage as storage_store;
 use melodee_api::store::storage::NewVolume;
@@ -1369,6 +1370,70 @@ async fn ingestion_observes_cancellation_at_a_safe_boundary() {
         .await
         .expect("releases");
     assert_eq!(releases, 0, "cancellation must not publish a Release");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn completeness_report_lists_releases_short_of_observed_source() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "completeness").await;
+    let workspace = WorkDir::create("completeness").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let file = Space::tagged_mp3(&space.root, "one.mp3", 440, &[]);
+
+    let operation = OperationId::generate();
+    let input = release(
+        operation,
+        "Short Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&file, "Only Track", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest");
+
+    // ADR-0053: the run persisted its observed count, linked to the release.
+    let observation: (i32, bool) = sqlx::query_as(
+        "SELECT observed_track_count, release_id IS NOT NULL FROM source_observation",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("observation row");
+    assert_eq!(observation.0, 1);
+    assert!(observation.1);
+
+    // A release whose committed memberships match the observation is not listed.
+    let listed = reports_store::completeness_page(&db.pool, None, 100)
+        .await
+        .expect("page");
+    assert!(listed.is_empty(), "a complete release is not incomplete");
+
+    // A source that intended more tracks than were committed is listed.
+    sqlx::query("UPDATE source_observation SET observed_track_count = 3")
+        .execute(&db.pool)
+        .await
+        .expect("widen observation");
+    let listed = reports_store::completeness_page(&db.pool, None, 100)
+        .await
+        .expect("page");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].committed, 1);
+    assert_eq!(listed[0].missing, 2);
 
     db.cleanup().await;
 }

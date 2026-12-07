@@ -50,6 +50,7 @@ export type MoveJobResult = Schemas["MoveJobResult"];
 export type MoveResult = Schemas["MoveResult"];
 
 export type ReportCatalog = Schemas["ReportCatalog"];
+export type ReportCompletenessPage = Schemas["ReportCompletenessPage"];
 export type ReportStorage = Schemas["ReportStorage"];
 export type ReportProviders = Schemas["ReportProviders"];
 export type ReportJobs = Schemas["ReportJobs"];

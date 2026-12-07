@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.4.3";
 pub const CONTRACT_SHA256: &str =
-    "d41cfbfeda8fccddc69e365e40a6371f7d94bcaa42a54c0789d544e890a097f4";
-pub const OPERATION_COUNT: usize = 266;
+    "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a";
+pub const OPERATION_COUNT: usize = 267;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1106,6 +1106,20 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("ReportCatalog"),
+        response_content: &["application/json", "text/csv"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminReportCompleteness",
+        method: "GET",
+        path: "/api/v1/admin/reports/completeness",
+        tag: "admin",
+        scope: Some("reporting.read"),
+        path_params: &[],
+        query_params: &["after", "limit", "format"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("ReportCompletenessPage"),
         response_content: &["application/json", "text/csv"],
         success_status: Some(200),
     },

@@ -150,6 +150,10 @@ const ReportCatalogPage = lazyPage(
   () => import("../features/reports/ReportCatalogPage"),
   "ReportCatalogPage",
 );
+const ReportCompletenessPage = lazyPage(
+  () => import("../features/reports/ReportCompletenessPage"),
+  "ReportCompletenessPage",
+);
 const ReportStoragePage = lazyPage(
   () => import("../features/reports/ReportStoragePage"),
   "ReportStoragePage",
@@ -305,6 +309,7 @@ export const router = createBrowserRouter(
         { path: "library/artwork/maintenance", element: <ArtworkMaintenancePage /> },
         { path: "library/artwork/:ownerKind/:ownerId", element: <ArtworkPage /> },
         { path: "reports/catalog", element: <ReportCatalogPage /> },
+        { path: "reports/completeness", element: <ReportCompletenessPage /> },
         { path: "reports/storage", element: <ReportStoragePage /> },
         { path: "reports/providers", element: <ReportProvidersPage /> },
         { path: "reports/jobs", element: <ReportJobsPage /> },

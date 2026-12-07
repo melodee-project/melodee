@@ -1046,3 +1046,92 @@ pub fn csv_cell(value: &str) -> String {
         safe
     }
 }
+
+/// ADR-0053: one completeness row for a release whose source intended more
+/// tracks than the catalog committed, or that carries open review cases.
+#[derive(Debug, Clone)]
+pub struct CompletenessItem {
+    /// Release public identifier.
+    pub public_id: Uuid,
+    /// Release title.
+    pub title: String,
+    /// Main artist display name.
+    pub artist: String,
+    /// Original year.
+    pub year: i16,
+    /// Committed membership count.
+    pub committed: i64,
+    /// Latest observed intended track count, when known.
+    pub observed: Option<i32>,
+    /// `observed - committed`, bounded at zero.
+    pub missing: i64,
+    /// Open review cases naming the source.
+    pub open_reviews: i64,
+}
+
+/// ADR-0053: incomplete releases, ordered by title, with a public-id cursor.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn completeness_page(
+    pool: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<CompletenessItem>, StoreError> {
+    type CompletenessRow = (Uuid, String, String, i16, i64, Option<i32>, i64, i64);
+    let rows: Vec<CompletenessRow> = sqlx::query_as(
+        "WITH obs AS (
+            SELECT DISTINCT ON (release_id) release_id, source_path, observed_track_count
+            FROM source_observation
+            WHERE release_id IS NOT NULL
+            ORDER BY release_id, observed_at DESC
+         ),
+         mem AS (
+            SELECT release_id, count(*) AS committed FROM release_membership GROUP BY release_id
+         ),
+         rev AS (
+            SELECT o.release_id, count(rv.id) AS open_reviews
+            FROM obs o
+            LEFT JOIN ingestion_review rv
+              ON rv.state = 'open'
+             AND (rv.source_path = o.source_path OR rv.source_path LIKE o.source_path || '/%')
+            GROUP BY o.release_id
+         )
+         SELECT r.public_id, r.title, a.display_name, r.original_year,
+                COALESCE(m.committed, 0),
+                o.observed_track_count,
+                GREATEST(o.observed_track_count - COALESCE(m.committed, 0), 0),
+                COALESCE(v.open_reviews, 0)
+         FROM release r
+         JOIN artist a ON a.id = r.main_artist_id
+         JOIN obs o ON o.release_id = r.id
+         LEFT JOIN mem m ON m.release_id = r.id
+         LEFT JOIN rev v ON v.release_id = r.id
+         WHERE r.retired_at IS NULL
+           AND (COALESCE(v.open_reviews, 0) > 0 OR o.observed_track_count > COALESCE(m.committed, 0))
+           AND ($1::uuid IS NULL OR r.id > (SELECT id FROM release WHERE public_id = $1))
+         ORDER BY r.title, r.id
+         LIMIT $2",
+    )
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, title, artist, year, committed, observed, missing, open_reviews)| {
+                CompletenessItem {
+                    public_id,
+                    title,
+                    artist,
+                    year,
+                    committed,
+                    observed,
+                    missing,
+                    open_reviews,
+                }
+            },
+        )
+        .collect())
+}

@@ -253,6 +253,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     requires: ["admin_reports"],
     leaves: [
       { label: "Catalog", to: "/reports/catalog", match: ["/reports/catalog"] },
+      {
+        label: "Completeness",
+        to: "/reports/completeness",
+        match: ["/reports/completeness"],
+      },
       { label: "Ingestion", to: "/reports/ingestion", match: ["/reports/ingestion"] },
       { label: "Storage", to: "/reports/storage", match: ["/reports/storage"] },
       { label: "Quality", to: "/reports/quality", match: ["/reports/quality"] },

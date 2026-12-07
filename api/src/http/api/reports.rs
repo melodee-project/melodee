@@ -10,6 +10,7 @@ use axum::extract::{Extension, Query, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use sqlx::types::Uuid;
 use std::fmt::Write;
 use std::time::Instant;
 
@@ -123,6 +124,105 @@ pub async fn catalog(
     }
     Ok(timed(
         csv_response("catalog-report.csv", csv),
+        started,
+        domain,
+    ))
+}
+
+/// ADR-0053 completeness query parameters.
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct CompletenessQuery {
+    /// Public-id cursor: only releases after this one.
+    pub after: Option<String>,
+    /// Page size (default 100, max 1000).
+    pub limit: Option<i64>,
+    /// `json` (default) or `csv`.
+    pub format: Option<String>,
+}
+
+/// One serialized completeness row.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompletenessRow {
+    /// Release public id.
+    public_id: String,
+    /// Release title.
+    title: String,
+    /// Main artist display name.
+    artist: String,
+    /// Original year.
+    year: i16,
+    /// Committed membership count.
+    committed: i64,
+    /// Latest observed intended track count.
+    observed: Option<i32>,
+    /// Missing tracks.
+    missing: i64,
+    /// Open review cases on the source.
+    open_reviews: i64,
+}
+
+/// `GET /api/v1/admin/reports/completeness`
+pub async fn completeness(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<CompletenessQuery>,
+) -> Result<Response, ApiError> {
+    let started = Instant::now();
+    let domain = "completeness";
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let after = query
+        .after
+        .as_deref()
+        .map(|value| {
+            Uuid::parse_str(value)
+                .map_err(|_| ApiError::bad_request("invalid_cursor", "after must be a public id"))
+        })
+        .transpose()
+        .map_err(|error: ApiError| error)?;
+    let limit = query.limit.unwrap_or(100).clamp(1, 1000);
+    let items = reports::completeness_page(api.pool(), after, limit)
+        .await
+        .map_err(ApiError::from_store)?;
+    let rows: Vec<CompletenessRow> = items
+        .iter()
+        .map(|item| CompletenessRow {
+            public_id: item.public_id.to_string(),
+            title: item.title.clone(),
+            artist: item.artist.clone(),
+            year: item.year,
+            committed: item.committed,
+            observed: item.observed,
+            missing: item.missing,
+            open_reviews: item.open_reviews,
+        })
+        .collect();
+    if query.format.as_deref() != Some("csv") {
+        return Ok(timed(
+            Json(serde_json::json!({ "items": rows, "count": rows.len() })).into_response(),
+            started,
+            domain,
+        ));
+    }
+    let mut csv = String::from(
+        "release_public_id,title,artist,year,committed_tracks,observed_tracks,missing,open_reviews\n",
+    );
+    for item in &items {
+        let _ = writeln!(
+            csv,
+            "{},{},{},{},{},{},{},{}",
+            item.public_id,
+            reports::csv_cell(&item.title),
+            reports::csv_cell(&item.artist),
+            item.year,
+            item.committed,
+            item.observed.unwrap_or_default(),
+            item.missing,
+            item.open_reviews
+        );
+    }
+    Ok(timed(
+        csv_response("release-completeness.csv", csv),
         started,
         domain,
     ))

@@ -80,6 +80,7 @@ import type {
   ReconcileReport,
   ReleaseDetail,
   ReportCatalog,
+  ReportCompletenessPage,
   ReportIngestion,
   ReportJobs,
   ReportProviders,
@@ -681,6 +682,15 @@ export const getReportCatalog = (signal?: AbortSignal): Promise<ReportCatalog> =
     signal,
   );
 
+export const getReportCompleteness = (
+  signal?: AbortSignal,
+): Promise<ReportCompletenessPage> =>
+  getJson(
+    "adminReportCompleteness",
+    `/api/v1/admin/reports/completeness${query({ format: "json" })}`,
+    signal,
+  );
+
 export const getReportStorage = (signal?: AbortSignal): Promise<ReportStorage> =>
   getJson(
     "adminReportStorage",
@@ -1116,6 +1126,7 @@ export type {
   ReconcileReport,
   ReleaseDetail,
   ReportCatalog,
+  ReportCompletenessPage,
   ReportIngestion,
   ReportJobs,
   ReportProviders,

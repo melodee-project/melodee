@@ -9590,6 +9590,72 @@
             "format": "int64"
           }
         }
+      },
+      "ReportCompletenessPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "count"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportCompletenessItem"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportCompletenessItem": {
+        "type": "object",
+        "required": [
+          "publicId",
+          "title",
+          "artist",
+          "year",
+          "committed",
+          "missing",
+          "openReviews"
+        ],
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "committed": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "observed": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "openReviews": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       }
     }
   },
@@ -28424,6 +28490,93 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/reports/completeness": {
+      "get": {
+        "operationId": "adminReportCompleteness",
+        "summary": "adminReportCompleteness",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReportCompletenessPage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportCompletenessPage"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "release_public_id,title,artist,year,committed_tracks,observed_tracks,missing,open_reviews\n"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
+        ]
       }
     }
   },

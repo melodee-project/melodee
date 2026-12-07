@@ -1,7 +1,7 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.4.3** by `scripts/admin_inventory.py`.
-Total: **107** administrative operations.
+Total: **108** administrative operations.
 
 | Scope | Count |
 |---|---:|
@@ -12,7 +12,7 @@ Total: **107** administrative operations.
 | `operations.write` | 11 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
-| `reporting.read` | 8 |
+| `reporting.read` | 9 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
@@ -91,6 +91,7 @@ Total: **107** administrative operations.
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
+| `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin_reports` |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin_reports` |
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin_reports` |

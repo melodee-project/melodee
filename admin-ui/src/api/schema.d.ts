@@ -3869,6 +3869,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reports/completeness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** adminReportCompleteness */
+        get: operations["adminReportCompleteness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6391,6 +6408,27 @@ export interface components {
             sharesDeleted: number;
             /** Format: int64 */
             storageCleanupPending: number;
+        };
+        ReportCompletenessPage: {
+            items: components["schemas"]["ReportCompletenessItem"][];
+            /** Format: int64 */
+            count: number;
+        };
+        ReportCompletenessItem: {
+            /** Format: uuid */
+            publicId: string;
+            title: string;
+            artist: string;
+            /** Format: int32 */
+            year: number;
+            /** Format: int64 */
+            committed: number;
+            /** Format: int32 */
+            observed?: number | null;
+            /** Format: int64 */
+            missing: number;
+            /** Format: int64 */
+            openReviews: number;
         };
     };
     responses: never;
@@ -20611,6 +20649,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    adminReportCompleteness: {
+        parameters: {
+            query?: {
+                after?: string;
+                limit?: number;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ReportCompletenessPage */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportCompletenessPage"];
+                    /** @example release_public_id,title,artist,year,committed_tracks,observed_tracks,missing,open_reviews */
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
