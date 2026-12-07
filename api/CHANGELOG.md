@@ -6,6 +6,16 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.4.4 — Release completeness observation and Reports view — NOT PUBLISHED
+
+### Added
+
+- `source_observation` (migration 0089): the pipeline persists the observed
+  intended track count per ingestion source and links the resolved release;
+  the administrative FK cascades with ADR-0048 deletions.
+- `GET /api/v1/admin/reports/completeness` with JSON and CSV output
+  (ADR-0053).
+
 ## 1.4.3 — Membership slot variant conflicts enter review — NOT PUBLISHED
 
 ### Changed

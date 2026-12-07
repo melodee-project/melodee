@@ -4,6 +4,13 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.4] - 2026-12-07
+
+- Release completeness is a persisted observation and a Reports view
+  (ADR-0053): ingestion records the observed track count per source linked to
+  the resolved release, and the Admin UI Reports section lists releases short
+  of their observed source with CSV export.
+
 ## [1.4.3] - 2026-12-07
 
 - Membership slot variant conflicts enter the review queue (ADR-0052):

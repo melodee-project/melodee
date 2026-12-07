@@ -1,10 +1,10 @@
-# Downstream contract handoff — native API 1.4.3
+# Downstream contract handoff — native API 1.4.4
 
-## Current contract (1.4.3)
+## Current contract (1.4.4)
 
-- **Contract:** OpenAPI 3.1.0, version `1.4.3`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.4.4`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a
+- **SHA-256:** 50912faaa3bbc2c4e48e12c9966b2f62b675e8d3dfe923f6c7c97ec1307d4a4f
 - **Artifact bytes:** 701,061
 - **Surface:** 215 paths / 266 operations / 107 administrative operations /
   308 schemas
@@ -17,7 +17,7 @@
 `deleteTracks`) and `DELETE /api/v1/admin/tracks/{track_id}`; account profile
 editing and custom avatar upload/read/delete under
 `/api/v1/admin/accounts/{account_id}/avatar`; and `startedAtMillis` on
-`GET /healthz`. All are additive under `/api/v1`. `1.4.3` adds the auto-ingest
+`GET /healthz`. All are additive under `/api/v1`. `1.4.4` adds the auto-ingest
 quiescence gate (ADR-0051: enqueue only after two consecutive scans observe an
 unchanged content signature); `1.4.1` fixed ingest effect reporting for
 review-plus-effect runs. No contract-surface change over `1.4.0`. The deletion

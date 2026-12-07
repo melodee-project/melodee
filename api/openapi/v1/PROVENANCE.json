@@ -1,11 +1,11 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.4.3",
+  "contractVersion": "1.4.4",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
+  "artifactSha256": "50912faaa3bbc2c4e48e12c9966b2f62b675e8d3dfe923f6c7c97ec1307d4a4f",
   "artifactBytes": 704739,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
@@ -26,15 +26,15 @@
     "administrativeOperations": 108,
     "schemas": 310
   },
-  "note": "Candidate: membership slot variant conflict review (ADR-0052). No contract-surface change over 1.4.2. Not published and not production-qualified.",
+  "note": "Candidate: release completeness observation and Reports view (ADR-0053). No contract-surface change over 1.4.3; not published and not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.4.2",
-    "artifactSha256": "cd90c9f02fda41781848221e49e9c2d728ca2768ece4e7684980db631bd9fe68",
-    "status": "auto-ingest quiescence gate candidate; superseded by the 1.4.3 membership slot variant conflict review candidate"
+    "contractVersion": "1.4.3",
+    "artifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
+    "status": "membership slot variant conflict review candidate; superseded by the 1.4.4 release completeness observation candidate"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",
@@ -45,8 +45,8 @@
     "baselineTag": "v1.0.0",
     "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
   },
-  "previousArtifactVersion": "1.4.2",
-  "previousArtifactSha256": "cd90c9f02fda41781848221e49e9c2d728ca2768ece4e7684980db631bd9fe68",
+  "previousArtifactVersion": "1.4.3",
+  "previousArtifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
   "previousPreparedBaseline": {
     "contractVersion": "1.0.0",
     "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",

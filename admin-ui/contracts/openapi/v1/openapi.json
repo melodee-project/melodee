@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.4.3",
+    "version": "1.4.4",
     "summary": "Versioned native client API",
     "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
@@ -28583,11 +28583,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.4.3",
+    "contractVersion": "1.4.4",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.4.2",
-    "previousArtifactSha256": "cd90c9f02fda41781848221e49e9c2d728ca2768ece4e7684980db631bd9fe68",
+    "previousArtifactVersion": "1.4.3",
+    "previousArtifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
     "note": "Candidate: membership slot variant conflict review (ADR-0052). No contract-surface change over 1.4.2; not published and not production-qualified."
   }
 }
