@@ -30,6 +30,8 @@ pub struct OwnerArtworkRow {
     pub owner_id: Uuid,
     /// Revision (monotonic per owner).
     pub revision: i32,
+    /// Artwork role (`primary` or `additional`, ADR-0054).
+    pub role: String,
     /// `upload` (original supplied by an operator) or `provider`.
     pub source_kind: String,
     /// Original content digest.
@@ -115,8 +117,8 @@ type RawArtwork = (
     String,
     i64,
     Option<i64>,
-    bool,
     i64,
+    String,
 );
 
 fn raw_artwork(row: RawArtwork) -> OwnerArtworkRow {
@@ -135,8 +137,8 @@ fn raw_artwork(row: RawArtwork) -> OwnerArtworkRow {
         relative_path,
         created_at_ms,
         retired_at_ms,
-        current,
         variant_count,
+        role,
     ) = row;
     OwnerArtworkRow {
         public_id: PublicId::from_uuid(public_id),
@@ -153,8 +155,9 @@ fn raw_artwork(row: RawArtwork) -> OwnerArtworkRow {
         relative_path,
         created_at_ms,
         retired_at_ms,
-        current,
+        current: retired_at_ms.is_none(),
         variant_count,
+        role,
     }
 }
 
@@ -163,8 +166,8 @@ const ARTWORK_SELECT: &str = "SELECT a.public_id, a.owner_kind, a.owner_public_i
         v.public_id, a.relative_path, \
         (EXTRACT(EPOCH FROM a.created_at) * 1000)::bigint, \
         (EXTRACT(EPOCH FROM a.retired_at) * 1000)::bigint, \
-        (a.retired_at IS NULL), \
-        (SELECT count(*) FROM artwork_variant av WHERE av.artwork_id = a.id)::bigint \
+        (SELECT count(*) FROM artwork_variant av WHERE av.artwork_id = a.id)::bigint, \
+        a.role \
    FROM artwork a LEFT JOIN storage_volume v ON v.id = a.storage_volume_id";
 
 /// List artwork revisions, optionally scoped to one owner.

@@ -5966,6 +5966,8 @@ export interface components {
             ownerId: string;
             revision: number;
             /** @enum {string} */
+            role: "primary" | "additional";
+            /** @enum {string} */
             sourceKind: "upload" | "provider" | "auto_ingest";
             contentDigest: string;
             width: number;

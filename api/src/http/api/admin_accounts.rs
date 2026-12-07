@@ -378,6 +378,7 @@ pub async fn upload_avatar(
         account.as_uuid(),
         &prepared,
         "upload",
+        artwork::ArtworkRole::Primary,
         Timestamp::from_millis(system_now_ms()),
     )
     .await

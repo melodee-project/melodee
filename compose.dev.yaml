@@ -79,7 +79,7 @@ services:
     build:
       context: ${MELODEE_API_SRC:-./api}
       args:
-        VERSION: "1.4.5"
+        VERSION: "1.4.6"
         SOURCE_REVISION: ${MELODEE_SOURCE_REVISION:-unrecorded}
         SOURCE_DIRTY: ${MELODEE_SOURCE_DIRTY:-unrecorded}
         SOURCE_SHA256: ${MELODEE_SOURCE_SHA256:-unrecorded}

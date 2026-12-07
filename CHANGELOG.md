@@ -4,6 +4,13 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.6] - 2026-12-07
+
+- Legacy multi-image artwork ingestion (ADR-0054): the artwork table gains a
+  `role` (primary/additional); automatic ingestion stores additional legacy
+  artist photographs and release images without replacing primary artwork,
+  deduplicated by content digest; the admin artwork list exposes the role.
+
 ## [1.4.5] - 2026-12-07
 
 - Ingestion attaches a conventional `artist.jpg` from a release tree as the

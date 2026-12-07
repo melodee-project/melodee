@@ -129,6 +129,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             *artist,
             &prepared,
             "upload",
+            artwork::ArtworkRole::Primary,
             now(),
         )
         .await?;

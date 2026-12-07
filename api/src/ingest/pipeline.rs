@@ -329,6 +329,15 @@ pub async fn ingest_release_with_artwork(
             now,
         )
         .await;
+        let _ = super::cover::attach_legacy_artwork_gallery(
+            pool,
+            volume,
+            volume_id,
+            release.public_id.as_uuid(),
+            &input.source_root,
+            now,
+        )
+        .await;
     }
     Ok((report, cover))
 }

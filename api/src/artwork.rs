@@ -35,6 +35,30 @@ const MAX_PIXELS: u64 = 80_000_000;
 const DEFAULT_RELEASE_ARTWORK: &[u8] = include_bytes!("../assets/artwork/release.jpg");
 /// Built-in Artist placeholder, derived from the legacy Melodee artist image.
 const DEFAULT_ARTIST_ARTWORK: &[u8] = include_bytes!("../assets/artwork/artist.jpg");
+
+/// Role of an artwork row within an owner's artwork set (ADR-0054).
+///
+/// `Primary` keeps the replace-current semantics every owner artwork had
+/// before; `Additional` rows store extra ingested imagery (legacy multi-image
+/// artist/release photos) without retiring or replacing anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArtworkRole {
+    /// The single primary artwork displayed and delivered for an owner.
+    Primary,
+    /// Additional ingested imagery; never replaces the primary artwork.
+    Additional,
+}
+
+impl ArtworkRole {
+    /// Stable storage value.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Primary => "primary",
+            Self::Additional => "additional",
+        }
+    }
+}
 /// Built-in Playlist placeholder, derived from the legacy Melodee playlist image.
 const DEFAULT_PLAYLIST_ARTWORK: &[u8] = include_bytes!("../assets/artwork/playlist.jpg");
 
@@ -399,6 +423,7 @@ pub async fn import(
     owner_public_id: Uuid,
     prepared: &PreparedImage,
     source_kind: &str,
+    role: ArtworkRole,
     now: Timestamp,
 ) -> Result<ArtworkRecord, ArtworkError> {
     let owner_table = owner_kind.table();
@@ -409,6 +434,27 @@ pub async fn import(
         .await?;
     if exists.is_none() {
         return Err(ArtworkError::NotFound);
+    }
+    if matches!(role, ArtworkRole::Additional) {
+        let existing: Option<(Uuid, i32, i32, i32)> = sqlx::query_as(
+            "SELECT public_id, revision, width, height FROM artwork \
+             WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'additional' \
+               AND retired_at IS NULL AND content_digest = $3",
+        )
+        .bind(owner_kind.as_str())
+        .bind(owner_public_id)
+        .bind(&prepared.digest)
+        .fetch_optional(pool)
+        .await?;
+        if let Some((public_id, revision, width, height)) = existing {
+            return Ok(ArtworkRecord {
+                public_id: PublicId::from_uuid(public_id),
+                revision,
+                width: u32::try_from(width).unwrap_or(0),
+                height: u32::try_from(height).unwrap_or(0),
+                sizes: SIZES.to_vec(),
+            });
+        }
     }
     let extension = if prepared.media_type == "image/png" {
         "png"
@@ -440,15 +486,18 @@ pub async fn import(
         .bind(owner_lock)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "UPDATE artwork SET retired_at = to_timestamp($3::bigint / 1000.0) \
-         WHERE owner_kind = $1 AND owner_public_id = $2 AND retired_at IS NULL",
-    )
-    .bind(owner_kind.as_str())
-    .bind(owner_public_id)
-    .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
-    .execute(&mut *tx)
-    .await?;
+    if matches!(role, ArtworkRole::Primary) {
+        sqlx::query(
+            "UPDATE artwork SET retired_at = to_timestamp($3::bigint / 1000.0) \
+             WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'primary' \
+               AND retired_at IS NULL",
+        )
+        .bind(owner_kind.as_str())
+        .bind(owner_public_id)
+        .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+        .execute(&mut *tx)
+        .await?;
+    }
     let revision: i32 = sqlx::query_scalar(
         "SELECT COALESCE(MAX(revision), 0) + 1 FROM artwork \
          WHERE owner_kind = $1 AND owner_public_id = $2",
@@ -461,8 +510,8 @@ pub async fn import(
     let (artwork_id,): (i64,) = sqlx::query_as(
         "INSERT INTO artwork (public_id, owner_kind, owner_public_id, revision, source_kind, \
             content_digest, width, height, media_type, storage_volume_id, relative_path, \
-            byte_size) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id",
+            byte_size, role) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id",
     )
     .bind(public_id.as_uuid())
     .bind(owner_kind.as_str())
@@ -476,6 +525,7 @@ pub async fn import(
     .bind(volume_id)
     .bind(&original.relative_path)
     .bind(i64::try_from(prepared.original.len()).unwrap_or(i64::MAX))
+    .bind(role.as_str())
     .fetch_one(&mut *tx)
     .await?;
     for (variant, object) in &published {
@@ -724,7 +774,8 @@ pub async fn current(
 ) -> Result<Option<ArtworkRecord>, ArtworkError> {
     let row: Option<(Uuid, i32, i32, i32)> = sqlx::query_as(
         "SELECT public_id, revision, width, height FROM artwork \
-         WHERE owner_kind = $1 AND owner_public_id = $2 AND retired_at IS NULL",
+         WHERE owner_kind = $1 AND owner_public_id = $2 AND role = 'primary' \
+           AND retired_at IS NULL",
     )
     .bind(owner_kind.as_str())
     .bind(owner_public_id)

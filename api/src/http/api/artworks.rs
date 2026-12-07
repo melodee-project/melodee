@@ -103,6 +103,7 @@ pub async fn upload(
         owner,
         &prepared,
         "upload",
+        artwork::ArtworkRole::Primary,
         Timestamp::from_millis(system_now_ms()),
     )
     .await
@@ -525,6 +526,7 @@ pub async fn fetch(
         owner,
         &prepared,
         "provider",
+        artwork::ArtworkRole::Primary,
         Timestamp::from_millis(system_now_ms()),
     )
     .await

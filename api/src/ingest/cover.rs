@@ -417,6 +417,131 @@ pub fn verify_identity_and_read(
     })
 }
 
+/// Maximum number of additional gallery images attached per release run.
+const MAX_GALLERY_FILES: usize = 32;
+
+/// Classify one conventional legacy image filename by artwork owner (ADR-0054).
+///
+/// `artist.jpg` itself is the artist's primary artwork and is handled by
+/// [`attach_artist_artwork`]; other conventional artist photographs map to the
+/// artist and conventional extra fronts map to the release.
+#[must_use]
+pub fn legacy_gallery_owner(name: &str) -> Option<OwnerKind> {
+    let lower = name.to_ascii_lowercase();
+    if lower == "artist.jpg" {
+        return None;
+    }
+    if lower.contains("artist") || lower.ends_with("band.jpg") {
+        return Some(OwnerKind::Artist);
+    }
+    if lower.contains("front") {
+        return Some(OwnerKind::Release);
+    }
+    None
+}
+
+/// Attach a legacy multi-image gallery as `additional` artwork (ADR-0054).
+///
+/// Every conventional additional artist photograph and extra release image in
+/// the release tree is imported as `additional` artwork for the resolved
+/// release's main artist and release. Deduplicated by content digest, bounded
+/// by [`MAX_GALLERY_FILES`], and best-effort: failures skip the file and never
+/// change the ingest outcome.
+pub async fn attach_legacy_artwork_gallery(
+    pool: &PgPool,
+    volume: &Volume,
+    volume_id: i64,
+    release_public_id: Uuid,
+    root: &Path,
+    now: Timestamp,
+) -> usize {
+    let Ok(artist) = sqlx::query_scalar(
+        "SELECT a.public_id FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.public_id = $1 AND r.retired_at IS NULL",
+    )
+    .bind(release_public_id)
+    .fetch_optional(pool)
+    .await
+    else {
+        return 0;
+    };
+    let Some(artist) = artist else {
+        return 0;
+    };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return 0;
+    };
+    let mut candidates: Vec<std::path::PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter(|path| {
+            let name = path
+                .file_name()
+                .map_or(String::new(), |name| name.to_string_lossy().into_owned());
+            let known_extension = path.extension().is_some_and(|ext| {
+                matches!(
+                    ext.to_string_lossy().to_lowercase().as_str(),
+                    "jpg" | "jpeg" | "png" | "webp"
+                )
+            });
+            known_extension && legacy_gallery_owner(&name).is_some()
+        })
+        .collect();
+    candidates.sort();
+    candidates.truncate(MAX_GALLERY_FILES);
+    let mut attached = 0usize;
+    for path in candidates {
+        let Some(name) = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+        else {
+            continue;
+        };
+        let Some(owner_kind) = legacy_gallery_owner(&name) else {
+            continue;
+        };
+        let owner_public_id = if owner_kind == OwnerKind::Artist {
+            artist
+        } else {
+            release_public_id
+        };
+        let Some((bytes, media_type, _width, _height)) =
+            tokio::task::spawn_blocking(move || verify_image_file(&path))
+                .await
+                .ok()
+                .flatten()
+        else {
+            continue;
+        };
+        let media_type = media_type.to_string();
+        let Ok(Ok(prepared)) = tokio::task::spawn_blocking(move || {
+            artwork::prepare(&bytes, &media_type)
+        })
+        .await
+        else {
+            continue;
+        };
+        if artwork::import(
+            pool,
+            volume,
+            volume_id,
+            owner_kind,
+            owner_public_id,
+            &prepared,
+            "auto_ingest",
+            artwork::ArtworkRole::Additional,
+            now,
+        )
+        .await
+        .is_ok()
+        {
+            attached += 1;
+        }
+    }
+    attached
+}
+
 /// Attach an automatic artist artwork to a resolved Release's main Artist when
 /// that Artist has no current artwork and the Release tree carries a
 /// conventional `artist.jpg`. Best-effort by design: failures are reported
@@ -499,6 +624,7 @@ pub async fn attach_artist_artwork(
         artist,
         &prepared,
         "auto_ingest",
+        crate::artwork::ArtworkRole::Primary,
         now,
     )
     .await
@@ -587,6 +713,7 @@ pub async fn attach_release_cover(
         release_public_id,
         &prepared,
         "auto_ingest",
+        crate::artwork::ArtworkRole::Primary,
         now,
     )
     .await
@@ -608,6 +735,20 @@ pub async fn attach_release_cover(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn legacy_gallery_owner_classification() {
+        assert_eq!(legacy_gallery_owner("artist.jpg"), None);
+        assert_eq!(legacy_gallery_owner("cover.jpg"), None);
+        assert_eq!(legacy_gallery_owner("i-01-Artist.jpg"), Some(OwnerKind::Artist));
+        assert_eq!(legacy_gallery_owner("N-Band.jpg"), Some(OwnerKind::Artist));
+        assert_eq!(
+            legacy_gallery_owner("i-02-SecondaryFront.jpg"),
+            Some(OwnerKind::Release)
+        );
+        assert_eq!(legacy_gallery_owner("i-03-Front.jpg"), Some(OwnerKind::Release));
+        assert_eq!(legacy_gallery_owner("notes.txt"), None);
+    }
 
     fn scratch_tree(label: &str) -> PathBuf {
         let base = std::env::temp_dir().join(format!(

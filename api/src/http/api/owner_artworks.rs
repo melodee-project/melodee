@@ -31,6 +31,8 @@ pub struct OwnerArtworkDto {
     pub owner_id: String,
     /// Per-owner revision.
     pub revision: i32,
+    /// Artwork role (`primary` or `additional`, ADR-0054).
+    pub role: String,
     /// Original source kind (`upload` or `provider`).
     pub source_kind: String,
     /// Original content digest.
@@ -66,6 +68,7 @@ impl From<artworks::OwnerArtworkRow> for OwnerArtworkDto {
             owner_kind: row.owner_kind,
             owner_id: row.owner_id.hyphenated().to_string(),
             revision: row.revision,
+            role: row.role,
             source_kind: row.source_kind,
             content_digest: row.content_digest,
             width: row.width,
