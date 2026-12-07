@@ -141,6 +141,30 @@ release installation.
 | [Website and component docs](website/README.md) | [Legacy .NET archive](website/legacy/README.md) |
 | [Publication and rollback](website/CUTOVER.md) | [Website verification](website/VERIFICATION.md) |
 
+## Release and changelog discipline
+
+A version bump and its changelog entries are **one change**. Never land a new
+`VERSION` without the matching changelog section.
+
+1. Choose the increment from the change class in
+   [ADR-0016](design/ADR/0016-ecosystem-versioning.md): PATCH for a
+   backward-compatible correction, MINOR for a backward-compatible addition,
+   MAJOR (with `/api/v2`) for a break.
+2. Update `VERSION`, `api/VERSION`, the Cargo workspace version and lockfile,
+   `versions.lock.json`, the OpenAPI `info.version`/provenance and the component
+   release metadata through the documented release process.
+3. In the root [`CHANGELOG.md`](CHANGELOG.md), move the pending `[Unreleased]`
+   entries under a new `## [<version>] - YYYY-MM-DD` heading and leave a fresh
+   `[Unreleased]` section. The root changelog is product-level; add the
+   component-level entry under `## <version>` in [`api/CHANGELOG.md`](api/CHANGELOG.md).
+4. Re-vendor and regenerate every consumer with `make contracts-generate`.
+5. Run `make versions`, `make contracts-check` and `make check`. `make versions`
+   fails when the root changelog has no heading for `VERSION`; the API
+   `release-version.py` check fails when `api/CHANGELOG.md` lacks its heading.
+6. Commit the version files, both changelogs, provenance and generated consumers
+   together. A changelog entry that lands after the version bump is a release
+   defect, not a follow-up.
+
 ## Contributing
 
 `make check` runs the distribution checks (unit tests, version and contract

@@ -28,7 +28,10 @@ Component gates can also be run directly, for example `make -C api prechecks`,
 After changing it, run `make contracts`, regenerate the consumer bindings and
 commit the API, the vendored copies and the generated types together. Never
 hand-edit a vendored copy. The product is SemVer (`VERSION`); the API is SemVer;
-the Admin UI, Auth UI and CLI are CalVer.
+the Admin UI, Auth UI and CLI are CalVer. A version bump must add the matching
+root `CHANGELOG.md` heading and the `api/CHANGELOG.md` heading in the same
+change; `make versions` enforces the root heading and the API release-version
+check enforces the component heading.
 
 ## Development environment
 

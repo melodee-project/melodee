@@ -35,7 +35,12 @@ Supply-chain controls for CI actions and images must be hardened before release.
 
 1. Independently publish approved component images to their GHCR namespaces.
 2. Open a reviewed lock update PR with exact source refs, digests and contract
-   hashes, testable candidate manifest and changelog.
+   hashes, testable candidate manifest and changelog. The version bump and the
+   changelog are one change: root `CHANGELOG.md` gains a
+   `## [<version>] - YYYY-MM-DD` section and `api/CHANGELOG.md` gains its
+   `## <version>` section. `scripts/versions.py` fails the root gate when the
+   root heading is missing, and the API `release-version.py` check does the same
+   for the API changelog.
 3. Render Compose configuration, inspect multi-arch manifest and pull exact images.
 4. Run disposable clean-install/upgrade/restore and all gates in ROADMAP on both
    amd64 and arm64; attach sanitized evidence, including failures and gaps.

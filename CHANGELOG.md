@@ -1,6 +1,79 @@
 # Changelog
 
-## Unreleased — First-class external PostgreSQL (2026-12-06)
+Product-level release notes. Component API detail lives in
+[`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
+[`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
+
+## [1.4.0] - 2026-12-06
+
+Candidate product version, not published or production-qualified. API contract
+`1.4.0`; full API detail is in [`api/CHANGELOG.md`](api/CHANGELOG.md).
+
+### Added
+
+- **Administrative catalog deletion.** Administrators and catalog editors can
+  permanently delete an Artist (optionally with all of its Releases), a Release
+  (optionally with its exclusive Tracks) or a Track. Deletion is transactional,
+  audited and reference-aware; the reserved Various Artists identity is
+  protected and Tracks shared with another Release are detached, not deleted
+  (ADR-0048).
+- **Account profile editing and custom avatars.** Administrators can change an
+  account display name and upload, read or remove a custom JPEG/PNG avatar. The
+  avatar uses the existing storage-backed artwork pipeline with account-scoped,
+  authenticated routes (ADR-0049).
+- **A real server uptime value.** `GET /healthz` reports a stable
+  `startedAtMillis`; the Admin UI derives uptime from it on `/admin/` and
+  `/admin/system/status` instead of showing "Not reported".
+- **Inbound video policy.** Automatic ingestion ignores a watched directory that
+  contains videos but no music, and deletes video files from directories that
+  also contain music. The behavior is controlled by
+  `MELODEE_AUTO_INGEST_DELETE_VIDEOS`, default `true` (ADR-0050).
+
+### Changed
+
+- **Admin UI:** delete controls on Artist, Release and Track detail screens;
+  Profile and Avatar panels on account detail; "Deliveries" is now
+  "Notifications" on the Dashboard; the old "Served contract drift" panel is now
+  a clearly labelled Contract consistency check comparing the Admin UI's
+  vendored contract with the contract served by the API.
+- **Contract:** OpenAPI advances to `1.4.0` with 215 paths, 266 operations,
+  107 administrative operations and 308 schemas. Existing `/api/v1` operations
+  are preserved; every consumer was re-vendored and every generated binding
+  regenerated.
+- **Configuration and operations:** the video policy is documented in
+  `.env.example`, `compose.yaml`, `docs/configuration.md` and
+  `docs/operations.md`.
+
+### Fixed
+
+- Removed the stale Admin UI/Auth UI contract-baseline metadata that made the
+  version gates and the contract-drift panel report an old `1.3.0` contract.
+- Kept the root contract/version/changelog declarations aligned with the
+  authoritative artifact and component release metadata.
+
+## [Unreleased]
+
+No unreleased product changes are pending. Add new entries here; when the product
+version is bumped, move them under a new `## [<version>] - <date>` heading in the
+same change.
+
+## Development history before 1.4.0
+
+These feature passes landed in candidate versions `1.1.0`–`1.3.3` between
+2026-12-02 and 2026-12-06. No product release was published for them; they are
+retained as engineering history. Component-level release detail is in
+[`api/CHANGELOG.md`](api/CHANGELOG.md).
+
+| Candidate | Date | Scope |
+|---|---|---|
+| `1.3.3` | 2026-12-06 | Auto-ingest scan bounds raise; no contract-surface change |
+| `1.3.2` | 2026-12-06 | Process-local job-concurrency knob |
+| `1.3.1` | 2026-12-06 | Inbound root as a sibling of the volume mount |
+| `1.3.0` | 2026-12-06 | Catalog-detail listener state, portable entity state, random tracks |
+| `1.2.0` | 2026-12-05 | Dynamic playlist definitions, evaluations and interchange |
+| `1.1.0` | 2026-12-02 | Independent-review remediation and request compatibility |
+
+### First-class external PostgreSQL (2026-12-06)
 
 Product-level deployment addition under ADR-0044. Bundled PostgreSQL remains the
 default; no release, tag, image publication or production deployment is
@@ -43,7 +116,7 @@ authorized or implied.
   documentation now describe both modes. Skills/tests: new distribution unit
   tests and `scripts/external_db_test.py` qualification harness.
 
-## Unreleased — Entity-level Artist and Release listener state (2026-12-06)
+### Entity-level Artist and Release listener state (2026-12-06)
 
 Additive listener-state work under ADR-0039 through ADR-0042. No release, tag, image
 publication or production import is authorized or implied.
@@ -86,7 +159,7 @@ publication or production import is authorized or implied.
   `trackPins`, `artistPins` and `releasePins` arrays; the exporter maps C#
   `IsHated` and `UserPins` by PinType. Pins remain independent of favorites.
 
-## Unreleased — Legacy listener-state import (2026-12-05)
+### Legacy listener-state import (2026-12-05)
 
 Additive migration work. No release, tag, image publication, deployment or import
 of real personal data into a shared environment is authorized or implied.
@@ -115,7 +188,7 @@ of real personal data into a shared environment is authorized or implied.
   repeatable flow; API integration, exporter unit and Admin UI component tests
   cover evidence matching, sharding and preview/apply.
 
-## Unreleased — Dynamic Playlist import follow-up
+### Dynamic Playlist import follow-up
 
 - Admin UI import now accepts legacy C# draft-wrapper JSON (the historical
   `*.json` files with `schemaVersion: 2`) as well as native
@@ -127,7 +200,7 @@ of real personal data into a shared environment is authorized or implied.
   revision-guarded compatibility update; the editor no longer treats it as
   read-only.
 
-## Unreleased — Dynamic Playlist feature (2026-12-05)
+### Dynamic Playlist feature (2026-12-05)
 
 Additive product work under accepted ADR-0005 and ADR-0020–ADR-0023. No release,
 tag, image publication, deployment, production import or independent client
@@ -156,7 +229,7 @@ repository change is authorized or implied.
   gates. Real retained devices, the owner's corpus, production-scale performance
   and a real same-origin HTTPS API-backed browser run remain external.
 
-## Unreleased — ADR governance migration (2026-12-05)
+### ADR governance migration (2026-12-05)
 
 Documentation and governance change only; no application behavior, API contract,
 stored data or deployment change. The owner instruction is recorded in
@@ -198,7 +271,7 @@ stored data or deployment change. The owner instruction is recorded in
   `python3 -m unittest tests.test_adr` passes; the root quality gate and
   distribution workflow include the check. No application behavior changed.
 
-## Unreleased — post-migration ADR review (2026-12-05)
+### post-migration ADR review (2026-12-05)
 
 Governance/documentation change only; no application behavior changed.
 
@@ -216,7 +289,7 @@ Governance/documentation change only; no application behavior changed.
   owner confirmation. No active `Proposed` records remain; ADR-0001 is `Superseded`
   history.
 
-## Unreleased — outstanding data verification (2026-12-03)
+### outstanding data verification (2026-12-03)
 
 Committed on `work/audit-remediation-102`; not merged, pushed, published or
 production-qualified. This round closes the locally executable verification gaps
@@ -245,7 +318,7 @@ left by the preceding round.
   instead of the configured 9443/9025 stack. Added regression tests for
   dev.env precedence and one-off environment overrides.
 
-## Unreleased — independent-review closure and integrated acceptance (2026-12-02)
+### independent-review closure and integrated acceptance (2026-12-02)
 
 Committed on `work/audit-remediation-102`; not merged, pushed, published or
 production-qualified. This round closes the third independent review's three
@@ -285,7 +358,7 @@ defects and reconciles the preceding corrective pass.
   baseline-to-candidate upgrade PASS. Independent re-acceptance and the external
   qualifications listed in `design/STATUS.md` remain outstanding.
 
-## Unreleased — owner-testing blockers corrective pass (2026-12-02)
+### owner-testing blockers corrective pass (2026-12-02)
 
 Targeted correction of the two material defects in the second independent
 acceptance review (`kimi-followup-20261202T185857Z`, base `04a0956`). Committed on
@@ -326,7 +399,7 @@ merge- or release-ready.
   off-host recovery, live providers/WebAuthn/AT, ARM64 and SEC-03 owner decision.
   See `design/evidence/owner-testing-blockers/REMAINING-LIMITATIONS.md`.
 
-## Unreleased — independent-audit corrective pass (branch `work/audit-remediation-102`)
+### independent-audit corrective pass (branch `work/audit-remediation-102`)
 
 > Superseded for the two owner-testing areas by the corrective pass above. The
 > follow-up independent review found that this pass's "API gate 35/35" claim was
@@ -373,7 +446,7 @@ merge- or release-ready.
   published multi-arch clean-host install and off-host restore remain
   unqualified; see `design/evidence/independent-audit-remediation/`.
 
-## Unreleased — independent-review remediation (branch `work/audit-remediation-102`)
+### independent-review remediation (branch `work/audit-remediation-102`)
 
 - Address the consolidated 102-action audit (35 SEC, 29 DATA, 38 PROD; 138
   retained constituent records) on a dedicated branch. Nothing is merged,
@@ -406,8 +479,28 @@ merge- or release-ready.
   providers, accessibility AT session, and GitHub private vulnerability
   reporting (currently disabled at the repository level).
 
+### Website publication preparation
 
-## 1.0.0 — consolidated repository baseline
+- Preserve the original C#/.NET `melodee-net` documentation as a reviewed static
+  archive under `/legacy/`, with a 128-decision URL inventory, 62 HTML redirects,
+  copied historical assets, 7 documented exceptions and per-file provenance.
+- Import 41 user-facing component documentation pages from six exact component
+  revisions with source/output hashes and a manifest-derived sidebar; exclude
+  internal design/evidence material.
+- Import the pinned OpenAPI 1.0.1 artifact and publish a rendered 183-operation
+  reference generated from it.
+- Add official favicon variants, social metadata checks, local/preview/canonical
+  build qualification, canonical sitemap/robots checks and legacy archive browser
+  coverage. Document component compatibility gaps instead of asserting support.
+- The GitHub Actions website workflow passed all 18 prechecks and deployed the
+  noindex project preview at `https://melodee-project.github.io/melodee/`;
+  read-only live verification passed. No component image, distribution release,
+  canonical DNS record, custom domain or legacy Pages setting was changed. The
+  separate distribution-prechecks workflow exposed an nginx test-harness
+  permission bug; the harness is fixed and validated as a non-root Ubuntu 24.04
+  user, and awaits a new CI run.
+
+## [1.0.0] - 2026-12-01
 
 - Consolidate the API, Admin UI, Auth UI and CLI sources into this repository
   under `api/`, `admin-ui/`, `auth-ui/` and `cli/`; reset Git history to one
@@ -432,27 +525,6 @@ merge- or release-ready.
   advisories in the `sockjs`/`webpack-dev-server` chain no longer fail the
   mandatory audit gate; document it in `website/DEPENDENCY-SECURITY.md` with a
   real WebSocket handshake regression test.
-
-## Unreleased — website publication preparation
-
-- Preserve the original C#/.NET `melodee-net` documentation as a reviewed static
-  archive under `/legacy/`, with a 128-decision URL inventory, 62 HTML redirects,
-  copied historical assets, 7 documented exceptions and per-file provenance.
-- Import 41 user-facing component documentation pages from six exact component
-  revisions with source/output hashes and a manifest-derived sidebar; exclude
-  internal design/evidence material.
-- Import the pinned OpenAPI 1.0.1 artifact and publish a rendered 183-operation
-  reference generated from it.
-- Add official favicon variants, social metadata checks, local/preview/canonical
-  build qualification, canonical sitemap/robots checks and legacy archive browser
-  coverage. Document component compatibility gaps instead of asserting support.
-- The GitHub Actions website workflow passed all 18 prechecks and deployed the
-  noindex project preview at `https://melodee-project.github.io/melodee/`;
-  read-only live verification passed. No component image, distribution release,
-  canonical DNS record, custom domain or legacy Pages setting was changed. The
-  separate distribution-prechecks workflow exposed an nginx test-harness
-  permission bug; the harness is fixed and validated as a non-root Ubuntu 24.04
-  user, and awaits a new CI run.
 
 ## 0.1.0-dev.1 — distribution hardening
 

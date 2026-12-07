@@ -37,6 +37,21 @@ def check() -> list[str]:
     version = read(ROOT / "VERSION")
     if not SEMVER.fullmatch(version):
         problems.append(f"root VERSION {version!r} is not SemVer")
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    if not re.search(
+        rf"^##\s+\[?{re.escape(version)}\]?(?:\s|$)",
+        changelog,
+        re.MULTILINE,
+    ):
+        problems.append(
+            f"root CHANGELOG.md has no '## [{version}] - YYYY-MM-DD' section "
+            "for VERSION; add it in the same change as the version bump"
+        )
+    if not re.search(r"^##\s+\[Unreleased\]", changelog, re.MULTILINE):
+        problems.append(
+            "root CHANGELOG.md has no '## [Unreleased]' section; "
+            "pending entries belong there until a version bump"
+        )
     lock = json.loads((ROOT / "versions.lock.json").read_text(encoding="utf-8"))
     if lock.get("distribution_version") != version:
         problems.append(f"versions.lock.json distribution_version {lock.get('distribution_version')} != VERSION {version}")
