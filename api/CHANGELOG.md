@@ -6,6 +6,24 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.3.2 — Operational job-concurrency knob — NOT PUBLISHED
+
+- Adds `MELODEE_JOB_MAX_SLOTS` (1-32, default 4): the process-local ceiling on
+  concurrently running background job attempts, wired through the worker
+  supervisor and forwarded by Compose. The durable `job_limit_revision`
+  global/per-kind/per-resource ceilings still apply and must be raised together
+  with this knob for deployments that need more concurrent ingestion.
+- No contract-surface change; version metadata only.
+
+## 1.3.1 — Sibling inbound topology and deployment identity — NOT PUBLISHED
+
+- ADR-0047: the inbound root is the sibling of the volume mount
+  (`/media/inbound` next to `/media/library`); the library root contains only
+  managed storage.
+- ADR-0046: proxy-front edge mode with an external TLS terminator.
+- `MELODEE_API_UID`/`MELODEE_API_GID` parameterize the API container identity
+  (default 999) so deployments can share storage ownership.
+
 ## Unreleased — random eligible Tracks (additive to the 1.3.0 candidate)
 
 Governing records: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md) for the

@@ -25,6 +25,7 @@ x-api-common: &api-common
     MELODEE_DEVICE_CLIENT_ID: melodee-cli
     MELODEE_LOG_FORMAT: json
     MELODEE_LOG_FILTER: info
+    MELODEE_JOB_MAX_SLOTS: ${MELODEE_JOB_MAX_SLOTS:-4}
   security_opt: [no-new-privileges:true]
   read_only: true
   cap_drop: [ALL]

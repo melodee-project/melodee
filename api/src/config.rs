@@ -103,6 +103,12 @@ pub const ENV_TRUSTED_PROXIES: &str = "MELODEE_TRUSTED_PROXIES";
 pub const ENV_DB_MAX_CONNECTIONS: &str = "MELODEE_DB_MAX_CONNECTIONS";
 /// Default database pool size; the worker pool reserves slots within it.
 pub const DEFAULT_DB_MAX_CONNECTIONS: u32 = 16;
+/// Process-local ceiling on concurrently running background job attempts (1-32).
+/// The durable global ceiling in `job_limit_revision` still applies; this knob
+/// keeps a large durable limit from exhausting one process's pool and cores.
+pub const ENV_JOB_MAX_SLOTS: &str = "MELODEE_JOB_MAX_SLOTS";
+/// Default concurrent background job attempts per process.
+pub const DEFAULT_JOB_MAX_SLOTS: usize = 4;
 
 /// Default HTTP listen address: loopback only, never a public interface.
 pub const DEFAULT_HTTP_BIND: &str = "127.0.0.1:8080";
@@ -122,6 +128,8 @@ pub struct Settings {
     pub database: Option<DatabaseUrl>,
     /// Maximum PostgreSQL pool connections for the API and workers.
     pub db_max_connections: u32,
+    /// Process-local ceiling on concurrently running background job attempts.
+    pub job_max_slots: usize,
     /// Optional authentication mail configuration.
     pub smtp: Option<SmtpSettings>,
     /// Optional Google ID-token configuration.
@@ -158,6 +166,12 @@ impl Settings {
     #[must_use]
     pub fn db_max_connections(&self) -> u32 {
         self.db_max_connections
+    }
+
+    /// Process-local ceiling on concurrently running background job attempts.
+    #[must_use]
+    pub fn job_max_slots(&self) -> usize {
+        self.job_max_slots
     }
 
     /// Optional authentication mail configuration.
@@ -265,6 +279,7 @@ impl Settings {
         };
 
         let db_max_connections = parse_db_max_connections(&vars)?;
+        let job_max_slots = parse_job_max_slots(&vars)?;
         let smtp = parse_smtp(&vars)?;
         let google = parse_google(&vars)?;
         let webauthn = parse_webauthn(&vars)?;
@@ -356,6 +371,7 @@ impl Settings {
             },
             database,
             db_max_connections,
+            job_max_slots,
             smtp,
             google,
             webauthn,
@@ -1186,6 +1202,33 @@ impl fmt::Display for ConfigError {
 
 impl Error for ConfigError {}
 
+fn parse_job_max_slots(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<usize, ConfigError> {
+    let Some(raw) = vars.get(ENV_JOB_MAX_SLOTS) else {
+        return Ok(DEFAULT_JOB_MAX_SLOTS);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(ConfigError::EmptyValue {
+            variable: ENV_JOB_MAX_SLOTS,
+        });
+    }
+    let value = trimmed
+        .parse::<usize>()
+        .map_err(|_| ConfigError::InvalidCapacity {
+            variable: ENV_JOB_MAX_SLOTS,
+            reason: "expected an integer between 1 and 32".to_owned(),
+        })?;
+    if !(1..=32).contains(&value) {
+        return Err(ConfigError::InvalidCapacity {
+            variable: ENV_JOB_MAX_SLOTS,
+            reason: "expected an integer between 1 and 32".to_owned(),
+        });
+    }
+    Ok(value)
+}
+
 fn parse_db_max_connections(
     vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<u32, ConfigError> {
@@ -1300,6 +1343,22 @@ mod tests {
         // An empty list registers the primary id alone.
         let sole = settings(&[(ENV_DEVICE_CLIENT_IDS, "")]).expect("no extra device clients");
         assert_eq!(sole.device_client_ids(), &["melodee-cli".to_owned()]);
+    }
+
+    #[test]
+    fn job_max_slots_capacity_is_bounded() {
+        let defaults = settings(&[]).expect("defaults");
+        assert_eq!(defaults.job_max_slots(), DEFAULT_JOB_MAX_SLOTS);
+        let configured = settings(&[(ENV_JOB_MAX_SLOTS, "8")]).expect("explicit");
+        assert_eq!(configured.job_max_slots(), 8);
+        assert!(matches!(
+            settings(&[(ENV_JOB_MAX_SLOTS, "0")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
+        assert!(matches!(
+            settings(&[(ENV_JOB_MAX_SLOTS, "33")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
     }
 
     #[test]

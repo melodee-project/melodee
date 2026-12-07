@@ -75,7 +75,11 @@ async fn main() -> ExitCode {
     let worker_shutdown = melodee_api::cancel::CancellationToken::new();
     let worker = state.api().map(|api| {
         let shutdown = worker_shutdown.clone();
-        tokio::spawn(worker_loop(api.pool().clone(), shutdown))
+        tokio::spawn(worker_loop(
+            api.pool().clone(),
+            shutdown,
+            settings.job_max_slots(),
+        ))
     });
     let notifier = state.api().and_then(|api| {
         let telegram = notify::TelegramConfig::from_env();
@@ -298,14 +302,21 @@ async fn storage_command(args: &[String]) -> ExitCode {
 /// All concurrency, scheduler and cancellation logic lives in
 /// [`melodee_api::jobs_runtime::run_worker`]; this binary only registers the
 /// handler set and the process shutdown token.
-async fn worker_loop(pool: sqlx::PgPool, shutdown: melodee_api::cancel::CancellationToken) {
+async fn worker_loop(
+    pool: sqlx::PgPool,
+    shutdown: melodee_api::cancel::CancellationToken,
+    max_slots: usize,
+) {
     let handlers = Arc::new(LibraryHandlers::new());
     if let Err(error) = jobs_runtime::run_worker(
         pool,
         "api-worker",
         handlers,
         shutdown,
-        WorkerSettings::default(),
+        WorkerSettings {
+            max_slots,
+            ..WorkerSettings::default()
+        },
     )
     .await
     {

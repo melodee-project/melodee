@@ -1,21 +1,21 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.3.0`**, URL major
-`1`. It is the additive catalog-detail listener-state feature candidate over the
-unpublished 1.2.0 Dynamic Playlist and 1.1.0 corrective candidates; the policy is
+The authoritative native contract is **OpenAPI 3.1, contract `1.3.2`**, URL major
+`1`. It carries the operational background-job concurrency knob with no
+contract-surface change over 1.3.1; the policy is
 in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | af0b66c3cf6e8b3d1d207f7e5e3067e67b009773ec07cb671df3754f93c9626d |
-| Artifact bytes | 676,521 |
-| Source development revision | `ebd40f48a284b895bae50736f33678ecd3b1ff4a` |
+| SHA-256 | 3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4 |
+| Artifact bytes | 678,892 |
+| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.3.0` |
-| ETag | `"openapi-1.3.0"` |
+| Version header | `X-Melodee-API-Version: 1.3.2` |
+| ETag | `"openapi-1.3.2"` |
 | URL major | `/api/v1` |
-| Paths / operations | 213 / 258 (100 administrative) |
+| Paths / operations | 214 / 259 (100 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |
 
 The candidate also publishes `randomTracks` (`GET /api/v1/tracks/random`), an

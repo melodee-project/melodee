@@ -135,8 +135,8 @@ impl Space {
         // The inbound root is the sibling of the volume root (ADR-0047): the
         // volume lives in <root>/library and the drop tree in <root>/inbound.
         std::fs::create_dir_all(root.join("library")).expect("fixture root");
-        let volume = Volume::initialise(&root.join("library"), PublicId::generate())
-            .expect("volume");
+        let volume =
+            Volume::initialise(root.join("library"), PublicId::generate()).expect("volume");
         let volume_id = match storage_store::register_volume(
             &db.pool,
             &NewVolume {
@@ -2259,9 +2259,11 @@ async fn membership_commit_is_fenced_inside_its_own_transaction() {
 async fn production_ingest_handler_records_attempt_effect_and_reason() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "production").await;
-    // The handler resolves the registered volume's mount path, so point the test
-    // volume at its real disposable root.
-    let mount = space.root.to_string_lossy().to_string();
+    // The handler resolves the drop tree as the sibling of the volume mount
+    // (ADR-0047): library under <root>/library, drop tree under <root>/inbound.
+    let library = space.root.join("library");
+    std::fs::create_dir_all(&library).expect("library root");
+    let mount = library.to_string_lossy().to_string();
     sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
         .bind(&mount)
         .bind(space.volume_id)
@@ -3900,7 +3902,9 @@ async fn watcher_consumes_a_fully_ingested_drop_directory() {
 
     let db = TestDb::create().await;
     let space = Space::create(&db, "watcher-consume").await;
-    let mount = space.root.to_string_lossy().to_string();
+    // The volume mount is <root>/library; the watcher's drop tree is the
+    // sibling <root>/inbound (ADR-0047).
+    let mount = space.root.join("library").to_string_lossy().to_string();
     sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
         .bind(&mount)
         .bind(space.volume_id)

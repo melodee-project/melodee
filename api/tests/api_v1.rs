@@ -120,8 +120,11 @@ impl Space {
             PublicId::<kind::StorageVolume>::generate()
         ));
         let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).expect("fixture root");
-        let volume = Volume::initialise(&root, PublicId::generate()).expect("volume");
+        // ADR-0047 sibling layout: the volume mounts at <root>/library and the
+        // drop tree lives at <root>/inbound, the parent of the mount.
+        let library = root.join("library");
+        std::fs::create_dir_all(&library).expect("fixture root");
+        let volume = Volume::initialise(&library, PublicId::generate()).expect("volume");
         let volume_id = match storage_store::register_volume(
             &db.pool,
             &NewVolume {
@@ -844,7 +847,7 @@ async fn stream_refuses_an_object_directory_replaced_by_a_symlink() {
         .await
         .expect("query")
         .expect("playable location");
-    let object = harness.space.root.join(&location.relative_path);
+    let object = harness.space.volume.root().join(&location.relative_path);
     let shard = object.parent().expect("shard").to_path_buf();
     let real_shard = shard.with_extension("real");
     let outside = std::env::temp_dir().join(format!(
@@ -12868,7 +12871,7 @@ async fn ingest_job_discovers_and_publishes_a_staged_release_end_to_end() {
     use std::process::Command;
 
     let harness = Harness::create("ingest-job", 1, 1).await;
-    let release_root = harness.space.volume.root().join("inbound/release-one");
+    let release_root = harness.space.root.join("inbound/release-one");
     std::fs::create_dir_all(&release_root).expect("staging");
     let audio = release_root.join("01.mp3");
     let status = Command::new("ffmpeg")
@@ -13028,7 +13031,7 @@ async fn normalize_job_converts_staged_wav_to_the_accepted_mp3_profile() {
     use std::process::Command;
 
     let harness = Harness::create("normalize-job", 1, 1).await;
-    let inbound = harness.space.volume.root().join("inbound");
+    let inbound = harness.space.root.join("inbound");
     std::fs::create_dir_all(&inbound).expect("inbound");
     let source = inbound.join("source.wav");
     let status = Command::new("ffmpeg")
@@ -13847,7 +13850,8 @@ async fn inbound_browse_is_bounded_relative_and_capability_gated() {
     )
     .await
     .expect("capability");
-    // The single inbound root is `<volume root>/inbound`; the volume root itself
+    // The single inbound root is the sibling of the volume mount
+    // (`<root>/inbound` next to `<root>/library`); the library root itself
     // (objects, staging) is never browsable.
     let inbound = harness.space.root.join("inbound");
     std::fs::create_dir_all(&inbound).expect("inbound");

@@ -1,14 +1,14 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.3.1",
+  "contractVersion": "1.3.2",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "595034387e686c7ff4eecebd8b0f5cee631372e04998490a7ad67e65717eea00",
-  "artifactBytes": 679413,
-  "sourceDevelopmentRevision": "ebd40f48a284b895bae50736f33678ecd3b1ff4a",
-  "sourceDevelopmentRevisionShort": "ebd40f4",
+  "artifactSha256": "3c46fe5a3a34314790131d3bc0b1d925bddbb8be3644b77ef581a95e07875cf4",
+  "artifactBytes": 678892,
+  "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
+  "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
   "releaseBaseline": false,
   "publicationStatus": "not-published",
@@ -26,15 +26,15 @@
     "administrativeOperations": 100,
     "schemas": 305
   },
-  "note": "1.3.0 is the additive catalog-detail listener-state feature candidate over the unpublished 1.2.0 Dynamic Playlist candidate. Artist, Release and Track detail responses include the authenticated caller's listenerState (favorite, rating, dislike, pin), and GET /api/v1/tracks/random adds an explicit bounded random selection over the same automatic-playback eligibility policy. The URL major remains /api/v1. Not published and not production-qualified.",
+  "note": "Operational release: MELODEE_JOB_MAX_SLOTS background-job concurrency knob. No contract-surface change over 1.3.1 (sibling inbound topology, ADR-0047). Not published and not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.2.0",
-    "artifactSha256": "3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9",
-    "status": "unpublished additive Dynamic Playlist feature candidate; superseded by the 1.3.0 catalog-detail listener-state feature candidate"
+    "contractVersion": "1.3.1",
+    "artifactSha256": "595034387e686c7ff4eecebd8b0f5cee631372e04998490a7ad67e65717eea00",
+    "status": "unpublished sibling inbound topology candidate (ADR-0047); superseded by the 1.3.2 operational concurrency knob"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",
@@ -45,8 +45,8 @@
     "baselineTag": "v1.0.0",
     "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
   },
-  "previousArtifactVersion": "1.2.0",
-  "previousArtifactSha256": "3434f3fdb02aa86d1878a3cb55a7f59a6d7269bcba9238fb4e07156abfb4fec9",
+  "previousArtifactVersion": "1.3.1",
+  "previousArtifactSha256": "595034387e686c7ff4eecebd8b0f5cee631372e04998490a7ad67e65717eea00",
   "previousPreparedBaseline": {
     "contractVersion": "1.0.0",
     "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
