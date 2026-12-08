@@ -28,8 +28,8 @@
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
-      "source_version": "2026.12.0",
-      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.0@sha256:b964f8ee1b39986e72757dd9fe890859e9f54e405e0f2aa147afd16078900f64",
+      "source_version": "2026.12.1",
+      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.1@sha256:b964f8ee1b39986e72757dd9fe890859e9f54e405e0f2aa147afd16078900f64",
       "env": "MELODEE_CLI_IMAGE"
     },
     "postgres": {

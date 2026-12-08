@@ -91,6 +91,9 @@ pub enum ReportsCommand {
     Jobs(ReportArgs),
     Providers(ReportArgs),
     Quality(ReportArgs),
+    /// Release completeness gaps between observed source counts and committed
+    /// catalog memberships (ADR-0053).
+    Completeness(CompletenessArgs),
     /// List retained report snapshots.
     Snapshots,
     /// Show one retained report snapshot.
@@ -116,6 +119,19 @@ pub struct ReportArgs {
     #[arg(long)]
     pub timezone: Option<String>,
     /// Write the selected output format to a file instead of stdout.
+    #[arg(long)]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct CompletenessArgs {
+    /// Opaque cursor (release public id) to start after.
+    #[arg(long)]
+    pub after: Option<String>,
+    /// Maximum rows per page.
+    #[arg(long)]
+    pub limit: Option<u32>,
+    /// Write the report to a file instead of stdout.
     #[arg(long)]
     pub out: Option<PathBuf>,
 }
@@ -1109,6 +1125,40 @@ fn report(client: &ApiClient, path: &str, args: &ReportArgs, output: Output) -> 
     }
 }
 
+fn completeness(client: &ApiClient, args: &CompletenessArgs, output: Output) -> Result<Outcome> {
+    let mut query = Vec::new();
+    if let Some(value) = &args.after {
+        query.push(("after".to_owned(), value.clone()));
+    }
+    if let Some(value) = args.limit {
+        query.push(("limit".to_owned(), value.to_string()));
+    }
+    if matches!(output, Output::Csv) {
+        query.push(("format".to_owned(), "csv".to_owned()));
+        let response = client
+            .admin_stream("api/v1/admin/reports/completeness", &query, "text/csv")
+            .map_err(forbidden_context)?;
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or_default();
+        if !content_type.starts_with("text/csv") {
+            return Err(CliError::contract("report response is not text/csv"));
+        }
+        write_stream(response, args.out.as_deref())?;
+        return Ok(Outcome::Written);
+    }
+    query.push(("format".to_owned(), "json".to_owned()));
+    let value = call(client, "GET", "api/v1/admin/reports/completeness", &query, None)?;
+    if let Some(path) = &args.out {
+        write_value_file(path, &value, output)?;
+        Ok(Outcome::Written)
+    } else {
+        Ok(Outcome::Report(value))
+    }
+}
+
 pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outcome> {
     match command {
         Command::Reports { command } => run_reports(command, client, output),
@@ -1157,6 +1207,7 @@ fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> 
         ReportsCommand::Quality(args) => {
             report(client, "api/v1/admin/reports/quality", args, output)
         }
+        ReportsCommand::Completeness(args) => completeness(client, args, output),
         ReportsCommand::Snapshots => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2818,6 +2869,7 @@ fn coverage_command(id: &str) -> &'static str {
     match id {
         "adminReportCatalog" => "admin reports catalog",
         "adminReportIngestion" => "admin reports ingestion",
+        "adminReportCompleteness" => "admin reports completeness",
         "adminReportStorage" => "admin reports storage",
         "adminReportJobs" => "admin reports jobs",
         "adminReportProviders" => "admin reports providers",

@@ -9,7 +9,7 @@
 /// Contract major implemented by the CLI.
 pub const API_MAJOR: u32 = 1;
 /// Pinned contract version.
-pub const CONTRACT_VERSION: &str = "1.4.1";
+pub const CONTRACT_VERSION: &str = "1.4.6";
 /// Supported API contract range, declared independently of the CLI CalVer.
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact (generated with the operation catalog).
@@ -259,8 +259,10 @@ mod tests {
         assert!(ensure_compatible(&version(1, 3, 0)).is_err());
         assert!(ensure_compatible(&version(1, 3, 3)).is_err());
         assert!(ensure_compatible(&version(1, 4, 0)).is_err());
-        assert!(ensure_compatible(&version(1, 4, 1)).is_ok());
-        assert!(ensure_compatible(&version(1, 4, 2)).is_ok());
+        assert!(ensure_compatible(&version(1, 4, 1)).is_err());
+        assert!(ensure_compatible(&version(1, 4, 2)).is_err());
+        assert!(ensure_compatible(&version(1, 4, 5)).is_err());
+        assert!(ensure_compatible(&version(1, 4, 6)).is_ok());
         assert!(ensure_compatible(&version(1, 5, 0)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
@@ -277,9 +279,9 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 266);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 267);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 107);
+        assert_eq!(admin.len(), 108);
         // The current authorization table permits scoped automation credentials for
         // every administrative route except delivery-notification inspection and
         // testing, which the API restricts to an interactive session.
@@ -314,6 +316,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 266);
+        assert_eq!(ids.len(), 267);
     }
 }

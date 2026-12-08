@@ -23,6 +23,7 @@ x-api-common: &api-common
     MELODEE_WEBAUTHN_RP_ID: ${MELODEE_HOSTNAME:?configure hostname}
     MELODEE_WEBAUTHN_ORIGIN: https://${MELODEE_HOSTNAME:?configure hostname}
     MELODEE_DEVICE_CLIENT_ID: melodee-cli
+    MELODEE_DEVICE_CLIENT_IDS: ${MELODEE_DEVICE_CLIENT_IDS:-melodee-cli,meloamp}
     MELODEE_LOG_FORMAT: json
     MELODEE_LOG_FILTER: info
     MELODEE_JOB_MAX_SLOTS: ${MELODEE_JOB_MAX_SLOTS:-4}
