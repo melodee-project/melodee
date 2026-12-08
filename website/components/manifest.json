@@ -8,10 +8,10 @@
       "repository": "melodee-project/melodee",
       "sourcePath": "api",
       "sourceCommit": null,
-      "version": "1.4.7",
+      "version": "1.4.8",
       "license": "MIT",
       "status": "implemented-and-automatically-verified candidate; not published, deployed or production-qualified",
-      "compatibility": "Native contract 1.4.7 (URL major /api/v1). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.",
+      "compatibility": "Native contract 1.4.8 (URL major /api/v1). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.",
       "linkRepairs": [],
       "docs": [
         {
@@ -21,7 +21,7 @@
           "title": "melodee-api component documentation",
           "sidebarLabel": "Overview",
           "sourceSha256": null,
-          "outputSha256": "4ff10675eb6d7579ceade07ad518f5e3e4b04bd97a4cf53380f0cbf35cf12272",
+          "outputSha256": "4b38bfe2a1d66019a6091be2b598cc8abe00797239254a2b067b22fd1e4e3bf8",
           "assets": []
         },
         {
@@ -31,7 +31,7 @@
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
           "sourceSha256": "9abae319583fabb6b1b2787fdb91ddcc8399e9f838157dddc0e6d58a10c7a2a5",
-          "outputSha256": "5f8c9787ca6a2bb92b765cb6689bd33cb4021e88e5f8b43c68dde73715cd5039",
+          "outputSha256": "0bd042615cd5d60d874235a801fa3ac8df4cd3d5bcb29c61a100227f7759ae64",
           "assets": []
         },
         {
@@ -41,7 +41,7 @@
           "title": "API contract compatibility",
           "sidebarLabel": "Contract compatibility",
           "sourceSha256": "5aa027164093e4a079228fe55ba10f3b62b8ea4c0a53652b0f4f48c73ab49f15",
-          "outputSha256": "792954a166c3ddbc96952a92d6b3e726d674b1329a78018d5d642948132cc325",
+          "outputSha256": "3f6e613ef6cf7c38613bee0f05a465c3e9ec993ed2ff2f4fd8ff53eb6e4e2e24",
           "assets": []
         },
         {
@@ -51,7 +51,7 @@
           "title": "Browser and native sessions",
           "sidebarLabel": "Browser & native sessions",
           "sourceSha256": "0a2ba34aa17412bc9d6a7869714c7ec764fbe3360e03c87c01b901c5467d4c24",
-          "outputSha256": "81a462516372309f282deb9d6f478fd9133a753d29e3bd43ec074289b28ff3d1",
+          "outputSha256": "196170815fb443ddacf7c1a92e7d2f55e1f9b081f2e25d7138604876f09d8188",
           "assets": []
         },
         {
@@ -61,7 +61,7 @@
           "title": "MQL — Melodee Query Language",
           "sidebarLabel": "MQL",
           "sourceSha256": "864d643e53045c7509c6262d642535c93158cfeb431a64d57af2ee0171f8daa4",
-          "outputSha256": "c4de545ff26f106fe040c45bd6eed6efbc93d23e84dc1f93955e9363b0b85468",
+          "outputSha256": "d0855b54985dfbd245ceace2dd4d0b4b580f830c68f8de44c2ad33adefb2b267",
           "assets": []
         },
         {
@@ -71,7 +71,7 @@
           "title": "Public sharing",
           "sidebarLabel": "Public sharing",
           "sourceSha256": "f9ef0e2862dd8fa5e5355d076c6e09f14cb2cc11d4573ceebde2c72253f718fc",
-          "outputSha256": "b92e95e5a36adb43591a12c0b751c8b3df039526b4e8e66c0157e9f8c41823a5",
+          "outputSha256": "bf9a1a0e19251ca4c8d579177984912d5a15e839997985317fec0233d411b2e7",
           "assets": []
         },
         {
@@ -81,7 +81,7 @@
           "title": "OpenSubsonic compatibility adapter",
           "sidebarLabel": "OpenSubsonic adapter",
           "sourceSha256": "4552eb749105edff441eabd8750a0fb68b8a6316cf469b5e4ce8037e18cfab62",
-          "outputSha256": "964ebee5e491b4dc5079310e676e67ce457d565126b17c3cc1b69b42d79436db",
+          "outputSha256": "656274306a48ed326c7cfd38f5dd891b7945ab1aea096d91c7f02dcddc228dd5",
           "assets": []
         },
         {
@@ -91,7 +91,7 @@
           "title": "Jellyfin compatibility adapter (music only)",
           "sidebarLabel": "Jellyfin adapter",
           "sourceSha256": "c079ad5a85658207d2d81849382062dbfbdbabb377f8d20041bfeb50e91d8c89",
-          "outputSha256": "d2829d24d0fe3f608d6c31b0536e661bb0aa830f50f42c95f5ced230f0a63742",
+          "outputSha256": "436e1d206c0dac554b2928cb5eb2ab11a4f2e36b006f169ed066c47a256c24c3",
           "assets": []
         },
         {
@@ -101,7 +101,7 @@
           "title": "Deployment candidate (container-first)",
           "sidebarLabel": "Deployment candidate",
           "sourceSha256": "ba26eaec91f7f53c38cd3b44ba1b7c6eede2578764d58abe74f881b3db1af6f2",
-          "outputSha256": "9a4112372050429dbf35d70c78ea47647b8bcfff96827dea303515dc3a100675",
+          "outputSha256": "094690dcfe6803f9ed07944d360ded2e0c303ec9c4dd99f7e1a88d8227aa3179",
           "assets": []
         },
         {
@@ -111,7 +111,7 @@
           "title": "Session refresh",
           "sidebarLabel": "Session refresh",
           "sourceSha256": "505463742ba6858cd7f66e9525def9df2cddc8e85d1aaedcdddfeb365d4e6718",
-          "outputSha256": "52dab04e7eae01b9df62663ae97bfd905c7cb9dfd30d765812259ac4580e317a",
+          "outputSha256": "039862fd4a357fec479ed3e9bb133c441bfc3191dd2f9b8a69eb79af87f6256e",
           "assets": []
         },
         {
@@ -121,7 +121,7 @@
           "title": "Notifications and operational channels",
           "sidebarLabel": "Notifications",
           "sourceSha256": "b88de9899cf96d6c09a4ca8cbdf8b562ad30e112e1733861f1fe0544b78eb446",
-          "outputSha256": "5048432819de159cde7da02353dfe0bafd7b63ef5f4febf2284287b071cdc7d2",
+          "outputSha256": "cf71e517363a9bb5520fa6d6f3b71f8adaac5082db4012c8d35ba3273e459fda",
           "assets": []
         },
         {
@@ -131,7 +131,7 @@
           "title": "Disposable backup and restore rehearsal",
           "sidebarLabel": "Backup & restore",
           "sourceSha256": "7d04525110a2d8fe452fd81cd7de44402e49d49bdf49da3ebcb931b652bcf04d",
-          "outputSha256": "01ef045936d8b2902cb63942a717c5151866c5220e1055f39ed0b9d5066e443e",
+          "outputSha256": "00dc74897267450f425151554d3aaced624958e6c1ae5b4add5b2667f6514be7",
           "assets": []
         }
       ]
@@ -144,7 +144,7 @@
       "version": "2026.12.1",
       "license": "MIT",
       "status": "source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified",
-      "compatibility": "Implements the native API 1.4.7 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.",
+      "compatibility": "Implements the native API 1.4.8 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.",
       "linkRepairs": [],
       "docs": [
         {
@@ -154,7 +154,7 @@
           "title": "melodee-cli component documentation",
           "sidebarLabel": "Overview",
           "sourceSha256": null,
-          "outputSha256": "2576dbeb09f75297ab86d3d5bb7e9428f771d09127ba93c621caae792e557bc5",
+          "outputSha256": "c64ad19a9b1c4af31cab8d7a393ab9270a44fa5405d871a7e2b550fa0e7395f0",
           "assets": []
         },
         {
@@ -227,7 +227,7 @@
       "version": "2026.12.1",
       "license": "MIT",
       "status": "release candidate; not published, deployed, production-qualified or security-reviewed",
-      "compatibility": "Generated against native API 1.4.7 from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.",
+      "compatibility": "Generated against native API 1.4.8 from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.",
       "linkRepairs": [],
       "docs": [
         {
@@ -237,7 +237,7 @@
           "title": "melodee-admin-ui component documentation",
           "sidebarLabel": "Overview",
           "sourceSha256": null,
-          "outputSha256": "d32d4d93b7b8fdc49fb45a682c90c12939e07824e532a0dbb08fcc637f282469",
+          "outputSha256": "1b77bba91e1f2addd536a3e78f5c203cdd28bda5b6df60fd7280151a8c88e866",
           "assets": []
         },
         {
@@ -320,7 +320,7 @@
       "version": "2026.12.0",
       "license": "MIT",
       "status": "A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed",
-      "compatibility": "Vendors native API 1.4.7 and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.",
+      "compatibility": "Vendors native API 1.4.8 and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.",
       "linkRepairs": [],
       "docs": [
         {
@@ -330,7 +330,7 @@
           "title": "melodee-auth-ui component documentation",
           "sidebarLabel": "Overview",
           "sourceSha256": null,
-          "outputSha256": "13f53db4536d09cac9ce6692764a34c29e9e67e7294caa1907e96d4a0741f95c",
+          "outputSha256": "befe522503d59dab4c28968c37e8a9771c1b729fd0b1020fa5a77f24e1c4974c",
           "assets": []
         },
         {

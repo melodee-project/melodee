@@ -4,6 +4,13 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.8] - 2026-12-08
+
+- Fair bounded auto-ingest scans (ADR-0055): reaching a scan budget
+  (1,000 candidates per scan, entry bound) now truncates the scan and
+  continues on the next scan instead of failing it, so drop trees larger
+  than one scan's budget keep ingesting instead of stalling entirely.
+
 ## [1.4.7] - 2026-12-08
 
 - The auto-ingest drop scan bound now covers the full migrated drop tree

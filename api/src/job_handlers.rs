@@ -1634,7 +1634,10 @@ impl Default for AutoIngestHandler {
     }
 }
 
-/// Maximum watcher directories descended per scan.
+// Per-scan candidate budget, not a failure condition: a scan that reaches it
+// emits what it found and truncates fairly so the next scan continues (ADR-
+// 0055). Failing the whole scan on overflow stalled ingestion entirely once
+// the migration dropped more releases than one scan could consume.
 const AUTO_INGEST_MAX_ALBUMS: usize = 1000;
 /// Maximum directory entries visited per scan.
 // One scan walks the whole drop tree, including already-consumed releases.
@@ -1709,6 +1712,9 @@ pub struct AutoIngestScan {
     pub video_delete_failures: usize,
     /// First stable failure reason, for the scan audit.
     pub first_video_delete_failure: Option<&'static str>,
+    /// True when a scan budget cut the walk short (ADR-0055): the candidates
+    /// found so far are still emitted and the next scan continues the walk.
+    pub truncated: bool,
 }
 
 /// Compute the watcher content signature of one release directory: a SHA-256
@@ -2060,7 +2066,7 @@ pub fn scan_auto_ingest_drop_with_policy(
     let mut scan = AutoIngestScan::default();
     let mut stack: Vec<(std::path::PathBuf, String, usize)> = vec![(drop, String::new(), 0)];
     let mut visited = 0_usize;
-    while let Some((directory, prefix, depth)) = stack.pop() {
+    'walk: while let Some((directory, prefix, depth)) = stack.pop() {
         let mut entries: Vec<std::fs::DirEntry> = Vec::new();
         for entry in std::fs::read_dir(&directory).map_err(|_| "job.source.unsafe")? {
             entries.push(entry.map_err(|_| "job.source.unsafe")?);
@@ -2072,7 +2078,8 @@ pub fn scan_auto_ingest_drop_with_policy(
         for entry in entries {
             visited += 1;
             if visited > AUTO_INGEST_MAX_ENTRIES {
-                return Err("job.scan.limit");
+                scan.truncated = true;
+                break 'walk;
             }
             let name = entry.file_name();
             let name = name.to_string_lossy().into_owned();
@@ -2098,7 +2105,8 @@ pub fn scan_auto_ingest_drop_with_policy(
         }
         if has_audio {
             if scan.candidates.len() >= AUTO_INGEST_MAX_ALBUMS {
-                return Err("job.scan.limit");
+                scan.truncated = true;
+                break 'walk;
             }
             if delete_videos {
                 let mut videos_visited = 0_usize;
@@ -2375,6 +2383,13 @@ impl JobHandler for AutoIngestHandler {
             Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
         };
         let candidates = &scan.candidates;
+        if scan.truncated {
+            tracing::info!(
+                volume = %volume_public.to_hyphenated(),
+                emitted = candidates.len(),
+                "auto-ingest scan reached its per-scan budget; truncated fairly, next scan continues (ADR-0055)"
+            );
+        }
         if scan.video_delete_failures > 0 {
             let _ = context
                 .audit(
