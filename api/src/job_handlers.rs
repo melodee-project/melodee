@@ -1637,7 +1637,11 @@ impl Default for AutoIngestHandler {
 /// Maximum watcher directories descended per scan.
 const AUTO_INGEST_MAX_ALBUMS: usize = 1000;
 /// Maximum directory entries visited per scan.
-const AUTO_INGEST_MAX_ENTRIES: usize = 200_000;
+// One scan walks the whole drop tree, including already-consumed releases.
+// The bound must cover the largest drop the migration produces (~22,700
+// releases, order one million entries) with headroom; exceeding it fails the
+// scan (job.scan.limit) and stalls ingestion entirely.
+const AUTO_INGEST_MAX_ENTRIES: usize = 4_000_000;
 /// Maximum drop-directory nesting depth searched for release directories.
 const AUTO_INGEST_MAX_DEPTH: usize = 4;
 /// Ingest child priority, matching the manually submitted ingest endpoint.

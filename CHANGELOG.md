@@ -4,6 +4,13 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.7] - 2026-12-08
+
+- The auto-ingest drop scan bound now covers the full migrated drop tree
+  (4,000,000 entries): the 200,000-entry ceiling failed every scan with
+  `job.scan.limit` once the migration dropped the whole library, stalling
+  ingestion while the tree grew.
+
 ## [1.4.6] - 2026-12-07
 
 - Legacy multi-image artwork ingestion (ADR-0054): the artwork table gains a
