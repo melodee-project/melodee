@@ -23,7 +23,8 @@ status_reference: "Owner instruction in the 2026-12-07 engineering session (affi
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0056
 refines: []
 related_adrs:
   - "ADR-0004"

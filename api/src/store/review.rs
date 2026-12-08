@@ -313,6 +313,30 @@ pub async fn resolve_review_audited(
 /// source blocked. The caller never infers acceptance from the existence of a
 /// review row alone.
 ///
+/// ADR-0056: close open review cases for a source path that the pipeline has
+/// just auto-resolved, so a resolved variant never lingers in the queue.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn close_open_for_source(
+    pool: &PgPool,
+    reason_code: &str,
+    sources: &[&str],
+    note: &str,
+) -> Result<u64, StoreError> {
+    let result = sqlx::query(
+        "UPDATE ingestion_review SET state = 'rejected', resolved_at = now(), \
+         resolution_note = $1 \
+         WHERE state = 'open' AND reason_code = $2 AND source_path = ANY($3)",
+    )
+    .bind(note)
+    .bind(reason_code)
+    .bind(sources)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
 /// # Errors
 /// Returns [`StoreError`] for database failure.
 pub async fn resolved_distinct_decision(

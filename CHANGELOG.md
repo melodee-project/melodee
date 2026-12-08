@@ -4,6 +4,12 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+## [1.4.9] - 2026-12-08
+
+- Auto-resolution of membership variant conflicts (ADR-0056): identity-first
+  routing replaces, merges, or quarantines conflicting variants instead of
+  opening human reviews; every decision is audited.
+
 ## [1.4.8] - 2026-12-08
 
 - Fair bounded auto-ingest scans (ADR-0055): reaching a scan budget

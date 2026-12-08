@@ -631,6 +631,163 @@ pub async fn membership_occupant(
         .transpose()
 }
 
+/// ADR-0056: canonical Track ids currently committed to one release.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn release_track_ids(
+    pool: &PgPool,
+    release_id: ReleaseId,
+) -> Result<Vec<i64>, StoreError> {
+    let rows: Vec<(i64,)> =
+        sqlx::query_as("SELECT track_id FROM release_membership WHERE release_id = $1")
+            .bind(release_id.raw())
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
+/// ADR-0056: next free position after the last committed track of a disc.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for out-of-range positions or
+/// [`StoreError`] for database failure.
+pub async fn next_addition_position(
+    pool: &PgPool,
+    release_id: ReleaseId,
+    disc: i16,
+) -> Result<u16, StoreError> {
+    let (max_position,): (i32,) = sqlx::query_as(
+        "SELECT COALESCE(MAX(position), 0) FROM release_membership \
+         WHERE release_id = $1 AND disc_number = $2",
+    )
+    .bind(release_id.raw())
+    .bind(disc)
+    .fetch_one(pool)
+    .await?;
+    u16::try_from(max_position + 1)
+        .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))
+}
+
+/// ADR-0056: quality inputs (format, bitrate kbps, sample rate) of a Track's
+/// preferred asset, for variant-conflict audio comparison.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_asset_quality(
+    pool: &PgPool,
+    track_id: i64,
+) -> Result<Option<(String, i32, i32)>, StoreError> {
+    let row = sqlx::query_as::<_, (Option<String>, Option<i32>, Option<i32>)>(
+        "SELECT a.media_format, a.bitrate_kbps, a.sample_rate_hz \
+         FROM track t JOIN media_asset a ON a.id = t.preferred_asset_id \
+         WHERE t.id = $1",
+    )
+    .bind(track_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(format, bitrate, rate)| {
+        (format.unwrap_or_default(), bitrate.unwrap_or(0), rate.unwrap_or(0))
+    }))
+}
+
+/// ADR-0056: publish a verified asset for an existing Track and make it the
+/// preferred asset. This is the slot-replacement primitive: unlike
+/// `commit_track` it never writes a membership, and unlike its adopt-if-unset
+/// rule it does replace an incumbent preferred asset. The displaced asset
+/// loses its only Track reference and is reclaimed by the orphan-object path.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for unusable keys, [`StoreError`] for
+/// database failure.
+pub async fn swap_preferred_asset(
+    pool: &PgPool,
+    track_id: i64,
+    asset: &AssetFacts<'_>,
+    location: &LocationInput<'_>,
+) -> Result<(), StoreError> {
+    let mut transaction = pool.begin().await?;
+    let inserted_asset: Option<(i64,)> = sqlx::query_as(
+        "INSERT INTO media_asset \
+         (public_id, track_id, digest_algorithm, content_digest, byte_size, media_format, \
+          sample_rate_hz, channel_count, duration_ms, bitrate_kbps, source_lineage, \
+          published_at) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now()) \
+         ON CONFLICT (track_id, digest_algorithm, content_digest) DO NOTHING \
+         RETURNING id",
+    )
+    .bind(PublicId::<kind::MediaAsset>::generate().as_uuid())
+    .bind(track_id)
+    .bind(asset.digest_algorithm)
+    .bind(asset.content_digest)
+    .bind(asset.byte_size)
+    .bind(asset.media_format)
+    .bind(asset.sample_rate_hz)
+    .bind(asset.channel_count)
+    .bind(asset.duration_ms)
+    .bind(asset.bitrate_kbps)
+    .bind(asset.source_lineage)
+    .fetch_optional(&mut *transaction)
+    .await?;
+    let asset_id: i64 = if let Some((id,)) = inserted_asset {
+        id
+    } else {
+        let existing: Option<(i64, i64, String)> = sqlx::query_as(
+            "SELECT id, track_id, lifecycle_state FROM media_asset \
+             WHERE track_id = $1 AND digest_algorithm = $2 AND content_digest = $3",
+        )
+        .bind(track_id)
+        .bind(asset.digest_algorithm)
+        .bind(asset.content_digest)
+        .fetch_optional(&mut *transaction)
+        .await?;
+        let (id, owning_track, lifecycle) =
+            existing.ok_or_else(|| StoreError::InvalidInput("asset conflict".to_owned()))?;
+        if owning_track != track_id || lifecycle != "available" {
+            transaction.rollback().await?;
+            return Err(StoreError::DuplicateAsset {
+                digest_algorithm: asset.digest_algorithm.to_owned(),
+                content_digest: asset.content_digest.to_owned(),
+            });
+        }
+        id
+    };
+    let inserted_location = sqlx::query(
+        "INSERT INTO asset_location \
+         (asset_id, volume_id, relative_path, byte_size, state, generation, owner_epoch) \
+         VALUES ($1, $2, $3, $4, 'staged', $5, $6) \
+         ON CONFLICT (asset_id, generation) DO NOTHING",
+    )
+    .bind(asset_id)
+    .bind(location.volume_id)
+    .bind(location.relative_path)
+    .bind(location.byte_size)
+    .bind(location.generation)
+    .bind(location.owner_epoch)
+    .execute(&mut *transaction)
+    .await?;
+    if inserted_location.rows_affected() > 0 {
+        sqlx::query(
+            "UPDATE asset_location SET state = 'verified', verified_at = now(), \
+             published_at = COALESCE(published_at, now()) \
+             WHERE asset_id = $1 AND generation = $2 AND state = 'staged'",
+        )
+        .bind(asset_id)
+        .bind(location.generation)
+        .execute(&mut *transaction)
+        .await?;
+    }
+    sqlx::query(
+        "UPDATE track SET preferred_asset_id = $1, updated_at = now() WHERE id = $2",
+    )
+    .bind(asset_id)
+    .bind(track_id)
+    .execute(&mut *transaction)
+    .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+
 /// Read a canonical Track reference by key.
 ///
 /// # Errors

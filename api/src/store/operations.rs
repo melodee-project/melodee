@@ -1142,6 +1142,18 @@ pub async fn insert_audit_in_tx(
     Ok(())
 }
 
+/// ADR-0056: durable audit row for one auto variant-resolution decision.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn record_variant_resolution(
+    pool: &PgPool,
+    target: &str,
+    detail: &str,
+) -> Result<(), StoreError> {
+    audit(pool, "system", "ingest.variant_resolved", target, detail).await
+}
+
 async fn audit(
     pool: &PgPool,
     actor: &str,

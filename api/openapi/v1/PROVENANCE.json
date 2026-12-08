@@ -1,11 +1,11 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.4.8",
+  "contractVersion": "1.4.9",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "e318c16151c1c3d4da5fbb78772afb02dab4764eac2b87ff1bdb4e721c4e9793",
+  "artifactSha256": "d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499",
   "artifactBytes": 704908,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",

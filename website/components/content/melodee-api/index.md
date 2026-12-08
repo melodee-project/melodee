@@ -6,16 +6,16 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.4.8</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.4.9</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 <div class="component-summary">
 <dl>
-<dt>Source version</dt><dd><code>1.4.8</code></dd>
+<dt>Source version</dt><dd><code>1.4.9</code></dd>
 <dt>Source path</dt><dd><code>api/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>implemented-and-automatically-verified candidate; not published, deployed or production-qualified</dd>
-<dt>Compatibility</dt><dd>Native contract 1.4.8 (URL major /api/v1). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.</dd>
+<dt>Compatibility</dt><dd>Native contract 1.4.9 (URL major /api/v1). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.</dd>
 </dl>
 </div>
 

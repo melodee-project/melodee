@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "distribution_version": "1.4.8",
+  "distribution_version": "1.4.9",
   "status": "candidate",
   "status_note": "Candidate 1.4.1 fixes the ingest effect-reporting failure that killed review-plus-effect runs after their catalog commit (observed during the old-library migration). Image pins still need a publish run before deployment.",
   "platforms": [
@@ -10,7 +10,7 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.4.8",
+      "source_version": "1.4.9",
       "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:bf424010ef351cec28e31d2ebd7f9649762eddc1bcc66955c3e2b8b87189ed33",
       "env": "MELODEE_API_IMAGE"
     },

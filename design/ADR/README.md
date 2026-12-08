@@ -264,6 +264,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0053](0053-release-completeness-report.md) | Release completeness is a persisted observation and a Reports view | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-07; source_observation persisted at ingest; admin reports completeness view with CSV |
 | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | Legacy multi-image artwork ingestion with artwork roles | Proposed | component; api; owner-directed 2026-12-07; artwork role column stores additional legacy imagery without replacing primary artwork |
 | [ADR-0055](0055-fair-bounded-auto-ingest-scans.md) | Fair bounded auto-ingest scans | Proposed | component; api; owner-directed 2026-12-08; scan budgets truncate fairly instead of failing the whole scan |
+| [ADR-0056](0056-auto-variant-conflict-resolution.md) | Auto-resolution of membership variant conflicts | Proposed | component; api; owner-directed 2026-12-08; identity-first auto-routing (replace/merge/quarantine) replaces the human-review default |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
