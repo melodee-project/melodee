@@ -44,7 +44,7 @@ use std::{path::PathBuf, process::ExitCode};
         "\nCLI application version: ",
         env!("CARGO_PKG_VERSION"),
         "\nSupported API contract: >=1.0.0 <2.0.0 (URL major 1)",
-        "\nPinned contract: 1.1.0"
+        "\nPinned contract: 1.5.1"
     ),
     about = "Native command-line client for the Melodee Canonical Music Architecture",
     after_help = "Examples:\n  melodee profile add home --url https://music.example.test\n  melodee auth login --scope catalog.read\n  melodee auth login --method magic-link --email you@example.test\n  melodee search 'Björk' --limit 10\n  melodee playlist create --title Live --kind concert\n  melodee state inspect state.json\n  melodee admin reports catalog -o csv --out catalog.csv\n  melodee admin coverage -o json\n\nJSON is written to stdout; diagnostics and progress go to stderr. See docs/commands.md."

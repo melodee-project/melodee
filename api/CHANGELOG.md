@@ -10,6 +10,18 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 No unreleased API changes are pending.
 
+## 1.5.1 — Release metadata and stale test correction — NOT PUBLISHED
+
+### Fixed
+
+- Updated the Auth UI contract-baseline metadata and integration reviewed-contract
+  digest to the current 1.5.x artifact.
+- Updated the CLI lockfile to remove the yanked `serde 1.0.229` pin.
+- Corrected the stale ingest test to assert ADR-0056 auto-resolution and
+  idempotent re-ingest instead of the superseded ADR-0052 review behavior.
+
+No API surface change.
+
 ## 1.5.0 — Now Playing and account profiles — NOT PUBLISHED
 
 ### Added

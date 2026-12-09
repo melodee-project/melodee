@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.5.0",
-    "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
+    "contractVersion": "1.5.1",
+    "artifactSha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b",
     "upstreamCommit": null
   },
   "capabilityRegistry": [

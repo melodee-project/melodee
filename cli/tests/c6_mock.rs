@@ -20,11 +20,11 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.4.6");
-    assert_eq!(value["operation_count"], 267);
-    assert_eq!(value["admin_operation_count"], 108);
+    assert_eq!(value["contract"], "1.5.1");
+    assert_eq!(value["operation_count"], 270);
+    assert_eq!(value["admin_operation_count"], 110);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 108);
+    assert_eq!(rows.len(), 110);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -32,11 +32,25 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
             "unmapped operation {}",
             row["operation_id"]
         );
-        assert!(
-            row["required_scope"].is_string(),
-            "every published admin operation must declare its automation scope: {}",
-            row["operation_id"]
-        );
+        let path = row["path"].as_str().unwrap_or_default();
+        let method = row["method"].as_str().unwrap_or_default();
+        let interactive_only = path.starts_with("/api/v1/admin/accounts")
+            || path.starts_with("/api/v1/admin/storage/")
+            || path == "/api/v1/admin/auth/mail-diagnostics"
+            || (path.starts_with("/api/v1/admin/reports/") && method != "GET");
+        if interactive_only {
+            assert!(
+                row["required_scope"].is_null(),
+                "interactive-only admin operation must not advertise a scope: {}",
+                row["operation_id"]
+            );
+        } else {
+            assert!(
+                row["required_scope"].is_string(),
+                "scoped admin operation must declare its automation scope: {}",
+                row["operation_id"]
+            );
+        }
     }
 }
 

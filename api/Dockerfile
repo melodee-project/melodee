@@ -7,7 +7,7 @@
 # rerun the component gates.
 # rust:1.100-bookworm index (linux/amd64, linux/arm64) resolved 2026-12-02
 FROM rust:1.100-bookworm@sha256:49b7b30d7c9511319995d1d5f6ad7a1859588064d6d8cb67dac487c548d71d86 AS build
-ARG VERSION=1.5.0
+ARG VERSION=1.5.1
 WORKDIR /src
 COPY Cargo.toml Cargo.lock rust-toolchain.toml VERSION ./
 COPY crates ./crates
@@ -23,7 +23,7 @@ FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad
 # Release metadata is derived from VERSION and the release tag by the release
 # workflow. The default keeps a local build working; the `version` precheck
 # rejects a Dockerfile default that drifts from VERSION.
-ARG VERSION=1.5.0
+ARG VERSION=1.5.1
 # Build provenance. A candidate/release build goes through
 # `scripts/provenance.py build --candidate`, which records the exact source
 # revision, dirty flag and tracked-source digest in these labels and in the

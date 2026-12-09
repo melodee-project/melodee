@@ -9,7 +9,7 @@
 /// Contract major implemented by the CLI.
 pub const API_MAJOR: u32 = 1;
 /// Pinned contract version.
-pub const CONTRACT_VERSION: &str = "1.4.6";
+pub const CONTRACT_VERSION: &str = crate::generated::operations::CONTRACT_VERSION;
 /// Supported API contract range, declared independently of the CLI CalVer.
 pub const SUPPORTED_API_CONTRACT: &str = ">=1.0.0 <2.0.0";
 /// SHA-256 of the vendored OpenAPI artifact (generated with the operation catalog).
@@ -262,8 +262,10 @@ mod tests {
         assert!(ensure_compatible(&version(1, 4, 1)).is_err());
         assert!(ensure_compatible(&version(1, 4, 2)).is_err());
         assert!(ensure_compatible(&version(1, 4, 5)).is_err());
-        assert!(ensure_compatible(&version(1, 4, 6)).is_ok());
-        assert!(ensure_compatible(&version(1, 5, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 4, 6)).is_err());
+        assert!(ensure_compatible(&version(1, 5, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 5, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 6, 0)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }
@@ -279,20 +281,41 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 267);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 270);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 108);
-        // The current authorization table permits scoped automation credentials for
-        // every administrative route except delivery-notification inspection and
-        // testing, which the API restricts to an interactive session.
+        assert_eq!(admin.len(), 110);
+        // The API route policy scopes job, provider, catalog and reporting
+        // reads. Account, storage, mail-diagnostics and report-store mutations
+        // are deliberately interactive-only, so they must be unscoped here.
         let unscoped: Vec<_> = admin
             .iter()
             .filter(|operation| operation.scope.is_none())
-            .map(|operation| operation.id)
             .collect();
-        assert!(
-            unscoped.is_empty(),
-            "every admin operation declares a scope: {unscoped:?}"
+        assert_eq!(unscoped.len(), 25);
+        for operation in &unscoped {
+            assert!(
+                operation.path.starts_with("/api/v1/admin/accounts")
+                    || operation.path.starts_with("/api/v1/admin/storage/")
+                    || operation.path == "/api/v1/admin/auth/mail-diagnostics"
+                    || (operation.path.starts_with("/api/v1/admin/reports/")
+                        && operation.method != "GET"),
+                "unexpected unscoped admin operation {} {}",
+                operation.method,
+                operation.path
+            );
+        }
+        assert_eq!(
+            crate::generated::operations::find("adminNowPlaying").map(|operation| operation.scope),
+            Some(Some("reporting.read"))
+        );
+        assert_eq!(
+            crate::generated::operations::find("adminGetAccountProfile")
+                .map(|operation| operation.scope),
+            Some(None)
+        );
+        assert_eq!(
+            crate::generated::operations::find("getProfile").map(|operation| operation.scope),
+            Some(None)
         );
         for required in [
             "adminReportCatalog",
@@ -316,6 +339,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 267);
+        assert_eq!(ids.len(), 270);
     }
 }

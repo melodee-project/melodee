@@ -1,16 +1,16 @@
-# Downstream contract handoff — native API 1.5.0
+# Downstream contract handoff — native API 1.5.1
 
-## Current contract (1.5.0)
+## Current contract (1.5.1)
 
-- **Contract:** OpenAPI 3.1.0, version `1.5.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.5.1`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495
-- **Artifact bytes:** 728,415
+- **SHA-256:** 9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b
+- **Artifact bytes:** 728,413
 - **Surface:** 219 paths / 270 operations / 110 administrative operations /
   326 schemas
 - **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
-- **Status:** Now Playing presence, administrative Now Playing view and
-  self-or-admin account profile candidate — **not published, not
+- **Status:** patch release metadata/test correction over the 1.5.0 Now Playing
+  and account profile candidate — **not published as images/packages, not
   production-qualified**
 
 `1.4.0` adds `DELETE /api/v1/admin/artists/{artist_id}` (optional
@@ -18,7 +18,7 @@
 `deleteTracks`) and `DELETE /api/v1/admin/tracks/{track_id}`; account profile
 editing and custom avatar upload/read/delete under
 `/api/v1/admin/accounts/{account_id}/avatar`; and `startedAtMillis` on
-`GET /healthz`. All are additive under `/api/v1`. `1.5.0` adds playback presence, the administrative Now Playing view (`GET
+`GET /healthz`. All are additive under `/api/v1`. `1.5.1` is a patch metadata/test correction; `1.5.0` added playback presence, the administrative Now Playing view (`GET
 /api/v1/admin/now-playing`, capability `admin_reports`) and self-or-admin account
 profiles (`GET /api/v1/profile`, `GET
 /api/v1/admin/accounts/{account_id}/profile`); `1.4.9` auto-resolves membership

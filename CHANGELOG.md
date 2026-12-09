@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.1] - 2026-12-09
+
+### Fixed
+
+- Corrected the Auth UI contract-baseline metadata to the 1.5.0/1.5.1 artifact
+  and updated the integration suite's reviewed-contract digest.
+- Updated the CLI lockfile to remove the yanked `serde 1.0.229` pin.
+- Corrected the stale ingest test that still expected ADR-0052 review behavior;
+  the test now asserts the ADR-0056 auto-resolution and idempotent re-ingest.
+- No API surface change; this is a patch release metadata/test correction.
+
 ## [1.5.0] - 2026-12-09
 
 ### Added

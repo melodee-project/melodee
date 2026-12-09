@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.1 — contract re-pin and dependency hygiene (2026-12-09)
+
+- Re-pinned the vendored contract to the current `1.5.1` artifact and refreshed
+  the generated operation catalog, contract version/digest and release metadata.
+- Updated the locked `serde` family to remove the yanked `1.0.229` pin.
+- No CLI command surface was removed; additive profile and now-playing
+  operations are present in the generated catalog.
+
 ## 2026.12.0 — owner-authorized initial production release (2026-12-06)
 
 - First real Melodee release: container images are published from this

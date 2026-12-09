@@ -243,16 +243,14 @@ export function evidenceBase(schema: string): Record<string, unknown> {
   return {
     schema,
     generatedAt: new Date().toISOString(),
-    fixture:
-      "disposable PostgreSQL 17.6, Mailpit, real API 1.1.0, real nginx HTTPS front door, Chromium 159",
+    fixture: `disposable PostgreSQL 17.6, Mailpit, real API ${PROVENANCE.contractVersion}, real nginx HTTPS front door, Chromium 159`,
     apiContract: process.env.API_CONTRACT_VERSION ?? PROVENANCE.contractVersion,
     artifactSha256: PROVENANCE.artifactSha256,
     upstreamApiCommit: process.env.UPSTREAM_API_COMMIT ?? "unknown",
     deviceClient: "tests/integration/device-client.mjs (deterministic native client)",
     upstreamCli: {
       commit: process.env.UPSTREAM_CLI_COMMIT ?? "unknown",
-      status:
-        "CLI vendors contract 1.1.0; joint CLI device-authorization verification remains separate work",
+      status: `CLI vendors contract ${PROVENANCE.contractVersion}; joint CLI device-authorization verification remains separate work`,
     },
     node: process.version,
     playwright: process.env.PLAYWRIGHT_VERSION ?? "unknown",

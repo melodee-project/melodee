@@ -58,6 +58,12 @@ pub enum Command {
     },
     /// Runtime metrics (Prometheus text exposition).
     Metrics,
+    /// List likely-playing Tracks across accounts and devices.
+    NowPlaying {
+        /// Maximum rows (1-500; server default 200).
+        #[arg(long)]
+        limit: Option<u32>,
+    },
     /// Authentication mail delivery diagnostics (redacted).
     MailDiagnostics,
     /// Call any published operation by its OpenAPI operation id.
@@ -669,6 +675,13 @@ pub enum AccountsCommand {
     },
     /// Show one account and its capabilities.
     Show { id: String },
+    /// Show one account's detailed profile, activity, statistics and devices.
+    Profile {
+        id: String,
+        /// IANA timezone for the statistics window (default UTC).
+        #[arg(long)]
+        timezone: Option<String>,
+    },
     /// Enable or disable an account (disable revokes sessions and automation credentials).
     Status {
         id: String,
@@ -1150,7 +1163,13 @@ fn completeness(client: &ApiClient, args: &CompletenessArgs, output: Output) -> 
         return Ok(Outcome::Written);
     }
     query.push(("format".to_owned(), "json".to_owned()));
-    let value = call(client, "GET", "api/v1/admin/reports/completeness", &query, None)?;
+    let value = call(
+        client,
+        "GET",
+        "api/v1/admin/reports/completeness",
+        &query,
+        None,
+    )?;
     if let Some(path) = &args.out {
         write_value_file(path, &value, output)?;
         Ok(Outcome::Written)
@@ -1170,6 +1189,22 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
         Command::Accounts { command } => run_accounts(command, client),
         Command::Notifications { command } => run_notifications(command, client),
         Command::Metrics => run_metrics(client),
+        Command::NowPlaying { limit } => {
+            let mut query = Vec::new();
+            if let Some(limit) = limit {
+                if !(1..=500).contains(limit) {
+                    return Err(CliError::input("limit must be between 1 and 500"));
+                }
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/now-playing",
+                &query,
+                None,
+            )?))
+        }
         Command::MailDiagnostics => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2530,6 +2565,19 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
             &[],
             None,
         )?)),
+        AccountsCommand::Profile { id, timezone } => {
+            let mut query = Vec::new();
+            if let Some(timezone) = timezone {
+                query.push(("timezone".to_owned(), timezone.clone()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/accounts/{}/profile", public_id(id)?),
+                &query,
+                None,
+            )?))
+        }
         AccountsCommand::Status { id, status, yes } => {
             confirm("change account status", id, *yes)?;
             Ok(Outcome::Report(call(
@@ -2896,6 +2944,8 @@ fn coverage_command(id: &str) -> &'static str {
         "adminListStorageAssets" => "admin storage assets ...",
         "adminBrowseInbound" => "admin storage inbound --volume ...",
         "listAdminAccounts" => "admin accounts list ...",
+        "adminGetAccountProfile" => "admin accounts profile ID ...",
+        "adminNowPlaying" => "admin now-playing ...",
         "getAdminAccount" => "admin accounts show ID",
         "setAdminAccountStatus" => "admin accounts status ID ... --yes",
         "grantAdminAccountCapability" => "admin accounts grant ID ... --yes",

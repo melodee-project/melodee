@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.5.0",
+  "contractVersion": "1.5.1",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
-  "artifactBytes": 728415,
+  "artifactSha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b",
+  "artifactBytes": 728413,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -26,15 +26,15 @@
     "administrativeOperations": 110,
     "schemas": 326
   },
-  "note": "Candidate 1.5.0 adds Now Playing presence, the administrative Now Playing view and self-or-admin account profiles; not published and not production-qualified.",
+  "note": "Patch 1.5.1 corrects release metadata and the stale ADR-0056 ingest test; no API surface change. Not published as images/packages; not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.4.9",
-    "artifactSha256": "0e2c04704d2bb8182cb144141b2fa9b12b1b2c59944314914d2ec88dabfa07ba",
-    "status": "Now Playing and account profile candidate; superseded by the 1.5.0 version bump"
+    "contractVersion": "1.5.0",
+    "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
+    "status": "Now Playing and account profile candidate; superseded by the 1.5.1 metadata/test correction"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",

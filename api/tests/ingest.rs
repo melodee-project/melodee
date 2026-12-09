@@ -403,7 +403,7 @@ async fn exact_bytes_with_conflicting_semantics_review_then_share_bytes_as_disti
 
 #[tokio::test]
 #[allow(clippy::too_many_lines)]
-async fn occupied_membership_slot_with_a_different_title_variant_is_reviewed_then_subsumed() {
+async fn occupied_membership_slot_with_a_different_title_variant_auto_resolves_as_addition() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "slot-variant").await;
     let workspace = WorkDir::create("slot-variant").expect("workspace");
@@ -443,8 +443,9 @@ async fn occupied_membership_slot_with_a_different_title_variant_is_reviewed_the
     .expect("first ingest");
     assert_eq!(first_report.effects.memberships_added, 1);
 
-    // Different verified bytes and a truncated title variant at the occupied
-    // position: ADR-0052 sends the slot conflict to review, not to a hard fail.
+    // ADR-0056: the truncated title is a different canonical identity. At the
+    // occupied slot it is a genuinely new song, so it appends at the end of the
+    // release and publishes instead of entering the ADR-0052 review queue.
     let second_operation = OperationId::generate();
     let second = release(
         second_operation,
@@ -468,29 +469,48 @@ async fn occupied_membership_slot_with_a_different_title_variant_is_reviewed_the
         now,
     )
     .await
-    .expect("conflicting ingest");
-    assert_eq!(conflict.reviews.len(), 1, "slot conflict enters review");
-    assert_eq!(
-        conflict.reviews[0].reason, "ingest.membership_variant_conflict",
-        "the review names the membership slot conflict"
+    .expect("auto-resolved ingest");
+    assert!(
+        conflict.reviews.is_empty(),
+        "ADR-0056 auto-resolves an unambiguous variant conflict: {:?}",
+        conflict.reviews
     );
-    assert_eq!(conflict.effects.tracks_created, 0);
-    assert_eq!(conflict.effects.memberships_added, 0);
+    assert_eq!(conflict.effects.tracks_created, 1);
+    assert_eq!(conflict.effects.memberships_added, 1);
+    assert_eq!(conflict.tracks.len(), 1);
+    assert_eq!(conflict.tracks[0].action, TrackAction::Published);
+    assert_eq!(conflict.tracks[0].title, "Alpha");
+
+    let release_key = first_report.release.as_ref().expect("release").id.raw();
+    let memberships: Vec<(i16, i16, String, bool)> = sqlx::query_as(
+        "SELECT mbr.disc_number, mbr.position, t.title, mbr.is_addition \
+         FROM release_membership mbr JOIN track t ON t.id = mbr.track_id \
+         WHERE mbr.release_id = $1 ORDER BY mbr.disc_number, mbr.position",
+    )
+    .bind(release_key)
+    .fetch_all(&db.pool)
+    .await
+    .expect("memberships");
+    assert_eq!(
+        memberships,
+        vec![
+            (1, 1, "Alpha Song".to_owned(), false),
+            (1, 2, "Alpha".to_owned(), true),
+        ],
+        "the incumbent stays at its slot and the variant appends as an addition"
+    );
 
     let open = review_store::open_reviews(&db.pool, second_operation)
         .await
         .expect("open reviews");
-    assert_eq!(open.len(), 1);
-    review_store::resolve_review(
-        &db.pool,
-        open[0].id,
-        "resolved",
-        "incumbent canonical; subsume the truncated variant",
-    )
-    .await
-    .expect("resolve review");
+    assert!(
+        open.is_empty(),
+        "an auto-resolved conflict leaves no review"
+    );
 
-    let subsumed = pipeline::ingest_release(
+    // Re-ingesting the same source is idempotent: no duplicate track or
+    // membership is created.
+    let repeated = pipeline::ingest_release(
         &db.pool,
         &space.volume,
         space.volume_id,
@@ -500,12 +520,10 @@ async fn occupied_membership_slot_with_a_different_title_variant_is_reviewed_the
         now,
     )
     .await
-    .expect("subsumed ingest");
-    assert_eq!(subsumed.reviews.len(), 0);
-    assert_eq!(subsumed.effects.tracks_created, 0);
-    assert_eq!(subsumed.effects.assets_created, 0);
-    assert_eq!(subsumed.effects.memberships_added, 0);
-    assert_eq!(subsumed.effects.tracks_reused, 1);
+    .expect("repeated ingest");
+    assert_eq!(repeated.reviews.len(), 0);
+    assert_eq!(repeated.effects.tracks_created, 0);
+    assert_eq!(repeated.effects.memberships_added, 0);
 
     db.cleanup().await;
 }

@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CALVER = re.compile(r"^(20\d{2})\.(1[0-2]|[1-9])\.(0|[1-9]\d*)(?:-(rc|dev)\.([1-9]\d*))?$")
 METADATA = ROOT / "release/metadata.json"
+PROVENANCE = ROOT / "contracts/openapi/PROVENANCE.json"
 
 
 def fail(message: str):
@@ -46,8 +47,15 @@ def main() -> int:
         fail(f"release metadata version {metadata.get('version')!r} != VERSION {version!r}")
     if metadata.get("supportedApiContract") != ">=1.0.0 <2.0.0":
         fail("release metadata must declare supportedApiContract >=1.0.0 <2.0.0")
-    if metadata.get("pinnedApiContract") != "1.1.0":
-        fail("release metadata must pin API contract 1.1.0")
+    provenance = json.loads(PROVENANCE.read_text(encoding="utf-8"))
+    if metadata.get("pinnedApiContract") != provenance.get("contractVersion"):
+        fail(
+            "release metadata pinnedApiContract "
+            f"{metadata.get('pinnedApiContract')!r} != vendored contract "
+            f"{provenance.get('contractVersion')!r}"
+        )
+    if metadata.get("pinnedApiContractSha256") != provenance.get("artifactSha256"):
+        fail("release metadata pinnedApiContractSha256 != vendored artifact digest")
     if metadata.get("published") is not False:
         fail("this candidate is not a published release")
 
