@@ -1,7 +1,7 @@
 ---
 id: ADR-0056
 title: "Auto-resolution of membership variant conflicts"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -12,13 +12,13 @@ categories:
 summary: "Membership slot variant conflicts resolve automatically by identity-first routing (replace on better audio, merge as end addition, or quarantine the loser) instead of entering the human review queue by default."
 date_recorded: "2026-12-08"
 date_proposed: "2026-12-08"
-date_accepted: null
+date_accepted: "2026-12-08"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: owner
+decision_reference: "Owner approval in project conversation, 2026-12-08 ('ADR-0056 approved')"
+status_authority: owner
+status_reference: "Owner approval in project conversation, 2026-12-08"
 supersedes: []
 superseded_by: []
 amends:
@@ -28,7 +28,7 @@ refines: []
 related_adrs:
   - ADR-0009
 legacy_ids: []
-qualification: "Owner-directed 2026-12-08 during the full-library migration: the owner selected the three-way outcome space (merge at end, replace slot, or remove the conflict) and defined 'better' as higher-quality audio; implementation shipped in API 1.4.9 pending owner acceptance."
+qualification: "Owner-directed 2026-12-08 during the full-library migration: the owner selected the three-way outcome space (merge at end, replace slot, or remove the conflict) and defined 'better' as higher-quality audio; implementation shipped in API 1.4.9; accepted by the owner on 2026-12-08."
 ---
 
 # ADR 0056 — Auto-resolution of membership variant conflicts
@@ -71,7 +71,7 @@ higher-quality audio, and every decision logged.
 
 ## 4. Decision
 
-Proposed (owner-directed; pending acceptance):
+Accepted (owner-directed; accepted 2026-12-08):
 
 1. On a membership variant conflict the pipeline routes by track identity
    (normalized title + exact primary-artist set) before any slot comparison:
@@ -178,6 +178,7 @@ every change; rollback is reverting the commit.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-08 | Proposed | Coding agent on owner instruction | Owner selected the outcome space and quality definition during the migration; record presented for acceptance |
+| 2026-12-08 | Accepted | Owner | Owner approved the record in project conversation ("ADR-0056 approved") |
 
 ## 14. As-built reconstruction and outstanding decisions
 
