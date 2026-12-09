@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.4.9 artifact (`d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499`, consolidated content origin).
+Generated from the pinned OpenAPI 1.5.0 artifact (`3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -163,6 +163,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | report-providers | `/reports/providers` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-jobs | `/reports/jobs` | Core | admin_reports | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | yes |
 | report-jobs | `/reports/jobs` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
+| now-playing | `/reports/now-playing` | Core | admin_catalog | `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | yes |
 | report-snapshots | `/reports/snapshots` | Core | admin_reports | `adminListReportSnapshots` | GET | `/api/v1/admin/reports/snapshots` | yes |
 | report-snapshots | `/reports/snapshots` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-snapshots | `/reports/snapshots` | Core | admin_reports | `adminGetReportSnapshot` | GET | `/api/v1/admin/reports/snapshots/{snapshot_id}` | yes |
@@ -179,6 +180,8 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | account-detail | `/access/accounts/:accountId` | Core | admin_accounts | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | account-detail | `/access/accounts/:accountId` | Core | admin_accounts | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | account-detail | `/access/accounts/:accountId` | Core | admin_accounts | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | yes |
+| account-profile | `/access/accounts/:accountId/profile` | Core | admin_accounts | `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | yes |
+| account-profile | `/access/accounts/:accountId/profile` | Core | session | `getProfile` | GET | `/api/v1/profile` | yes |
 | account-action | `/access/accounts/:accountId?action=disable` | Core | admin_accounts | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | yes |
 | account-action | `/access/accounts/:accountId?action=disable` | Core | admin_accounts | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | account-action | `/access/accounts/:accountId?action=disable` | Core | admin_accounts | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
@@ -268,7 +271,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 
 ## Operations without documented success bodies
 
-28 of 130 referenced operations publish no 2xx response content.
+28 of 133 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.

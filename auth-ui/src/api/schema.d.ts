@@ -230,6 +230,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current account profile
+         * @description Self-service profile for the authenticated account: lifecycle metadata, all-time listener counts, last-30-day statistics, recent qualified plays, active sessions, compatibility credentials and likely-playing sessions. This is an interactive account surface; an automation credential is not permitted because the response includes device inventory. Contact addresses, token digests and credential secrets are never returned.
+         */
+        get: operations["getProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/plays": {
         parameters: {
             query?: never;
@@ -2031,6 +2051,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{account_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Administrator account profile
+         * @description Platform-administrator view of one account's profile, requiring the admin_accounts capability. Returns the same aggregate as the self profile; isSelf is true only when the target is the caller. Contact addresses, token digests and credential secrets are never returned.
+         */
+        get: operations["adminGetAccountProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounts/{account_id}/status": {
         parameters: {
             query?: never;
@@ -2764,6 +2804,26 @@ export interface paths {
          * @description Process/build/readiness gauges only (melodee_up, melodee_build_info, melodee_db_ready, melodee_storage_writable). Requires an operations.read automation credential or the admin_jobs capability. No catalog, account or listener data is exposed.
          */
         get: operations["getMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/now-playing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List likely-playing Tracks across accounts and devices
+         * @description Instance-wide operational view inferred from scrobble start/stop notifications and verified Track duration. A row is returned while the remaining duration plus a two-minute grace window has not elapsed. This is not a play fact: listening_event remains authoritative and this route never records a play. Requires the admin_reports capability.
+         */
+        get: operations["adminNowPlaying"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6432,6 +6492,212 @@ export interface components {
             /** Format: int64 */
             openReviews: number;
         };
+        NowPlayingItem: {
+            accountId: string;
+            accountDisplayName: string;
+            deviceId: string;
+            deviceLabel?: string | null;
+            clientName?: string | null;
+            /** @enum {string} */
+            protocol: "native_api" | "opensubsonic" | "jellyfin";
+            trackId: string;
+            trackTitle: string;
+            artistName?: string | null;
+            releaseTitle?: string | null;
+            /** Format: int64 */
+            startedAtMillis: number;
+            /** Format: int64 */
+            lastSeenAtMillis: number;
+            /** Format: int64 */
+            positionMillis: number;
+            /** Format: int64 */
+            durationMillis: number;
+            /** Format: int64 */
+            expectedEndAtMillis: number;
+            /** @enum {string} */
+            state: "playing" | "paused";
+        };
+        NowPlayingList: {
+            /** Format: int64 */
+            generatedAtMillis: number;
+            /** Format: int64 */
+            graceMillis: number;
+            items: components["schemas"]["NowPlayingItem"][];
+        };
+        ProfileAccount: {
+            id: string;
+            displayName: string;
+            /** @enum {string} */
+            status: "active" | "disabled";
+            /** Format: int64 */
+            createdAtMillis: number;
+            capabilities: string[];
+            /** Format: int64 */
+            verifiedContacts: number;
+            /** Format: int64 */
+            passkeys: number;
+            /** Format: int64 */
+            activeSessions: number;
+            avatarRevision: number | null;
+            isSelf: boolean;
+        };
+        ProfileCounts: {
+            /** Format: int64 */
+            favoriteTracks: number;
+            /** Format: int64 */
+            favoriteArtists: number;
+            /** Format: int64 */
+            favoriteReleases: number;
+            /** Format: int64 */
+            dislikedTracks: number;
+            /** Format: int64 */
+            dislikedArtists: number;
+            /** Format: int64 */
+            dislikedReleases: number;
+            /** Format: int64 */
+            ratedTracks: number;
+            /** Format: int64 */
+            ratedArtists: number;
+            /** Format: int64 */
+            ratedReleases: number;
+            /** Format: int64 */
+            pinnedTracks: number;
+            /** Format: int64 */
+            pinnedArtists: number;
+            /** Format: int64 */
+            pinnedReleases: number;
+            /** Format: int64 */
+            qualifiedPlays: number;
+            /** Format: int64 */
+            playedMillis: number;
+            /** Format: int64 */
+            distinctTracks: number;
+            /** Format: int64 */
+            distinctArtists: number;
+            /** Format: int64 */
+            distinctReleases: number;
+        };
+        ProfileTotals: {
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+            /** Format: int64 */
+            distinctTracks: number;
+            /** Format: int64 */
+            distinctArtists: number;
+            /** Format: int64 */
+            distinctReleases: number;
+        };
+        ProfileDay: {
+            date: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+        };
+        ProfileTrack: {
+            trackId: string;
+            title: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+        };
+        ProfileArtist: {
+            artistId: string;
+            name: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+        };
+        ProfileRelease: {
+            releaseId: string;
+            title: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: int64 */
+            playedMillis: number;
+        };
+        ProfileStats: {
+            /** Format: int64 */
+            fromMillis: number;
+            /** Format: int64 */
+            toMillis: number;
+            timezone: string;
+            totals: components["schemas"]["ProfileTotals"];
+            days: components["schemas"]["ProfileDay"][];
+            topTracks: components["schemas"]["ProfileTrack"][];
+            topArtists: components["schemas"]["ProfileArtist"][];
+            topReleases: components["schemas"]["ProfileRelease"][];
+        };
+        ProfileActivity: {
+            id: string;
+            trackId: string;
+            title: string;
+            /** Format: int64 */
+            occurredAtMillis: number;
+            /** Format: int64 */
+            playedMillis: number;
+            source: string;
+        };
+        ProfileSession: {
+            id: string;
+            familyId: string;
+            method: string;
+            /** Format: int64 */
+            issuedAtMillis: number;
+            /** Format: int64 */
+            rotateAtMillis: number;
+            /** Format: int64 */
+            absoluteExpiryMillis: number;
+            accessValid: boolean;
+            current: boolean;
+        };
+        ProfileCredential: {
+            id: string;
+            protocol: string;
+            label: string;
+            /** Format: int64 */
+            createdAtMillis: number;
+            lastUsedAtMillis: number | null;
+            revoked: boolean;
+        };
+        ProfileNowPlaying: {
+            deviceId: string;
+            deviceLabel: string | null;
+            clientName: string | null;
+            protocol: string;
+            trackId: string;
+            trackTitle: string;
+            artistName: string | null;
+            releaseTitle: string | null;
+            /** Format: int64 */
+            positionMillis: number;
+            /** Format: int64 */
+            durationMillis: number;
+            /** Format: int64 */
+            lastSeenAtMillis: number;
+            /** Format: int64 */
+            expectedEndAtMillis: number;
+            /** @enum {string} */
+            state: "playing" | "paused";
+        };
+        ProfileDevices: {
+            sessions: components["schemas"]["ProfileSession"][];
+            compatibilityCredentials: components["schemas"]["ProfileCredential"][];
+        };
+        Profile: {
+            /** Format: int64 */
+            generatedAtMillis: number;
+            account: components["schemas"]["ProfileAccount"];
+            counts: components["schemas"]["ProfileCounts"];
+            stats: components["schemas"]["ProfileStats"];
+            recentActivity: components["schemas"]["ProfileActivity"][];
+            devices: components["schemas"]["ProfileDevices"];
+            nowPlaying: components["schemas"]["ProfileNowPlaying"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -7124,6 +7390,55 @@ export interface operations {
             };
             /** @description Authentication/authorization error */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getProfile: {
+        parameters: {
+            query?: {
+                timezone?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Invalid timezone */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13166,6 +13481,66 @@ export interface operations {
             };
         };
     };
+    adminGetAccountProfile: {
+        parameters: {
+            query?: {
+                timezone?: string;
+            };
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Account profile */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     setAdminAccountStatus: {
         parameters: {
             query?: never;
@@ -15714,6 +16089,55 @@ export interface operations {
                 };
                 content: {
                     "text/plain": string;
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminNowPlaying: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Now Playing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NowPlayingList"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Authentication/authorization error */

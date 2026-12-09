@@ -252,6 +252,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     match: ["/reports"],
     requires: ["admin_reports"],
     leaves: [
+      {
+        label: "Now Playing",
+        to: "/reports/now-playing",
+        match: ["/reports/now-playing"],
+      },
       { label: "Catalog", to: "/reports/catalog", match: ["/reports/catalog"] },
       {
         label: "Completeness",
@@ -292,6 +297,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: "/system/legacy/user-state",
         match: ["/system/legacy/user-state"],
         requires: ["admin_accounts"],
+      },
+      {
+        label: "My profile",
+        to: "/settings/profile",
+        match: ["/settings/profile"],
       },
       {
         label: "Appearance",

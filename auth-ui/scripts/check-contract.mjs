@@ -77,10 +77,10 @@ const REQUIRED_SCHEMAS = [
 ];
 
 const EXPECTED_SURFACE = {
-  paths: 216,
-  operations: 267,
-  schemas: 310,
-  administrativeOperations: 108,
+  paths: 219,
+  operations: 270,
+  schemas: 326,
+  administrativeOperations: 110,
 };
 
 const GENERATED_HEADER = `/**

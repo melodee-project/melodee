@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.4.9",
+  "contractVersion": "1.5.0",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499",
-  "artifactBytes": 704908,
+  "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
+  "artifactBytes": 728415,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -21,20 +21,20 @@
     "status": "internal development-era pre-release contract revision; never published as a supported public API version"
   },
   "counts": {
-    "paths": 216,
-    "operations": 267,
-    "administrativeOperations": 108,
-    "schemas": 310
+    "paths": 219,
+    "operations": 270,
+    "administrativeOperations": 110,
+    "schemas": 326
   },
-  "note": "Candidate: release completeness observation and Reports view (ADR-0053). No contract-surface change over 1.4.3; not published and not production-qualified.",
+  "note": "Candidate 1.5.0 adds Now Playing presence, the administrative Now Playing view and self-or-admin account profiles; not published and not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.4.3",
-    "artifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
-    "status": "membership slot variant conflict review candidate; superseded by the 1.4.4 release completeness observation candidate"
+    "contractVersion": "1.4.9",
+    "artifactSha256": "0e2c04704d2bb8182cb144141b2fa9b12b1b2c59944314914d2ec88dabfa07ba",
+    "status": "Now Playing and account profile candidate; superseded by the 1.5.0 version bump"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",

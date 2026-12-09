@@ -443,6 +443,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "artwork_role",
         sql: include_str!("../../migrations/0090_artwork_role.sql"),
     },
+    Migration {
+        version: 91,
+        description: "playback_presence",
+        sql: include_str!("../../migrations/0091_playback_presence.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

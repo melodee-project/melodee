@@ -535,3 +535,43 @@ restart, dump, restore and an incompatible-client refusal); the complete
 distribution unit/gate coverage. Production qualification against an owner-managed
 server, server-level PITR and real data-size restore timing remain operational
 responsibilities, not claimed here.
+
+## Now Playing presence (2026-12-09)
+
+Additive implementation of the approved parity gap GAP-LSN-001 within the
+reporting architecture of ADR-0014 and the private-listener-state boundary of
+ADR-0011. Migration 0091 adds bounded `playback_presence` keyed by account and
+device. OpenSubsonic `scrobble` with `submission=false` and Jellyfin
+`POST /Sessions/Playing` write operational presence; a completed scrobble,
+Jellyfin `POST /Sessions/Playing/Stopped`, a retired Track or the duration/grace
+window ends it. `GET /api/v1/admin/now-playing` is instance-wide and gated by
+`admin_reports`; OpenSubsonic `getNowPlaying` returns only the caller's own
+sessions. Listening history (`listening_event`) remains authoritative.
+
+Automated evidence:
+`tests/api_v1.rs::now_playing_uses_scrobble_presence_for_all_accounts_and_devices`,
+the focused Jellyfin playback test, the database Track-reference policy test and
+the API precheck gate. Known pre-existing blocker:
+`tests/ingest.rs::occupied_membership_slot_with_a_different_title_variant_is_reviewed_then_subsumed`
+still asserts the superseded ADR-0052 review behavior even though ADR-0056 now
+auto-resolves that conflict. It is outside this packet and remains failing; the
+rest of the disposable-database gate passes.
+
+## Account profile (2026-12-09)
+
+`GET /api/v1/profile` is the authenticated account's own profile and
+`GET /api/v1/admin/accounts/{account_id}/profile` is the `admin_accounts` view
+of any account. Both return the same read-only aggregate: account lifecycle
+metadata, all-time favorite/rating/dislike/pin counts, qualified-play totals,
+a bounded 30-day statistics window, recent plays, interactive session families,
+compatibility credentials and now-playing presence. Contact addresses, token
+digests and credential secrets are excluded.
+
+The self route is interactive-only; the route policy denies automation
+credentials because the aggregate includes session and credential labels. The
+administrator route is capability-gated and interactive-only, consistent with
+the existing `/api/v1/admin/accounts` family. The Admin UI self view is
+`/settings/profile`; the administrator view is
+`/access/accounts/{account_id}/profile`. The Admin UI access boundary still
+requires at least one administrative capability, so a non-administrator can use
+the self API through another client but cannot enter the administration shell.

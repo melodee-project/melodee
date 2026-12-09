@@ -1,18 +1,18 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.4.9** by `scripts/admin_inventory.py`.
-Total: **108** administrative operations.
+Generated from OpenAPI **1.5.0** by `scripts/admin_inventory.py`.
+Total: **110** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 18 |
 | `catalog.admin.write` | 37 |
-| `interactive-only` | 24 |
+| `interactive-only` | 25 |
 | `operations.read` | 7 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
-| `reporting.read` | 9 |
+| `reporting.read` | 10 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
@@ -27,6 +27,7 @@ Total: **108** administrative operations.
 | `uploadAdminAccountAvatar` | POST | `/api/v1/admin/accounts/{account_id}/avatar` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
+| `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `interactive-only` | `admin_accounts` |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `interactive-only` | `admin_accounts` |
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
@@ -80,6 +81,7 @@ Total: **108** administrative operations.
 | `getMetrics` | GET | `/api/v1/admin/metrics` | `operations.read` | `admin_jobs` |
 | `adminListNotifications` | GET | `/api/v1/admin/notifications` | `operations.read` | `admin_jobs` |
 | `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `operations.write` | `admin_jobs` |
+| `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | `reporting.read` | `admin_reports` |
 | `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | `providers.read` | `admin_providers` |
 | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `providers.write` | `admin_providers` |
 | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | `catalog.admin.read` | `admin_catalog` |

@@ -4,6 +4,30 @@ Product-level release notes. Component API detail lives in
 [`api/CHANGELOG.md`](api/CHANGELOG.md); the authoritative contract is
 [`api/openapi/v1/openapi.json`](api/openapi/v1/openapi.json).
 
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [1.5.0] - 2026-12-09
+
+### Added
+
+- An administrative **Now Playing** view (`GET /api/v1/admin/now-playing`,
+  `admin_reports`) shows Tracks likely playing across accounts and devices. It
+  is inferred from OpenSubsonic/Jellyfin start/stop notifications and verified
+  Track duration, never from stream requests, and it does not create a play.
+  `getNowPlaying` now returns the caller's own active sessions instead of an
+  empty list. The migration adds bounded operational presence only; listening
+  history remains authoritative.
+- A self-or-administrator **account profile** (`GET /api/v1/profile` and
+  `GET /api/v1/admin/accounts/{account_id}/profile`) shows account details,
+  all-time favorite/rating/dislike/pin and played counts, a 30-day listening
+  statistics window, recent qualified plays, active sessions, compatibility
+  devices and now-playing presence. The self view is interactive-only; the
+  administrator view requires `admin_accounts`. The Admin UI exposes it at
+  `/settings/profile` and `/access/accounts/{account_id}/profile` (ADR-0057).
+
 ## [1.4.9] - 2026-12-08
 
 - Auto-resolution of membership variant conflicts (ADR-0056): identity-first

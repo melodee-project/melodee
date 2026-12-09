@@ -996,6 +996,398 @@ async fn play_events_are_qualified_idempotent_and_only_explicit() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn now_playing_uses_scrobble_presence_for_all_accounts_and_devices() {
+    let harness = Harness::create("now-playing", 35, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+
+    let (status, created_a) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_a),
+            Some(json!({ "protocol": "subsonic", "label": "Phone A" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_a}");
+    let secret_a = created_a["secret"].as_str().expect("secret a").to_owned();
+    let (status, created_b) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_b),
+            Some(json!({ "protocol": "subsonic", "label": "Tablet B" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created_b}");
+    let secret_b = created_b["secret"].as_str().expect("secret b").to_owned();
+
+    // A `submission=false` scrobble is a now-playing notification, not a play.
+    let (status, body) = harness
+        .call_json(&format!(
+            "/rest/scrobble.view?f=json&apiKey={secret_a}&c=DSub&id={track}&submission=false"
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["subsonic-response"]["status"], "ok");
+    assert_eq!(harness.count("listening_event").await, 0);
+
+    let (status, body) = harness
+        .call_json(&format!(
+            "/rest/scrobble.view?f=json&apiKey={secret_b}&c=Feishin&id={track}&submission=false"
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(harness.count("listening_event").await, 0);
+
+    // The protocol surface is caller-scoped: A never sees B's device.
+    let (status, a_view) = harness
+        .call_json(&format!(
+            "/rest/getNowPlaying.view?f=json&apiKey={secret_a}"
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{a_view}");
+    let a_entries = a_view["subsonic-response"]["nowPlaying"]["entry"]
+        .as_array()
+        .expect("entries");
+    assert_eq!(a_entries.len(), 1);
+    assert_eq!(a_entries[0]["title"], "Api Song 1");
+    assert_eq!(a_entries[0]["playerName"], "Phone A");
+    assert_eq!(a_entries[0]["username"], harness.account_a.to_hyphenated());
+    assert!(
+        a_entries[0]["playerId"]
+            .as_str()
+            .is_some_and(|id| id.starts_with("subsonic:"))
+    );
+
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test",
+    )
+    .await
+    .expect("capability");
+
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert_eq!(admin["graceMillis"], 120_000);
+    let items = admin["items"].as_array().expect("items");
+    assert_eq!(items.len(), 2, "{admin}");
+    assert!(items.iter().any(|item| {
+        item["accountId"] == harness.account_a.to_hyphenated()
+            && item["deviceLabel"] == "Phone A"
+            && item["clientName"] == "DSub"
+            && item["protocol"] == "opensubsonic"
+    }));
+    assert!(items.iter().any(|item| {
+        item["accountId"] == harness.account_b.to_hyphenated()
+            && item["deviceLabel"] == "Tablet B"
+            && item["clientName"] == "Feishin"
+    }));
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/admin/now-playing", "get", 200, &admin)
+        .expect("published schema");
+    assert_public_identifiers(&admin);
+
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing?limit=0",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // The completed scrobble records the play and clears that device's presence.
+    let (status, body) = harness
+        .call_json(&format!(
+            "/rest/scrobble.view?f=json&apiKey={secret_a}&c=DSub&id={track}&submission=true"
+        ))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(harness.count("listening_event").await, 1);
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    let items = admin["items"].as_array().expect("items");
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0]["accountId"], harness.account_b.to_hyphenated());
+
+    // A stale row for another device is not reported even though it still exists.
+    sqlx::query(
+        "INSERT INTO playback_presence \
+         (account_id, device_key, device_label, protocol, track_id, position_ms, \
+          started_at, last_seen_at, state) \
+         SELECT a.id, 'subsonic:stale', 'Old phone', 'opensubsonic', t.id, 0, \
+                now() - interval '2 hours', now() - interval '2 hours', 'playing' \
+         FROM account a, track t WHERE a.public_id = $1 AND t.public_id = $2",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(harness.track_ids[0].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("stale presence");
+    let (status, admin) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert_eq!(
+        admin["items"].as_array().expect("items").len(),
+        1,
+        "expired presence must not be reported as current"
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn profile_is_self_or_admin_scoped_and_reports_activity_and_devices() {
+    let harness = Harness::create("profile", 35, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let track_key: i64 = sqlx::query_scalar("SELECT id FROM track WHERE public_id = $1")
+        .bind(harness.track_ids[0].as_uuid())
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("track key");
+
+    // Seed independent listener facts on the same Track. A favorite, rating and
+    // dislike are separate facts; none is synthesized from another.
+    sqlx::query(
+        "INSERT INTO track_favorite (account_id, track_id, source) \
+         SELECT a.id, $2, 'test' FROM account a WHERE a.public_id = $1 \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(track_key)
+    .execute(&harness.db.pool)
+    .await
+    .expect("favorite");
+    sqlx::query(
+        "INSERT INTO track_rating (account_id, track_id, rating, source) \
+         SELECT a.id, $2, 4, 'test' FROM account a WHERE a.public_id = $1 \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(track_key)
+    .execute(&harness.db.pool)
+    .await
+    .expect("rating");
+    sqlx::query(
+        "INSERT INTO track_dislike (account_id, track_id, source) \
+         SELECT a.id, $2, 'test' FROM account a WHERE a.public_id = $1 \
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(track_key)
+    .execute(&harness.db.pool)
+    .await
+    .expect("dislike");
+
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "profile-play-1",
+                "trackId": track,
+                "playedMs": 35_000,
+                "completion": "completed",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{play}");
+
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/compatibility-credentials",
+            Some(&harness.token_a),
+            Some(json!({ "protocol": "subsonic", "label": "Phone A" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+
+    // Self-service view: available to any authenticated account, including a
+    // non-administrator, and marked as the caller's own profile.
+    let (status, own) = harness
+        .json("GET", "/api/v1/profile", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{own}");
+    assert_eq!(own["account"]["id"], harness.account_a.to_hyphenated());
+    assert_eq!(own["account"]["isSelf"], true);
+    assert_eq!(own["counts"]["favoriteTracks"], 1);
+    assert_eq!(own["counts"]["ratedTracks"], 1);
+    assert_eq!(own["counts"]["dislikedTracks"], 1);
+    assert_eq!(own["counts"]["qualifiedPlays"], 1);
+    assert_eq!(own["counts"]["playedMillis"], 35_000);
+    assert_eq!(own["stats"]["totals"]["plays"], 1);
+    assert_eq!(own["recentActivity"].as_array().expect("activity").len(), 1);
+    assert_eq!(own["recentActivity"][0]["trackId"], track);
+    assert_eq!(own["recentActivity"][0]["playedMillis"], 35_000);
+    assert_eq!(
+        own["devices"]["sessions"]
+            .as_array()
+            .expect("sessions")
+            .len(),
+        1
+    );
+    assert_eq!(own["devices"]["sessions"][0]["current"], true);
+    let credentials = own["devices"]["compatibilityCredentials"]
+        .as_array()
+        .expect("credentials");
+    assert_eq!(credentials.len(), 1);
+    assert_eq!(credentials[0]["label"], "Phone A");
+    assert_eq!(credentials[0]["revoked"], false);
+    assert_eq!(own["nowPlaying"].as_array().expect("now playing").len(), 0);
+
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    validate_against_published(&document, "/api/v1/profile", "get", 200, &own)
+        .expect("published self profile schema");
+    assert_public_identifiers(&own);
+
+    // Another account cannot read A's profile through the administrative route.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/accounts/{}/profile",
+                harness.account_a.to_hyphenated()
+            ),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // B's own profile is separate and empty.
+    let (status, other) = harness
+        .json("GET", "/api/v1/profile", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{other}");
+    assert_eq!(other["account"]["id"], harness.account_b.to_hyphenated());
+    assert_eq!(other["counts"]["favoriteTracks"], 0);
+    assert_eq!(other["counts"]["qualifiedPlays"], 0);
+    assert_eq!(
+        other["devices"]["compatibilityCredentials"]
+            .as_array()
+            .expect("credentials")
+            .len(),
+        0
+    );
+
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_b,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("capability");
+
+    let (status, admin) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/accounts/{}/profile",
+                harness.account_a.to_hyphenated()
+            ),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{admin}");
+    assert_eq!(admin["account"]["id"], harness.account_a.to_hyphenated());
+    assert_eq!(admin["account"]["isSelf"], false);
+    assert_eq!(admin["counts"]["favoriteTracks"], 1);
+    assert_eq!(admin["counts"]["ratedTracks"], 1);
+    assert_eq!(admin["counts"]["dislikedTracks"], 1);
+    assert_eq!(admin["counts"]["qualifiedPlays"], 1);
+    assert_eq!(admin["stats"]["totals"]["plays"], 1);
+    assert_eq!(admin["recentActivity"][0]["trackId"], track);
+    assert_eq!(admin["devices"]["sessions"][0]["current"], false);
+    assert_eq!(
+        admin["devices"]["compatibilityCredentials"][0]["label"],
+        "Phone A"
+    );
+    validate_against_published(
+        &document,
+        "/api/v1/admin/accounts/{account_id}/profile",
+        "get",
+        200,
+        &admin,
+    )
+    .expect("published administrator profile schema");
+
+    // A self-authorized caller still cannot use the administrative route without
+    // holding the capability.
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/accounts/{}/profile",
+                harness.account_a.to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!(
+                "/api/v1/admin/accounts/{}/profile",
+                PublicId::<kind::Account>::generate().to_hyphenated()
+            ),
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 async fn startup_volume_loader_opens_mounted_volumes_and_skips_missing_mounts() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "loader").await;
@@ -11109,6 +11501,30 @@ async fn jellyfin_music_surface_uses_canonical_items_and_revocable_credentials()
         )
         .await;
     assert_eq!(state["rating"], 5);
+
+    // A start request records presence only; the stopped request records the play.
+    let (status, _, _) = harness
+        .call(
+            "POST",
+            "/Sessions/Playing",
+            None,
+            Some(json!({
+                "ItemId": track32,
+                "PositionTicks": 0i64,
+                "Client": "Jellyfin Web"
+            })),
+            &auth,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (presence, protocol): (i64, String) = sqlx::query_as(
+        "SELECT count(*)::bigint, min(protocol) FROM playback_presence WHERE protocol = 'jellyfin'",
+    )
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("jellyfin presence");
+    assert_eq!(presence, 1);
+    assert_eq!(protocol, "jellyfin");
 
     // A stopped session records a canonical Jellyfin listening event.
     let (status, _, _) = harness

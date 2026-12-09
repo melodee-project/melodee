@@ -2,7 +2,7 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.4.9",
+  "version": "1.5.0",
   "openapi": "3.1.0",
   "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
   "license": {
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499"
+    "sha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 108
+      "count": 110
     },
     {
       "name": "favorites",
@@ -48,7 +48,7 @@
     },
     {
       "name": "auth",
-      "count": 52
+      "count": 53
     },
     {
       "name": "catalog",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 216,
-  "operationCount": 267,
+  "pathCount": 219,
+  "operationCount": 270,
   "operations": [
     {
       "method": "GET",
@@ -616,6 +616,75 @@
         {
           "status": "404",
           "description": "Unknown account",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/{account_id}/profile",
+      "operationId": "adminGetAccountProfile",
+      "anchor": "operation-admingetaccountprofile",
+      "tag": "admin",
+      "summary": "Administrator account profile",
+      "description": "Platform-administrator view of one account's profile, requiring the admin_accounts capability. Returns the same aggregate as the self profile; isSelf is true only when the target is the caller. Contact addresses, token digests and credential secrets are never returned.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "account_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "timezone",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Account profile",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Account not found",
           "contentTypes": [
             "application/json"
           ]
@@ -4220,6 +4289,59 @@
           "status": "403",
           "description": "Forbidden",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/now-playing",
+      "operationId": "adminNowPlaying",
+      "anchor": "operation-adminnowplaying",
+      "tag": "admin",
+      "summary": "List likely-playing Tracks across accounts and devices",
+      "description": "Instance-wide operational view inferred from scrobble start/stop notifications and verified Track duration. A row is returned while the remaining duration plus a two-minute grace window has not elapsed. This is not a play fact: listening_event remains authoritative and this route never records a play. Requires the admin_reports capability.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Now Playing",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },
@@ -9653,6 +9775,59 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profile",
+      "operationId": "getProfile",
+      "anchor": "operation-getprofile",
+      "tag": "auth",
+      "summary": "Current account profile",
+      "description": "Self-service profile for the authenticated account: lifecycle metadata, all-time listener counts, last-30-day statistics, recent qualified plays, active sessions, compatibility credentials and likely-playing sessions. This is an interactive account surface; an automation credential is not permitted because the response includes device inventory. Contact addresses, token digests and credential secrets are never returned.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "timezone",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Account profile",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "422",
+          "description": "Invalid timezone",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

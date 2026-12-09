@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.4.9</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.5.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 `melodee-api` exposes a headless OpenSubsonic 1.16.1 surface at `/rest/{operation}`
@@ -41,7 +41,7 @@ credentials per account/protocol. The secret is never returned again.
 
 | Area | Operations |
 |---|---|
-| System | `ping`, `getLicense`, `getUser`, `getOpenSubsonicExtensions`, `getScanStatus`, `getNowPlaying` (empty; live state is not tracked) |
+| System | `ping`, `getLicense`, `getUser`, `getOpenSubsonicExtensions`, `getScanStatus`, `getNowPlaying` (the authenticated caller's active account/device sessions) |
 | Library | `getMusicFolders`, `getArtists`, `getArtist`, `getAlbum`, `getAlbumList2` (`newest`, `recent`, `frequent`, `alphabeticalByName`, `alphabeticalByArtist`, `random`), `getRandomSongs` |
 | Search | `search3` (artists, albums, songs) |
 | Genres | `getGenres`, `getSongsByGenre` |
@@ -77,9 +77,13 @@ tested. The adapter is verified by deterministic in-process HTTP fixtures only.
 
 * A `star` is the native favorite; `setRating` updates the native rating and is
   visible at `GET /api/v1/tracks/{id}/listener-state`.
-* `scrobble` stores a listening event under canonical identity with source
-  `opensubsonic` and central qualification; it cannot count as a play merely by
-  fetching a stream.
+* `scrobble` with `submission=true` (the default) stores a listening event under
+  canonical identity with source `opensubsonic` and central qualification; it
+  cannot count as a play merely by fetching a stream. `submission=false` records
+  operational now-playing presence only and never creates a listening event.
+* `getNowPlaying` returns the caller's own active sessions only. The
+  instance-wide view is the `admin_reports`-gated
+  `GET /api/v1/admin/now-playing`; a listener never enumerates another account.
 * Playlist entries preserve occurrence identity; the same Track may appear twice.
 * Playlist visibility and ownership are enforced by the shared store; another
   account receives protocol error `70`, never the private playlist.
@@ -93,3 +97,6 @@ username/password and `apiKey` auth, missing/token auth failures, artists/album/
 search/album-list, ranged streaming with ETag, star/starred, rating cross-protocol
 visibility, scrobble storage, playlist create/get/update-with-repeat/delete,
 cross-account playlist isolation and immediate revocation.
+`tests/api_v1.rs::now_playing_uses_scrobble_presence_for_all_accounts_and_devices`
+covers `submission=false` presence, caller-scoped `getNowPlaying`, the
+administrative instance-wide view, completed-scrobble cleanup and expiry.

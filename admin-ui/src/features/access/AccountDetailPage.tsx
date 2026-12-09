@@ -227,6 +227,9 @@ export function AccountDetailPage() {
             >
               Refresh
             </Button>
+            <LinkButton to={`/access/accounts/${accountId}/profile`}>
+              View profile
+            </LinkButton>
             <LinkButton to="/access/accounts">Back to Accounts</LinkButton>
           </>
         }

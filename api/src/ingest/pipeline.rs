@@ -827,7 +827,10 @@ pub async fn ingest_release_fenced(
                             crate::store::operations::record_variant_resolution(
                                 pool,
                                 &variant_source_rel(volume, &track.source),
-                                &format!("whack: identical bytes to committed track {}", owner.track.raw()),
+                                &format!(
+                                    "whack: identical bytes to committed track {}",
+                                    owner.track.raw()
+                                ),
                             )
                             .await?;
                             reports.push(TrackReport {
@@ -855,8 +858,7 @@ pub async fn ingest_release_fenced(
                         )
                         .await?;
                         if added {
-                            effects.memberships_added =
-                                effects.memberships_added.saturating_add(1);
+                            effects.memberships_added = effects.memberships_added.saturating_add(1);
                         }
                         any_membership = true;
                         any_reuse = true;
@@ -864,7 +866,10 @@ pub async fn ingest_release_fenced(
                         crate::store::operations::record_variant_resolution(
                             pool,
                             &variant_source_rel(volume, &track.source),
-                            &format!("merge: appended committed track {} as addition", owner.track.raw()),
+                            &format!(
+                                "merge: appended committed track {} as addition",
+                                owner.track.raw()
+                            ),
                         )
                         .await?;
                         let owner_ref = ingest_store::track_ref(pool, owner.track).await?;
@@ -1174,8 +1179,7 @@ pub async fn ingest_release_fenced(
             }
             // Genuinely new song: append at the end of the release as an
             // addition and publish below.
-            let addition =
-                variant_addition_membership(pool, release_ref.id, track.disc).await?;
+            let addition = variant_addition_membership(pool, release_ref.id, track.disc).await?;
             membership = addition;
         }
 
@@ -1854,7 +1858,8 @@ fn quality_audio_facts(step: &MediaStep) -> AudioFacts {
 /// ADR-0056: lossless > lossy > unknown tier for audio quality comparison.
 fn quality_tier(token: &str) -> u8 {
     match token {
-        "flac" | "wav" | "alac" | "pcm" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "ape" | "wv" | "tta" => 2,
+        "flac" | "wav" | "alac" | "pcm" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "ape"
+        | "wv" | "tta" => 2,
         "mp3" | "aac" | "m4a" | "ogg" | "opus" | "vorbis" | "wma" => 1,
         _ => 0,
     }

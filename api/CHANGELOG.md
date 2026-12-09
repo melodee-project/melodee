@@ -6,6 +6,47 @@ production-qualified**. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## Unreleased
+
+No unreleased API changes are pending.
+
+## 1.5.0 — Now Playing and account profiles — NOT PUBLISHED
+
+### Added
+
+- `GET /api/v1/admin/now-playing` (`adminNowPlaying`, capability
+  `admin_reports`) returns one row per account/device whose Track is still likely
+  playing, with canonical Track, account, device, protocol, position, verified
+  duration and expected end. The endpoint is instance-wide and administrative.
+- `playback_presence` (migration 0091) keys ephemeral presence by account/device.
+  It is overwritten by the next playback and expires by inference; it is not a
+  listening fact.
+- OpenSubsonic `scrobble` with `submission=false` records presence, and
+  `getNowPlaying` now returns the caller's active sessions. Jellyfin
+  `POST /Sessions/Playing` records presence and `Stopped` records the play and
+  clears it.
+- `GET /api/v1/profile` returns the authenticated account's own profile:
+  account summary, all-time favorites/ratings/dislikes/pins and qualified-play
+  counts, a 30-day statistics window, recent plays, active sessions,
+  compatibility credentials and now-playing presence. It is interactive-only.
+- `GET /api/v1/admin/accounts/{account_id}/profile` returns the same aggregate
+  for any account under `admin_accounts` and marks `isSelf` when the caller is
+  the target. Contact addresses and credential secrets are never returned
+  (ADR-0057).
+
+### Changed
+
+- Jellyfin `/Sessions/Playing` no longer records a completed listening event on
+  start; only `/Sessions/Playing/Stopped` does. A scrobble start notification
+  (`submission=false`) likewise never creates a `listening_event`.
+
+## 1.4.9 — Auto-resolution of membership variant conflicts — NOT PUBLISHED
+
+### Changed
+
+- Membership slot variant conflicts are resolved by identity-first routing instead
+  of opening human review cases, with every decision audited (ADR-0056).
+
 ## 1.4.4 — Release completeness observation and Reports view — NOT PUBLISHED
 
 ### Added

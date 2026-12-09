@@ -51,6 +51,7 @@ mod mail_diagnostics;
 mod merges;
 mod mql;
 mod notifications;
+mod now_playing;
 pub mod openapi;
 mod operations;
 mod owner_artworks;
@@ -62,6 +63,7 @@ mod playlist_import;
 mod playlists;
 mod plays;
 mod portability;
+mod profile;
 mod providers;
 mod provisioning;
 mod quality;
@@ -779,11 +781,11 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/Sessions/Playing",
-            post(crate::compat::jellyfin::playback_progress),
+            post(crate::compat::jellyfin::playback_started),
         )
         .route(
             "/Sessions/Playing/Stopped",
-            post(crate::compat::jellyfin::playback_progress),
+            post(crate::compat::jellyfin::playback_stopped),
         )
         .route(
             "/Playlists",
@@ -965,12 +967,18 @@ pub fn router() -> Router<AppState> {
             get(listener::get_preferences).put(listener::set_preferences),
         )
         .route("/api/v1/search", get(catalog::search))
+        .route("/api/v1/profile", get(profile::own))
         .route("/api/v1/plays", post(plays::record))
         .route("/api/v1/admin/metrics", get(metrics))
+        .route("/api/v1/admin/now-playing", get(now_playing::admin_list))
         .route("/api/v1/admin/accounts", get(admin_accounts::list))
         .route(
             "/api/v1/admin/accounts/{account_id}",
             get(admin_accounts::detail).put(admin_accounts::update_profile),
+        )
+        .route(
+            "/api/v1/admin/accounts/{account_id}/profile",
+            get(profile::admin),
         )
         .route(
             "/api/v1/admin/accounts/{account_id}/avatar",
@@ -1671,6 +1679,9 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // the handler from the same credential.
         return (method == "GET").then_some("catalog.read");
     }
+    if path == "/api/v1/admin/now-playing" {
+        return (method == "GET").then_some("reporting.read");
+    }
     if path.starts_with("/api/v1/admin/reports/") {
         // Snapshot creation and other report mutations are interactive-only:
         // operations administration must not imply report-store authority.
@@ -1886,7 +1897,7 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
     {
         return Some("admin_jobs");
     }
-    if path.starts_with("/api/v1/admin/reports/") {
+    if path == "/api/v1/admin/now-playing" || path.starts_with("/api/v1/admin/reports/") {
         return Some("admin_reports");
     }
     if path.starts_with("/api/v1/admin/providers/") {

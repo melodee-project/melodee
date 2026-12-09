@@ -9,7 +9,13 @@ import { formatDateTime, humanizeToken, parseTimestamp } from "../../shared/form
 import { useToast } from "../../design-system/Toast";
 
 export type ReportKind =
-  "catalog" | "storage" | "providers" | "jobs" | "quality" | "ingestion";
+  | "catalog"
+  | "completeness"
+  | "storage"
+  | "providers"
+  | "jobs"
+  | "quality"
+  | "ingestion";
 
 export function ReportExportButtons({
   kind,

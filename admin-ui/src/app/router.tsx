@@ -9,6 +9,10 @@ const AppearancePage = lazyPage(
   () => import("../features/settings/AppearancePage"),
   "AppearancePage",
 );
+const ProfilePage = lazyPage(
+  () => import("../features/profile/ProfilePage"),
+  "ProfilePage",
+);
 const NotFoundPage = lazyPage(
   () => import("../features/system/NotFoundPage"),
   "NotFoundPage",
@@ -166,6 +170,10 @@ const ReportJobsPage = lazyPage(
   () => import("../features/reports/ReportJobsPage"),
   "ReportJobsPage",
 );
+const NowPlayingPage = lazyPage(
+  () => import("../features/reports/NowPlayingPage"),
+  "NowPlayingPage",
+);
 const ReportQualityPage = lazyPage(
   () => import("../features/reports/ReportQualityPage"),
   "ReportQualityPage",
@@ -313,6 +321,7 @@ export const router = createBrowserRouter(
         { path: "reports/storage", element: <ReportStoragePage /> },
         { path: "reports/providers", element: <ReportProvidersPage /> },
         { path: "reports/jobs", element: <ReportJobsPage /> },
+        { path: "reports/now-playing", element: <NowPlayingPage /> },
         { path: "reports/quality", element: <ReportQualityPage /> },
         { path: "reports/ingestion", element: <ReportIngestionPage /> },
         { path: "reports/snapshots", element: <ReportSnapshotsPage /> },
@@ -322,6 +331,10 @@ export const router = createBrowserRouter(
         },
         { path: "access/accounts", element: <AccountsPage /> },
         { path: "access/accounts/invite", element: <AccountInvitePage /> },
+        {
+          path: "access/accounts/:accountId/profile",
+          element: <ProfilePage />,
+        },
         { path: "access/accounts/:accountId", element: <AccountDetailPage /> },
         { path: "access/mail-diagnostics", element: <MailDiagnosticsPage /> },
         { path: "access/devices", element: <DevicesPage /> },
@@ -340,6 +353,7 @@ export const router = createBrowserRouter(
         { path: "system/legacy/user-state", element: <UserStateImportPage /> },
         { path: "system/status", element: <SystemStatusPage /> },
         { path: "settings/appearance", element: <AppearancePage /> },
+        { path: "settings/profile", element: <ProfilePage /> },
         { path: "*", element: <NotFoundPage /> },
       ],
     },

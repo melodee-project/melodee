@@ -515,10 +515,8 @@ pub async fn attach_legacy_artwork_gallery(
             continue;
         };
         let media_type = media_type.to_string();
-        let Ok(Ok(prepared)) = tokio::task::spawn_blocking(move || {
-            artwork::prepare(&bytes, &media_type)
-        })
-        .await
+        let Ok(Ok(prepared)) =
+            tokio::task::spawn_blocking(move || artwork::prepare(&bytes, &media_type)).await
         else {
             continue;
         };
@@ -594,23 +592,20 @@ pub async fn attach_artist_artwork(
         };
     };
     let media_type = media_type.to_string();
-    let prepared = match tokio::task::spawn_blocking(move || {
-        artwork::prepare(&bytes, &media_type)
-    })
-    .await
-    {
-        Ok(Ok(prepared)) => prepared,
-        Ok(Err(_)) => {
-            return CoverOutcome::Failed {
-                reason: "cover.invalid",
-            };
-        }
-        Err(_) => {
-            return CoverOutcome::Failed {
-                reason: "cover.prepare",
-            };
-        }
-    };
+    let prepared =
+        match tokio::task::spawn_blocking(move || artwork::prepare(&bytes, &media_type)).await {
+            Ok(Ok(prepared)) => prepared,
+            Ok(Err(_)) => {
+                return CoverOutcome::Failed {
+                    reason: "cover.invalid",
+                };
+            }
+            Err(_) => {
+                return CoverOutcome::Failed {
+                    reason: "cover.prepare",
+                };
+            }
+        };
     let relative = candidate
         .strip_prefix(root)
         .unwrap_or(candidate.as_path())
@@ -740,13 +735,19 @@ mod tests {
     fn legacy_gallery_owner_classification() {
         assert_eq!(legacy_gallery_owner("artist.jpg"), None);
         assert_eq!(legacy_gallery_owner("cover.jpg"), None);
-        assert_eq!(legacy_gallery_owner("i-01-Artist.jpg"), Some(OwnerKind::Artist));
+        assert_eq!(
+            legacy_gallery_owner("i-01-Artist.jpg"),
+            Some(OwnerKind::Artist)
+        );
         assert_eq!(legacy_gallery_owner("N-Band.jpg"), Some(OwnerKind::Artist));
         assert_eq!(
             legacy_gallery_owner("i-02-SecondaryFront.jpg"),
             Some(OwnerKind::Release)
         );
-        assert_eq!(legacy_gallery_owner("i-03-Front.jpg"), Some(OwnerKind::Release));
+        assert_eq!(
+            legacy_gallery_owner("i-03-Front.jpg"),
+            Some(OwnerKind::Release)
+        );
         assert_eq!(legacy_gallery_owner("notes.txt"), None);
     }
 

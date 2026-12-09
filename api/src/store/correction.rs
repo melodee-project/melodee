@@ -2049,6 +2049,12 @@ pub const TRACK_REFERENCE_POLICY: &[TrackReferencePolicy] = &[
         rationale: "Dated listening events are listener history and follow canonical identity.",
     },
     TrackReferencePolicy {
+        table: "playback_presence",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Retain,
+        rationale: "Ephemeral now-playing presence is derived operational state, not reversible listener history; a merged source Track is retired and the row expires by inference.",
+    },
+    TrackReferencePolicy {
         table: "playlist_entry",
         column: "track_id",
         disposition: TrackMergeDisposition::Move,

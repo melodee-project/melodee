@@ -74,11 +74,13 @@ import type {
   PageTrack,
   PreferredAsset,
   Principal,
+  Profile,
   ProviderCircuit,
   QueuedJob,
   ReassessResult,
   ReconcileReport,
   ReleaseDetail,
+  NowPlayingList,
   ReportCatalog,
   ReportCompletenessPage,
   ReportIngestion,
@@ -712,6 +714,29 @@ export const getReportJobs = (signal?: AbortSignal): Promise<ReportJobs> =>
     signal,
   );
 
+/** Instance-wide likely-playing sessions inferred from scrobble presence. */
+export const getAdminNowPlaying = (signal?: AbortSignal): Promise<NowPlayingList> =>
+  getJson("adminNowPlaying", "/api/v1/admin/now-playing", signal);
+
+/** The signed-in account's own profile. Interactive sessions only. */
+export const getOwnProfile = (
+  timezone?: string,
+  signal?: AbortSignal,
+): Promise<Profile> =>
+  getJson("getProfile", `/api/v1/profile${query({ timezone })}`, signal);
+
+/** An administrator view of another account's profile (`admin_accounts`). */
+export const getAdminAccountProfile = (
+  accountId: string,
+  timezone?: string,
+  signal?: AbortSignal,
+): Promise<Profile> =>
+  getJson(
+    "adminGetAccountProfile",
+    `/api/v1/admin/accounts/${enc(accountId)}/profile${query({ timezone })}`,
+    signal,
+  );
+
 export const getReportQuality = (signal?: AbortSignal): Promise<ReportQuality> =>
   getJson(
     "adminReportQuality",
@@ -730,7 +755,14 @@ export const getReportIngestion = (
   );
 
 export const fetchReportCsv = (
-  kind: "catalog" | "storage" | "providers" | "jobs" | "quality" | "ingestion",
+  kind:
+    | "catalog"
+    | "completeness"
+    | "storage"
+    | "providers"
+    | "jobs"
+    | "quality"
+    | "ingestion",
   range: ReportRange = {},
 ): Promise<string> =>
   getText(
@@ -1120,11 +1152,13 @@ export type {
   PageTrack,
   PreferredAsset,
   Principal,
+  Profile,
   ProviderCircuit,
   QueuedJob,
   ReassessResult,
   ReconcileReport,
   ReleaseDetail,
+  NowPlayingList,
   ReportCatalog,
   ReportCompletenessPage,
   ReportIngestion,

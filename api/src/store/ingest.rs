@@ -687,7 +687,11 @@ pub async fn track_asset_quality(
     .fetch_optional(pool)
     .await?;
     Ok(row.map(|(format, bitrate, rate)| {
-        (format.unwrap_or_default(), bitrate.unwrap_or(0), rate.unwrap_or(0))
+        (
+            format.unwrap_or_default(),
+            bitrate.unwrap_or(0),
+            rate.unwrap_or(0),
+        )
     }))
 }
 
@@ -777,13 +781,11 @@ pub async fn swap_preferred_asset(
         .execute(&mut *transaction)
         .await?;
     }
-    sqlx::query(
-        "UPDATE track SET preferred_asset_id = $1, updated_at = now() WHERE id = $2",
-    )
-    .bind(asset_id)
-    .bind(track_id)
-    .execute(&mut *transaction)
-    .await?;
+    sqlx::query("UPDATE track SET preferred_asset_id = $1, updated_at = now() WHERE id = $2")
+        .bind(asset_id)
+        .bind(track_id)
+        .execute(&mut *transaction)
+        .await?;
     transaction.commit().await?;
     Ok(())
 }

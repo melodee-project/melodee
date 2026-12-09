@@ -9,16 +9,16 @@
   "upstreamPath": "api/openapi/v1/openapi.json",
   "artifact": "contracts/openapi/v1/openapi.json",
   "openapi": "3.1.0",
-  "contractVersion": "1.4.9",
+  "contractVersion": "1.5.0",
   "contractStatus": "remediation-candidate",
   "apiMajor": "1",
-  "artifactSha256": "d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499",
-  "artifactBytes": 704908,
+  "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
+  "artifactBytes": 728415,
   "surface": {
-    "paths": 216,
-    "operations": 267,
-    "schemas": 310,
-    "administrativeOperations": 108
+    "paths": 219,
+    "operations": 270,
+    "schemas": 326,
+    "administrativeOperations": 110
   },
   "generatedTypes": "src/api/schema.d.ts",
   "generator": "openapi-typescript 7.13.0",

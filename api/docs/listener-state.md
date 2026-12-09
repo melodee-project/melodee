@@ -131,3 +131,64 @@ A repeated equal value at the current revision is a no-op; a stale revision is
 `409 revision_conflict`. Consent writes and account status changes increment the
 singleton privacy epoch in the same transaction so older community-dependent
 evaluations return `409 evaluation_privacy_changed` on their next read.
+
+## Now Playing presence
+
+`GET /api/v1/admin/now-playing` returns the instance-wide operational view of
+Tracks that are still likely playing. It is gated by the `admin_reports`
+capability, because each row identifies the account, device label and playback
+protocol. The response carries `generatedAtMillis`, `graceMillis` and bounded
+`items`; every item identifies the canonical Track, account, device, protocol,
+position, verified duration and the instant after which the row is no longer
+reported.
+
+Presence is deliberately separate from listening history:
+
+* OpenSubsonic `scrobble` with `submission=false` and Jellyfin
+  `POST /Sessions/Playing` record presence only. They never create a
+  `listening_event` or count as a play.
+* OpenSubsonic `scrobble` with `submission=true` (the protocol default) and
+  Jellyfin `POST /Sessions/Playing/Stopped` record the qualified play and clear
+  that device's presence.
+* A row is keyed by account and device and is overwritten by the next playback on
+  that device. It is reported only while the last observed position plus the
+  remaining verified duration plus a two-minute grace window has not elapsed; a
+  paused, retired-Track or expired row is not returned.
+* OpenSubsonic `getNowPlaying` returns only the caller's own active sessions. The
+  administrative route is the only instance-wide view, and there is no admin
+  bypass on the protocol adapter.
+
+## Account profile
+
+Two authorized views return the same aggregate:
+
+| View | Route | Authorization |
+|---|---|---|
+| Self | `GET /api/v1/profile` | The authenticated account. Interactive session only; automation credentials are denied because the response includes session and device inventory. |
+| Administrator | `GET /api/v1/admin/accounts/{account_id}/profile` | `admin_accounts` capability. The handler also marks `isSelf` when the target is the caller. |
+
+The profile is read-only and combines account lifecycle metadata (`status`,
+creation time, capabilities, verified-contact count, passkey count, active
+session count) with listener-owned facts:
+
+- all-time favorite, rating, dislike and pin counts for Tracks, Artists and
+  Releases;
+- all-time qualified-play count, played time and distinct Track/Artist/Release
+  counts;
+- a bounded 30-day statistics window with local-day buckets and top
+  Tracks/Artists/Releases;
+- the most recent qualified plays;
+- active interactive session families, compatibility credentials (including
+  revoked ones) and current likely-playing sessions.
+
+Contact addresses, token digests, protected authentication objects and
+credential secrets are never returned. The self route is interactive-only by
+design: a scoped automation credential with `listener.read` can read listening
+facts through the existing listener routes but cannot enumerate sessions and
+credential labels through the profile aggregate.
+
+In the Admin UI the self view is `/settings/profile` (available to any
+administrative account viewing itself) and the administrator view is
+`/access/accounts/{account_id}/profile` (gated by `admin_accounts`). The Admin UI
+itself remains closed to accounts without administrative authorization, as
+required by its access-boundary policy.

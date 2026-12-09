@@ -15,10 +15,10 @@ const generatedPath = path.join(root, "src/api/schema.d.ts");
 const inventoryPath = path.join(root, "design/design-kit/design/screen-inventory.json");
 
 const EXPECTED_SURFACE = {
-  paths: 216,
-  operations: 267,
-  schemas: 310,
-  administrativeOperations: 108,
+  paths: 219,
+  operations: 270,
+  schemas: 326,
+  administrativeOperations: 110,
 };
 
 const REQUIRED_SCHEMAS = [
@@ -50,6 +50,9 @@ const REQUIRED_SCHEMAS = [
   "ReportQuality",
   "ReportIngestion",
   "ImportStats",
+  "NowPlayingItem",
+  "NowPlayingList",
+  "Profile",
 ];
 
 const GENERATED_HEADER = `/**
@@ -115,8 +118,8 @@ for (const operationId of [...referenced].sort()) {
     fail(`screen-inventory operation ${operationId} is missing from the artifact`);
   }
 }
-if (referenced.size !== 130) {
-  fail(`screen-inventory references ${referenced.size} operations, expected 130`);
+if (referenced.size !== 133) {
+  fail(`screen-inventory references ${referenced.size} operations, expected 133`);
 }
 
 const schemaNames = new Set(Object.keys(document.components?.schemas ?? {}));

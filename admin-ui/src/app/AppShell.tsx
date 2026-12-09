@@ -159,6 +159,13 @@ function UserMenu() {
         <Menu.Label className="menu-label">Signed in</Menu.Label>
         <Menu.Item
           className="menu-item"
+          leftSection={<IconUserCircle size={15} />}
+          onClick={() => navigate("/settings/profile")}
+        >
+          My profile
+        </Menu.Item>
+        <Menu.Item
+          className="menu-item"
           leftSection={<IconExternalLink size={15} />}
           component="a"
           href={authUi.account}

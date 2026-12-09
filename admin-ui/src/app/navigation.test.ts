@@ -48,6 +48,8 @@ describe("navigation", () => {
     expect(activeLeaf("/integrations/credentials/abc")?.label).toBe(
       "Automation Credentials",
     );
+    expect(activeLeaf("/reports/now-playing")?.label).toBe("Now Playing");
+    expect(activeLeaf("/settings/profile")?.label).toBe("My profile");
   });
 
   it("does not treat a prefix fragment as a route match", () => {

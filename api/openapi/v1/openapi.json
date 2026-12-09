@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.4.9",
+    "version": "1.5.0",
     "summary": "Versioned native client API",
     "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
@@ -9664,6 +9664,709 @@
             "format": "int64"
           }
         }
+      },
+      "NowPlayingItem": {
+        "type": "object",
+        "required": [
+          "accountId",
+          "accountDisplayName",
+          "deviceId",
+          "protocol",
+          "trackId",
+          "trackTitle",
+          "startedAtMillis",
+          "lastSeenAtMillis",
+          "positionMillis",
+          "durationMillis",
+          "expectedEndAtMillis",
+          "state"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "accountDisplayName": {
+            "type": "string"
+          },
+          "deviceId": {
+            "type": "string"
+          },
+          "deviceLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": [
+              "native_api",
+              "opensubsonic",
+              "jellyfin"
+            ]
+          },
+          "trackId": {
+            "type": "string"
+          },
+          "trackTitle": {
+            "type": "string"
+          },
+          "artistName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastSeenAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "positionMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "durationMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expectedEndAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "paused"
+            ]
+          }
+        }
+      },
+      "NowPlayingList": {
+        "type": "object",
+        "required": [
+          "generatedAtMillis",
+          "graceMillis",
+          "items"
+        ],
+        "properties": {
+          "generatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "graceMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NowPlayingItem"
+            }
+          }
+        }
+      },
+      "ProfileAccount": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "status",
+          "createdAtMillis",
+          "capabilities",
+          "verifiedContacts",
+          "passkeys",
+          "activeSessions",
+          "avatarRevision",
+          "isSelf"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "disabled"
+            ]
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verifiedContacts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "passkeys": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "activeSessions": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "avatarRevision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "isSelf": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileCounts": {
+        "type": "object",
+        "required": [
+          "favoriteTracks",
+          "favoriteArtists",
+          "favoriteReleases",
+          "dislikedTracks",
+          "dislikedArtists",
+          "dislikedReleases",
+          "ratedTracks",
+          "ratedArtists",
+          "ratedReleases",
+          "pinnedTracks",
+          "pinnedArtists",
+          "pinnedReleases",
+          "qualifiedPlays",
+          "playedMillis",
+          "distinctTracks",
+          "distinctArtists",
+          "distinctReleases"
+        ],
+        "properties": {
+          "favoriteTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "favoriteArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "favoriteReleases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dislikedTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dislikedArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dislikedReleases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ratedTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ratedArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ratedReleases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pinnedTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pinnedArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pinnedReleases": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "qualifiedPlays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctReleases": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileTotals": {
+        "type": "object",
+        "required": [
+          "plays",
+          "playedMillis",
+          "distinctTracks",
+          "distinctArtists",
+          "distinctReleases"
+        ],
+        "properties": {
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctTracks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctArtists": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "distinctReleases": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileTrack": {
+        "type": "object",
+        "required": [
+          "trackId",
+          "title",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "trackId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileArtist": {
+        "type": "object",
+        "required": [
+          "artistId",
+          "name",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "artistId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileRelease": {
+        "type": "object",
+        "required": [
+          "releaseId",
+          "title",
+          "plays",
+          "playedMillis"
+        ],
+        "properties": {
+          "releaseId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "plays": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ProfileStats": {
+        "type": "object",
+        "required": [
+          "fromMillis",
+          "toMillis",
+          "timezone",
+          "totals",
+          "days",
+          "topTracks",
+          "topArtists",
+          "topReleases"
+        ],
+        "properties": {
+          "fromMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "toMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/ProfileTotals"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileDay"
+            }
+          },
+          "topTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileTrack"
+            }
+          },
+          "topArtists": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileArtist"
+            }
+          },
+          "topReleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileRelease"
+            }
+          }
+        }
+      },
+      "ProfileActivity": {
+        "type": "object",
+        "required": [
+          "id",
+          "trackId",
+          "title",
+          "occurredAtMillis",
+          "playedMillis",
+          "source"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "trackId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "occurredAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playedMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "ProfileSession": {
+        "type": "object",
+        "required": [
+          "id",
+          "familyId",
+          "method",
+          "issuedAtMillis",
+          "rotateAtMillis",
+          "absoluteExpiryMillis",
+          "accessValid",
+          "current"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "familyId": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "issuedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "rotateAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "absoluteExpiryMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "accessValid": {
+            "type": "boolean"
+          },
+          "current": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileCredential": {
+        "type": "object",
+        "required": [
+          "id",
+          "protocol",
+          "label",
+          "createdAtMillis",
+          "lastUsedAtMillis",
+          "revoked"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedAtMillis": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "revoked": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ProfileNowPlaying": {
+        "type": "object",
+        "required": [
+          "deviceId",
+          "deviceLabel",
+          "clientName",
+          "protocol",
+          "trackId",
+          "trackTitle",
+          "artistName",
+          "releaseTitle",
+          "positionMillis",
+          "durationMillis",
+          "lastSeenAtMillis",
+          "expectedEndAtMillis",
+          "state"
+        ],
+        "properties": {
+          "deviceId": {
+            "type": "string"
+          },
+          "deviceLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "clientName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "trackId": {
+            "type": "string"
+          },
+          "trackTitle": {
+            "type": "string"
+          },
+          "artistName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "positionMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "durationMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastSeenAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "expectedEndAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "playing",
+              "paused"
+            ]
+          }
+        }
+      },
+      "ProfileDevices": {
+        "type": "object",
+        "required": [
+          "sessions",
+          "compatibilityCredentials"
+        ],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileSession"
+            }
+          },
+          "compatibilityCredentials": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileCredential"
+            }
+          }
+        }
+      },
+      "Profile": {
+        "type": "object",
+        "required": [
+          "generatedAtMillis",
+          "account",
+          "counts",
+          "stats",
+          "recentActivity",
+          "devices",
+          "nowPlaying"
+        ],
+        "properties": {
+          "generatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "account": {
+            "$ref": "#/components/schemas/ProfileAccount"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ProfileCounts"
+          },
+          "stats": {
+            "$ref": "#/components/schemas/ProfileStats"
+          },
+          "recentActivity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileActivity"
+            }
+          },
+          "devices": {
+            "$ref": "#/components/schemas/ProfileDevices"
+          },
+          "nowPlaying": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileNowPlaying"
+            }
+          }
+        }
       }
     }
   },
@@ -10803,6 +11506,78 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "operationId": "getProfile",
+        "summary": "Current account profile",
+        "description": "Self-service profile for the authenticated account: lifecycle metadata, all-time listener counts, last-30-day statistics, recent qualified plays, active sessions, compatibility credentials and likely-playing sessions. This is an interactive account surface; an automation credential is not permitted because the response includes device inventory. Contact addresses, token digests and credential secrets are never returned.",
+        "tags": [
+          "auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "timezone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "IANA timezone for statistics day buckets; defaults to UTC."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid timezone",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/plays": {
@@ -17874,6 +18649,96 @@
         }
       }
     },
+    "/api/v1/admin/accounts/{account_id}/profile": {
+      "get": {
+        "operationId": "adminGetAccountProfile",
+        "summary": "Administrator account profile",
+        "description": "Platform-administrator view of one account's profile, requiring the admin_accounts capability. Returns the same aggregate as the self profile; isSelf is true only when the target is the caller. Contact addresses, token digests and credential secrets are never returned.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "timezone",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "IANA timezone for statistics day buckets; defaults to UTC."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Account profile",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/accounts/{account_id}/status": {
       "put": {
         "operationId": "setAdminAccountStatus",
@@ -21431,6 +22296,79 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/now-playing": {
+      "get": {
+        "operationId": "adminNowPlaying",
+        "summary": "List likely-playing Tracks across accounts and devices",
+        "description": "Instance-wide operational view inferred from scrobble start/stop notifications and verified Track duration. A row is returned while the remaining duration plus a two-minute grace window has not elapsed. This is not a play fact: listening_event remains authoritative and this route never records a play. Requires the admin_reports capability.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Now Playing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NowPlayingList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 200
+            }
+          }
+        ]
       }
     },
     "/api/v1/notifications": {
@@ -28591,11 +29529,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.4.4",
+    "contractVersion": "1.5.0",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.4.3",
-    "previousArtifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
-    "note": "Candidate: membership slot variant conflict review (ADR-0052). No contract-surface change over 1.4.2; not published and not production-qualified."
+    "previousArtifactVersion": "1.4.9",
+    "previousArtifactSha256": "0e2c04704d2bb8182cb144141b2fa9b12b1b2c59944314914d2ec88dabfa07ba",
+    "note": "Candidate 1.5.0 adds Now Playing presence, the administrative Now Playing view and self-or-admin account profiles; not published and not production-qualified."
   }
 }

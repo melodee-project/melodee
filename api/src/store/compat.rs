@@ -200,6 +200,23 @@ pub async fn revoke(
     Ok(())
 }
 
+/// Human-readable label of a compatibility credential.
+///
+/// The label is the operator's description of the device ("Android phone",
+/// "Living-room client") and is safe to show back to that account and to an
+/// administrator. The secret digest is never read.
+pub async fn credential_label(
+    pool: &PgPool,
+    credential: PublicId<kind::Operation>,
+) -> Result<Option<String>, StoreError> {
+    let label: Option<(String,)> =
+        sqlx::query_as("SELECT label FROM compatibility_credential WHERE public_id = $1")
+            .bind(credential.as_uuid())
+            .fetch_optional(pool)
+            .await?;
+    Ok(label.map(|(label,)| label))
+}
+
 /// Authenticated compatibility identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompatIdentity {

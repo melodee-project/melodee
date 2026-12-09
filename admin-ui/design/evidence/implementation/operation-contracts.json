@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.4.9",
-    "artifactSha256": "d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499",
+    "contractVersion": "1.5.0",
+    "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -13269,6 +13269,78 @@
       ]
     },
     {
+      "id": "now-playing",
+      "title": "Now Playing",
+      "route": "/reports/now-playing",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "adminNowPlaying",
+          "method": "GET",
+          "path": "/api/v1/admin/now-playing",
+          "tags": [
+            "admin"
+          ],
+          "summary": "List likely-playing Tracks across accounts and devices",
+          "capability": "admin_catalog",
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "NowPlayingList",
+                  "type": "object",
+                  "properties": {
+                    "generatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "graceMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "NowPlayingItem"
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAtMillis",
+                    "graceMillis",
+                    "items"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
+    },
+    {
       "id": "report-snapshots",
       "title": "Reports · Snapshots",
       "route": "/reports/snapshots",
@@ -14385,6 +14457,623 @@
                   },
                   "required": [
                     "revoked"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        }
+      ]
+    },
+    {
+      "id": "account-profile",
+      "title": "User profile",
+      "route": "/access/accounts/:accountId/profile",
+      "scope": "Core",
+      "state": "ready",
+      "ops": [
+        {
+          "operationId": "adminGetAccountProfile",
+          "method": "GET",
+          "path": "/api/v1/admin/accounts/{account_id}/profile",
+          "tags": [
+            "admin"
+          ],
+          "summary": "Administrator account profile",
+          "capability": "admin_accounts",
+          "automationScope": "operations.read",
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "account_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "timezone",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "Profile",
+                  "type": "object",
+                  "properties": {
+                    "generatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "account": {
+                      "$ref": "ProfileAccount",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "disabled"
+                          ]
+                        },
+                        "createdAtMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "verifiedContacts": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "passkeys": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "activeSessions": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "avatarRevision": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "isSelf": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "displayName",
+                        "status",
+                        "createdAtMillis",
+                        "capabilities",
+                        "verifiedContacts",
+                        "passkeys",
+                        "activeSessions",
+                        "avatarRevision",
+                        "isSelf"
+                      ]
+                    },
+                    "counts": {
+                      "$ref": "ProfileCounts",
+                      "type": "object",
+                      "properties": {
+                        "favoriteTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "favoriteArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "favoriteReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "dislikedTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "dislikedArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "dislikedReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ratedTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ratedArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ratedReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "pinnedTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "pinnedArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "pinnedReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "qualifiedPlays": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "playedMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "distinctTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "distinctArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "distinctReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "favoriteTracks",
+                        "favoriteArtists",
+                        "favoriteReleases",
+                        "dislikedTracks",
+                        "dislikedArtists",
+                        "dislikedReleases",
+                        "ratedTracks",
+                        "ratedArtists",
+                        "ratedReleases",
+                        "pinnedTracks",
+                        "pinnedArtists",
+                        "pinnedReleases",
+                        "qualifiedPlays",
+                        "playedMillis",
+                        "distinctTracks",
+                        "distinctArtists",
+                        "distinctReleases"
+                      ]
+                    },
+                    "stats": {
+                      "$ref": "ProfileStats",
+                      "type": "object",
+                      "properties": {
+                        "fromMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "toMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "totals": {
+                          "$ref": "ProfileTotals"
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileDay"
+                          }
+                        },
+                        "topTracks": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileTrack"
+                          }
+                        },
+                        "topArtists": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileArtist"
+                          }
+                        },
+                        "topReleases": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileRelease"
+                          }
+                        }
+                      },
+                      "required": [
+                        "fromMillis",
+                        "toMillis",
+                        "timezone",
+                        "totals",
+                        "days",
+                        "topTracks",
+                        "topArtists",
+                        "topReleases"
+                      ]
+                    },
+                    "recentActivity": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ProfileActivity"
+                      }
+                    },
+                    "devices": {
+                      "$ref": "ProfileDevices",
+                      "type": "object",
+                      "properties": {
+                        "sessions": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileSession"
+                          }
+                        },
+                        "compatibilityCredentials": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileCredential"
+                          }
+                        }
+                      },
+                      "required": [
+                        "sessions",
+                        "compatibilityCredentials"
+                      ]
+                    },
+                    "nowPlaying": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ProfileNowPlaying"
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAtMillis",
+                    "account",
+                    "counts",
+                    "stats",
+                    "recentActivity",
+                    "devices",
+                    "nowPlaying"
+                  ]
+                }
+              }
+            }
+          ],
+          "documentedSuccessBody": true
+        },
+        {
+          "operationId": "getProfile",
+          "method": "GET",
+          "path": "/api/v1/profile",
+          "tags": [
+            "auth"
+          ],
+          "summary": "Current account profile",
+          "capability": null,
+          "automationScope": null,
+          "security": [
+            {
+              "bearerAuth": []
+            },
+            {
+              "cookieAuth": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "timezone",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "requestBody": null,
+          "responses": [
+            {
+              "code": "200",
+              "content": {
+                "application/json": {
+                  "$ref": "Profile",
+                  "type": "object",
+                  "properties": {
+                    "generatedAtMillis": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "account": {
+                      "$ref": "ProfileAccount",
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "displayName": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "active",
+                            "disabled"
+                          ]
+                        },
+                        "createdAtMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "capabilities": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "verifiedContacts": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "passkeys": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "activeSessions": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "avatarRevision": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "isSelf": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "displayName",
+                        "status",
+                        "createdAtMillis",
+                        "capabilities",
+                        "verifiedContacts",
+                        "passkeys",
+                        "activeSessions",
+                        "avatarRevision",
+                        "isSelf"
+                      ]
+                    },
+                    "counts": {
+                      "$ref": "ProfileCounts",
+                      "type": "object",
+                      "properties": {
+                        "favoriteTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "favoriteArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "favoriteReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "dislikedTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "dislikedArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "dislikedReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ratedTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ratedArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "ratedReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "pinnedTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "pinnedArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "pinnedReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "qualifiedPlays": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "playedMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "distinctTracks": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "distinctArtists": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "distinctReleases": {
+                          "type": "integer",
+                          "format": "int64"
+                        }
+                      },
+                      "required": [
+                        "favoriteTracks",
+                        "favoriteArtists",
+                        "favoriteReleases",
+                        "dislikedTracks",
+                        "dislikedArtists",
+                        "dislikedReleases",
+                        "ratedTracks",
+                        "ratedArtists",
+                        "ratedReleases",
+                        "pinnedTracks",
+                        "pinnedArtists",
+                        "pinnedReleases",
+                        "qualifiedPlays",
+                        "playedMillis",
+                        "distinctTracks",
+                        "distinctArtists",
+                        "distinctReleases"
+                      ]
+                    },
+                    "stats": {
+                      "$ref": "ProfileStats",
+                      "type": "object",
+                      "properties": {
+                        "fromMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "toMillis": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "totals": {
+                          "$ref": "ProfileTotals"
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileDay"
+                          }
+                        },
+                        "topTracks": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileTrack"
+                          }
+                        },
+                        "topArtists": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileArtist"
+                          }
+                        },
+                        "topReleases": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileRelease"
+                          }
+                        }
+                      },
+                      "required": [
+                        "fromMillis",
+                        "toMillis",
+                        "timezone",
+                        "totals",
+                        "days",
+                        "topTracks",
+                        "topArtists",
+                        "topReleases"
+                      ]
+                    },
+                    "recentActivity": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ProfileActivity"
+                      }
+                    },
+                    "devices": {
+                      "$ref": "ProfileDevices",
+                      "type": "object",
+                      "properties": {
+                        "sessions": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileSession"
+                          }
+                        },
+                        "compatibilityCredentials": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "ProfileCredential"
+                          }
+                        }
+                      },
+                      "required": [
+                        "sessions",
+                        "compatibilityCredentials"
+                      ]
+                    },
+                    "nowPlaying": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ProfileNowPlaying"
+                      }
+                    }
+                  },
+                  "required": [
+                    "generatedAtMillis",
+                    "account",
+                    "counts",
+                    "stats",
+                    "recentActivity",
+                    "devices",
+                    "nowPlaying"
                   ]
                 }
               }
@@ -22326,5 +23015,5 @@
       ]
     }
   ],
-  "referencedOperationCount": 130
+  "referencedOperationCount": 133
 }

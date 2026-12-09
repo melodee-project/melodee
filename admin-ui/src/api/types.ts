@@ -58,6 +58,23 @@ export type ReportQuality = Schemas["ReportQuality"];
 export type ReportIngestion = Schemas["ReportIngestion"];
 export type ReportSnapshotMeta = Schemas["ReportSnapshotMeta"];
 export type SnapshotCreated = Schemas["SnapshotCreated"];
+export type NowPlayingItem = Schemas["NowPlayingItem"];
+export type NowPlayingList = Schemas["NowPlayingList"];
+
+export type Profile = Schemas["Profile"];
+export type ProfileAccount = Schemas["ProfileAccount"];
+export type ProfileCounts = Schemas["ProfileCounts"];
+export type ProfileStats = Schemas["ProfileStats"];
+export type ProfileTotals = Schemas["ProfileTotals"];
+export type ProfileDay = Schemas["ProfileDay"];
+export type ProfileTrack = Schemas["ProfileTrack"];
+export type ProfileArtist = Schemas["ProfileArtist"];
+export type ProfileRelease = Schemas["ProfileRelease"];
+export type ProfileActivity = Schemas["ProfileActivity"];
+export type ProfileSession = Schemas["ProfileSession"];
+export type ProfileCredential = Schemas["ProfileCredential"];
+export type ProfileNowPlaying = Schemas["ProfileNowPlaying"];
+export type ProfileDevices = Schemas["ProfileDevices"];
 export type SnapshotKind = "catalog" | "storage" | "quality" | "jobs" | "providers";
 
 export type AdminAccount = Schemas["AdminAccount"];

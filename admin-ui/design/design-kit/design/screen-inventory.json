@@ -753,6 +753,22 @@
     "html": "preview/report-jobs.html"
   },
   {
+    "id": "now-playing",
+    "title": "Now Playing",
+    "group": "Reports",
+    "subtitle": "Tracks likely playing across every account and device, inferred from scrobble presence.",
+    "ops": [
+      "adminNowPlaying"
+    ],
+    "route": "/reports/now-playing",
+    "scope": "Core",
+    "note": "Inference only: a session is shown while the remaining verified duration plus a two-minute grace window has not elapsed. Do not synthesize plays or omit the explanatory note.",
+    "state": "ready",
+    "light": "mockups/light/now-playing.png",
+    "dark": "mockups/dark/now-playing.png",
+    "html": "preview/now-playing.html"
+  },
+  {
     "id": "report-snapshots",
     "title": "Reports \u00b7 Snapshots",
     "group": "Reports",
@@ -827,6 +843,23 @@
     "light": "mockups/light/account-detail.png",
     "dark": "mockups/dark/account-detail.png",
     "html": "preview/account-detail.html"
+  },
+  {
+    "id": "account-profile",
+    "title": "User profile",
+    "group": "Users",
+    "subtitle": "Account details, listening counts, activity, statistics and devices.",
+    "ops": [
+      "adminGetAccountProfile",
+      "getProfile"
+    ],
+    "route": "/access/accounts/:accountId/profile",
+    "scope": "Core",
+    "note": "Visible only to platform administrators holding admin_accounts and, through the self route, to the account owner. Counts are all-time qualified facts; the statistics panel is a bounded 30-day window. No contact addresses, credential secrets or fabricated metrics.",
+    "state": "ready",
+    "light": "mockups/light/account-profile.png",
+    "dark": "mockups/dark/account-profile.png",
+    "html": "preview/account-profile.html"
   },
   {
     "id": "account-action",

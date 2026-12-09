@@ -28,6 +28,7 @@ use sqlx::{PgPool, Row};
 use crate::http::AppState;
 use crate::store::StoreError;
 use crate::store::compat::{self, CompatIdentity};
+use crate::store::now_playing::{self, NewPresence};
 use crate::store::playlists::{self, ConcertInfo, NewPlaylist, PlaylistKind, Visibility};
 use crate::store::reporting::{self, NewListeningEvent};
 
@@ -1092,9 +1093,6 @@ async fn dispatch(
             let submission = params
                 .get("submission")
                 .is_none_or(|value| value != "false");
-            if !submission {
-                return Ok(success(empty, format));
-            }
             let time = params
                 .get("time")
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1107,6 +1105,34 @@ async fn dispatch(
             let Some((id,)) = id else {
                 return Err(Fault::not_found("song"));
             };
+            let track_id = TrackId::new(id).map_err(|_| Fault::not_found("song"))?;
+            let device_key = format!("subsonic:{}", identity.credential.to_hyphenated());
+            if !submission {
+                // A `submission=false` scrobble is the protocol's "now playing"
+                // notification. It is operational presence, never a play fact.
+                let device_label = compat::credential_label(pool, identity.credential)
+                    .await
+                    .map_err(Fault::from)?;
+                let started_at = time.min(now().as_millis());
+                now_playing::set(
+                    pool,
+                    &NewPresence {
+                        account,
+                        device_key: &device_key,
+                        device_label: device_label.as_deref(),
+                        client_name: params.get("c").map(String::as_str),
+                        protocol: "opensubsonic",
+                        track,
+                        position_ms: 0,
+                        started_at: Timestamp::from_millis(started_at),
+                        last_seen_at: now(),
+                        state: "playing",
+                    },
+                )
+                .await
+                .map_err(Fault::from)?;
+                return Ok(success(empty, format));
+            }
             let duration: Option<(Option<i64>,)> = sqlx::query_as(
                 "SELECT m.duration_ms FROM track t LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
                  WHERE t.id = $1",
@@ -1128,7 +1154,7 @@ async fn dispatch(
                 key,
                 listener_namespace: "account".to_owned(),
                 listener_id: account.to_string(),
-                track: TrackId::new(id).map_err(|_| Fault::not_found("song"))?,
+                track: track_id,
                 membership: None,
                 occurred_at,
                 played_ms,
@@ -1160,6 +1186,11 @@ async fn dispatch(
             )
             .await
             .map_err(Fault::from)?;
+            // The completed scrobble ends this device's now-playing presence even
+            // when central qualification did not count the play.
+            now_playing::clear(pool, account, &device_key)
+                .await
+                .map_err(Fault::from)?;
             return Ok(success(empty, format));
         }
         "getplaylists" => {
@@ -1453,7 +1484,42 @@ async fn dispatch(
             ));
         }
         "getnowplaying" => {
-            return Ok(success(json!({"nowPlaying": {"entry": []}}), format));
+            // The adapter returns only the authenticated caller's active
+            // account/device sessions. The administrative native surface is the
+            // instance-wide view; a listener never enumerates another account.
+            let now_ms = now().as_millis();
+            let items = now_playing::list(
+                pool,
+                Some(account),
+                i64::try_from(now_ms).unwrap_or(i64::MAX),
+                now_playing::LIKELY_PLAYING_GRACE_MS,
+                200,
+            )
+            .await
+            .map_err(Fault::from)?;
+            let ids: Vec<Uuid> = items.iter().map(|item| item.track.as_uuid()).collect();
+            let songs = songs_by_ids(pool, key, &ids).await?;
+            let username = PublicId::<kind::Account>::from_uuid(account).to_hyphenated();
+            let entries: Vec<Value> = items
+                .iter()
+                .zip(songs.iter())
+                .map(|(item, song)| {
+                    let mut value = song.clone();
+                    let started = u64::try_from(item.started_at_ms).unwrap_or(0);
+                    let minutes = now_ms.saturating_sub(started) / 60_000;
+                    value["username"] = json!(username.as_str());
+                    value["minutesAgo"] = json!(minutes);
+                    value["playerId"] = json!(item.device_key);
+                    value["playerName"] = json!(
+                        item.device_label
+                            .clone()
+                            .or_else(|| item.client_name.clone())
+                            .unwrap_or_else(|| item.protocol.clone())
+                    );
+                    value
+                })
+                .collect();
+            return Ok(success(json!({"nowPlaying": {"entry": entries}}), format));
         }
         other => {
             return Err(Fault::unsupported(format!(

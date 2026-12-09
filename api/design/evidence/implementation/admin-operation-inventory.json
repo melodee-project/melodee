@@ -1,16 +1,16 @@
 {
-  "contractVersion": "1.4.9",
-  "artifactSha256": "d4e0bfd046527e248cc8f2de4b746e082f7e180f9f5119d8ed93cff3d3f6f499",
-  "totalAdminOperations": 108,
+  "contractVersion": "1.5.0",
+  "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
+  "totalAdminOperations": 110,
   "byScope": {
     "catalog.admin.read": 18,
     "catalog.admin.write": 37,
-    "interactive-only": 24,
+    "interactive-only": 25,
     "operations.read": 7,
     "operations.write": 11,
     "providers.read": 1,
     "providers.write": 1,
-    "reporting.read": 9
+    "reporting.read": 10
   },
   "operations": [
     {
@@ -117,6 +117,16 @@
       "operationId": "grantAdminAccountCapability",
       "method": "PUT",
       "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetAccountProfile",
+      "method": "GET",
+      "path": "/api/v1/admin/accounts/{account_id}/profile",
       "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [
@@ -649,6 +659,16 @@
       "path": "/api/v1/admin/notifications/test",
       "scope": "operations.write",
       "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminNowPlaying",
+      "method": "GET",
+      "path": "/api/v1/admin/now-playing",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
       "tags": [
         "admin"
       ]

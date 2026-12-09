@@ -35,6 +35,7 @@ use sqlx::{PgPool, Row};
 use crate::artwork;
 use crate::http::AppState;
 use crate::store::compat::{self, CompatIdentity};
+use crate::store::now_playing::{self, NewPresence};
 use crate::store::playlists::{self, NewPlaylist, PlaylistKind, Visibility};
 use crate::store::reporting::{self, NewListeningEvent};
 
@@ -1072,12 +1073,32 @@ pub async fn set_like(
     }
 }
 
-/// `POST /Sessions/Playing` (start) and `/Sessions/Playing/Stopped`.
-pub async fn playback_progress(
+/// `POST /Sessions/Playing`.
+pub async fn playback_started(
     State(state): State<AppState>,
     Query(params): Query<HashMap<String, String>>,
     headers: HeaderMap,
     body: Option<Json<Value>>,
+) -> Response {
+    playback_progress(state, params, headers, body, false).await
+}
+
+/// `POST /Sessions/Playing/Stopped`.
+pub async fn playback_stopped(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: Option<Json<Value>>,
+) -> Response {
+    playback_progress(state, params, headers, body, true).await
+}
+
+async fn playback_progress(
+    state: AppState,
+    params: HashMap<String, String>,
+    headers: HeaderMap,
+    body: Option<Json<Value>>,
+    stopped: bool,
 ) -> Response {
     let Ok(api) = api(&state) else {
         return fail(
@@ -1104,9 +1125,6 @@ pub async fn playback_progress(
         .get("PositionTicks")
         .and_then(Value::as_i64)
         .unwrap_or(0);
-    if position_ticks <= 0 {
-        return StatusCode::NO_CONTENT.into_response();
-    }
     let id: Option<(i64,)> = sqlx::query_as("SELECT id FROM track WHERE public_id = $1")
         .bind(item_id)
         .fetch_optional(api.pool())
@@ -1131,6 +1149,55 @@ pub async fn playback_progress(
     else {
         return StatusCode::NO_CONTENT.into_response();
     };
+    let device_key = format!("jellyfin:{}", identity.credential.to_hyphenated());
+    if !stopped {
+        // A start/progress request is operational presence only. It must never
+        // create a play; only the stopped request records the listening event.
+        let position_ms = position_ticks.max(0) / 10_000;
+        let now_ms = now().as_millis();
+        let started_at = now_ms.saturating_sub(u64::try_from(position_ms).unwrap_or(0));
+        let device_label = compat::credential_label(api.pool(), identity.credential)
+            .await
+            .ok()
+            .flatten();
+        let client_name = body
+            .0
+            .get("Client")
+            .and_then(Value::as_str)
+            .or_else(|| body.0.get("DeviceName").and_then(Value::as_str))
+            .map(str::to_owned);
+        let paused = body
+            .0
+            .get("IsPaused")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        return match now_playing::set(
+            api.pool(),
+            &NewPresence {
+                account: identity.account,
+                device_key: &device_key,
+                device_label: device_label.as_deref(),
+                client_name: client_name.as_deref(),
+                protocol: "jellyfin",
+                track: PublicId::<kind::Track>::from_uuid(item_id),
+                position_ms,
+                started_at: Timestamp::from_millis(started_at),
+                last_seen_at: Timestamp::from_millis(now_ms),
+                state: if paused { "paused" } else { "playing" },
+            },
+        )
+        .await
+        {
+            Ok(()) => StatusCode::NO_CONTENT.into_response(),
+            Err(error) => fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()),
+        };
+    }
+    // A stopped request ends the device's presence even when the position does
+    // not qualify as a play.
+    let _ = now_playing::clear(api.pool(), identity.account, &device_key).await;
+    if position_ticks <= 0 {
+        return StatusCode::NO_CONTENT.into_response();
+    }
     let played_ms = u64::try_from(position_ticks / 10_000).unwrap_or(0);
     let occurred_at = now();
     let key = PlaybackEventKey::new(
