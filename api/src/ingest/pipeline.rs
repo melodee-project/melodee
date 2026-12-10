@@ -620,7 +620,15 @@ pub async fn ingest_release_fenced(
         let inspected = match stored.as_ref().filter(|facts| facts.is_trustworthy()) {
             Some(stored_facts) => {
                 match media::inspect_task_trusted(source_path.clone(), cancel.clone()).await {
-                    Ok(facts) if stored_facts.matches(&facts) => Ok(facts),
+                    // A recorded source-digest match proves these exact inbound
+                    // bytes were already verified and decoded; the published
+                    // asset's scalar facts are not comparable to the source
+                    // file's, so the probe-only facts are sufficient (ADR-0060).
+                    Ok(facts)
+                        if stored_facts.source_digest_match || stored_facts.matches(&facts) =>
+                    {
+                        Ok(facts)
+                    }
                     Ok(_) | Err(_) => {
                         media::inspect_task(source_path.clone(), cancel.clone()).await
                     }
@@ -753,6 +761,7 @@ pub async fn ingest_release_fenced(
             disc: track.disc,
             position: track.position,
             is_addition: track.is_addition,
+            append_as_addition: false,
             display_title: track.display_title.as_ref(),
             source_edition: track.source_edition.as_deref(),
         };
@@ -772,6 +781,15 @@ pub async fn ingest_release_fenced(
                     "track title has no usable search key".to_owned(),
                 ))
             })?;
+            // ADR-0061: a remaster/reissue-tagged title is the same canonical
+            // Track as its clean studio title. The database function is the
+            // single source of truth for the vocabulary.
+            let canonical_identity_key: String =
+                sqlx::query_scalar("SELECT melodee_canonical_track_key($1)")
+                    .bind(identity_key.as_str())
+                    .fetch_one(pool)
+                    .await
+                    .map_err(StoreError::Database)?;
             let mut sorted_primary: Vec<i64> =
                 primary_ids.iter().map(|artist| artist.raw()).collect();
             sorted_primary.sort_unstable();
@@ -779,7 +797,7 @@ pub async fn ingest_release_fenced(
             let compatible: Vec<&catalog::DigestOwner> = digest_owners
                 .iter()
                 .filter(|owner| {
-                    owner.title_key == identity_key.as_str()
+                    owner.canonical_title_key == canonical_identity_key
                         && owner.primary_artist_ids == sorted_primary
                 })
                 .collect();
@@ -822,31 +840,72 @@ pub async fn ingest_release_fenced(
                         let in_release =
                             ingest_store::release_track_ids(pool, release_ref.id).await?;
                         if in_release.contains(&owner.track.raw()) {
-                            quarantine_variant_source(volume, &track.source);
-                            close_variant_reviews(pool, volume, &track.source).await?;
-                            crate::store::operations::record_variant_resolution(
-                                pool,
-                                &variant_source_rel(volume, &track.source),
-                                &format!(
-                                    "whack: identical bytes to committed track {}",
-                                    owner.track.raw()
-                                ),
-                            )
-                            .await?;
-                            reports.push(TrackReport {
-                                position: track.position,
-                                title: track.title.clone(),
-                                action: TrackAction::Rejected,
-                                track: None,
-                                asset_id: None,
-                                digest: Some(source_digest.clone()),
-                                reason: None,
-                            });
-                            resolve_timer.finish(StageOutcome::Succeeded);
+                            // F-04: a failed move must not be reported as a
+                            // successful "whack". Leave the source in the
+                            // watched tree, keep the reviews open and surface a
+                            // review case instead of silently losing the file.
+                            match quarantine_variant_source(volume, &track.source) {
+                                Ok(moved) => {
+                                    close_variant_reviews(pool, volume, &track.source).await?;
+                                    let detail = if moved.is_some() {
+                                        format!(
+                                            "whack: quarantined identical bytes to committed track {}",
+                                            owner.track.raw()
+                                        )
+                                    } else {
+                                        format!(
+                                            "whack: identical bytes to committed track {} (source outside the watched tree; nothing to quarantine)",
+                                            owner.track.raw()
+                                        )
+                                    };
+                                    crate::store::operations::record_variant_resolution(
+                                        pool,
+                                        &variant_source_rel(volume, &track.source),
+                                        &detail,
+                                    )
+                                    .await?;
+                                    reports.push(TrackReport {
+                                        position: track.position,
+                                        title: track.title.clone(),
+                                        action: TrackAction::Rejected,
+                                        track: None,
+                                        asset_id: None,
+                                        digest: Some(source_digest.clone()),
+                                        reason: None,
+                                    });
+                                    resolve_timer.finish(StageOutcome::Succeeded);
+                                }
+                                Err(error) => {
+                                    tracing::warn!(
+                                        source = %track.source.display(),
+                                        error = %error,
+                                        "variant quarantine failed; the losing source stays in the inbound tree"
+                                    );
+                                    resolve_timer.finish(StageOutcome::Review);
+                                    let review = record_review(
+                                        pool,
+                                        input,
+                                        &track_public_id,
+                                        Some(&track.source),
+                                        "ingest.variant_quarantine_failed",
+                                        &[],
+                                    )
+                                    .await?;
+                                    reviews.push(review);
+                                    reports.push(TrackReport {
+                                        position: track.position,
+                                        title: track.title.clone(),
+                                        action: TrackAction::Review,
+                                        track: None,
+                                        asset_id: None,
+                                        digest: Some(source_digest.clone()),
+                                        reason: Some(ReasonCode::RequiredFieldMissing),
+                                    });
+                                }
+                            }
                             continue;
                         }
-                        let addition =
-                            variant_addition_membership(pool, release_ref.id, track.disc).await?;
+                        let addition = variant_addition_membership(release_ref.id, track.disc);
                         let (_, added) = ingest_store::ensure_membership(
                             pool,
                             &addition,
@@ -860,6 +919,13 @@ pub async fn ingest_release_fenced(
                         if added {
                             effects.memberships_added = effects.memberships_added.saturating_add(1);
                         }
+                        // F-02: the ADR-0056 merge reuses the existing canonical
+                        // Track and its verified asset. Auto-ingest consumes a
+                        // drop only when created + reused accounts for every
+                        // audio file, so this effect must be counted.
+                        crate::metrics::WORK.record_exact_reuse();
+                        effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                        effects.assets_reused = effects.assets_reused.saturating_add(1);
                         any_membership = true;
                         any_reuse = true;
                         close_variant_reviews(pool, volume, &track.source).await?;
@@ -885,6 +951,43 @@ pub async fn ingest_release_fenced(
                         resolve_timer.finish(StageOutcome::Succeeded);
                         continue;
                     }
+
+                    // ADR-0018-C08 exact-byte reuse: the verified bytes already
+                    // belong to this one compatible canonical Track and the slot
+                    // is free or already held by it. Reuse the existing asset
+                    // without re-decoding, re-publishing, re-assessing or
+                    // fingerprinting. Reporting Published here would both
+                    // misstate the action and waste the fast path.
+                    let (_, added) = ingest_store::ensure_membership(
+                        pool,
+                        &membership,
+                        owner.track,
+                        fence.map(|fence| {
+                            let (job, owner_epoch) = fence.attempt();
+                            crate::store::ingest::AttemptFence { job, owner_epoch }
+                        }),
+                    )
+                    .await?;
+                    if added {
+                        effects.memberships_added = effects.memberships_added.saturating_add(1);
+                    }
+                    crate::metrics::WORK.record_exact_reuse();
+                    effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                    effects.assets_reused = effects.assets_reused.saturating_add(1);
+                    any_membership = true;
+                    any_reuse = true;
+                    let owner_ref = ingest_store::track_ref(pool, owner.track).await?;
+                    reports.push(TrackReport {
+                        position: track.position,
+                        title: track.title.clone(),
+                        action: TrackAction::Reused,
+                        track: Some(owner_ref),
+                        asset_id: Some(owner.asset),
+                        digest: Some(source_digest.clone()),
+                        reason: None,
+                    });
+                    resolve_timer.finish(StageOutcome::Succeeded);
+                    continue;
                 }
 
                 [] => {
@@ -1038,16 +1141,82 @@ pub async fn ingest_release_fenced(
                 .map(|candidate| candidate.id)
                 .find(|id| release_ids.contains(&id.raw()));
             if let Some(incumbent) = incumbent {
-                let (inc_fmt, inc_bitrate, inc_rate) =
-                    ingest_store::track_asset_quality(pool, incumbent.raw())
-                        .await?
-                        .unwrap_or_else(|| (String::new(), 0, 0));
+                let incumbent_asset =
+                    ingest_store::track_asset_quality(pool, incumbent.raw()).await?;
                 let incoming = quality_of(&facts);
-                let incumbent_score = (
-                    quality_tier(&inc_fmt),
-                    u32::try_from(inc_bitrate.max(0)).unwrap_or(0),
-                    u32::try_from(inc_rate.max(0)).unwrap_or(0),
-                );
+                let incumbent_score = incumbent_asset
+                    .as_ref()
+                    .map_or((0, 0, 0), incumbent_quality);
+                let incumbent_ref = ingest_store::track_ref(pool, incumbent).await?;
+                // ADR-0059-C04: an active editorial asset lock suppresses every
+                // automatic preferred-audio change, even a better arrival.
+                if incoming > incumbent_score
+                    && crate::store::correction::track_asset_locked(pool, incumbent_ref.public_id)
+                        .await?
+                {
+                    match quarantine_variant_source(volume, &track.source) {
+                        Ok(moved) => {
+                            close_variant_reviews(pool, volume, &track.source).await?;
+                            let detail = if moved.is_some() {
+                                format!(
+                                    "whack: track {} asset is editorially locked; better incoming {:?} was not applied",
+                                    incumbent.raw(),
+                                    incoming
+                                )
+                            } else {
+                                format!(
+                                    "whack: track {} asset is editorially locked; better incoming {:?} was not applied (source outside the watched tree; nothing to quarantine)",
+                                    incumbent.raw(),
+                                    incoming
+                                )
+                            };
+                            crate::store::operations::record_variant_resolution(
+                                pool,
+                                &variant_source_rel(volume, &track.source),
+                                &detail,
+                            )
+                            .await?;
+                            reports.push(TrackReport {
+                                position: track.position,
+                                title: track.title.clone(),
+                                action: TrackAction::Rejected,
+                                track: Some(incumbent_ref),
+                                asset_id: None,
+                                digest: Some(source_digest.clone()),
+                                reason: None,
+                            });
+                            resolve_timer.finish(StageOutcome::Succeeded);
+                        }
+                        Err(error) => {
+                            tracing::warn!(
+                                source = %track.source.display(),
+                                error = %error,
+                                "variant quarantine failed; the losing source stays in the inbound tree"
+                            );
+                            resolve_timer.finish(StageOutcome::Review);
+                            let review = record_review(
+                                pool,
+                                input,
+                                &track_public_id,
+                                Some(&track.source),
+                                "ingest.variant_quarantine_failed",
+                                &[],
+                            )
+                            .await?;
+                            reviews.push(review);
+                            reports.push(TrackReport {
+                                position: track.position,
+                                title: track.title.clone(),
+                                action: TrackAction::Review,
+                                track: Some(incumbent_ref),
+                                asset_id: None,
+                                digest: Some(source_digest.clone()),
+                                reason: Some(ReasonCode::RequiredFieldMissing),
+                            });
+                        }
+                    }
+                    continue;
+                }
                 if incoming > incumbent_score {
                     // Replace: publish the better file and swap the preferred asset.
                     ensure_fence(fence).await?;
@@ -1086,8 +1255,66 @@ pub async fn ingest_release_fenced(
                         generation: 1,
                         owner_epoch: i64::try_from(owner_epoch).unwrap_or(i64::MAX),
                     };
-                    ingest_store::swap_preferred_asset(pool, incumbent.raw(), &asset, &location)
-                        .await?;
+                    let swap_fence = fence.map(|fence| {
+                        let (job, owner_epoch) = fence.attempt();
+                        ingest_store::AttemptFence { job, owner_epoch }
+                    });
+                    let (swapped_asset_id, created_asset) = ingest_store::swap_preferred_asset(
+                        pool,
+                        incumbent.raw(),
+                        &asset,
+                        &location,
+                        Some(source_digest.as_str()),
+                        swap_fence,
+                    )
+                    .await?;
+                    // F-03: the post-swap records must match a first
+                    // publication. Without them the new preferred asset has no
+                    // MQS assessment and no fingerprint evidence.
+                    let quality_policy = QualityPolicy::reference();
+                    let metadata_assessment =
+                        assess_metadata(&metadata_score_inputs(&metadata), &quality_policy);
+                    let audio_assessment =
+                        assess_audio(&quality_audio_facts(&step), &quality_policy);
+                    let combined = combined_display_score(
+                        &metadata_assessment,
+                        &audio_assessment,
+                        &quality_policy,
+                    );
+                    let attempt_fence = fence.map(|fence| {
+                        let (job, owner_epoch) = fence.attempt();
+                        crate::store::jobs::AttemptFence::new(job, owner_epoch)
+                    });
+                    let post_commit_owned = match crate::store::quality::record(
+                        pool,
+                        incumbent_ref.public_id,
+                        swapped_asset_id,
+                        &metadata_assessment,
+                        &audio_assessment,
+                        combined,
+                        &quality_policy,
+                        now,
+                        attempt_fence,
+                    )
+                    .await
+                    {
+                        Ok(_) => true,
+                        Err(StoreError::StaleAttempt) => false,
+                        Err(error) => return Err(IngestError::Store(error)),
+                    };
+                    if post_commit_owned {
+                        record_fingerprint_evidence(
+                            pool,
+                            volume,
+                            owner_epoch,
+                            swapped_asset_id,
+                            verified_source.path(),
+                            cancel.clone(),
+                            attempt_fence,
+                        )
+                        .await;
+                        mark(pool, input, Milestone::Published, now, fence).await?;
+                    }
                     close_variant_reviews(pool, volume, &track.source).await?;
                     crate::store::operations::record_variant_resolution(
                         pool,
@@ -1099,12 +1326,23 @@ pub async fn ingest_release_fenced(
                         ),
                     )
                     .await?;
+                    // F-02: the canonical Track and its asset are reused even
+                    // though a new published object was created.
+                    effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                    if created_asset {
+                        effects.assets_created = effects.assets_created.saturating_add(1);
+                    } else {
+                        effects.assets_reused = effects.assets_reused.saturating_add(1);
+                        any_reuse = true;
+                    }
+                    any_published = true;
+                    any_membership = true;
                     reports.push(TrackReport {
                         position: track.position,
                         title: track.title.clone(),
                         action: TrackAction::Published,
-                        track: None,
-                        asset_id: None,
+                        track: Some(incumbent_ref),
+                        asset_id: Some(swapped_asset_id),
                         digest: Some(source_digest.clone()),
                         reason: None,
                     });
@@ -1112,35 +1350,73 @@ pub async fn ingest_release_fenced(
                     continue;
                 }
                 // Incumbent wins: quarantine the weaker duplicate.
-                quarantine_variant_source(volume, &track.source);
-                close_variant_reviews(pool, volume, &track.source).await?;
-                crate::store::operations::record_variant_resolution(
-                    pool,
-                    &variant_source_rel(volume, &track.source),
-                    &format!(
-                        "whack: incumbent track {} quality >= incoming {:?}",
-                        incumbent.raw(),
-                        incoming
-                    ),
-                )
-                .await?;
-                reports.push(TrackReport {
-                    position: track.position,
-                    title: track.title.clone(),
-                    action: TrackAction::Rejected,
-                    track: None,
-                    asset_id: None,
-                    digest: Some(source_digest.clone()),
-                    reason: None,
-                });
-                resolve_timer.finish(StageOutcome::Succeeded);
+                match quarantine_variant_source(volume, &track.source) {
+                    Ok(moved) => {
+                        close_variant_reviews(pool, volume, &track.source).await?;
+                        let detail = if moved.is_some() {
+                            format!(
+                                "whack: quarantined weaker duplicate; incumbent track {} quality >= incoming {:?}",
+                                incumbent.raw(),
+                                incoming
+                            )
+                        } else {
+                            format!(
+                                "whack: incumbent track {} quality >= incoming {:?} (source outside the watched tree; nothing to quarantine)",
+                                incumbent.raw(),
+                                incoming
+                            )
+                        };
+                        crate::store::operations::record_variant_resolution(
+                            pool,
+                            &variant_source_rel(volume, &track.source),
+                            &detail,
+                        )
+                        .await?;
+                        reports.push(TrackReport {
+                            position: track.position,
+                            title: track.title.clone(),
+                            action: TrackAction::Rejected,
+                            track: None,
+                            asset_id: None,
+                            digest: Some(source_digest.clone()),
+                            reason: None,
+                        });
+                        resolve_timer.finish(StageOutcome::Succeeded);
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            source = %track.source.display(),
+                            error = %error,
+                            "variant quarantine failed; the losing source stays in the inbound tree"
+                        );
+                        resolve_timer.finish(StageOutcome::Review);
+                        let review = record_review(
+                            pool,
+                            input,
+                            &track_public_id,
+                            Some(&track.source),
+                            "ingest.variant_quarantine_failed",
+                            &[],
+                        )
+                        .await?;
+                        reviews.push(review);
+                        reports.push(TrackReport {
+                            position: track.position,
+                            title: track.title.clone(),
+                            action: TrackAction::Review,
+                            track: None,
+                            asset_id: None,
+                            digest: Some(source_digest.clone()),
+                            reason: Some(ReasonCode::RequiredFieldMissing),
+                        });
+                    }
+                }
                 continue;
             }
             if candidates.len() == 1 {
                 // Same song committed to another release: merge it into this
                 // release as an end addition, reusing the canonical Track.
-                let addition =
-                    variant_addition_membership(pool, release_ref.id, track.disc).await?;
+                let addition = variant_addition_membership(release_ref.id, track.disc);
                 let (_, added) = ingest_store::ensure_membership(
                     pool,
                     &addition,
@@ -1154,6 +1430,10 @@ pub async fn ingest_release_fenced(
                 if added {
                     effects.memberships_added = effects.memberships_added.saturating_add(1);
                 }
+                // F-02: merging reuses the canonical Track. Count it so the
+                // auto-ingest drop-completeness check can consume the source.
+                effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                any_reuse = true;
                 close_variant_reviews(pool, volume, &track.source).await?;
                 crate::store::operations::record_variant_resolution(
                     pool,
@@ -1179,8 +1459,214 @@ pub async fn ingest_release_fenced(
             }
             // Genuinely new song: append at the end of the release as an
             // addition and publish below.
-            let addition = variant_addition_membership(pool, release_ref.id, track.disc).await?;
+            let addition = variant_addition_membership(release_ref.id, track.disc);
             membership = addition;
+        }
+
+        // ADR-0059: a higher-quality arrival for an existing Track at its own
+        // slot must upgrade the preferred asset, not silently keep the incumbent
+        // through `adopt_if_unset`. Equal or lower quality reuses the incumbent
+        // and publishes nothing. This block only sees non-identical bytes: the
+        // exact-byte fast path above already returned.
+        if let TrackTarget::Existing(existing) = &target
+            && (slot_occupant.is_none() || slot_occupant == Some(*existing))
+        {
+            let incumbent_asset = ingest_store::track_asset_quality(pool, existing.raw()).await?;
+            let incoming = quality_of(&facts);
+            let incumbent_score = incumbent_asset
+                .as_ref()
+                .map_or((0, 0, 0), incumbent_quality);
+            let existing_ref = ingest_store::track_ref(pool, *existing).await?;
+            // ADR-0059-C04: an active editorial asset lock suppresses the
+            // automatic upgrade. The incumbent is kept and the attempt is
+            // audited instead of silently ignored.
+            let locked =
+                crate::store::correction::track_asset_locked(pool, existing_ref.public_id).await?;
+            let attempt_fence = fence.map(|fence| {
+                let (job, owner_epoch) = fence.attempt();
+                crate::store::jobs::AttemptFence::new(job, owner_epoch)
+            });
+            if locked && incoming > incumbent_score {
+                crate::store::operations::record_variant_resolution(
+                    pool,
+                    &existing_ref.public_id.as_uuid().to_string(),
+                    &format!(
+                        "upgrade skipped: active asset lock; incoming {incoming:?} > incumbent {incumbent_score:?}"
+                    ),
+                )
+                .await?;
+            }
+            if incoming > incumbent_score && !locked {
+                ensure_fence(fence).await?;
+                let step = media::prepare_and_publish_task_verified(
+                    volume.clone(),
+                    owner_epoch,
+                    source_path.clone(),
+                    facts.clone(),
+                    source_digest.clone(),
+                    workspace.path().to_path_buf(),
+                )
+                .await?;
+                let asset = AssetFacts {
+                    digest_algorithm: "sha256",
+                    content_digest: &step.digest,
+                    byte_size: i64::try_from(step.published.byte_size).unwrap_or(i64::MAX),
+                    media_format: format_of(&step.published_facts).as_str(),
+                    sample_rate_hz: step
+                        .published_facts
+                        .sample_rate_hz
+                        .and_then(|value| i32::try_from(value).ok()),
+                    channel_count: step.published_facts.channel_count.map(i16::from),
+                    duration_ms: Some(
+                        i64::try_from(step.published_facts.duration_ms).unwrap_or(i64::MAX),
+                    ),
+                    bitrate_kbps: step
+                        .published_facts
+                        .bitrate_kbps
+                        .and_then(|value| i16::try_from(value).ok()),
+                    source_lineage: Some(quality_lineage(&step).as_str()),
+                };
+                let location = LocationInput {
+                    volume_id,
+                    relative_path: &step.published.relative_path,
+                    byte_size: i64::try_from(step.published.byte_size).unwrap_or(i64::MAX),
+                    generation: 1,
+                    owner_epoch: i64::try_from(owner_epoch).unwrap_or(i64::MAX),
+                };
+                let swap_fence = fence.map(|fence| {
+                    let (job, owner_epoch) = fence.attempt();
+                    ingest_store::AttemptFence { job, owner_epoch }
+                });
+                let (swapped_asset_id, created_asset) = ingest_store::swap_preferred_asset(
+                    pool,
+                    existing.raw(),
+                    &asset,
+                    &location,
+                    Some(source_digest.as_str()),
+                    swap_fence,
+                )
+                .await?;
+                let quality_policy = QualityPolicy::reference();
+                let metadata_assessment =
+                    assess_metadata(&metadata_score_inputs(&metadata), &quality_policy);
+                let audio_assessment = assess_audio(&quality_audio_facts(&step), &quality_policy);
+                let combined = combined_display_score(
+                    &metadata_assessment,
+                    &audio_assessment,
+                    &quality_policy,
+                );
+                let post_commit_owned = match crate::store::quality::record(
+                    pool,
+                    existing_ref.public_id,
+                    swapped_asset_id,
+                    &metadata_assessment,
+                    &audio_assessment,
+                    combined,
+                    &quality_policy,
+                    now,
+                    attempt_fence,
+                )
+                .await
+                {
+                    Ok(_) => true,
+                    Err(StoreError::StaleAttempt) => false,
+                    Err(error) => return Err(IngestError::Store(error)),
+                };
+                if post_commit_owned {
+                    record_fingerprint_evidence(
+                        pool,
+                        volume,
+                        owner_epoch,
+                        swapped_asset_id,
+                        verified_source.path(),
+                        cancel.clone(),
+                        attempt_fence,
+                    )
+                    .await;
+                    mark(pool, input, Milestone::Published, now, fence).await?;
+                }
+                let (_, added) = ingest_store::ensure_membership(
+                    pool,
+                    &membership,
+                    *existing,
+                    fence.map(|fence| {
+                        let (job, owner_epoch) = fence.attempt();
+                        crate::store::ingest::AttemptFence { job, owner_epoch }
+                    }),
+                )
+                .await?;
+                if added {
+                    effects.memberships_added = effects.memberships_added.saturating_add(1);
+                }
+                let old_asset = incumbent_asset.as_ref().map_or_else(
+                    || "none".to_owned(),
+                    |quality| quality.asset_id.raw().to_string(),
+                );
+                crate::store::operations::record_audio_upgrade(
+                    pool,
+                    &existing_ref.public_id.as_uuid().to_string(),
+                    &format!(
+                        "same-slot upgrade: track {} audio {:?} -> {:?}; asset {} -> {}",
+                        existing_ref.id.raw(),
+                        incumbent_score,
+                        incoming,
+                        old_asset,
+                        swapped_asset_id.raw()
+                    ),
+                )
+                .await?;
+                effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+                if created_asset {
+                    effects.assets_created = effects.assets_created.saturating_add(1);
+                } else {
+                    effects.assets_reused = effects.assets_reused.saturating_add(1);
+                    any_reuse = true;
+                }
+                any_published = true;
+                any_membership = true;
+                reports.push(TrackReport {
+                    position: track.position,
+                    title: track.title.clone(),
+                    action: TrackAction::Published,
+                    track: Some(existing_ref),
+                    asset_id: Some(swapped_asset_id),
+                    digest: Some(source_digest.clone()),
+                    reason: None,
+                });
+                resolve_timer.finish(StageOutcome::Succeeded);
+                continue;
+            }
+
+            // Equal or lower quality: keep the incumbent and do not publish a
+            // redundant object. Ensure the membership only when the slot is free.
+            let (_, added) = ingest_store::ensure_membership(
+                pool,
+                &membership,
+                *existing,
+                fence.map(|fence| {
+                    let (job, owner_epoch) = fence.attempt();
+                    crate::store::ingest::AttemptFence { job, owner_epoch }
+                }),
+            )
+            .await?;
+            if added {
+                effects.memberships_added = effects.memberships_added.saturating_add(1);
+            }
+            effects.tracks_reused = effects.tracks_reused.saturating_add(1);
+            effects.assets_reused = effects.assets_reused.saturating_add(1);
+            any_membership = true;
+            any_reuse = true;
+            reports.push(TrackReport {
+                position: track.position,
+                title: track.title.clone(),
+                action: TrackAction::Reused,
+                track: Some(existing_ref),
+                asset_id: incumbent_asset.as_ref().map(|quality| quality.asset_id),
+                digest: Some(source_digest.clone()),
+                reason: None,
+            });
+            resolve_timer.finish(StageOutcome::Succeeded);
+            continue;
         }
 
         resolve_timer.finish(StageOutcome::Succeeded);
@@ -1232,6 +1718,7 @@ pub async fn ingest_release_fenced(
                 asset,
                 location,
                 membership,
+                source_digest: Some(source_digest.as_str()),
                 adopt_if_unset: true,
                 attempt: fence.map(|fence| {
                     let (job, owner_epoch) = fence.attempt();
@@ -1855,6 +2342,15 @@ fn quality_audio_facts(step: &MediaStep) -> AudioFacts {
     }
 }
 
+/// Target profile of the storage policy: a non-MP3 source is normalized to
+/// MP3 320 kbps CBR at 48 kHz (ADR-0056 as-built D17). Every lossless arrival
+/// is compared at this canonical post-normalization ceiling, so two lossless
+/// rips of the same recording tie instead of the raw FLAC bitrate/sample rate
+/// always beating the already-normalized incumbent and looping the ingest
+/// (F-01). The incumbent wins a tie (ADR-0056 stability rule).
+const LOSSLESS_TARGET_BITRATE_KBPS: u32 = 320;
+const LOSSLESS_TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
+
 /// ADR-0056: lossless > lossy > unknown tier for audio quality comparison.
 fn quality_tier(token: &str) -> u8 {
     match token {
@@ -1865,12 +2361,47 @@ fn quality_tier(token: &str) -> u8 {
     }
 }
 
-/// ADR-0056: comparable quality score for an incoming probe.
+/// Collapse a lossless tier to the canonical post-normalization profile.
+///
+/// A stored lossless source is published as MP3 320 kbps / 48 kHz, so its raw
+/// source bitrate and sample rate are no longer comparable with an incoming
+/// FLAC's. Comparing at the canonical profile makes lossless-vs-lossless a tie
+/// and keeps the incumbent, which is the ADR-0056 stability rule.
+fn canonical_quality(tier: u8, bitrate_kbps: u32, sample_rate_hz: u32) -> (u8, u32, u32) {
+    if tier == 2 {
+        (
+            2,
+            LOSSLESS_TARGET_BITRATE_KBPS,
+            LOSSLESS_TARGET_SAMPLE_RATE_HZ,
+        )
+    } else {
+        (tier, bitrate_kbps, sample_rate_hz)
+    }
+}
+
+/// ADR-0056/ADR-0059: comparable quality score for an incoming probe.
 fn quality_of(facts: &MediaFacts) -> (u8, u32, u32) {
-    (
+    canonical_quality(
         quality_tier(&facts.codec),
         u32::from(facts.bitrate_kbps.unwrap_or(0)),
         facts.sample_rate_hz.unwrap_or(0),
+    )
+}
+
+/// ADR-0056/ADR-0059: comparable quality score for an incumbent preferred asset.
+///
+/// `source_lineage = verified_lossless` is authoritative over the stored
+/// `media_format` because a normalized lossless source is published as `mp3`.
+fn incumbent_quality(asset: &ingest_store::TrackAssetQuality) -> (u8, u32, u32) {
+    let tier = if asset.source_lineage.as_deref() == Some("verified_lossless") {
+        2
+    } else {
+        quality_tier(&asset.media_format)
+    };
+    canonical_quality(
+        tier,
+        u32::try_from(asset.bitrate_kbps.max(0)).unwrap_or(0),
+        u32::try_from(asset.sample_rate_hz.max(0)).unwrap_or(0),
     )
 }
 
@@ -1889,18 +2420,51 @@ fn variant_source_rel(volume: &Volume, source: &std::path::Path) -> String {
 
 /// ADR-0056: move a losing source file out of the watched tree into a
 /// sibling quarantine directory so later scans never rediscover it.
-fn quarantine_variant_source(volume: &Volume, source: &std::path::Path) {
-    let Ok(inbound) = crate::job_handlers::resolve_inbound_root(volume.root()) else {
-        return;
+///
+/// F-04: errors are returned, never swallowed. A caller must not audit a
+/// "whack" or close the variant reviews unless the source actually left the
+/// already-verified library. The only fallback is a copy-then-remove for a
+/// cross-device rename; if the remove fails the copy is rolled back so the
+/// operator sees the file in exactly one place.
+fn quarantine_variant_source(
+    volume: &Volume,
+    source: &std::path::Path,
+) -> Result<Option<PathBuf>, std::io::Error> {
+    let inbound = match crate::job_handlers::resolve_inbound_root(volume.root()) {
+        Ok(inbound) => inbound,
+        // No mounted inbound tree means the source cannot be in the watched
+        // `incoming/` tree, so there is nothing to move and no false claim of
+        // quarantine is being made.
+        Err("job.source.missing") => return Ok(None),
+        Err(reason) => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("inbound root unavailable: {reason}"),
+            ));
+        }
     };
     let Ok(rel) = source.strip_prefix(&inbound) else {
-        return;
+        // The caller may ingest a source outside the watched tree (for example
+        // a direct pipeline call); that file cannot be rediscovered by the
+        // watcher, so no quarantine move is required.
+        return Ok(None);
     };
     let dest = inbound.join(".quarantine-variant-conflicts").join(rel);
     if let Some(parent) = dest.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent)?;
     }
-    let _ = std::fs::rename(source, dest);
+    match std::fs::rename(source, &dest) {
+        Ok(()) => Ok(Some(dest)),
+        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+            std::fs::copy(source, &dest)?;
+            if let Err(remove_error) = std::fs::remove_file(source) {
+                let _ = std::fs::remove_file(&dest);
+                return Err(remove_error);
+            }
+            Ok(Some(dest))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// ADR-0056: close open variant reviews for the resolved source.
@@ -1923,27 +2487,24 @@ async fn close_variant_reviews(
 }
 
 /// ADR-0056: membership for an end-of-release addition.
-async fn variant_addition_membership(
-    pool: &PgPool,
+///
+/// The position is deliberately left unset (`append_as_addition`): the store
+/// computes `MAX(position) + 1` inside the write transaction under the
+/// release-addition advisory lock, so concurrent appends cannot race the
+/// membership position unique constraint (F-05).
+fn variant_addition_membership(
     release_id: ReleaseId,
     disc: DiscNumber,
-) -> Result<MembershipInput<'static>, IngestError> {
-    let position = ingest_store::next_addition_position(
-        pool,
-        release_id,
-        i16::try_from(disc.get()).unwrap_or(1),
-    )
-    .await?;
-    Ok(MembershipInput {
+) -> MembershipInput<'static> {
+    MembershipInput {
         release_id,
         disc,
-        position: TrackNumber::new(position).map_err(|_| {
-            IngestError::Store(StoreError::InvalidInput("position out of range".to_owned()))
-        })?,
+        position: TrackNumber::new(1).expect("1 is a valid placeholder position"),
         is_addition: true,
+        append_as_addition: true,
         display_title: None,
         source_edition: None,
-    })
+    }
 }
 
 fn format_of(facts: &MediaFacts) -> MediaFormat {
@@ -1954,5 +2515,81 @@ fn format_of(facts: &MediaFacts) -> MediaFormat {
         "opus" => MediaFormat::Opus,
         "pcm_s16le" | "pcm_s24le" | "pcm_s32le" => MediaFormat::Wav,
         _ => MediaFormat::Mp3,
+    }
+}
+
+#[cfg(test)]
+mod quality_comparison_tests {
+    use super::{incumbent_quality, quality_of};
+    use crate::media::MediaFacts;
+    use crate::store::ingest::TrackAssetQuality;
+
+    fn incoming(codec: &str, bitrate_kbps: Option<u16>, sample_rate_hz: Option<u32>) -> MediaFacts {
+        MediaFacts {
+            container: codec.to_owned(),
+            codec: codec.to_owned(),
+            duration_ms: 1_000,
+            bitrate_kbps,
+            sample_rate_hz,
+            channel_count: Some(2),
+            byte_size: 1_024,
+            decode_verified: true,
+            genre: None,
+        }
+    }
+
+    fn incumbent(
+        media_format: &str,
+        source_lineage: Option<&str>,
+        bitrate_kbps: i32,
+        sample_rate_hz: i32,
+    ) -> TrackAssetQuality {
+        TrackAssetQuality {
+            asset_id: melodee_domain::ids::MediaAssetId::new(1).expect("asset id"),
+            media_format: media_format.to_owned(),
+            source_lineage: source_lineage.map(ToOwned::to_owned),
+            bitrate_kbps,
+            sample_rate_hz,
+        }
+    }
+
+    #[test]
+    fn incoming_flac_ties_normalized_lossless_incumbent() {
+        // A stored FLAC was published as MP3 320/48k; the incoming raw FLAC
+        // reports 950 kbps at 44.1 kHz. Both must compare at the canonical
+        // post-normalization profile so the incumbent wins on a tie.
+        let incoming = quality_of(&incoming("flac", Some(950), Some(44_100)));
+        let incumbent =
+            incumbent_quality(&incumbent("mp3", Some("verified_lossless"), 320, 48_000));
+        assert_eq!(incoming, incumbent);
+        assert_eq!(incoming, (2, 320, 48_000));
+    }
+
+    #[test]
+    fn incoming_lossless_format_without_lineage_is_still_lossless() {
+        let score = incumbent_quality(&incumbent("flac", None, 900, 44_100));
+        assert_eq!(score, (2, 320, 48_000));
+    }
+
+    #[test]
+    fn incoming_flac_beats_lossy_mp3() {
+        let incoming = quality_of(&incoming("flac", Some(950), Some(44_100)));
+        let incumbent = incumbent_quality(&incumbent("mp3", Some("verified_encoded"), 320, 48_000));
+        assert!(incoming > incumbent);
+        assert_eq!(incumbent, (1, 320, 48_000));
+    }
+
+    #[test]
+    fn higher_bitrate_mp3_wins() {
+        let incoming = quality_of(&incoming("mp3", Some(320), Some(48_000)));
+        let incumbent = incumbent_quality(&incumbent("mp3", Some("verified_encoded"), 128, 44_100));
+        assert!(incoming > incumbent);
+    }
+
+    #[test]
+    fn lower_bitrate_mp3_loses() {
+        let incoming = quality_of(&incoming("mp3", Some(128), Some(44_100)));
+        let incumbent = incumbent_quality(&incumbent("mp3", Some("verified_encoded"), 320, 48_000));
+        assert!(incoming < incumbent);
     }
 }

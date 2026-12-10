@@ -170,6 +170,7 @@ fn year(year: u16) -> ReleaseYear {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scenario
 async fn migrations_apply_and_seed_matches_domain_constants() {
     let db = TestDb::create().await;
     let applied: Vec<(i64, String, String)> = sqlx::query_as(
@@ -180,9 +181,13 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        85,
-        "eighty-five embedded forward migrations expected (through 0092 release edition folding)"
+        89,
+        "eighty-nine embedded forward migrations expected (through 0096 extended release edition folding)"
     );
+    assert_eq!(applied[85].1, "quality_score_lineage");
+    assert_eq!(applied[86].1, "media_asset_source_digest");
+    assert_eq!(applied[87].1, "track_edition_folding");
+    assert_eq!(applied[88].1, "extended_release_edition_folding");
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
     assert_eq!(applied[2].1, "storage_publication");
@@ -478,6 +483,7 @@ async fn release_has_exactly_one_main_artist() {
 /// ADR-0058: edition-suffix variants fold into the canonical release;
 /// performance markers and year/kind/artist differences never fold.
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scenario
 async fn release_edition_variants_fold_into_the_canonical_release() {
     let db = TestDb::create().await;
     let artist = create_artist(&db.pool, "Fold Test Artist").await;
@@ -533,18 +539,35 @@ async fn release_edition_variants_fold_into_the_canonical_release() {
     .expect("audit count");
     assert_eq!(audits, 4, "one audit entry per fold");
 
-    // A different original year never folds an edition variant (ADR-0058-C01).
-    // (An exact-title reissue still resolves to the canonical release; that is
-    // the pre-existing reissue contract, not folding.)
-    let other_year =
+    // ADR-0062-D2(b): a decorated variant with a later reissue year folds
+    // onto the older original.
+    let later_year =
         catalog::resolve_or_create_release(&db.pool, &input("The Stranger (RL)", 1978))
             .await
-            .expect("year-guarded resolution");
-    let catalog::ReleaseResolution::Resolved(other_ref) = other_year else {
+            .expect("later-year resolution");
+    let catalog::ReleaseResolution::Resolved(later_ref) = later_year else {
         panic!("expected a decisive resolution")
     };
-    assert!(other_ref.created, "a different year is a different release");
-    assert_ne!(other_ref.id, canonical_ref.id);
+    assert!(
+        !later_ref.created,
+        "a decorated later-year reissue folds onto the original"
+    );
+    assert_eq!(later_ref.id, canonical_ref.id);
+
+    // A decorated variant with an earlier year is not a reissue of the original
+    // and must not fold backward.
+    let earlier_year =
+        catalog::resolve_or_create_release(&db.pool, &input("The Stranger [Deluxe Edition]", 1970))
+            .await
+            .expect("earlier-year resolution");
+    let catalog::ReleaseResolution::Resolved(earlier_ref) = earlier_year else {
+        panic!("expected a decisive resolution")
+    };
+    assert!(
+        earlier_ref.created,
+        "an earlier-year decorated release does not fold backward"
+    );
+    assert_ne!(earlier_ref.id, canonical_ref.id);
 
     // Performance markers are not stripped: a live album stays distinct.
     let studio = catalog::resolve_or_create_release(&db.pool, &input("Ummagumma", 1969))
@@ -592,20 +615,139 @@ async fn release_edition_variants_fold_into_the_canonical_release() {
 #[tokio::test]
 async fn asset_quality_score_orders_by_tier_then_bitrate_then_rate() {
     let db = TestDb::create().await;
-    let row: (Option<i64>, i64, i64, i64, i64) = sqlx::query_as(
+    let row: (i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
         "SELECT melodee_asset_quality_score('mp3', NULL, NULL),
                 melodee_asset_quality_score('flac', 1000, 96000),
                 melodee_asset_quality_score('mp3', 320, 44100),
                 melodee_asset_quality_score('flac', 0, 44100),
-                melodee_asset_quality_score('mp3', 128, 44100)",
+                melodee_asset_quality_score('mp3', 128, 44100),
+                melodee_asset_quality_score('mp3', 320, 48000, 'verified_lossless'),
+                melodee_asset_quality_score('mp3', 320, 48000, 'verified_encoded')",
     )
     .fetch_one(&db.pool)
     .await
     .expect("quality scores");
-    assert_eq!(row.0, None, "a strict score never guesses missing metadata");
+    assert_eq!(
+        row.0, 1_000_000_000_000,
+        "unknown bitrate/rate keeps the media format's lossy tier, matching the Rust tuple"
+    );
     assert!(row.1 > row.2, "lossless beats lossy regardless of bitrate");
     assert!(row.3 > row.2, "the tier dominates the bitrate");
     assert!(row.2 > row.4, "within a tier the bitrate decides");
+    assert_eq!(
+        row.5, row.1,
+        "a normalized lossless MP3 scores at the canonical copy profile"
+    );
+    assert!(
+        row.5 > row.6,
+        "verified_lossless lineage beats a lossy encoding of the same stored profile"
+    );
+    db.cleanup().await;
+}
+
+/// ADR-0062: the release canonical key folds parenthesized, bracketed and
+/// dash-separated edition decoration and preserves performance markers.
+#[tokio::test]
+async fn release_canonical_key_folds_brackets_and_dashes_and_preserves_performance_markers() {
+    let db = TestDb::create().await;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT input, melodee_canonical_release_key(input) FROM (VALUES \
+           ('the stranger [deluxe edition]'), \
+           ('the stranger - 2013 remaster'), \
+           ('the stranger - deluxe edition'), \
+           ('the stranger (30th anniversary edition)'), \
+           ('the stranger (1968)'), \
+           ('the stranger (3984-15611-0)'), \
+           ('the stranger (live)'), \
+           ('the stranger [live]'), \
+           ('the stranger - live'), \
+           ('the stranger (live remaster)'), \
+           ('the stranger [acoustic]') \
+         ) AS t(input)",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("canonical release keys");
+    let folded: Vec<&str> = rows.iter().map(|(_, key)| key.as_str()).collect();
+    assert_eq!(
+        &folded[0..6],
+        &[
+            "the stranger",
+            "the stranger",
+            "the stranger",
+            "the stranger",
+            "the stranger",
+            "the stranger"
+        ]
+    );
+    assert_eq!(folded[6], "the stranger (live)");
+    assert_eq!(folded[7], "the stranger [live]");
+    assert_eq!(folded[8], "the stranger - live");
+    assert_eq!(folded[9], "the stranger (live remaster)");
+    assert_eq!(folded[10], "the stranger [acoustic]");
+
+    let generated: String = sqlx::query_scalar(
+        "INSERT INTO release \
+         (public_id, title, title_key, release_kind, classification, main_artist_id, \
+          original_year, year_precision) \
+         VALUES (gen_random_uuid(), 'The Stranger [Deluxe Edition]', \
+                 'the stranger [deluxe edition]', 'real', 'studio', \
+                 (SELECT id FROM artist WHERE system_key = 'various_artists'), 1977, 'year') \
+         RETURNING canonical_title_key",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("generated canonical release key");
+    assert_eq!(generated, "the stranger");
+
+    db.cleanup().await;
+}
+
+/// ADR-0061: the Track canonical key folds edition decoration and preserves
+/// performance, arrangement and numbered-part markers.
+#[tokio::test]
+async fn track_canonical_key_folds_editions_and_preserves_performance_markers() {
+    let db = TestDb::create().await;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT input, melodee_canonical_track_key(input) FROM (VALUES \
+           ('vienna (2008 remaster)'), \
+           ('vienna - remastered'), \
+           ('vienna [2013 remastered]'), \
+           ('vienna (bonus track)'), \
+           ('vienna (live)'), \
+           ('vienna (acoustic)'), \
+           ('vienna (demo)'), \
+           ('vienna (remix)'), \
+           ('vienna (instrumental)'), \
+           ('vienna (radio edit)'), \
+           ('shine on you crazy diamond (part 1)'), \
+           ('shine on you crazy diamond (part 2)') \
+         ) AS t(input)",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("canonical track keys");
+    let folded: Vec<&str> = rows.iter().map(|(_, key)| key.as_str()).collect();
+    assert_eq!(&folded[0..4], &["vienna", "vienna", "vienna", "vienna"]);
+    assert_eq!(folded[4], "vienna (live)");
+    assert_eq!(folded[5], "vienna (acoustic)");
+    assert_eq!(folded[6], "vienna (demo)");
+    assert_eq!(folded[7], "vienna (remix)");
+    assert_eq!(folded[8], "vienna (instrumental)");
+    assert_eq!(folded[9], "vienna (radio edit)");
+    assert_eq!(folded[10], "shine on you crazy diamond (part 1)");
+    assert_eq!(folded[11], "shine on you crazy diamond (part 2)");
+
+    let generated: String = sqlx::query_scalar(
+        "INSERT INTO track (public_id, title, title_key) \
+         VALUES (gen_random_uuid(), 'Vienna (2008 Remaster)', 'vienna (2008 remaster)') \
+         RETURNING canonical_title_key",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("generated canonical key");
+    assert_eq!(generated, "vienna");
+
     db.cleanup().await;
 }
 

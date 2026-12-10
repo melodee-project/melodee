@@ -9,6 +9,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+
+- Ingestion duplication detection no longer loops on lossless re-imports: quality
+  comparison is lineage-aware and compares normalized lossless audio at the
+  storage-policy target profile (ADR-0056, migration 0093).
+- ADR-0056 `merge`/`replace` outcomes now account for reused Tracks, so
+  auto-ingest consumes a completed drop instead of leaving it in `incoming/`.
+  Preferred-audio swaps are fenced and record MQS and fingerprint evidence;
+  quarantine failures are surfaced instead of being reported as successful; and
+  concurrent end-of-release additions serialize on the membership position.
+- Exact-byte re-imports reuse the existing asset and report `TrackAction::Reused`
+  without republishing or re-running fingerprint capture.
+
+### Added
+
+- ADR-0059: a same-slot higher-quality re-ingest upgrades `preferred_asset_id`
+  through the fenced, audited ADR-0056 quality path. Ties and lower-quality
+  arrivals keep the incumbent, and an active editorial asset lock suppresses
+  automatic upgrades.
+- ADR-0060: verified pre-normalization source digests are recorded against the
+  committed asset (migration 0094), so identical non-MP3 re-imports skip decode
+  and FFmpeg normalization while still requiring semantic identity.
+- ADR-0061: Track identity folds conservative remaster/reissue/bonus suffixes in
+  `(...)`, `[...]` and `- ...` forms (migration 0095) while keeping live,
+  acoustic, remix, demo, instrumental, edit and numbered-part variants distinct.
+- ADR-0062: release identity folds bracketed and dash-separated edition
+  suffixes (migration 0096); a decorated later-year reissue folds forward onto
+  the original; and a decorated first-ingested release stores the clean studio
+  display title with an audit record.
+
+### Changed
+
+- ADR-0059 amends ADR-0018 and ADR-0056, and ADR-0062 amends ADR-0058; ADR-0060
+  and ADR-0061 refine the existing ingestion and identity records. All four were
+  accepted by the owner on 2026-12-09. No `/api/v1` wire change.
+
+When the product version is bumped, move these entries under a new
+`## [<version>] - <date>` heading in the same change.
+
 ## [1.5.2] - 2026-12-10
 
 ### Fixed
@@ -168,12 +209,6 @@ Candidate product version, not published or production-qualified. API contract
   version gates and the contract-drift panel report an old `1.3.0` contract.
 - Kept the root contract/version/changelog declarations aligned with the
   authoritative artifact and component release metadata.
-
-## [Unreleased]
-
-No unreleased product changes are pending. Add new entries here; when the product
-version is bumped, move them under a new `## [<version>] - <date>` heading in the
-same change.
 
 ## Development history before 1.4.0
 

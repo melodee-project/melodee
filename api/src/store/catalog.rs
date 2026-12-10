@@ -847,17 +847,19 @@ pub async fn resolve_or_create_release(
             let incoming_year = i16::try_from(input.year.year()).map_err(|_| {
                 StoreError::InvalidInput("release year out of storage range".to_owned())
             })?;
-            // ADR-0058: edition fold. No exact title match; look for a
-            // canonical release with the same identity scope, original year
-            // and edition-stripped title key. The year guard is binding: a
-            // genuinely different edition released in another year is never
-            // folded.
+            // ADR-0058/ADR-0062: edition fold. No exact title match; look for
+            // a canonical release with the same identity scope and
+            // edition-stripped title key. Same-year editions always fold. A
+            // decorated arrival with a later reissue year folds onto the older
+            // original (D2b); an undecorated arrival never folds across years.
             let fold_rows: Vec<(i64, Uuid, String, i16)> = sqlx::query_as(
                 "SELECT id, public_id, title, original_year FROM release \
                  WHERE canonical_title_key = melodee_canonical_release_key($1) \
                    AND main_artist_id = $2 AND release_kind = $3 \
-                   AND original_year = $4 \
                    AND retired_at IS NULL \
+                   AND (original_year = $4 \
+                        OR ($4 > original_year \
+                            AND melodee_canonical_release_key($1) <> $1)) \
                  ORDER BY id LIMIT 2",
             )
             .bind(key.as_str())
@@ -917,6 +919,26 @@ pub async fn resolve_or_create_release(
                     "the main Artist of a Release must not be retired".to_owned(),
                 ));
             }
+            // ADR-0062-D3: a brand-new Release whose observed title carries a
+            // strippable edition suffix is stored under the clean studio title
+            // immediately, so the surviving title does not depend on ingest
+            // order. The raw observed title is preserved in the audit row.
+            let canonical_display: String =
+                sqlx::query_scalar("SELECT melodee_canonical_release_key($1)")
+                    .bind(display.as_str())
+                    .fetch_one(&mut *transaction)
+                    .await?;
+            let (stored_title, stored_key) =
+                if !canonical_display.is_empty() && canonical_display != display.as_str() {
+                    let clean_key = search_key(&canonical_display).ok_or_else(|| {
+                        StoreError::InvalidInput(
+                            "canonical release title has no usable search key".to_owned(),
+                        )
+                    })?;
+                    (canonical_display, clean_key)
+                } else {
+                    (display.as_str().to_owned(), key.clone())
+                };
             let public_id = PublicId::<kind::Release>::generate();
             let (id,): (i64,) = sqlx::query_as(
                 "INSERT INTO release \
@@ -925,8 +947,8 @@ pub async fn resolve_or_create_release(
                  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id",
             )
             .bind(public_id.as_uuid())
-            .bind(display.as_str())
-            .bind(key.as_str())
+            .bind(stored_title.as_str())
+            .bind(stored_key.as_str())
             .bind(input.kind.as_str())
             .bind(input.classification.as_str())
             .bind(input.main_artist_id.raw())
@@ -936,12 +958,26 @@ pub async fn resolve_or_create_release(
             .bind(input.year.day().map(i16::from))
             .fetch_one(&mut *transaction)
             .await?;
+            if stored_title != display.as_str() {
+                sqlx::query(
+                    "INSERT INTO operations_audit (actor, action, target, detail) \
+                     VALUES ('system', 'release.title_normalized', $1, $2)",
+                )
+                .bind(public_id.to_string())
+                .bind(format!(
+                    "creation normalized observed title {:?} to studio title {:?}",
+                    display.as_str(),
+                    stored_title
+                ))
+                .execute(&mut *transaction)
+                .await?;
+            }
             transaction.commit().await?;
             Ok(ReleaseResolution::Resolved(ReleaseRef {
                 id: ReleaseId::new(id)
                     .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
                 public_id,
-                title: display.as_str().to_owned(),
+                title: stored_title,
                 original_year: incoming_year,
                 created: true,
             }))
@@ -1040,32 +1076,48 @@ pub async fn track_candidates(
         .collect();
     artist_ids.sort_unstable();
     artist_ids.dedup();
-    let rows: Vec<(i64, Uuid, String)> = sqlx::query_as(
-        "SELECT t.id, t.public_id, t.title FROM track t \
-         WHERE t.title_key = $1 AND t.retired_at IS NULL \
-           AND ( \
-             SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
-                             ARRAY[]::bigint[]) \
-             FROM track_artist_credit c \
-             WHERE c.track_id = t.id AND c.role = 'primary_artist' \
-           ) = $2::bigint[] \
-         ORDER BY t.id LIMIT $3",
+    // ADR-0061: match the raw key or the conservative edition-folded key. An
+    // exact raw-key match is preferred when it is unambiguous, so a canonical
+    // Track created before the fold vocabulary existed never loses to a
+    // decorated duplicate.
+    let rows: Vec<(i64, Uuid, String, bool)> = sqlx::query_as(
+        "SELECT t.id, t.public_id, t.title, (t.title_key = $1) AS exact            FROM track t \
+          WHERE (t.title_key = $1 \
+                 OR t.canonical_title_key = melodee_canonical_track_key($1)) \
+            AND t.retired_at IS NULL \
+            AND ( \
+              SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
+                              ARRAY[]::bigint[]) \
+              FROM track_artist_credit c \
+              WHERE c.track_id = t.id AND c.role = 'primary_artist' \
+            ) = $2::bigint[] \
+          ORDER BY (t.title_key = $1) DESC, t.id \
+          LIMIT $3",
     )
     .bind(key.as_str())
     .bind(&artist_ids)
     .bind(i64::try_from(MAX_TRACK_CANDIDATES + 1).unwrap_or(11))
     .fetch_all(pool)
     .await?;
-    rows.into_iter()
-        .map(|(id, public_id, title)| {
-            Ok(TrackRef {
-                id: TrackId::new(id)
-                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-                public_id: PublicId::from_uuid(public_id),
-                title,
-            })
-        })
-        .collect()
+    let mut exact = Vec::new();
+    let mut folded = Vec::new();
+    for (id, public_id, title, is_exact) in rows {
+        let reference = TrackRef {
+            id: TrackId::new(id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            public_id: PublicId::from_uuid(public_id),
+            title,
+        };
+        if is_exact {
+            exact.push(reference);
+        } else {
+            folded.push(reference);
+        }
+    }
+    if exact.is_empty() {
+        Ok(folded)
+    } else {
+        Ok(exact)
+    }
 }
 
 /// One Track-scoped asset registered for these exact bytes.
@@ -1077,6 +1129,8 @@ pub struct DigestOwner {
     pub track: TrackId,
     /// Normalized title key of the owning Track.
     pub title_key: String,
+    /// ADR-0061: edition-folded canonical title key of the owning Track.
+    pub canonical_title_key: String,
     /// Exact primary-Artist set of the owning Track.
     pub primary_artist_ids: Vec<i64>,
 }
@@ -1095,15 +1149,19 @@ pub async fn digest_owners(
     digest_algorithm: &str,
     content_digest: &str,
 ) -> Result<Vec<DigestOwner>, StoreError> {
-    let rows: Vec<(i64, i64, String, Vec<i64>)> = sqlx::query_as(
-        "SELECT a.id, a.track_id, t.title_key, \
+    let rows: Vec<(i64, i64, String, String, Vec<i64>)> = sqlx::query_as(
+        "SELECT a.id, a.track_id, t.title_key, t.canonical_title_key, \
                 COALESCE(( \
                   SELECT array_agg(DISTINCT c.artist_id ORDER BY c.artist_id) \
                   FROM track_artist_credit c \
                   WHERE c.track_id = t.id AND c.role = 'primary_artist' \
                 ), ARRAY[]::bigint[]) \
            FROM media_asset a JOIN track t ON t.id = a.track_id \
-          WHERE a.digest_algorithm = $1 AND a.content_digest = $2 \
+          WHERE a.digest_algorithm = $1 \
+            AND (a.content_digest = $2 OR EXISTS ( \
+                  SELECT 1 FROM media_asset_source_digest d \
+                  WHERE d.media_asset_id = a.id AND d.digest_algorithm = $1 \
+                    AND d.source_digest = $2)) \
             AND t.retired_at IS NULL \
           ORDER BY a.id",
     )
@@ -1112,16 +1170,19 @@ pub async fn digest_owners(
     .fetch_all(pool)
     .await?;
     rows.into_iter()
-        .map(|(asset, track, title_key, primary_artist_ids)| {
-            Ok(DigestOwner {
-                asset: MediaAssetId::new(asset)
-                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-                track: TrackId::new(track)
-                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
-                title_key,
-                primary_artist_ids,
-            })
-        })
+        .map(
+            |(asset, track, title_key, canonical_title_key, primary_artist_ids)| {
+                Ok(DigestOwner {
+                    asset: MediaAssetId::new(asset)
+                        .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                    track: TrackId::new(track)
+                        .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                    title_key,
+                    canonical_title_key,
+                    primary_artist_ids,
+                })
+            },
+        )
         .collect()
 }
 
@@ -1175,6 +1236,11 @@ pub struct StoredAssetFacts {
     pub bitrate_kbps: Option<i16>,
     /// Source lineage evidence.
     pub source_lineage: Option<String>,
+    /// Whether the lookup matched a recorded pre-normalization source digest
+    /// rather than the published `content_digest` (ADR-0060). A source-digest
+    /// match means these exact inbound bytes were already verified, so the
+    /// pipeline may trust probe-only facts without a second full decode.
+    pub source_digest_match: bool,
 }
 
 impl StoredAssetFacts {
@@ -1219,10 +1285,22 @@ pub async fn asset_facts_by_digest(
         Option<i64>,
         Option<i16>,
         Option<String>,
+        bool,
     )> = sqlx::query_as(
-        "SELECT byte_size, media_format, sample_rate_hz, channel_count, duration_ms, \
-                    bitrate_kbps::smallint, source_lineage \
-             FROM media_asset WHERE digest_algorithm = $1 AND content_digest = $2",
+        "SELECT a.byte_size, a.media_format, a.sample_rate_hz, a.channel_count, a.duration_ms, \
+                a.bitrate_kbps::smallint, a.source_lineage, \
+                EXISTS ( \
+                  SELECT 1 FROM media_asset_source_digest d \
+                  WHERE d.media_asset_id = a.id AND d.digest_algorithm = $1 \
+                    AND d.source_digest = $2) \
+           FROM media_asset a \
+          WHERE a.digest_algorithm = $1 \
+            AND (a.content_digest = $2 OR EXISTS ( \
+                  SELECT 1 FROM media_asset_source_digest d \
+                  WHERE d.media_asset_id = a.id AND d.digest_algorithm = $1 \
+                    AND d.source_digest = $2)) \
+          ORDER BY (a.content_digest = $2) DESC, a.id \
+          LIMIT 1",
     )
     .bind(digest_algorithm)
     .bind(content_digest)
@@ -1237,6 +1315,7 @@ pub async fn asset_facts_by_digest(
             duration_ms,
             bitrate_kbps,
             source_lineage,
+            source_digest_match,
         )| {
             StoredAssetFacts {
                 byte_size,
@@ -1246,6 +1325,7 @@ pub async fn asset_facts_by_digest(
                 duration_ms,
                 bitrate_kbps,
                 source_lineage,
+                source_digest_match,
             }
         },
     ))
@@ -1264,6 +1344,7 @@ mod stored_facts_tests {
             duration_ms: Some(1_000),
             bitrate_kbps: Some(320),
             source_lineage: Some("verified_encoded".to_owned()),
+            source_digest_match: false,
         }
     }
 

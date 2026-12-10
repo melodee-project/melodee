@@ -1154,6 +1154,18 @@ pub async fn record_variant_resolution(
     audit(pool, "system", "ingest.variant_resolved", target, detail).await
 }
 
+/// ADR-0059: audit an automatic same-slot preferred-audio upgrade.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn record_audio_upgrade(
+    pool: &PgPool,
+    target: &str,
+    detail: &str,
+) -> Result<(), StoreError> {
+    audit(pool, "system", "ingest.audio_upgraded", target, detail).await
+}
+
 async fn audit(
     pool: &PgPool,
     actor: &str,

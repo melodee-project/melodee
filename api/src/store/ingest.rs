@@ -30,6 +30,13 @@ use super::{StoreError, constraints, is_constraint};
 /// Advisory-lock class for Track title/performance-Artist resolution.
 pub const TRACK_RESOLUTION_LOCK_CLASS: i32 = 1_000_003;
 
+/// Advisory-lock class for computing the next end-of-release addition position.
+///
+/// The position is `MAX(position) + 1`; two workers appending to the same
+/// `(release, disc)` must serialize around that read so the unique membership
+/// constraint cannot turn a benign append into `MembershipPositionTaken`.
+pub const RELEASE_ADDITION_LOCK_CLASS: i32 = 1_000_004;
+
 /// One resolved Artist credit to persist with a new Track.
 #[derive(Debug, Clone)]
 pub struct NewTrackCredit<'a> {
@@ -114,10 +121,14 @@ pub struct MembershipInput<'a> {
     pub release_id: ReleaseId,
     /// Disc context.
     pub disc: DiscNumber,
-    /// Position within the disc.
+    /// Position within the disc. Ignored when `append_as_addition` is set.
     pub position: TrackNumber,
     /// Whether this is an accepted addition beyond the original sequence.
     pub is_addition: bool,
+    /// Compute the position as `MAX(position) + 1` inside the write transaction
+    /// under the release-addition advisory lock. Used for end-of-release
+    /// additions whose slot is not known before publication (F-05).
+    pub append_as_addition: bool,
     /// Justified contextual title override.
     pub display_title: Option<&'a DisplayText>,
     /// Compact source-edition provenance.
@@ -145,6 +156,10 @@ pub struct CommitTrackInput<'a> {
     pub location: LocationInput<'a>,
     /// Release membership.
     pub membership: MembershipInput<'a>,
+    /// Verified pre-normalization source digest, when it differs from the
+    /// published `content_digest` (ADR-0060). Recorded as derived lookup
+    /// evidence in the same transaction.
+    pub source_digest: Option<&'a str>,
     /// Whether a Track without a preferred asset may adopt this one. An incumbent
     /// preferred asset is never replaced here (automatic upgrades are disabled).
     pub adopt_if_unset: bool,
@@ -170,6 +185,40 @@ pub struct CommittedTrack {
     pub created_asset: bool,
     /// Whether a new membership occurrence was added.
     pub membership_added: bool,
+}
+
+/// Resolve the membership `(disc, position)` inside the caller's transaction.
+///
+/// An end-of-release addition (`append_as_addition`) computes `MAX(position) + 1`
+/// while holding the per-`(release, disc)` advisory lock, so concurrent appends
+/// serialize and cannot race the unique membership constraint (F-05).
+async fn resolve_membership_slot(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    membership: &MembershipInput<'_>,
+) -> Result<(i16, i16), StoreError> {
+    let disc = i16::try_from(membership.disc.get())
+        .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?;
+    let position = if membership.append_as_addition {
+        sqlx::query("SELECT pg_advisory_xact_lock($1::int, hashtext($2)::int)")
+            .bind(RELEASE_ADDITION_LOCK_CLASS)
+            .bind(format!("{}:{disc}", membership.release_id.raw()))
+            .execute(&mut **transaction)
+            .await?;
+        let (max_position,): (i32,) = sqlx::query_as(
+            "SELECT COALESCE(MAX(position), 0) FROM release_membership \
+             WHERE release_id = $1 AND disc_number = $2",
+        )
+        .bind(membership.release_id.raw())
+        .bind(disc)
+        .fetch_one(&mut **transaction)
+        .await?;
+        i16::try_from(max_position.saturating_add(1))
+            .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?
+    } else {
+        i16::try_from(membership.position.get())
+            .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?
+    };
+    Ok((disc, position))
 }
 
 /// Commit a published Track asset and its relationships atomically.
@@ -231,8 +280,16 @@ pub async fn commit_track(
                     "a new canonical Track requires a primary Artist credit".to_owned(),
                 ));
             }
+            // ADR-0061: title keys that fold to the same canonical key must
+            // share the identity lock, so a decorated and a clean arrival cannot
+            // both create a Track.
+            let canonical_key: String =
+                sqlx::query_scalar("SELECT melodee_canonical_track_key($1)")
+                    .bind(key.as_str())
+                    .fetch_one(&mut *transaction)
+                    .await?;
             let scope = format!(
-                "{key}|{}",
+                "{canonical_key}|{}",
                 sorted
                     .iter()
                     .map(ToString::to_string)
@@ -247,25 +304,35 @@ pub async fn commit_track(
 
             // Re-check inside the lock: another worker may have created the Track
             // after the pre-publication lookup returned no candidate.
-            let existing: Vec<(i64, Uuid)> = if force_new {
+            let rows: Vec<(i64, Uuid, bool)> = if force_new {
                 Vec::new()
             } else {
                 sqlx::query_as(
-                    "SELECT t.id, t.public_id FROM track t \
-                     WHERE t.title_key = $1 AND t.retired_at IS NULL \
+                    "SELECT t.id, t.public_id, (t.title_key = $1) AS exact FROM track t \
+                     WHERE (t.title_key = $1 \
+                            OR t.canonical_title_key = melodee_canonical_track_key($1)) \
+                       AND t.retired_at IS NULL \
                        AND ( \
                          SELECT COALESCE(array_agg(DISTINCT c.artist_id ORDER BY c.artist_id), \
                                          ARRAY[]::bigint[]) \
                          FROM track_artist_credit c \
                          WHERE c.track_id = t.id AND c.role = 'primary_artist' \
                        ) = $2::bigint[] \
-                     ORDER BY t.id LIMIT 2",
+                     ORDER BY (t.title_key = $1) DESC, t.id LIMIT 2",
                 )
                 .bind(key.as_str())
                 .bind(&sorted)
                 .fetch_all(&mut *transaction)
                 .await?
             };
+            // ADR-0061: prefer an exact raw-key match when one exists; otherwise
+            // the folded canonical matches decide identity.
+            let has_exact = rows.iter().any(|(_, _, exact)| *exact);
+            let existing: Vec<(i64, Uuid)> = rows
+                .into_iter()
+                .filter(|(_, _, exact)| !has_exact || *exact)
+                .map(|(id, public_id, _)| (id, public_id))
+                .collect();
             match existing.as_slice() {
                 [] => {
                     let public_id = PublicId::<kind::Track>::generate();
@@ -378,6 +445,21 @@ pub async fn commit_track(
         )
     };
 
+    if let Some(source_digest) = input.source_digest
+        && source_digest != input.asset.content_digest
+    {
+        sqlx::query(
+            "INSERT INTO media_asset_source_digest \
+             (media_asset_id, digest_algorithm, source_digest) VALUES ($1, $2, $3) \
+             ON CONFLICT (media_asset_id, digest_algorithm, source_digest) DO NOTHING",
+        )
+        .bind(asset_id.raw())
+        .bind(input.asset.digest_algorithm)
+        .bind(source_digest)
+        .execute(&mut *transaction)
+        .await?;
+    }
+
     let inserted_location: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO asset_location \
          (asset_id, volume_id, relative_path, byte_size, state, generation, owner_epoch) \
@@ -434,6 +516,8 @@ pub async fn commit_track(
         .await?;
     }
 
+    let (disc, position) = resolve_membership_slot(&mut transaction, &input.membership).await?;
+    let is_addition = input.membership.is_addition || input.membership.append_as_addition;
     let membership_public_id = PublicId::<kind::Membership>::generate();
     let inserted_membership: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO release_membership \
@@ -445,15 +529,9 @@ pub async fn commit_track(
     .bind(membership_public_id.as_uuid())
     .bind(input.membership.release_id.raw())
     .bind(track_id.raw())
-    .bind(
-        i16::try_from(input.membership.disc.get())
-            .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?,
-    )
-    .bind(
-        i16::try_from(input.membership.position.get())
-            .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?,
-    )
-    .bind(input.membership.is_addition)
+    .bind(disc)
+    .bind(position)
+    .bind(is_addition)
     .bind(input.membership.display_title.map(DisplayText::as_str))
     .bind(input.membership.source_edition)
     .fetch_optional(&mut *transaction)
@@ -462,8 +540,8 @@ pub async fn commit_track(
         if is_constraint(&error, &[constraints::MEMBERSHIP_POSITION_UNIQUE]) {
             StoreError::MembershipPositionTaken {
                 release_id: input.membership.release_id.raw(),
-                disc_number: i16::try_from(input.membership.disc.get()).unwrap_or(i16::MAX),
-                position: i16::try_from(input.membership.position.get()).unwrap_or(i16::MAX),
+                disc_number: disc,
+                position,
             }
         } else {
             StoreError::Database(error)
@@ -475,28 +553,23 @@ pub async fn commit_track(
             true,
         )
     } else {
-        let existing: Option<(i64, i64)> =
-            sqlx::query_as(
-                "SELECT id, track_id FROM release_membership \
+        let existing: Option<(i64, i64)> = sqlx::query_as(
+            "SELECT id, track_id FROM release_membership \
              WHERE release_id = $1 AND disc_number = $2 AND position = $3",
-            )
-            .bind(input.membership.release_id.raw())
-            .bind(i16::try_from(input.membership.disc.get()).map_err(|_| {
-                StoreError::InvalidInput("disc number out of storage range".to_owned())
-            })?)
-            .bind(i16::try_from(input.membership.position.get()).map_err(|_| {
-                StoreError::InvalidInput("position out of storage range".to_owned())
-            })?)
-            .fetch_optional(&mut *transaction)
-            .await?;
+        )
+        .bind(input.membership.release_id.raw())
+        .bind(disc)
+        .bind(position)
+        .fetch_optional(&mut *transaction)
+        .await?;
         let (id, existing_track) = existing.ok_or_else(|| {
             StoreError::InvalidInput("membership conflict without an existing row".to_owned())
         })?;
         if existing_track != track_id.raw() {
             return Err(StoreError::MembershipPositionTaken {
                 release_id: input.membership.release_id.raw(),
-                disc_number: i16::try_from(input.membership.disc.get()).unwrap_or(i16::MAX),
-                position: i16::try_from(input.membership.position.get()).unwrap_or(i16::MAX),
+                disc_number: disc,
+                position,
             });
         }
         (
@@ -541,11 +614,9 @@ pub async fn ensure_membership(
     track_id: TrackId,
     attempt: Option<AttemptFence>,
 ) -> Result<(MembershipId, bool), StoreError> {
-    let disc = i16::try_from(membership.disc.get())
-        .map_err(|_| StoreError::InvalidInput("disc number out of storage range".to_owned()))?;
-    let position = i16::try_from(membership.position.get())
-        .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))?;
     let mut transaction = pool.begin().await?;
+    let (disc, position) = resolve_membership_slot(&mut transaction, membership).await?;
+    let is_addition = membership.is_addition || membership.append_as_addition;
     let inserted: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO release_membership \
          (public_id, release_id, track_id, disc_number, position, is_addition, \
@@ -558,7 +629,7 @@ pub async fn ensure_membership(
     .bind(track_id.raw())
     .bind(disc)
     .bind(position)
-    .bind(membership.is_addition)
+    .bind(is_addition)
     .bind(membership.display_title.map(DisplayText::as_str))
     .bind(membership.source_edition)
     .fetch_optional(&mut *transaction)
@@ -647,52 +718,63 @@ pub async fn release_track_ids(
     Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
-/// ADR-0056: next free position after the last committed track of a disc.
+/// ADR-0056/ADR-0059: quality inputs of a Track's preferred asset, for
+/// variant-conflict and same-slot audio comparison.
 ///
-/// # Errors
-/// Returns [`StoreError::InvalidInput`] for out-of-range positions or
-/// [`StoreError`] for database failure.
-pub async fn next_addition_position(
-    pool: &PgPool,
-    release_id: ReleaseId,
-    disc: i16,
-) -> Result<u16, StoreError> {
-    let (max_position,): (i32,) = sqlx::query_as(
-        "SELECT COALESCE(MAX(position), 0) FROM release_membership \
-         WHERE release_id = $1 AND disc_number = $2",
-    )
-    .bind(release_id.raw())
-    .bind(disc)
-    .fetch_one(pool)
-    .await?;
-    u16::try_from(max_position + 1)
-        .map_err(|_| StoreError::InvalidInput("position out of storage range".to_owned()))
+/// The stored `media_format` is the *published* format, so a normalized
+/// lossless source appears as `mp3`. `source_lineage` preserves the measured
+/// source classification and is what distinguishes "normalized from FLAC" from
+/// a genuinely lossy MP3 at the same stored bitrate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackAssetQuality {
+    /// The preferred asset's key.
+    pub asset_id: MediaAssetId,
+    /// Stored/published media format of the preferred asset.
+    pub media_format: String,
+    /// Measured source lineage (`verified_lossless`, `verified_encoded`, ...).
+    pub source_lineage: Option<String>,
+    /// Nominal stored bitrate in kbps (0 when unknown).
+    pub bitrate_kbps: i32,
+    /// Stored sample rate in Hz (0 when unknown).
+    pub sample_rate_hz: i32,
 }
 
-/// ADR-0056: quality inputs (format, bitrate kbps, sample rate) of a Track's
-/// preferred asset, for variant-conflict audio comparison.
+/// ADR-0056/ADR-0059: quality inputs of a Track's preferred asset.
 ///
 /// # Errors
 /// Returns [`StoreError`] for database failure.
 pub async fn track_asset_quality(
     pool: &PgPool,
     track_id: i64,
-) -> Result<Option<(String, i32, i32)>, StoreError> {
-    let row = sqlx::query_as::<_, (Option<String>, Option<i32>, Option<i32>)>(
-        "SELECT a.media_format, a.bitrate_kbps, a.sample_rate_hz \
-         FROM track t JOIN media_asset a ON a.id = t.preferred_asset_id \
-         WHERE t.id = $1",
+) -> Result<Option<TrackAssetQuality>, StoreError> {
+    let row = sqlx::query_as::<
+        _,
+        (
+            i64,
+            Option<String>,
+            Option<String>,
+            Option<i32>,
+            Option<i32>,
+        ),
+    >(
+        "SELECT a.id, a.media_format, a.source_lineage, a.bitrate_kbps, a.sample_rate_hz \
+             FROM track t JOIN media_asset a ON a.id = t.preferred_asset_id \
+             WHERE t.id = $1",
     )
     .bind(track_id)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map(|(format, bitrate, rate)| {
-        (
-            format.unwrap_or_default(),
-            bitrate.unwrap_or(0),
-            rate.unwrap_or(0),
-        )
-    }))
+    row.map(|(asset_id, format, lineage, bitrate, rate)| {
+        Ok(TrackAssetQuality {
+            asset_id: MediaAssetId::new(asset_id)
+                .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+            media_format: format.unwrap_or_default(),
+            source_lineage: lineage,
+            bitrate_kbps: bitrate.unwrap_or(0),
+            sample_rate_hz: rate.unwrap_or(0),
+        })
+    })
+    .transpose()
 }
 
 /// ADR-0056: publish a verified asset for an existing Track and make it the
@@ -704,13 +786,24 @@ pub async fn track_asset_quality(
 /// # Errors
 /// Returns [`StoreError::InvalidInput`] for unusable keys, [`StoreError`] for
 /// database failure.
+#[allow(clippy::too_many_lines)] // one transaction boundary, kept visible as one unit
 pub async fn swap_preferred_asset(
     pool: &PgPool,
     track_id: i64,
     asset: &AssetFacts<'_>,
     location: &LocationInput<'_>,
-) -> Result<(), StoreError> {
+    source_digest: Option<&str>,
+    attempt: Option<AttemptFence>,
+) -> Result<(MediaAssetId, bool), StoreError> {
     let mut transaction = pool.begin().await?;
+    // Fast, non-blocking rejection for an already-replaced attempt, mirroring
+    // `commit_track`. The authoritative check is repeated at the commit
+    // boundary below.
+    if let Some(fence) = attempt
+        && !super::jobs::owns_attempt(pool, fence.job, fence.owner_epoch).await?
+    {
+        return Err(StoreError::StaleAttempt);
+    }
     let inserted_asset: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO media_asset \
          (public_id, track_id, digest_algorithm, content_digest, byte_size, media_format, \
@@ -733,6 +826,7 @@ pub async fn swap_preferred_asset(
     .bind(asset.source_lineage)
     .fetch_optional(&mut *transaction)
     .await?;
+    let created_asset = inserted_asset.is_some();
     let asset_id: i64 = if let Some((id,)) = inserted_asset {
         id
     } else {
@@ -756,6 +850,20 @@ pub async fn swap_preferred_asset(
         }
         id
     };
+    if let Some(source_digest) = source_digest
+        && source_digest != asset.content_digest
+    {
+        sqlx::query(
+            "INSERT INTO media_asset_source_digest \
+             (media_asset_id, digest_algorithm, source_digest) VALUES ($1, $2, $3) \
+             ON CONFLICT (media_asset_id, digest_algorithm, source_digest) DO NOTHING",
+        )
+        .bind(asset_id)
+        .bind(asset.digest_algorithm)
+        .bind(source_digest)
+        .execute(&mut *transaction)
+        .await?;
+    }
     let inserted_location = sqlx::query(
         "INSERT INTO asset_location \
          (asset_id, volume_id, relative_path, byte_size, state, generation, owner_epoch) \
@@ -786,8 +894,14 @@ pub async fn swap_preferred_asset(
         .bind(track_id)
         .execute(&mut *transaction)
         .await?;
+    if let Some(fence) = attempt {
+        super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch).await?;
+    }
     transaction.commit().await?;
-    Ok(())
+    Ok((
+        MediaAssetId::new(asset_id).map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+        created_asset,
+    ))
 }
 
 /// Read a canonical Track reference by key.

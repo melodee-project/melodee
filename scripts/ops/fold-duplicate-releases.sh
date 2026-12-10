@@ -135,8 +135,7 @@ BEGIN
                    ms.total
               FROM (SELECT unnest(candidate_ids) AS id) m
               JOIN LATERAL (
-                SELECT COALESCE(SUM(melodee_asset_quality_score(
-                          a.media_format, a.bitrate_kbps, a.sample_rate_hz)), 0)::bigint AS total
+                SELECT COALESCE(SUM(melodee_asset_quality_score(a.media_format, a.bitrate_kbps, a.sample_rate_hz, a.source_lineage)), 0)::bigint AS total
                   FROM release_membership rm
                   JOIN track t ON t.id = rm.track_id
                   LEFT JOIN media_asset a ON a.id = t.preferred_asset_id
@@ -145,8 +144,8 @@ BEGIN
               JOIN LATERAL (
                 SELECT count(*) AS matched,
                        count(*) FILTER (
-                         WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz)
-                             > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz)
+                         WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage)
+                             > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage)
                        ) AS better
                   FROM release_membership rl
                   JOIN track tl ON tl.id = rl.track_id
@@ -160,8 +159,7 @@ BEGIN
                AND cnt.matched >= 1
                AND cnt.better * 2 > cnt.matched
                AND ms.total > (
-                 SELECT COALESCE(SUM(melodee_asset_quality_score(
-                          a.media_format, a.bitrate_kbps, a.sample_rate_hz)), 0)::bigint
+                 SELECT COALESCE(SUM(melodee_asset_quality_score(a.media_format, a.bitrate_kbps, a.sample_rate_hz, a.source_lineage)), 0)::bigint
                    FROM release_membership rm
                    JOIN track t ON t.id = rm.track_id
                    LEFT JOIN media_asset a ON a.id = t.preferred_asset_id
@@ -258,7 +256,7 @@ BEGIN
                           FROM release_membership rc
                          WHERE rc.release_id = chosen_id
                            AND rc.disc_number = u.disc_number)
-                       + row_number() OVER (ORDER BY u.disc_number, u.position) AS new_pos
+                       + row_number() OVER (PARTITION BY u.disc_number ORDER BY u.position) AS new_pos
                   FROM unmatched u
             )
             UPDATE release_membership rm
@@ -273,8 +271,8 @@ BEGIN
             -- strictly better audio (replace candidates for the pipeline).
             SELECT count(*),
                    count(*) FILTER (
-                     WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz)
-                         > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz)
+                     WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage)
+                         > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage)
                    )
               INTO kept_n, repl_n
               FROM release_membership rl
@@ -290,6 +288,33 @@ BEGIN
                     format('rehome=%s kept_matched=%s replace_candidates=%s',
                            rehome_n, kept_n, repl_n));
 
+            -- F-07(b): the loser's better audio must not disappear into a
+            -- retired release. This report cannot re-parent a media asset
+            -- across Tracks (PREFERRED_ASSET_SAME_TRACK; that is the Track
+            -- merge/correction service's job), so emit one machine-readable
+            -- action row per replacement candidate in addition to the count.
+            INSERT INTO fold_plan (group_key, action, release_id, detail)
+            SELECT g.ckey,
+                   'REPLACE-CANDIDATE',
+                   member.id,
+                   format('canonical_track=%s loser_track=%s loser_asset=%s canonical_asset=%s loser_quality=%s canonical_quality=%s',
+                          tc.public_id,
+                          tl.public_id,
+                          coalesce(al.public_id::text, 'none'),
+                          coalesce(ac.public_id::text, 'none'),
+                          melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage),
+                          melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage))
+              FROM release_membership rl
+              JOIN track tl ON tl.id = rl.track_id
+              LEFT JOIN media_asset al ON al.id = tl.preferred_asset_id
+              JOIN release_membership rc ON rc.release_id = chosen_id
+              JOIN track tc ON tc.id = rc.track_id AND tc.title_key = tl.title_key
+              LEFT JOIN media_asset ac ON ac.id = tc.preferred_asset_id
+             WHERE rl.release_id = member.id
+               AND al.id IS NOT NULL
+               AND melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage)
+                   > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage);
+
             IF $APPLY = 1 THEN
                 -- Retire the loser (never delete) and audit the fold.
                 UPDATE release
@@ -300,7 +325,7 @@ BEGIN
                 SELECT 'system',
                        'release.folded',
                        cr.public_id::text,
-                       format('folded release %s (id %s, year %s) into canonical %s (id %s): %s tracks re-homed, %s matched kept, %s replace candidates',
+                       format('folded release %s (id %s, year %s) into canonical %s (id %s): %s tracks re-homed, %s matched kept, %s replace candidates (see REPLACE-CANDIDATE plan rows; execute preferred-audio correction via the Track merge/correction API)',
                               mr.title, mr.id, mr.original_year, cr.title, cr.id,
                               rehome_n, kept_n, repl_n)
                   FROM release mr, release cr
@@ -374,7 +399,7 @@ BEGIN
                           FROM release_membership rc
                          WHERE rc.release_id = canonical_id
                            AND rc.disc_number = u.disc_number)
-                       + row_number() OVER (ORDER BY u.disc_number, u.position) AS new_pos
+                       + row_number() OVER (PARTITION BY u.disc_number ORDER BY u.position) AS new_pos
                   FROM unmatched u
             )
             UPDATE release_membership rm
@@ -387,8 +412,8 @@ BEGIN
 
             SELECT count(*),
                    count(*) FILTER (
-                     WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz)
-                         > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz)
+                     WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage)
+                         > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage)
                    )
               INTO kept_n, repl_n
               FROM release_membership rl
@@ -404,6 +429,33 @@ BEGIN
                     format('rehome=%s kept_matched=%s replace_candidates=%s',
                            rehome_n, kept_n, repl_n));
 
+            -- F-07(b): the loser's better audio must not disappear into a
+            -- retired release. This report cannot re-parent a media asset
+            -- across Tracks (PREFERRED_ASSET_SAME_TRACK; that is the Track
+            -- merge/correction service's job), so emit one machine-readable
+            -- action row per replacement candidate in addition to the count.
+            INSERT INTO fold_plan (group_key, action, release_id, detail)
+            SELECT g.tkey,
+                   'REPLACE-CANDIDATE',
+                   member.id,
+                   format('canonical_track=%s loser_track=%s loser_asset=%s canonical_asset=%s loser_quality=%s canonical_quality=%s',
+                          tc.public_id,
+                          tl.public_id,
+                          coalesce(al.public_id::text, 'none'),
+                          coalesce(ac.public_id::text, 'none'),
+                          melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage),
+                          melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage))
+              FROM release_membership rl
+              JOIN track tl ON tl.id = rl.track_id
+              LEFT JOIN media_asset al ON al.id = tl.preferred_asset_id
+              JOIN release_membership rc ON rc.release_id = canonical_id
+              JOIN track tc ON tc.id = rc.track_id AND tc.title_key = tl.title_key
+              LEFT JOIN media_asset ac ON ac.id = tc.preferred_asset_id
+             WHERE rl.release_id = member.id
+               AND al.id IS NOT NULL
+               AND melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz, al.source_lineage)
+                   > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz, ac.source_lineage);
+
             IF $APPLY = 1 THEN
                 UPDATE release
                    SET retired_at = now(), updated_at = now()
@@ -413,7 +465,7 @@ BEGIN
                 SELECT 'system',
                        'release.reissue_folded',
                        cr.public_id::text,
-                       format('folded reissue %s (id %s, year %s) into original %s (id %s, year %s): %s tracks appended, %s matched kept, %s replace candidates',
+                       format('folded reissue %s (id %s, year %s) into original %s (id %s, year %s): %s tracks appended, %s matched kept, %s replace candidates (see REPLACE-CANDIDATE plan rows; execute preferred-audio correction via the Track merge/correction API)',
                               mr.title, mr.id, mr.original_year, cr.title, cr.id, cr.original_year,
                               rehome_n, kept_n, repl_n)
                   FROM release mr, release cr

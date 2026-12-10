@@ -453,6 +453,26 @@ const MIGRATIONS: &[Migration] = &[
         description: "release_edition_folding",
         sql: include_str!("../../migrations/0092_release_edition_folding.sql"),
     },
+    Migration {
+        version: 93,
+        description: "quality_score_lineage",
+        sql: include_str!("../../migrations/0093_quality_score_lineage.sql"),
+    },
+    Migration {
+        version: 94,
+        description: "media_asset_source_digest",
+        sql: include_str!("../../migrations/0094_media_asset_source_digest.sql"),
+    },
+    Migration {
+        version: 95,
+        description: "track_edition_folding",
+        sql: include_str!("../../migrations/0095_track_edition_folding.sql"),
+    },
+    Migration {
+        version: 96,
+        description: "extended_release_edition_folding",
+        sql: include_str!("../../migrations/0096_extended_release_edition_folding.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

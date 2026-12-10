@@ -8,7 +8,53 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
-No unreleased API changes are pending.
+### Fixed
+
+- Quality comparison is lineage-aware: a normalized lossless asset is scored at
+  the canonical post-normalization profile, so a re-imported lossless file ties
+  the incumbent instead of always displacing it (ADR-0056, migration 0093).
+- ADR-0056 `merge` and `replace` routes count `tracks_reused` and, where
+  applicable, `assets_created`; auto-ingest can therefore consume a drop
+  resolved by merge or replace instead of leaving it in `incoming/`.
+- `swap_preferred_asset` verifies `AttemptFence` inside its transaction. A
+  successful swap records the MQS assessment and best-effort fingerprint
+  evidence for the new preferred asset.
+- Variant quarantine returns filesystem errors; a failed move keeps the source
+  in the watched tree and opens `ingest.variant_quarantine_failed` rather than
+  auditing a false "whack".
+- End-of-release additions compute `MAX(position) + 1` inside the write
+  transaction under an advisory lock, preventing `MembershipPositionTaken`
+  races between concurrent appends.
+- A unique compatible exact-byte owner now short-circuits through
+  `ensure_membership`, reports `TrackAction::Reused`, and skips publication,
+  `quality::record` and `fpcalc` (ADR-0018-C08).
+
+### Added
+
+- ADR-0059 (migration 0093 quality support): a same-slot higher-quality
+  re-ingest upgrades `preferred_asset_id` through the fenced, audited quality
+  path; ties and lower-quality arrivals keep the incumbent, and an active
+  editorial asset lock suppresses the upgrade.
+- ADR-0060 (migration 0094): `media_asset_source_digest` records verified
+  pre-normalization source digests against the committed asset. Non-MP3
+  re-imports with identical bytes reuse the asset without full decode or
+  FFmpeg normalization; semantic identity is still required.
+- ADR-0061 (migration 0095): `melodee_canonical_track_key` and the generated
+  `track.canonical_title_key` fold conservative remaster/reissue/bonus
+  decoration while preserving live, acoustic, remix, demo, instrumental, edit
+  and numbered-part variants. The key is internal and never appears on the wire.
+- ADR-0062 (migration 0096): extended `melodee_canonical_release_key` handles
+  bracketed and dash-separated edition suffixes; creation-time resolution folds
+  a decorated later-year reissue forward (D2b) and stores the clean studio title
+  with a `release.title_normalized` audit record (D3).
+
+### Changed
+
+- `scripts/ops/fold-duplicate-releases.sh` partitions added-track numbering by
+  disc and emits `REPLACE-CANDIDATE` rows for better loser audio so operators
+  can execute preferred-audio correction through the Track merge/correction API.
+- ADR-0059 amends ADR-0018/ADR-0056 and ADR-0062 amends ADR-0058; reciprocal
+  amendment links are recorded. No `/api/v1` wire schema or operation change.
 
 ## 1.5.2 — Canonical release identity with edition-suffix folding — NOT PUBLISHED
 

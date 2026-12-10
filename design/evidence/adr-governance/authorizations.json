@@ -91,6 +91,33 @@
       "authorization": "Owner instruction in session on 2026-12-05: proceed to make the recommended changes on the ADRs needing approval and approve the ones recommended for approval.",
       "date": "2026-12-05",
       "reason": "Owner accepted the reviewed API/CLI decision on 2026-12-05; implementation and contract work remain separate."
+    },
+    {
+      "adr": "ADR-0018",
+      "baseline_sha256": "d3acad9f8d1704dc9678a960ba2c962b0bf2d9e8023acf2ad0dc6fb1a7b670fd",
+      "current_sha256": "3f93da55a7b189b6baa017c78c0d37c47d17418cf9f31a7ca6a91debaff66a69",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-09 project conversation: 'proposals are accepted. proceed.'",
+      "date": "2026-12-09",
+      "reason": "Owner acceptance of ADR-0059 on 2026-12-09 amends ADR-0018-C04 (automatic preferred-audio upgrades). The only change to ADR-0018 is the required reciprocal amended_by link; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0056",
+      "baseline_sha256": "6e3dcdd40e599a3aaadf83f172b68c401c3d3ca77e4c2f77263a4c041d09a212",
+      "current_sha256": "16149328e0208719f863d6c3ca3a6919accbefcaae4baa37f088f8c5245e61f2",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-09 project conversation: 'proposals are accepted. proceed.'",
+      "date": "2026-12-09",
+      "reason": "Owner acceptance of ADR-0059 on 2026-12-09 extends the replace/same-slot quality rule and post-swap MQS/fingerprint effects. The only change to ADR-0056 is the required reciprocal amended_by link; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0058",
+      "baseline_sha256": "09339113842415119df4a3b9dc76d700c4061ec2c9cb56d94e7538b79ed49ddd",
+      "current_sha256": "ff6dcd204706f9f12626721d4aaa4e2af924b4bdc600d7e4b38845a2bf503a7a",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-09 project conversation: 'proposals are accepted. proceed.'",
+      "date": "2026-12-09",
+      "reason": "Owner acceptance of ADR-0062 on 2026-12-09 amends the canonical-key vocabulary, the creation-time fold guard and creation-time title normalization. The only change to ADR-0058 is the required reciprocal amended_by link; decision prose is unchanged."
     }
   ]
 }

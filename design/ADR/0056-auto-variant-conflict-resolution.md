@@ -23,7 +23,8 @@ supersedes: []
 superseded_by: []
 amends:
   - ADR-0052
-amended_by: []
+amended_by:
+  - ADR-0059
 refines: []
 related_adrs:
   - ADR-0009

@@ -23,7 +23,8 @@ status_reference: "Owner instruction 'approved' in the 2026-12-10 working sessio
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0062
 refines: []
 related_adrs:
   - ADR-0052

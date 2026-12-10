@@ -23,7 +23,8 @@ status_reference: "Owner instruction in session on 2026-12-05: review all non-ac
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0059
 refines:
   - ADR-0009
   - ADR-0013

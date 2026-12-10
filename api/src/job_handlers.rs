@@ -1828,7 +1828,10 @@ fn auto_ingest_audio_count(root: &std::path::Path) -> Option<usize> {
 ///
 /// Exact equality is deliberate: a review case, a rejected file or a partial
 /// publication commits fewer Tracks than the directory contains, so its source
-/// is retained for the operator.
+/// is retained for the operator. `files > 0` is also deliberate: if every audio
+/// file in a drop was quarantined as an ADR-0056 loser, the directory is empty
+/// and is *not* consumed — there is no committed Track to attribute to it, so
+/// it is left in place for the operator rather than silently deleted.
 fn auto_ingest_release_is_complete(
     committed_tracks: Option<u64>,
     audio_files: Option<usize>,

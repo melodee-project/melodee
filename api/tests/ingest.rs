@@ -2419,6 +2419,7 @@ async fn membership_commit_is_fenced_inside_its_own_transaction() {
         disc: DiscNumber::single(),
         position: position(2),
         is_addition: false,
+        append_as_addition: false,
         display_title: None,
         source_edition: None,
     };
@@ -2750,9 +2751,11 @@ async fn catalog_commit_rejects_a_retried_attempt_inside_its_transaction() {
             disc: DiscNumber::single(),
             position: TrackNumber::new(1).expect("position"),
             is_addition: false,
+            append_as_addition: false,
             display_title: None,
             source_edition: None,
         },
+        source_digest: None,
         adopt_if_unset: true,
         attempt: Some(AttemptFence {
             job: claimed.id,
@@ -2815,7 +2818,7 @@ async fn equivalent_reimports_reuse_each_unique_semantic_owner_after_shared_byte
     let space = Space::create(&db, "shared-reimport").await;
     let workspace = WorkDir::create("shared-reimport").expect("workspace");
     let now = Timestamp::from_millis(1_700_000_000_000);
-    let tone = Space::tagged_mp3(&space.root, "shared-reimport.mp3", 440, &[]);
+    let tone = space.tone("shared-reimport.mp3", 440, 10);
 
     let first = pipeline::ingest_release(
         &db.pool,
@@ -2891,6 +2894,28 @@ async fn equivalent_reimports_reuse_each_unique_semantic_owner_after_shared_byte
         third.tracks[0].track.as_ref().expect("track").id,
         first_track.id
     );
+    assert_eq!(
+        third.tracks[0].action,
+        TrackAction::Reused,
+        "an exact-byte owner is reported as reused, not republished"
+    );
+    assert!(
+        third.tracks[0].asset_id.is_some(),
+        "the reused report names the existing asset"
+    );
+    let asset_count: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("asset count");
+    assert_eq!(asset_count, 2, "exact-byte reuse publishes no new asset");
+    let fingerprints: i64 = sqlx::query_scalar("SELECT count(*) FROM media_fingerprint")
+        .fetch_one(&db.pool)
+        .await
+        .expect("fingerprint count");
+    assert_eq!(
+        fingerprints, 2,
+        "exact-byte reuse must not re-run fpcalc for an existing asset"
+    );
 
     // Repeated equivalent imports converge without duplicating the membership.
     for _ in 0..3 {
@@ -2911,6 +2936,11 @@ async fn equivalent_reimports_reuse_each_unique_semantic_owner_after_shared_byte
         assert_eq!(
             repeat.tracks[0].track.as_ref().expect("track").id,
             first_track.id
+        );
+        assert_eq!(
+            repeat.tracks[0].action,
+            TrackAction::Reused,
+            "the fast path must not republish identical bytes"
         );
     }
 
@@ -3083,6 +3113,7 @@ async fn reversed_shared_byte_ingestion_order_reuses_each_unique_owner() {
     .expect("reversed Artist Two");
     assert_eq!(again_two.reviews.len(), 0);
     assert_eq!(again_two.effects.tracks_reused, 1);
+    assert_eq!(again_two.tracks[0].action, TrackAction::Reused);
     assert_eq!(
         again_two.tracks[0].track.as_ref().expect("track").id,
         artist_two_track.id
@@ -3101,6 +3132,7 @@ async fn reversed_shared_byte_ingestion_order_reuses_each_unique_owner() {
     .expect("reversed Artist One");
     assert_eq!(again_one.reviews.len(), 0);
     assert_eq!(again_one.effects.tracks_reused, 1);
+    assert_eq!(again_one.tracks[0].action, TrackAction::Reused);
     assert_eq!(
         again_one.tracks[0].track.as_ref().expect("track").id,
         artist_one_track.id
@@ -4281,6 +4313,1573 @@ async fn watcher_consumes_a_fully_ingested_drop_directory() {
         retained, 2,
         "consuming the drop keeps both published Tracks"
     );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end same-quality conflict scenario
+async fn lossless_vs_normalized_lossless_variant_ties_and_keeps_the_incumbent() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "lossless-tie").await;
+    let workspace = WorkDir::create("lossless-tie").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    // The watched tree lives under the inbound sibling of the volume root
+    // (ADR-0047) so the ADR-0056 quarantine move is exercised for real.
+    let album = space.root.join("inbound/Album");
+    std::fs::create_dir_all(&album).expect("inbound album");
+    let alpha = space.tone("inbound/Album/alpha.flac", 440, 1);
+    let beta = space.tone("inbound/Album/beta.flac", 660, 1);
+
+    let first_operation = OperationId::generate();
+    let first = release(
+        first_operation,
+        "Lossless Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&alpha, "Alpha", 1, &["Artist One"], false),
+            track(&beta, "Beta", 2, &["Artist One"], false),
+        ],
+    );
+    let first_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    assert_eq!(first_report.effects.tracks_created, 2);
+
+    let beta_preferred: i64 = sqlx::query_scalar(
+        "SELECT preferred_asset_id FROM track WHERE title = 'Beta' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("beta preferred asset");
+    let beta_lineage: Option<String> =
+        sqlx::query_scalar("SELECT source_lineage FROM media_asset WHERE id = $1")
+            .bind(beta_preferred)
+            .fetch_one(&db.pool)
+            .await
+            .expect("beta lineage");
+    assert_eq!(
+        beta_lineage.as_deref(),
+        Some("verified_lossless"),
+        "a normalized FLAC records its lossless source lineage"
+    );
+
+    // A different FLAC for the same song arrives at the slot held by Alpha.
+    // The incumbent Beta was normalized from lossless, so the two lossless
+    // rips tie at the canonical post-normalization profile and the incumbent
+    // must win instead of an endless incoming-lossless-beats-stored loop.
+    let beta_other = space.tone("inbound/Album/beta-other.flac", 880, 1);
+    let second_operation = OperationId::generate();
+    let second = release(
+        second_operation,
+        "Lossless Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&beta_other, "Beta", 1, &["Artist One"], false)],
+    );
+    let second_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("second ingest");
+    assert_eq!(second_report.tracks.len(), 1);
+    assert_eq!(
+        second_report.tracks[0].action,
+        TrackAction::Rejected,
+        "the incumbent lossless asset wins the tie: {:?}",
+        second_report.tracks
+    );
+
+    let still_preferred: i64 = sqlx::query_scalar(
+        "SELECT preferred_asset_id FROM track WHERE title = 'Beta' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("beta preferred asset after tie");
+    assert_eq!(
+        still_preferred, beta_preferred,
+        "a tie must never swap the preferred asset"
+    );
+    let beta_assets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM media_asset a JOIN track t ON t.id = a.track_id \
+         WHERE t.title = 'Beta' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("beta assets");
+    assert_eq!(beta_assets, 1, "no redundant asset is published on a tie");
+
+    assert!(
+        !beta_other.exists(),
+        "the losing source left the watched tree"
+    );
+    assert!(
+        space
+            .root
+            .join("inbound/.quarantine-variant-conflicts/Album/beta-other.flac")
+            .exists(),
+        "the losing source is quarantined inside the inbound root"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end ADR-0056 replace scenario
+async fn adr_0056_replace_upgrades_preferred_asset_and_records_post_swap_quality() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "replace-upgrade").await;
+    let workspace = WorkDir::create("replace-upgrade").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let alpha = space.tone("alpha.mp3", 440, 1);
+    let beta = space.tone("beta.mp3", 550, 1);
+
+    let first_operation = OperationId::generate();
+    let first = release(
+        first_operation,
+        "Replace Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&alpha, "Alpha", 1, &["Artist One"], false),
+            track(&beta, "Beta", 2, &["Artist One"], false),
+        ],
+    );
+    let first_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    assert_eq!(first_report.effects.tracks_created, 2);
+
+    let (beta_id, beta_preferred): (i64, i64) = sqlx::query_as(
+        "SELECT id, preferred_asset_id FROM track WHERE title = 'Beta' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("beta track");
+
+    // A lossless arrival for the same song at the slot held by Alpha resolves
+    // to the existing Beta Track and is strictly better than its lossy asset.
+    let better = space.tone("beta-better.flac", 660, 1);
+    let second_operation = OperationId::generate();
+    let second = release(
+        second_operation,
+        "Replace Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&better, "Beta", 1, &["Artist One"], false)],
+    );
+    let second_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("replace ingest");
+    assert_eq!(second_report.tracks.len(), 1);
+    assert_eq!(second_report.tracks[0].action, TrackAction::Published);
+    assert_eq!(
+        second_report.effects.tracks_reused, 1,
+        "the canonical Track is reused, not created"
+    );
+    assert_eq!(
+        second_report.effects.assets_created, 1,
+        "the better audio creates the new preferred asset"
+    );
+    assert!(
+        second_report.tracks[0].track.is_some(),
+        "the report names the reused canonical Track"
+    );
+    assert!(
+        second_report.tracks[0].asset_id.is_some(),
+        "the report names the swapped asset"
+    );
+    assert_eq!(
+        second_report.tracks[0]
+            .track
+            .as_ref()
+            .expect("track")
+            .id
+            .raw(),
+        beta_id
+    );
+
+    let (new_preferred, new_lineage): (i64, Option<String>) = sqlx::query_as(
+        "SELECT a.id, a.source_lineage FROM media_asset a \
+         JOIN track t ON t.id = a.track_id WHERE t.id = $1 \
+         ORDER BY a.id DESC LIMIT 1",
+    )
+    .bind(beta_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("new asset");
+    assert_ne!(
+        new_preferred, beta_preferred,
+        "the preferred asset upgraded"
+    );
+    assert_eq!(new_lineage.as_deref(), Some("verified_lossless"));
+    let preferred_now: i64 =
+        sqlx::query_scalar("SELECT preferred_asset_id FROM track WHERE id = $1")
+            .bind(beta_id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("preferred now");
+    assert_eq!(preferred_now, new_preferred);
+
+    let assessed_asset: Option<i64> = sqlx::query_scalar(
+        "SELECT asset_id FROM quality_assessment \
+         WHERE track_id = $1 AND retired_at IS NULL",
+    )
+    .bind(beta_id)
+    .fetch_optional(&db.pool)
+    .await
+    .expect("quality assessment");
+    assert_eq!(
+        assessed_asset,
+        Some(new_preferred),
+        "the swapped asset carries a current MQS assessment"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // two ADR-0056 merge routes in one scenario
+async fn adr_0056_merge_counts_reused_tracks_and_membership_additions() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "merge-counters").await;
+    let workspace = WorkDir::create("merge-counters").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let gamma = space.tone("gamma.mp3", 440, 1);
+    let delta = space.tone("delta.mp3", 550, 1);
+    let epsilon = space.tone("epsilon.mp3", 660, 1);
+
+    let source_release = release(
+        OperationId::generate(),
+        "Source Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&gamma, "Gamma", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &source_release,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("source release");
+
+    let target_release = release(
+        OperationId::generate(),
+        "Merge Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&delta, "Delta", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &target_release,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("target release");
+
+    // Byte-identical merge: Gamma exists on another release and collides with
+    // Delta's slot, so the verified bytes are appended to this release.
+    let exact_merge = release(
+        OperationId::generate(),
+        "Merge Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&gamma, "Gamma", 1, &["Artist One"], false)],
+    );
+    let exact_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &exact_merge,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("exact merge");
+    assert_eq!(exact_report.tracks[0].action, TrackAction::Reused);
+    assert_eq!(exact_report.effects.tracks_reused, 1);
+    assert_eq!(exact_report.effects.assets_reused, 1);
+    assert_eq!(exact_report.effects.memberships_added, 1);
+
+    // Different-bytes merge: the canonical Gamma Track is appended because the
+    // incoming file is not byte-identical.
+    let other_release = release(
+        OperationId::generate(),
+        "Other Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2003,
+        vec![track(&epsilon, "Epsilon", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &other_release,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("other release");
+    let gamma_variant = space.tone("gamma-variant.mp3", 880, 1);
+    let semantic_merge = release(
+        OperationId::generate(),
+        "Other Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2003,
+        vec![track(&gamma_variant, "Gamma", 1, &["Artist One"], false)],
+    );
+    let semantic_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &semantic_merge,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("semantic merge");
+    assert_eq!(semantic_report.tracks[0].action, TrackAction::Reused);
+    assert_eq!(semantic_report.effects.tracks_reused, 1);
+    assert_eq!(semantic_report.effects.memberships_added, 1);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_end_additions_do_not_race_the_membership_position() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "addition-race").await;
+    let workspace = WorkDir::create("addition-race").expect("workspace");
+    let other_workspace = WorkDir::create("addition-race-other").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let alpha = space.tone("race-alpha.mp3", 440, 1);
+    let base = release(
+        OperationId::generate(),
+        "Race Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&alpha, "Alpha", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &base,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("base release");
+
+    let beta = space.tone("race-beta.mp3", 550, 1);
+    let gamma = space.tone("race-gamma.mp3", 660, 1);
+    let beta_release = release(
+        OperationId::generate(),
+        "Race Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&beta, "Beta", 1, &["Artist One"], false)],
+    );
+    let gamma_release = release(
+        OperationId::generate(),
+        "Race Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&gamma, "Gamma", 1, &["Artist One"], false)],
+    );
+
+    let (beta_result, gamma_result) = tokio::join!(
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &beta_release,
+            &workspace,
+            now,
+        ),
+        pipeline::ingest_release(
+            &db.pool,
+            &space.volume,
+            space.volume_id,
+            space.volume.owner_epoch(),
+            &gamma_release,
+            &other_workspace,
+            now,
+        ),
+    );
+    let beta_report = beta_result.expect("concurrent beta ingest");
+    let gamma_report = gamma_result.expect("concurrent gamma ingest");
+    assert_eq!(beta_report.effects.memberships_added, 1);
+    assert_eq!(gamma_report.effects.memberships_added, 1);
+
+    let release_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM release WHERE title = 'Race Album' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("release");
+    let positions: Vec<(i16, bool)> = sqlx::query_as(
+        "SELECT position, is_addition FROM release_membership \
+         WHERE release_id = $1 AND disc_number = 1 ORDER BY position",
+    )
+    .bind(release_id)
+    .fetch_all(&db.pool)
+    .await
+    .expect("positions");
+    assert_eq!(
+        positions,
+        vec![(1, false), (2, true), (3, true)],
+        "concurrent appends take distinct positions instead of failing"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn swap_preferred_asset_refuses_a_stale_attempt() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "swap-fence").await;
+    let workspace = WorkDir::create("swap-fence").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let tone = space.tone("fence.mp3", 440, 1);
+    let input = release(
+        OperationId::generate(),
+        "Fence Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&tone, "Fence Song", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("ingest");
+
+    let track_id: i64 = sqlx::query_scalar(
+        "SELECT id FROM track WHERE title = 'Fence Song' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("track");
+    let asset = AssetFacts {
+        digest_algorithm: "sha256",
+        content_digest: "0000000000000000000000000000000000000000000000000000000000000000",
+        byte_size: 1,
+        media_format: "mp3",
+        sample_rate_hz: Some(48_000),
+        channel_count: Some(2),
+        duration_ms: Some(1_000),
+        bitrate_kbps: Some(320),
+        source_lineage: Some("verified_encoded"),
+    };
+    let location = LocationInput {
+        volume_id: space.volume_id,
+        relative_path: "never-published.mp3",
+        byte_size: 1,
+        generation: 1,
+        owner_epoch: i64::try_from(space.volume.owner_epoch()).unwrap_or(i64::MAX),
+    };
+    let result = melodee_api::store::ingest::swap_preferred_asset(
+        &db.pool,
+        track_id,
+        &asset,
+        &location,
+        None,
+        Some(AttemptFence {
+            job: 999_999,
+            owner_epoch: 1,
+        }),
+    )
+    .await;
+    assert!(
+        matches!(result, Err(melodee_api::store::StoreError::StaleAttempt)),
+        "a stale attempt must not select the preferred asset: {result:?}"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // watcher scan, replace ingest, consume in one scenario
+async fn watcher_consumes_a_drop_resolved_by_adr_0056_replace() {
+    use melodee_api::job_handlers::{AutoIngestHandler, IngestHandler};
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::auto_ingest;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "watcher-replace").await;
+    let workspace = WorkDir::create("watcher-replace").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    // The canonical release already exists with two lossy Tracks. The incoming
+    // drop contains a higher-bitrate copy of Song Two at the slot occupied by
+    // Song One, which is exactly the ADR-0056 replace route.
+    let one = space.tone("song-one.mp3", 440, 1);
+    let two = space.tone("song-two.mp3", 550, 1);
+    let existing = release(
+        OperationId::generate(),
+        "Inbound Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Inbound Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![
+            track(&one, "Inbound Song One", 1, &["Inbound Artist"], false),
+            track(&two, "Inbound Song Two", 2, &["Inbound Artist"], false),
+        ],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &existing,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("pre-ingest canonical release");
+    let (song_two_id, old_preferred): (i64, i64) = sqlx::query_as(
+        "SELECT id, preferred_asset_id FROM track \
+         WHERE title = 'Inbound Song Two' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("song two");
+
+    let mount = space.root.join("library").to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    auto_ingest::ensure_volume_watchers(&db.pool, now)
+        .await
+        .expect("seed watcher");
+    let album = space
+        .root
+        .join("inbound/incoming/Inbound Artist - Inbound Album");
+    Space::tagged_mp3(
+        &album,
+        "01 - Inbound Song Two.mp3",
+        550,
+        &[
+            ("title", "Inbound Song Two"),
+            ("artist", "Inbound Artist"),
+            ("album", "Inbound Album"),
+            ("album_artist", "Inbound Artist"),
+            ("track", "1/1"),
+            ("date", "2001"),
+        ],
+    );
+
+    let scan_payload = serde_json::json!({
+        "action": "autoIngest",
+        "volume": space.volume.public_id().to_hyphenated(),
+    })
+    .to_string();
+    let enqueue_scan = |payload: String, at: Timestamp| {
+        let pool = db.pool.clone();
+        async move {
+            let job = JobId::generate();
+            melodee_api::store::jobs::enqueue_with_argument(
+                &pool,
+                job,
+                JobKind::AutoIngest,
+                0,
+                &[],
+                at,
+                &payload,
+            )
+            .await
+            .expect("enqueue scan");
+            let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+                .bind(job.public_id().as_uuid())
+                .fetch_one(&pool)
+                .await
+                .expect("scan job id");
+            let schedule_id: i64 =
+                sqlx::query_scalar("SELECT id FROM job_schedule WHERE kind = 'auto_ingest'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("watcher schedule");
+            sqlx::query(
+                "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+                 VALUES ($1, now(), $2)",
+            )
+            .bind(schedule_id)
+            .bind(internal)
+            .execute(&pool)
+            .await
+            .expect("occurrence");
+            jobs_runtime::run_once_kind(
+                &pool,
+                "watcher-worker",
+                &AutoIngestHandler::new(),
+                at,
+                60_000,
+                JobKind::AutoIngest,
+            )
+            .await
+            .expect("scan run")
+            .expect("scan claimed")
+        }
+    };
+
+    assert_eq!(
+        enqueue_scan(scan_payload.clone(), now).await.state,
+        "succeeded"
+    );
+    assert_eq!(
+        enqueue_scan(
+            scan_payload.clone(),
+            Timestamp::from_millis(1_700_000_060_000)
+        )
+        .await
+        .state,
+        "succeeded"
+    );
+    let wall_clock = Timestamp::from_millis(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis()
+            .try_into()
+            .unwrap_or(u64::MAX),
+    );
+    let ingest = jobs_runtime::run_once_kind(
+        &db.pool,
+        "ingest-worker",
+        &IngestHandler::new(),
+        wall_clock,
+        120_000,
+        JobKind::Ingest,
+    )
+    .await
+    .expect("ingest run")
+    .expect("ingest claimed");
+    assert_eq!(ingest.state, "succeeded", "{ingest:?}");
+
+    let effect: (i32, i32) = sqlx::query_as(
+        "SELECT tracks_created, tracks_reused FROM ingestion_effect \
+         ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("effect counters");
+    assert_eq!(
+        effect,
+        (0, 1),
+        "the replace route must report one reused Track for auto-ingest completeness"
+    );
+
+    // The next scan sees committed + reused accounting for the only audio file
+    // and moves the whole drop out of incoming.
+    let final_scan = enqueue_scan(scan_payload, Timestamp::from_millis(1_700_000_180_000)).await;
+    assert_eq!(final_scan.state, "succeeded", "{final_scan:?}");
+    assert!(
+        !album.exists(),
+        "a replace-resolved drop is consumed instead of stalling in incoming"
+    );
+    let new_preferred: i64 =
+        sqlx::query_scalar("SELECT preferred_asset_id FROM track WHERE id = $1")
+            .bind(song_two_id)
+            .fetch_one(&db.pool)
+            .await
+            .expect("preferred after replace");
+    assert_ne!(
+        new_preferred, old_preferred,
+        "the higher-bitrate drop upgraded the preferred asset"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // ADR-0059 upgrade + MQS + audit in one scenario
+async fn adr_0059_same_slot_higher_quality_upgrades_the_preferred_asset() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "same-slot-upgrade").await;
+    let workspace = WorkDir::create("same-slot-upgrade").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let lossy = space.tone("slot.mp3", 440, 1);
+
+    let first = release(
+        OperationId::generate(),
+        "Slot Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&lossy, "Slot Song", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    let (track_id, old_preferred): (i64, i64) = sqlx::query_as(
+        "SELECT id, preferred_asset_id FROM track WHERE title = 'Slot Song' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("track");
+
+    let lossless = space.tone("slot.flac", 660, 1);
+    let second = release(
+        OperationId::generate(),
+        "Slot Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&lossless, "Slot Song", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("same-slot upgrade");
+    assert_eq!(report.tracks[0].action, TrackAction::Published);
+    assert_eq!(report.effects.tracks_reused, 1);
+    assert_eq!(report.effects.assets_created, 1);
+    assert_eq!(
+        report.tracks[0].track.as_ref().expect("track").id.raw(),
+        track_id
+    );
+
+    let (new_preferred, new_lineage): (i64, Option<String>) = sqlx::query_as(
+        "SELECT id, source_lineage FROM media_asset WHERE id = \
+         (SELECT preferred_asset_id FROM track WHERE id = $1)",
+    )
+    .bind(track_id)
+    .fetch_one(&db.pool)
+    .await
+    .expect("new preferred");
+    assert_ne!(new_preferred, old_preferred);
+    assert_eq!(new_lineage.as_deref(), Some("verified_lossless"));
+    let assessed: Option<i64> = sqlx::query_scalar(
+        "SELECT asset_id FROM quality_assessment WHERE track_id = $1 AND retired_at IS NULL",
+    )
+    .bind(track_id)
+    .fetch_optional(&db.pool)
+    .await
+    .expect("assessment");
+    assert_eq!(assessed, Some(new_preferred));
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.audio_upgraded'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audit");
+    assert_eq!(audited, 1, "every automatic upgrade is audited");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scenario
+async fn adr_0059_same_slot_equal_or_lower_quality_keeps_the_incumbent() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "same-slot-keep").await;
+    let workspace = WorkDir::create("same-slot-keep").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+
+    // Scenario 1: lossless incumbent, lossy same-slot arrival.
+    let lossless = space.tone("keep.flac", 440, 1);
+    let first = release(
+        OperationId::generate(),
+        "Keep Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&lossless, "Keep Song", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("lossless first");
+    let incumbent: i64 = sqlx::query_scalar(
+        "SELECT preferred_asset_id FROM track WHERE title = 'Keep Song' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("preferred");
+
+    let lossy = space.tone("keep.mp3", 660, 1);
+    let second = release(
+        OperationId::generate(),
+        "Keep Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&lossy, "Keep Song", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("lossy same-slot");
+    assert_eq!(report.tracks[0].action, TrackAction::Reused);
+    assert_eq!(report.effects.assets_created, 0);
+    assert_eq!(report.effects.assets_reused, 1);
+    let after_lossy: i64 = sqlx::query_scalar(
+        "SELECT preferred_asset_id FROM track WHERE id = \
+                            (SELECT id FROM track WHERE title = 'Keep Song')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("preferred after lossy");
+    assert_eq!(
+        after_lossy, incumbent,
+        "a lower-quality arrival never downgrades"
+    );
+
+    // Scenario 2: a different lossless rip ties and keeps the incumbent.
+    let other_lossless = space.tone("keep-other.flac", 880, 1);
+    let third = release(
+        OperationId::generate(),
+        "Keep Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(
+            &other_lossless,
+            "Keep Song",
+            1,
+            &["Artist One"],
+            false,
+        )],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &third,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("lossless tie");
+    assert_eq!(report.tracks[0].action, TrackAction::Reused);
+    assert_eq!(report.effects.assets_created, 0);
+    let after_tie: i64 = sqlx::query_scalar(
+        "SELECT preferred_asset_id FROM track WHERE title = 'Keep Song' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("preferred after tie");
+    assert_eq!(after_tie, incumbent, "a lossless tie keeps the incumbent");
+    let assets: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM media_asset a JOIN track t ON t.id = a.track_id \
+         WHERE t.title = 'Keep Song'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("assets");
+    assert_eq!(assets, 1, "no redundant asset is published");
+    let upgrades: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.audio_upgraded'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audit");
+    assert_eq!(upgrades, 0);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scenario
+async fn adr_0060_identical_non_mp3_source_reuses_the_committed_asset() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "source-digest").await;
+    let workspace = WorkDir::create("source-digest").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let flac = space.tone("source-digest.flac", 440, 1);
+
+    let first = release(
+        OperationId::generate(),
+        "Source Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&flac, "Source Song", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+
+    let (asset_id, published_digest): (i64, String) =
+        sqlx::query_as("SELECT id, content_digest FROM media_asset ORDER BY id LIMIT 1")
+            .fetch_one(&db.pool)
+            .await
+            .expect("published asset");
+    let recorded_source: String =
+        sqlx::query_scalar("SELECT source_digest FROM media_asset_source_digest")
+            .fetch_one(&db.pool)
+            .await
+            .expect("source digest recorded");
+    assert_ne!(
+        recorded_source, published_digest,
+        "the source FLAC digest differs from the normalized MP3 digest"
+    );
+    let recorded_asset: i64 =
+        sqlx::query_scalar("SELECT media_asset_id FROM media_asset_source_digest")
+            .fetch_one(&db.pool)
+            .await
+            .expect("source digest asset");
+    assert_eq!(recorded_asset, asset_id);
+
+    // The identical FLAC on a second Release must hit the source-digest lookup
+    // and reuse the committed asset instead of decoding and transcoding again.
+    let second = release(
+        OperationId::generate(),
+        "Second Source Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&flac, "Source Song", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("source-digest reuse");
+    assert_eq!(report.tracks[0].action, TrackAction::Reused);
+    assert_eq!(report.effects.tracks_reused, 1);
+    assert_eq!(report.effects.assets_created, 0);
+    assert_eq!(report.effects.memberships_added, 1);
+    assert_eq!(
+        report.tracks[0]
+            .asset_id
+            .map(melodee_domain::MediaAssetId::raw),
+        Some(asset_id)
+    );
+    let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("asset count");
+    assert_eq!(assets, 1, "the normalized asset is not re-published");
+    let source_rows: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset_source_digest")
+        .fetch_one(&db.pool)
+        .await
+        .expect("source rows");
+    assert_eq!(
+        source_rows, 1,
+        "the reuse does not duplicate lookup evidence"
+    );
+
+    // The source-digest hit is byte evidence, not semantic identity: a different
+    // title/Artist must enter the existing identity-conflict review instead of
+    // silently attaching to the first owner.
+    let conflict = release(
+        OperationId::generate(),
+        "Other Source Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2003,
+        vec![track(&flac, "Other Source Song", 1, &["Artist One"], false)],
+    );
+    let conflict_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &conflict,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("source-digest conflict");
+    assert_eq!(conflict_report.reviews.len(), 1);
+    assert_eq!(
+        conflict_report.reviews[0].reason, "ingest.identity_conflict",
+        "a source-digest hit still requires semantic identity compatibility"
+    );
+    assert_eq!(conflict_report.effects.tracks_created, 0);
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scenario
+async fn adr_0061_remaster_suffix_folds_to_the_canonical_track_and_live_stays_distinct() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "track-fold").await;
+    let workspace = WorkDir::create("track-fold").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let clean = space.tone("vienna.mp3", 440, 1);
+
+    let first = release(
+        OperationId::generate(),
+        "Fold Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&clean, "Vienna", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("clean ingest");
+    let clean_track: i64 =
+        sqlx::query_scalar("SELECT id FROM track WHERE title = 'Vienna' AND retired_at IS NULL")
+            .fetch_one(&db.pool)
+            .await
+            .expect("clean track");
+
+    // A remaster-tagged copy is the same canonical Track; the edition suffix is
+    // stripped before identity matching.
+    let remaster = space.tone("vienna-remaster.mp3", 660, 1);
+    let second = release(
+        OperationId::generate(),
+        "Fold Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(
+            &remaster,
+            "Vienna (2008 Remaster)",
+            1,
+            &["Artist One"],
+            false,
+        )],
+    );
+    let folded = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("remaster ingest");
+    assert_eq!(folded.tracks[0].action, TrackAction::Reused);
+    assert_eq!(folded.effects.tracks_created, 0);
+    assert_eq!(folded.effects.tracks_reused, 1);
+    assert_eq!(folded.effects.memberships_added, 0);
+    assert_eq!(
+        folded.tracks[0].track.as_ref().expect("track").id.raw(),
+        clean_track
+    );
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track WHERE retired_at IS NULL")
+        .fetch_one(&db.pool)
+        .await
+        .expect("track count");
+    assert_eq!(
+        tracks, 1,
+        "the remaster suffix does not create a duplicate Track"
+    );
+    let memberships: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
+        .fetch_one(&db.pool)
+        .await
+        .expect("membership count");
+    assert_eq!(
+        memberships, 1,
+        "the remaster does not append a duplicate addition"
+    );
+
+    // A genuinely different performance marker must stay distinct.
+    let live = space.tone("vienna-live.mp3", 880, 1);
+    let third = release(
+        OperationId::generate(),
+        "Fold Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&live, "Vienna (Live)", 2, &["Artist One"], false)],
+    );
+    let distinct = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &third,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("live ingest");
+    assert_eq!(distinct.tracks[0].action, TrackAction::Published);
+    assert_eq!(distinct.effects.tracks_created, 1);
+    assert_eq!(distinct.effects.memberships_added, 1);
+    let live_title: String =
+        sqlx::query_scalar("SELECT title FROM track WHERE title = 'Vienna (Live)'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("live track");
+    assert_eq!(live_title, "Vienna (Live)");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end scenario
+async fn adr_0062_decorated_reissue_folds_across_years_but_live_stays_distinct() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "release-fold-years").await;
+    let workspace = WorkDir::create("release-fold-years").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let original = space.tone("stranger.mp3", 440, 1);
+
+    let first = release(
+        OperationId::generate(),
+        "The Stranger",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        1977,
+        vec![track(&original, "Vienna", 1, &["Artist One"], false)],
+    );
+    let first_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("original release");
+    assert!(first_report.release.as_ref().expect("release").created);
+
+    // A decorated reissue tagged with its reissue year folds onto the original
+    // because the incoming title carries an explicit edition suffix and the
+    // incoming year is later (ADR-0062-D2b).
+    let reissue = space.tone("stranger-30th.mp3", 660, 1);
+    let second = release(
+        OperationId::generate(),
+        "The Stranger (30th Anniversary Edition)",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2008,
+        vec![track(&reissue, "Vienna", 2, &["Artist One"], false)],
+    );
+    let second_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("decorated reissue");
+    assert_eq!(
+        second_report.release.as_ref().expect("release").id,
+        first_report.release.as_ref().expect("release").id,
+        "the decorated reissue folds onto the original release"
+    );
+    assert!(!second_report.release.as_ref().expect("release").created);
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&db.pool)
+        .await
+        .expect("release count");
+    assert_eq!(releases, 1);
+
+    // A performance marker is not an edition suffix: a live release stays
+    // distinct from the studio release.
+    let live = space.tone("stranger-live.mp3", 880, 1);
+    let third = release(
+        OperationId::generate(),
+        "The Stranger (Live)",
+        ReleaseKind::Real,
+        ReleaseClassification::Live,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2009,
+        vec![track(&live, "Vienna", 1, &["Artist One"], false)],
+    );
+    let third_report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &third,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("live release");
+    assert!(third_report.release.as_ref().expect("release").created);
+    let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&db.pool)
+        .await
+        .expect("release count");
+    assert_eq!(
+        releases, 2,
+        "a live release is not folded into the studio release"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn adr_0062_creation_time_studio_title_normalization_is_audited() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "release-title-normalize").await;
+    let workspace = WorkDir::create("release-title-normalize").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let decorated = space.tone("decorated.mp3", 440, 1);
+
+    let input = release(
+        OperationId::generate(),
+        "The Stranger [Deluxe Edition]",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2008,
+        vec![track(&decorated, "Vienna", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("decorated first release");
+    assert!(report.release.as_ref().expect("release").created);
+    let (title, key): (String, String) =
+        sqlx::query_as("SELECT title, title_key FROM release LIMIT 1")
+            .fetch_one(&db.pool)
+            .await
+            .expect("release row");
+    assert_eq!(
+        title, "The Stranger",
+        "the studio title is stored immediately"
+    );
+    assert_eq!(key, "the stranger");
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'release.title_normalized'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("normalization audit");
+    assert_eq!(audited, 1, "creation-time normalization is audited");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn adr_0059_active_asset_lock_suppresses_the_same_slot_upgrade() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "asset-lock").await;
+    let workspace = WorkDir::create("asset-lock").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let lossy = space.tone("locked.mp3", 440, 1);
+
+    let first = release(
+        OperationId::generate(),
+        "Locked Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&lossy, "Locked Song", 1, &["Artist One"], false)],
+    );
+    pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &first,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("first ingest");
+    let (track_id, track_public_id, preferred): (i64, sqlx::types::Uuid, i64) = sqlx::query_as(
+        "SELECT id, public_id, preferred_asset_id FROM track \
+         WHERE title = 'Locked Song' AND retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("track");
+    melodee_api::store::correction::lock_track_asset(
+        &db.pool,
+        PublicId::<melodee_domain::kind::Track>::from_uuid(track_public_id),
+        "test",
+        "editorial lock",
+    )
+    .await
+    .expect("asset lock");
+
+    let lossless = space.tone("locked.flac", 660, 1);
+    let second = release(
+        OperationId::generate(),
+        "Locked Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2001,
+        vec![track(&lossless, "Locked Song", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &second,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("locked same-slot");
+    assert_eq!(report.tracks[0].action, TrackAction::Reused);
+    assert_eq!(report.effects.assets_created, 0);
+    let still: i64 = sqlx::query_scalar("SELECT preferred_asset_id FROM track WHERE id = $1")
+        .bind(track_id)
+        .fetch_one(&db.pool)
+        .await
+        .expect("preferred");
+    assert_eq!(still, preferred, "the lock blocks the automatic upgrade");
+    let skipped: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit \
+         WHERE action = 'ingest.variant_resolved' AND detail LIKE 'upgrade skipped%'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("skip audit");
+    assert_eq!(skipped, 1, "the suppressed upgrade is audited");
 
     db.cleanup().await;
 }
