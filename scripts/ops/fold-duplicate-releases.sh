@@ -29,6 +29,17 @@
 #   - losers are retired (never deleted) and every fold is audited in
 #     operations_audit (ADR-0058-C02/C03).
 #
+# Phase 2 (reissue fold): after phase 1, remaining exact-title collision
+# groups (same title_key, main Artist and kind, any original years) are the
+# legacy reissue pairs the edition fold's year guard intentionally skipped.
+# They follow the pre-existing reissue contract of resolve_or_create_release
+# (same title, main Artist and kind resolve to the canonical Release; the
+# original year is never replaced): the earliest-year member is canonical,
+# the reissues' additional tracks are appended and their rows retired, per
+# the owner's 2026-12-10 merge direction ("the additional tracks included in
+# the re-issue/re-master appended to the original release"). Audited as
+# release.reissue_folded.
+#
 # Idempotent (ADR-0058-C05): retired releases and already-folded groups are
 # excluded, so a second run is a no-op.
 #
@@ -304,6 +315,119 @@ BEGIN
     END LOOP;
 END;
 \$fold\$;
+
+DO \$reissue\$
+DECLARE
+    g           record;
+    member      record;
+    canonical_id bigint;
+    rehome_n    int;
+    kept_n      int;
+    repl_n      int;
+BEGIN
+    FOR g IN
+        SELECT r.title_key AS tkey,
+               r.main_artist_id AS aid,
+               r.release_kind AS kind,
+               (array_agg(r.id ORDER BY r.original_year, r.id))[1] AS canon
+          FROM release r
+         WHERE r.retired_at IS NULL
+         GROUP BY r.title_key, r.main_artist_id, r.release_kind
+        HAVING count(*) > 1
+         ORDER BY r.title_key
+    LOOP
+        canonical_id := g.canon;
+        INSERT INTO fold_plan (group_key, action, release_id, detail)
+        VALUES (g.tkey, 'REISSUE-GROUP', NULL,
+                format('artist=%s | kind=%s | canonical=%s (earliest original year)',
+                       g.aid, g.kind, canonical_id));
+
+        FOR member IN
+            SELECT r2.id
+              FROM release r2
+             WHERE r2.retired_at IS NULL
+               AND r2.title_key = g.tkey
+               AND r2.main_artist_id = g.aid
+               AND r2.release_kind = g.kind
+             ORDER BY r2.original_year, r2.id
+        LOOP
+            CONTINUE WHEN member.id = canonical_id;
+
+            -- Append the reissue's tracks the canonical does not already have.
+            WITH unmatched AS (
+                SELECT rm.id AS mem_id,
+                       rm.disc_number,
+                       rm.position
+                  FROM release_membership rm
+                  JOIN track tl ON tl.id = rm.track_id
+                 WHERE rm.release_id = member.id
+                   AND NOT EXISTS (
+                       SELECT 1
+                         FROM release_membership rc
+                         JOIN track tc ON tc.id = rc.track_id
+                        WHERE rc.release_id = canonical_id
+                          AND tc.title_key = tl.title_key)
+            ),
+            numbered AS (
+                SELECT u.mem_id,
+                       (SELECT COALESCE(MAX(rc.position), 0)
+                          FROM release_membership rc
+                         WHERE rc.release_id = canonical_id
+                           AND rc.disc_number = u.disc_number)
+                       + row_number() OVER (ORDER BY u.disc_number, u.position) AS new_pos
+                  FROM unmatched u
+            )
+            UPDATE release_membership rm
+               SET release_id = canonical_id,
+                   position = n.new_pos,
+                   is_addition = TRUE
+              FROM numbered n
+             WHERE rm.id = n.mem_id;
+            GET DIAGNOSTICS rehome_n = ROW_COUNT;
+
+            SELECT count(*),
+                   count(*) FILTER (
+                     WHERE melodee_asset_quality_score(al.media_format, al.bitrate_kbps, al.sample_rate_hz)
+                         > melodee_asset_quality_score(ac.media_format, ac.bitrate_kbps, ac.sample_rate_hz)
+                   )
+              INTO kept_n, repl_n
+              FROM release_membership rl
+              JOIN track tl ON tl.id = rl.track_id
+              LEFT JOIN media_asset al ON al.id = tl.preferred_asset_id
+              JOIN release_membership rc ON rc.release_id = canonical_id
+              JOIN track tc ON tc.id = rc.track_id AND tc.title_key = tl.title_key
+              LEFT JOIN media_asset ac ON ac.id = tc.preferred_asset_id
+             WHERE rl.release_id = member.id;
+
+            INSERT INTO fold_plan (group_key, action, release_id, detail)
+            VALUES (g.tkey, 'PLAN', member.id,
+                    format('rehome=%s kept_matched=%s replace_candidates=%s',
+                           rehome_n, kept_n, repl_n));
+
+            IF $APPLY = 1 THEN
+                UPDATE release
+                   SET retired_at = now(), updated_at = now()
+                 WHERE id = member.id AND retired_at IS NULL;
+
+                INSERT INTO operations_audit (actor, action, target, detail)
+                SELECT 'system',
+                       'release.reissue_folded',
+                       cr.public_id::text,
+                       format('folded reissue %s (id %s, year %s) into original %s (id %s, year %s): %s tracks appended, %s matched kept, %s replace candidates',
+                              mr.title, mr.id, mr.original_year, cr.title, cr.id, cr.original_year,
+                              rehome_n, kept_n, repl_n)
+                  FROM release mr, release cr
+                 WHERE mr.id = member.id AND cr.id = canonical_id;
+            END IF;
+
+            INSERT INTO fold_plan (group_key, action, release_id, detail)
+            VALUES (g.tkey,
+                    CASE WHEN $APPLY = 1 THEN 'RETIRED' ELSE 'WOULD-RETIRE' END,
+                    member.id, format('reissue release %s', member.id));
+        END LOOP;
+    END LOOP;
+END;
+\$reissue\$;
 
 SELECT format('%-18s %-28s %s', action, coalesce(group_key, ''), coalesce(detail, ''))
 FROM fold_plan

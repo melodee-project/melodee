@@ -29,7 +29,7 @@ related_adrs:
   - ADR-0052
   - ADR-0056
 legacy_ids: []
-qualification: "Accepted by owner 2026-12-10; amended the same day by owner direction to prefer the original studio title as the fold survivor and normalize decorated survivor titles. Analysis evidence: production duplicate audit 2026-12-10 found 32 duplicate release groups, all edition-suffix or catalog-number variants (example: Billy Joel, The Stranger, 1977, three releases). Implementation and verification status tracked in section 11."
+qualification: "Accepted by owner 2026-12-10; amended the same day twice by owner direction: the fold prefers the original studio title, decorated survivors are normalized, and the owner approved the catalog-wide normalization of non-duplicate decorated releases. Analysis evidence: production duplicate audit 2026-12-10 found 32 duplicate release groups, all edition-suffix or catalog-number variants (example: Billy Joel, The Stranger, 1977, three releases). Implementation and verification status tracked in section 11."
 ---
 
 # ADR 0058 — Canonical release identity with edition-suffix folding
@@ -115,8 +115,15 @@ Accepted by the owner on 2026-12-10 as proposed:
    to the stripped studio title in display form, preserving case, in the same
    transaction; an active editorial `title` lock suppresses the rename and is
    reported instead. Every rename is audited (`release.title_normalized`).
-   Catalog-wide normalization of non-duplicate decorated releases is a
-   separate, owner-approved operation and is not part of this decision.
+   The owner approved the catalog-wide normalization of non-duplicate
+   decorated releases the same day ("I want the original studio name. the
+   only thing I want from 'deluxe' or any re-issue/re-master is the update
+   quality tracks and the additional tracks included in the re-issue/re-master
+   appended to the original release."); it runs via
+   `scripts/ops/normalize-studio-titles.sh` under the same lock, audit and
+   idempotency constraints. Re-issues contribute only higher-quality audio
+   (ADR-0056 replace) and appended additional tracks; the studio title is
+   what survives.
 4. **Guard rails.** Never fold across different `release_kind`; never fold
    across differing non-null `original_year`; never delete tracks or audio
    objects; every fold writes an audit entry naming both releases and the
@@ -215,6 +222,7 @@ prior behavior without data loss.
 | 2026-12-10 | Proposed | Coding agent (Steven's session) | Owner directed duplicate resolution by quality on 2026-12-08/2026-12-10; this record proposes the identity mechanism. |
 | 2026-12-10 | Accepted | Owner (Steven) | Owner instruction "approved" in the 2026-12-10 working session, covering the proposal as written including section 14's open questions. |
 | 2026-12-10 | Amended | Owner (Steven) | Owner direction in the 2026-12-10 working session: "I want release titles to be as close to the original studio release as possible… having a discography of a artist/band that matches other discography references, most only have the original studio album names." Amends the retro-fold canonical-member rule (studio title first) and adds survivor title normalization (sections 4.3, 4.4, constraint C06). Authorization recorded in design/evidence/adr-governance/authorizations.json. |
+| 2026-12-10 | Amended | Owner (Steven) | Owner direction in the 2026-12-10 working session: "again I want the original studio name. the only thing I want from 'deluxe' or any re-issue/re-master is the update quality tracks and the additional tracks included in the re-issue/re-master appended to the original release." Approves the catalog-wide normalization of non-duplicate decorated releases (section 4.4) and restates the merge semantics: better audio replaces, additional tracks append, studio title survives. Authorization recorded in design/evidence/adr-governance/authorizations.json. |
 
 ## 14. As-built reconstruction and outstanding decisions
 
@@ -234,6 +242,7 @@ Later the same day the owner directed the studio-title-first canonical rule
 and survivor title normalization (sections 4.3, 4.4); the dry-run of the
 original earliest-ingested rule showed survivors such as "The Stranger
 (2013 REMASTERED)" would keep decorated titles, which the owner rejected in
-favor of matching external discography references. Outstanding question
-(deferred by the owner's own scoping in section 4.4): whether to run a
-separate catalog-wide normalization of non-duplicate decorated releases.
+favor of matching external discography references. The owner then approved
+the catalog-wide normalization of non-duplicate decorated releases (section
+4.4), restating that re-issues contribute only higher-quality audio and
+appended additional tracks. No outstanding owner questions.

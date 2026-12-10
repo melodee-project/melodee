@@ -4,6 +4,15 @@
   "authorizations": [
     {
       "adr": "ADR-0058",
+      "baseline_sha256": "3054da24402c694f7aeb5c14e7ba34cc59b25621747da275a12969549497196f",
+      "current_sha256": "09339113842415119df4a3b9dc76d700c4061ec2c9cb56d94e7538b79ed49ddd",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-10 working session: 'again I want the original studio name. the only thing I want from \"deluxe\" or any re-issue/re-master is the update quality tracks and the additional tracks included in the re-issue/re-master appended to the original release.'",
+      "date": "2026-12-10",
+      "reason": "Owner approval of the catalog-wide normalization of non-duplicate decorated releases (section 4.4) and restatement of merge semantics: better audio replaces, additional tracks append, studio title survives. Implemented by scripts/ops/normalize-studio-titles.sh; no wire or identity-matching change."
+    },
+    {
+      "adr": "ADR-0058",
       "baseline_sha256": "8769b3f53520f3cb5b6aef16996a607ad8cb7c9e2ec376382383b7257a3655f3",
       "current_sha256": "3054da24402c694f7aeb5c14e7ba34cc59b25621747da275a12969549497196f",
       "authorized_by": "Project owner",
