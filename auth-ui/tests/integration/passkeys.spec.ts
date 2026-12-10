@@ -109,7 +109,9 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
   await page.getByRole("button", { name: "Edit label" }).click();
   await page.getByLabel(/^Label/).fill("Virtual laptop stepped up");
   await page.getByRole("button", { name: "Save label" }).click();
-  const stepUpDialog = page.getByRole("dialog");
+  // Name the dialog explicitly: the label-edit modal may still be leaving the
+  // accessibility tree while the step-up dialog opens.
+  const stepUpDialog = page.getByRole("dialog", { name: "Confirm it's you" });
   await expect(stepUpDialog).toBeVisible();
   await expect(stepUpDialog.getByText("Confirm it's you")).toBeVisible();
   await expect(
@@ -120,6 +122,10 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
   await expect(
     page.getByText("Virtual laptop stepped up", { exact: true }),
   ).toBeVisible();
+  // The dialog closes after the retried change succeeds. Wait for it to leave
+  // the accessibility tree so the next step cannot race its closing transition
+  // and match a second control named "Cancel".
+  await expect(stepUpDialog).toBeHidden();
   record(
     "AC-32f",
     "stale session was refused, a genuine passkey assertion refreshed freshness, and the retried change succeeded",
@@ -127,8 +133,9 @@ test("A4 passkey sign-in, enrollment, labels, step-up and last-path protection",
 
   // Prompt cancellation, with the passkey remaining intact.
   await setPresence(authenticator, false);
-  await page.getByRole("button", { name: "Add a passkey" }).click();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  const addSection = page.getByRole("region", { name: "Add a passkey" });
+  await addSection.getByRole("button", { name: "Add a passkey" }).click();
+  await addSection.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText(/cancelled/i)).toBeVisible({ timeout: 10_000 });
   await setPresence(authenticator, true);
   record("A4-03", "prompt cancellation was handled without claiming enrollment");
