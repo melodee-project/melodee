@@ -570,7 +570,7 @@ async fn artists(
                       AND r.retired_at IS NULL) AS album_count, \
                     (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
                       AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL \
-                      ORDER BY aw.revision DESC LIMIT 1) AS artwork_id \
+                      ORDER BY aw.revision DESC LIMIT 1) AS art \
              FROM unnest($1::uuid[]) WITH ORDINALITY AS ord(pub_id, ord_pos) \
              JOIN artist ar ON ar.public_id = ord.pub_id \
              ORDER BY ord.ord_pos",
