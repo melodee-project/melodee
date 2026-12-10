@@ -9,9 +9,9 @@
 //! - `PATCH /api/v1/admin/artist-relationships/{relationship_id}` (edit / verify / reject)
 //! - `DELETE /api/v1/admin/artist-relationships/{relationship_id}` (remove relationship)
 
+use axum::Json;
 use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
-use axum::Json;
 use melodee_domain::artist_relationship::{
     EvidenceSourceKind, PartialDate, RelationshipType, VerificationStatus,
 };
@@ -150,8 +150,7 @@ impl ArtistRelationshipJson {
             notes: view.notes,
             created_at_millis: view.created_at_millis,
             updated_at_millis: view.updated_at_millis,
-            evidence: include_evidence
-                .then(|| view.evidence.into_iter().map(Into::into).collect()),
+            evidence: include_evidence.then(|| view.evidence.into_iter().map(Into::into).collect()),
         }
     }
 }

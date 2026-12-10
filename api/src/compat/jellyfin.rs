@@ -564,7 +564,7 @@ async fn artists(
         if ranked_ids.is_empty() {
             return Ok(Vec::new());
         }
-        let query = format!(
+        let rows = sqlx::query(
             "SELECT ar.public_id, ar.display_name, \
                     (SELECT count(*)::bigint FROM release r WHERE r.main_artist_id = ar.id \
                       AND r.retired_at IS NULL) AS album_count, \
@@ -573,13 +573,12 @@ async fn artists(
                       ORDER BY aw.revision DESC LIMIT 1) AS artwork_id \
              FROM unnest($1::uuid[]) WITH ORDINALITY AS ord(pub_id, ord_pos) \
              JOIN artist ar ON ar.public_id = ord.pub_id \
-             ORDER BY ord.ord_pos"
-        );
-        let rows = sqlx::query(sqlx::AssertSqlSafe(query))
-            .bind(&ranked_ids)
-            .fetch_all(pool)
-            .await
-            .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+             ORDER BY ord.ord_pos",
+        )
+        .bind(&ranked_ids)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
         return Ok(rows.iter().map(artist_value).collect());
     }
     let query = format!(

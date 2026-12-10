@@ -156,9 +156,9 @@ impl VerificationStatus {
             (Self::Rejected, Self::Rejected | Self::Unverified)
             | (Self::Unverified, Self::Rejected) => Ok(Self::Rejected),
             (Self::Unverified, Self::Unverified) => Ok(Self::Unverified),
-            (Self::Verified, Self::Rejected) | (Self::Rejected, Self::Verified) => {
-                Err("conflicting verified and rejected relationship statuses require manual resolution")
-            }
+            (Self::Verified, Self::Rejected) | (Self::Rejected, Self::Verified) => Err(
+                "conflicting verified and rejected relationship statuses require manual resolution",
+            ),
         }
     }
 }
@@ -170,7 +170,7 @@ pub enum EvidenceSourceKind {
     Admin,
     /// Imported via reviewed Phase 1 candidate workflow.
     Phase1CandidateImport,
-    /// Local MusicBrainz metadata source.
+    /// Local `MusicBrainz` metadata source.
     MusicBrainz,
     /// Discogs metadata source.
     Discogs,
@@ -202,7 +202,9 @@ impl EvidenceSourceKind {
             "musicbrainz" => Ok(Self::MusicBrainz),
             "discogs" => Ok(Self::Discogs),
             "other" => Ok(Self::Other),
-            other => Err(format!("unknown relationship evidence source_kind: {other}")),
+            other => Err(format!(
+                "unknown relationship evidence source_kind: {other}"
+            )),
         }
     }
 }
@@ -214,7 +216,7 @@ pub struct PartialDate {
     pub year: Option<i16>,
     /// Calendar month (1..=12); requires `year`.
     pub month: Option<i16>,
-    /// Calendar day (1..=days_in_month); requires `month`.
+    /// Calendar day (`1..=days_in_month`); requires `month`.
     pub day: Option<i16>,
 }
 
@@ -248,9 +250,7 @@ impl PartialDate {
             (None, Some(_), _) | (None, _, Some(_)) => {
                 Err(format!("{label}: month/day require a year"))
             }
-            (Some(y), None, Some(_)) => {
-                Err(format!("{label}: day requires a month (year={y})"))
-            }
+            (Some(y), None, Some(_)) => Err(format!("{label}: day requires a month (year={y})")),
             (Some(y), m, d) => {
                 if !(1800..=2200).contains(&y) {
                     return Err(format!("{label}: year {y} out of range 1800..=2200"));

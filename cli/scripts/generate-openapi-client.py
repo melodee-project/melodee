@@ -55,6 +55,7 @@ def scope_for(path: str, method: str):
     if path == "/api/v1/admin/artworks" or path.startswith((
         "/api/v1/admin/artworks/", "/api/v1/admin/corrections/", "/api/v1/admin/reviews",
         "/api/v1/admin/tracks/", "/api/v1/admin/releases/", "/api/v1/admin/artists/",
+        "/api/v1/admin/artist-relationships/",
         "/api/v1/admin/match-decisions", "/api/v1/admin/merges",
         "/api/v1/admin/editing", "/api/v1/admin/legacy/", "/api/v1/admin/quality/",
     )):

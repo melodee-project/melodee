@@ -174,15 +174,17 @@ async fn load_evidence_for_ids(
     .await?;
     for row in rows {
         let rel_id: i64 = row.get("relationship_id");
-        map.entry(rel_id).or_default().push(RelationshipEvidenceRow {
-            id: row.get("id"),
-            source_kind: row.get("source_kind"),
-            source_ref: row.get("source_ref"),
-            evidence_summary: row.get("evidence_summary"),
-            confidence: row.get("confidence"),
-            recorded_by: row.get("recorded_by"),
-            created_at_millis: row.get("created_ms"),
-        });
+        map.entry(rel_id)
+            .or_default()
+            .push(RelationshipEvidenceRow {
+                id: row.get("id"),
+                source_kind: row.get("source_kind"),
+                source_ref: row.get("source_ref"),
+                evidence_summary: row.get("evidence_summary"),
+                confidence: row.get("confidence"),
+                recorded_by: row.get("recorded_by"),
+                created_at_millis: row.get("created_ms"),
+            });
     }
     Ok(map)
 }
@@ -255,11 +257,20 @@ pub async fn list_for_artist(
         let ended: bool = row.get("ended");
         let is_outgoing: bool = row.get("is_outgoing");
         let (direction, label) = if rel_type.is_symmetric() {
-            ("symmetric".to_owned(), rel_type.forward_label(ended).to_owned())
+            (
+                "symmetric".to_owned(),
+                rel_type.forward_label(ended).to_owned(),
+            )
         } else if is_outgoing {
-            ("outgoing".to_owned(), rel_type.forward_label(ended).to_owned())
+            (
+                "outgoing".to_owned(),
+                rel_type.forward_label(ended).to_owned(),
+            )
         } else {
-            ("incoming".to_owned(), rel_type.inverse_label(ended).to_owned())
+            (
+                "incoming".to_owned(),
+                rel_type.inverse_label(ended).to_owned(),
+            )
         };
         out.push(ArtistRelationshipView {
             public_id: PublicId::from_uuid(row.get("public_id")),
@@ -302,13 +313,16 @@ pub async fn list_for_artist(
 ///
 /// # Errors
 /// Returns [`StoreError`] on validation failure, duplicate period, or database error.
+#[allow(clippy::too_many_lines)]
 pub async fn create_relationship(
     pool: &PgPool,
     input: &CreateRelationshipInput,
     actor: &str,
 ) -> Result<ArtistRelationshipView, StoreError> {
     if actor.trim().is_empty() {
-        return Err(StoreError::InvalidInput("actor must not be blank".to_owned()));
+        return Err(StoreError::InvalidInput(
+            "actor must not be blank".to_owned(),
+        ));
     }
     if input.evidence_summary.trim().is_empty() || input.evidence_summary.chars().count() > 2000 {
         return Err(StoreError::InvalidInput(
@@ -423,6 +437,7 @@ pub async fn create_relationship(
 ///
 /// # Errors
 /// Returns [`StoreError`] when not found, invalid dates, duplicate period, or database error.
+#[allow(clippy::too_many_lines)]
 pub async fn update_relationship(
     pool: &PgPool,
     relationship_public_id: PublicId<kind::ArtistRelationship>,
@@ -430,7 +445,9 @@ pub async fn update_relationship(
     actor: &str,
 ) -> Result<ArtistRelationshipView, StoreError> {
     if actor.trim().is_empty() {
-        return Err(StoreError::InvalidInput("actor must not be blank".to_owned()));
+        return Err(StoreError::InvalidInput(
+            "actor must not be blank".to_owned(),
+        ));
     }
     let mut tx = pool.begin().await?;
     let current = sqlx::query(
@@ -462,7 +479,8 @@ pub async fn update_relationship(
     };
     let cur_ended: bool = row.get("ended");
     let cur_status_str: String = row.get("verification_status");
-    let cur_status = VerificationStatus::parse(&cur_status_str).map_err(StoreError::InvalidInput)?;
+    let cur_status =
+        VerificationStatus::parse(&cur_status_str).map_err(StoreError::InvalidInput)?;
     let cur_notes: Option<String> = row.get("notes");
 
     let new_start = patch.start.unwrap_or(cur_start);
@@ -472,7 +490,10 @@ pub async fn update_relationship(
 
     let new_status = if let Some(requested) = patch.verification_status {
         if patch.automated_enrichment
-            && matches!(cur_status, VerificationStatus::Verified | VerificationStatus::Rejected)
+            && matches!(
+                cur_status,
+                VerificationStatus::Verified | VerificationStatus::Rejected
+            )
             && requested != cur_status
         {
             return Err(StoreError::InvalidInput(
@@ -524,26 +545,26 @@ pub async fn update_relationship(
         }
     })?;
 
-    if let Some(summary) = &patch.append_evidence_summary {
-        if !summary.trim().is_empty() {
-            sqlx::query(
-                "INSERT INTO artist_relationship_evidence \
-                 (relationship_id, source_kind, source_ref, evidence_summary, recorded_by) \
-                 VALUES ($1, $2, $3, $4, $5)",
-            )
-            .bind(rel_id)
-            .bind(
-                patch
-                    .append_evidence_source_kind
-                    .unwrap_or(EvidenceSourceKind::Admin)
-                    .as_str(),
-            )
-            .bind(patch.append_evidence_source_ref.as_deref())
-            .bind(summary.trim())
-            .bind(actor.trim())
-            .execute(&mut *tx)
-            .await?;
-        }
+    if let Some(summary) = &patch.append_evidence_summary
+        && !summary.trim().is_empty()
+    {
+        sqlx::query(
+            "INSERT INTO artist_relationship_evidence \
+             (relationship_id, source_kind, source_ref, evidence_summary, recorded_by) \
+             VALUES ($1, $2, $3, $4, $5)",
+        )
+        .bind(rel_id)
+        .bind(
+            patch
+                .append_evidence_source_kind
+                .unwrap_or(EvidenceSourceKind::Admin)
+                .as_str(),
+        )
+        .bind(patch.append_evidence_source_ref.as_deref())
+        .bind(summary.trim())
+        .bind(actor.trim())
+        .execute(&mut *tx)
+        .await?;
     }
 
     let action = match (status_changed, new_status) {
@@ -581,7 +602,9 @@ pub async fn delete_relationship(
     actor: &str,
 ) -> Result<(), StoreError> {
     if actor.trim().is_empty() {
-        return Err(StoreError::InvalidInput("actor must not be blank".to_owned()));
+        return Err(StoreError::InvalidInput(
+            "actor must not be blank".to_owned(),
+        ));
     }
     let mut tx = pool.begin().await?;
     let row = sqlx::query(
@@ -645,6 +668,7 @@ pub async fn has_verified_relationship(
 ///
 /// # Errors
 /// Returns [`StoreError::MergeNotEligible`] or [`StoreError::Database`].
+#[allow(clippy::too_many_lines)]
 pub async fn transfer_relationships_on_merge(
     tx: &mut Transaction<'_, Postgres>,
     loser_id: i64,
@@ -686,8 +710,16 @@ pub async fn transfer_relationships_on_merge(
         let loser_status = VerificationStatus::parse(&row.get::<String, _>("verification_status"))
             .map_err(StoreError::InvalidInput)?;
 
-        let mut new_src = if orig_src == loser_id { winner_id } else { orig_src };
-        let mut new_tgt = if orig_tgt == loser_id { winner_id } else { orig_tgt };
+        let mut new_src = if orig_src == loser_id {
+            winner_id
+        } else {
+            orig_src
+        };
+        let mut new_tgt = if orig_tgt == loser_id {
+            winner_id
+        } else {
+            orig_tgt
+        };
         if new_src == new_tgt {
             return Err(StoreError::MergeNotEligible {
                 reason: "merging these Artists would turn an existing relationship into a self-reference"
@@ -727,13 +759,13 @@ pub async fn transfer_relationships_on_merge(
         .await?;
 
         if let Some((existing_id, existing_status_str, existing_ended)) = existing {
-            let existing_status =
-                VerificationStatus::parse(&existing_status_str).map_err(StoreError::InvalidInput)?;
-            let reconciled = existing_status.reconcile_merge(loser_status).map_err(|msg| {
-                StoreError::MergeNotEligible {
+            let existing_status = VerificationStatus::parse(&existing_status_str)
+                .map_err(StoreError::InvalidInput)?;
+            let reconciled = existing_status
+                .reconcile_merge(loser_status)
+                .map_err(|msg| StoreError::MergeNotEligible {
                     reason: msg.to_owned(),
-                }
-            })?;
+                })?;
             // Combine evidence onto the surviving relationship row and remove the duplicate.
             sqlx::query(
                 "UPDATE artist_relationship_evidence SET relationship_id = $1 \

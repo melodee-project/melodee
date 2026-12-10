@@ -21,9 +21,11 @@ import artist_dedup_lib as lib  # noqa: E402
 
 
 def _load_script(name: str):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), OPS_DIR / f"{name}.py")
+    mod_name = name.replace("-", "_")
+    spec = importlib.util.spec_from_file_location(mod_name, OPS_DIR / f"{name}.py")
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
     spec.loader.exec_module(mod)
     return mod
 

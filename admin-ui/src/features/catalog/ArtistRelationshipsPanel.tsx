@@ -78,7 +78,9 @@ export function ArtistRelationshipsPanel({
 
   // Search-to-add state
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState<Array<{ id: string; name: string }>>([]);
+  const [searchResults, setSearchResults] = useState<
+    Array<{ id: string; name: string }>
+  >([]);
   const [selectedArtistId, setSelectedArtistId] = useState<string>("");
   const [relationshipType, setRelationshipType] = useState<string>("member_of");
   const [direction, setDirection] = useState<"outgoing" | "incoming">("outgoing");
@@ -106,9 +108,7 @@ export function ArtistRelationshipsPanel({
     }) => adminUpdateArtistRelationship(input.id, input.patch),
   );
 
-  const deleteMutation = useMutation((id: string) =>
-    adminDeleteArtistRelationship(id),
-  );
+  const deleteMutation = useMutation((id: string) => adminDeleteArtistRelationship(id));
 
   const handleSearch = async () => {
     const trimmed = searchQuery.trim();
@@ -300,8 +300,8 @@ export function ArtistRelationshipsPanel({
                 minWidth={680}
                 empty={
                   <EmptyState title="No relationships yet">
-                    Link distinct musical entities (for example, a solo Artist and their band or
-                    backing band) without merging their identities.
+                    Link distinct musical entities (for example, a solo Artist and their
+                    band or backing band) without merging their identities.
                   </EmptyState>
                 }
               />
@@ -412,9 +412,15 @@ export function ArtistRelationshipsPanel({
                 onChange={(e) => setVerifyOnCreate(e.currentTarget.checked)}
               />
             </div>
-            {createMutation.error ? <MutationError error={createMutation.error} /> : null}
-            {updateMutation.error ? <MutationError error={updateMutation.error} /> : null}
-            {deleteMutation.error ? <MutationError error={deleteMutation.error} /> : null}
+            {createMutation.error ? (
+              <MutationError error={createMutation.error} />
+            ) : null}
+            {updateMutation.error ? (
+              <MutationError error={updateMutation.error} />
+            ) : null}
+            {deleteMutation.error ? (
+              <MutationError error={deleteMutation.error} />
+            ) : null}
             <div className="button-row">
               <Button
                 variant="primary"

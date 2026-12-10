@@ -32,11 +32,7 @@ async fn fresh_db() -> (PgPool, PgPool, String) {
         .expect("connect to postgres maintenance db");
 
     let seq = COUNTER.fetch_add(1, Ordering::Relaxed);
-    let db_name = format!(
-        "melodee_test_ar_{}_{}",
-        std::process::id(),
-        seq
-    );
+    let db_name = format!("melodee_test_ar_{}_{}", std::process::id(), seq);
     let create = format!("CREATE DATABASE \"{db_name}\"");
     sqlx::query(AssertSqlSafe(create))
         .execute(&admin_pool)
@@ -57,13 +53,12 @@ async fn fresh_db() -> (PgPool, PgPool, String) {
 async fn drop_db(pool: PgPool, admin_pool: PgPool, db_name: &str) {
     pool.close().await;
     let drop = format!("DROP DATABASE IF EXISTS \"{db_name}\" WITH (FORCE)");
-    let _ = sqlx::query(AssertSqlSafe(drop))
-        .execute(&admin_pool)
-        .await;
+    let _ = sqlx::query(AssertSqlSafe(drop)).execute(&admin_pool).await;
     admin_pool.close().await;
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end constraint scenario
 async fn constraints_multi_period_calendar_dates_and_symmetric_ordering() {
     let (pool, admin_url, db_name) = fresh_db().await;
     let a = catalog::resolve_or_create_artist(&pool, ArtistKind::Person, "Colin Hay", None)
@@ -230,7 +225,10 @@ async fn constraints_multi_period_calendar_dates_and_symmetric_ordering() {
         "admin",
     )
     .await;
-    assert!(dup_sym.is_err(), "duplicate symmetric inverse must be rejected by NULLS NOT DISTINCT");
+    assert!(
+        dup_sym.is_err(),
+        "duplicate symmetric inverse must be rejected by NULLS NOT DISTINCT"
+    );
 
     // 5. Automated enrichment cannot overwrite an administrative verified/rejected decision.
     let auto_err = artist_relationships::update_relationship(
@@ -244,12 +242,16 @@ async fn constraints_multi_period_calendar_dates_and_symmetric_ordering() {
         "enrichment-bot",
     )
     .await;
-    assert!(auto_err.is_err(), "automated enrichment must not overwrite verified decision");
+    assert!(
+        auto_err.is_err(),
+        "automated enrichment must not overwrite verified decision"
+    );
 
     drop_db(pool, admin_url, &db_name).await;
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end acceptance scenario
 async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifecycle() {
     let (pool, admin_url, db_name) = fresh_db().await;
 
@@ -335,8 +337,16 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
             source_artist_id: colin.public_id(),
             target_artist_id: men_at_work.public_id(),
             relationship_type: RelationshipType::MemberOf,
-            start: PartialDate { year: Some(1979), month: None, day: None },
-            end: PartialDate { year: Some(1986), month: None, day: None },
+            start: PartialDate {
+                year: Some(1979),
+                month: None,
+                day: None,
+            },
+            end: PartialDate {
+                year: Some(1986),
+                month: None,
+                day: None,
+            },
             ended: true,
             verification_status: VerificationStatus::Verified,
             notes: None,
@@ -418,11 +428,24 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
 
     // --- Acceptance Check 1: Native search for "colin hay" ---
     let page = query::search_page(
-        &pool, 0, "colin hay", 20, true, false, false, None, None, None,
+        &pool,
+        0,
+        "colin hay",
+        20,
+        true,
+        false,
+        false,
+        None,
+        None,
+        None,
     )
     .await
     .expect("native search");
-    let names: Vec<&str> = page.artists.iter().map(|a| a.display_name.as_str()).collect();
+    let names: Vec<&str> = page
+        .artists
+        .iter()
+        .map(|a| a.display_name.as_str())
+        .collect();
     assert_eq!(
         names,
         vec!["Colin Hay", "Colin Hay Band", "Men at Work"],
@@ -449,7 +472,10 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
     assert_eq!(maw_ids[0], men_at_work.public_id().as_uuid());
     assert!(maw_ids.contains(&colin.public_id().as_uuid()));
     assert!(maw_ids.contains(&greg_ham.public_id().as_uuid()));
-    assert!(!maw_ids.contains(&colin_band.public_id().as_uuid()), "Colin Hay Band is 2 hops from Men at Work");
+    assert!(
+        !maw_ids.contains(&colin_band.public_id().as_uuid()),
+        "Colin Hay Band is 2 hops from Men at Work"
+    );
 
     // --- Acceptance Check 4: Allowlisted alias match + non-allowlisted exclusion ---
     let alias_ids = query::search_artist_ids_ranked(&pool, "Colin J. Hay", 20, 0)
@@ -461,7 +487,10 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
     let blocked_alias_ids = query::search_artist_ids_ranked(&pool, "secret_internal_tag", 20, 0)
         .await
         .expect("internal alias search");
-    assert!(blocked_alias_ids.is_empty(), "non-allowlisted alias scope must not match listener search");
+    assert!(
+        blocked_alias_ids.is_empty(),
+        "non-allowlisted alias scope must not match listener search"
+    );
 
     // --- Acceptance Check 5: Protected relationship blocks merge (ADR-0063-C05) ---
     {
@@ -472,7 +501,10 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
             men_at_work.id().raw(),
         )
         .await;
-        assert!(blocked.is_err(), "verified relationship must block merging Colin Hay into Men at Work");
+        assert!(
+            blocked.is_err(),
+            "verified relationship must block merging Colin Hay into Men at Work"
+        );
         tx.rollback().await.expect("rollback");
     }
 
@@ -483,8 +515,16 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
             source_artist_id: colin_dup.public_id(),
             target_artist_id: men_at_work.public_id(),
             relationship_type: RelationshipType::MemberOf,
-            start: PartialDate { year: Some(1979), month: None, day: None },
-            end: PartialDate { year: Some(1986), month: None, day: None },
+            start: PartialDate {
+                year: Some(1979),
+                month: None,
+                day: None,
+            },
+            end: PartialDate {
+                year: Some(1986),
+                month: None,
+                day: None,
+            },
             ended: true,
             verification_status: VerificationStatus::Unverified,
             notes: None,
@@ -517,7 +557,11 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
         .find(|r| r.public_id == rel_maw.public_id)
         .expect("surviving maw rel");
     assert_eq!(merged_maw.verification_status, "verified");
-    assert_eq!(merged_maw.evidence.len(), 2, "evidence from duplicate must be combined onto survivor");
+    assert_eq!(
+        merged_maw.evidence.len(),
+        2,
+        "evidence from duplicate must be combined onto survivor"
+    );
 
     // --- Acceptance Check 7: Deleting a relationship does not touch either Artist's releases ---
     artist_relationships::delete_relationship(&pool, rel_maw.public_id, "steven")
@@ -538,10 +582,11 @@ async fn colin_hay_e2e_acceptance_search_ranking_inverse_non_recursion_and_lifec
     let _ = deletion::delete_artist(&pool, greg_ham.public_id(), false, "steven")
         .await
         .expect("delete greg ham");
-    let maw_rels_after = artist_relationships::list_for_artist(&pool, men_at_work.public_id(), false, false)
-        .await
-        .expect("maw rels after delete");
-    assert!(maw_rels_after.is_empty());
+    let maw_rels_after =
+        artist_relationships::list_for_artist(&pool, men_at_work.public_id(), false, false)
+            .await
+            .expect("maw rels after delete");
+    assert_eq!(maw_rels_after.len(), 0);
 
     drop_db(pool, admin_url, &db_name).await;
 }

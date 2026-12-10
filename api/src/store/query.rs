@@ -1407,6 +1407,7 @@ pub const RELATIONSHIP_SEARCH_MAX_RELATED_RESULTS: i64 = 50;
 ///
 /// Expansion limits (`20` seeds, `25` per seed, `50` unique relationship-only results)
 /// apply exclusively to `rank 4` and never truncate direct (`rank 0..3`) results.
+#[allow(clippy::too_many_lines)]
 async fn search_artists_page(
     pool: &PgPool,
     key: &str,
@@ -1522,7 +1523,7 @@ async fn search_artists_page(
 }
 
 /// Centralized deterministic Artist search returning canonical public IDs in rank order
-/// for protocol compatibility adapters (OpenSubsonic `search3`, Jellyfin `MusicArtist`).
+/// for protocol compatibility adapters (`OpenSubsonic` `search3`, Jellyfin `MusicArtist`).
 ///
 /// Excludes system Artists (`system_key IS NOT NULL`) and retired Artists, applies the
 /// exact same ADR-0063 ranking, alias allowlist, and bounded 1-hop verified relationship

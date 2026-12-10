@@ -361,7 +361,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
         >
           <IconMenu2 size={18} />
         </button>
-        <NavLink className="brand" to="/" aria-label="Melodee Administration home">
+        <NavLink className="brand" to="/">
           <img
             src={`${import.meta.env.BASE_URL}brand/melodee-circular-badge.webp`}
             alt=""
