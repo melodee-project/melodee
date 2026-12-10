@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-10
+
 ### Fixed
 
 - Ingestion duplication detection no longer loops on lossless re-imports: quality
@@ -40,12 +42,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   suffixes (migration 0096); a decorated later-year reissue folds forward onto
   the original; and a decorated first-ingested release stores the clean studio
   display title with an audit record.
+- ADR-0063: factual Artist-to-Artist relationships (`artist_relationship` and
+  `artist_relationship_evidence`, migration 0097) model associations between
+  independently retained canonical Artists (`member_of`, `founder_of`,
+  `leader_of`, `contributor_to`, `collaborates_with`, `side_project_of`,
+  `backing_band_of`, `successor_of`) with full partial-date `NULLS NOT DISTINCT`
+  uniqueness, calendar-date validation, and explicit verification provenance.
+- Deterministic, bounded 1-hop relationship-aware Artist search across Native
+  `/api/v1/search`, OpenSubsonic `search3`, and Jellyfin `MusicArtist` search,
+  including an explicit allowlist of canonical-identity alias scopes.
+- Additive `/api/v1` Artist Relationship endpoints (`GET /api/v1/artists/{artist_id}/relationships`,
+  `GET/POST /api/v1/admin/artists/{artist_id}/relationships`,
+  `PATCH/DELETE /api/v1/admin/artist-relationships/{relationship_id}`) with
+  Admin UI management on the Artist detail page and an authenticated Admin-API
+  bulk-import tool (`scripts/ops/import-artist-relationships.py`).
+- Phase 1 duplicate Artist operational tooling (`scripts/ops/detect-duplicate-artists.py`,
+  `scripts/ops/merge-duplicate-artists.py`, shared `scripts/ops/artist_dedup_lib.py`)
+  with read-only `REPEATABLE READ` diagnostics, separate canonical display-name
+  recommendations, entity-distinction/transitive-merge guards, approval-bound
+  SHA-256 merge execution, and separate compound-credit reporting.
 
 ### Changed
 
 - ADR-0059 amends ADR-0018 and ADR-0056, and ADR-0062 amends ADR-0058; ADR-0060
   and ADR-0061 refine the existing ingestion and identity records. All four were
-  accepted by the owner on 2026-12-09. No `/api/v1` wire change.
+  accepted by the owner on 2026-12-09.
+- ADR-0063 refines ADR-0007 and was accepted by the owner on 2026-12-10.
+  Additive `MINOR` `/api/v1` relationship endpoints are published and re-vendored
+  across `admin-ui`, `auth-ui`, `cli`, and `website` (222 paths, 275 operations,
+  114 administrative operations, 331 schemas).
 
 When the product version is bumped, move these entries under a new
 `## [<version>] - <date>` heading in the same change.

@@ -45,6 +45,7 @@ _SPLIT_TITLE_RE = re.compile(r"\(\s*split\s*\)|\bsplit\b", re.IGNORECASE)
 
 # Explicit suffixes that indicate a distinct musical entity (backing band, ensemble,
 # project) when appended to a core Artist name.
+# Note: `feat.` / `ft.` / `featuring` are compound track/release credits, NOT side projects!
 ENTITY_SUFFIX_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     # "Artist & The Backing Band" / "Artist and The Backing Band" / "Artist & His/Her ..."
     (
@@ -59,12 +60,22 @@ ENTITY_SUFFIX_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(
             r"^(?P<base>.+?)\s+(?:band|project|trio|quartet|quintet|sextet|"
             r"orchestra|ensemble|experience|group|choir|symphony|philharmonic|"
-            r"all[\s-]*stars|featuring\s+.+|feat\.?\s+.+|ft\.?\s+.+)$",
+            r"all[\s-]*stars)$",
             re.IGNORECASE,
         ),
         "side_project_of",
     ),
 )
+
+# Featured-artist marker in a billing string (compound credit, never a side project).
+_FEATURED_MARKER_RE = re.compile(r"\b(?:feat\.?|ft\.?|featuring)\b", re.IGNORECASE)
+
+# Identity-bearing punctuation that frequently distinguishes distinct artists when no
+# shared releases exist (e.g. Frost* vs Frost, Therapy? vs Therapy, Free!! vs Free, God? vs God).
+_IDENTITY_PUNCT_RE = re.compile(r"[?!*$']")
+
+# Short names below this threshold require shared-release evidence for tier1_high.
+MIN_UNSHARED_TIER1_LEN = 6
 
 # Compound-billing separators that denote multiple independent participating Artists.
 _COMPOUND_SPLIT_RE = re.compile(
@@ -178,6 +189,9 @@ class PairEvaluation:
     proposed_relationship_type: str | None = None
     relationship_source_id: int | None = None
     relationship_target_id: int | None = None
+    is_compound_credit_candidate: bool = False
+    risk_flags: tuple[str, ...] = ()
+    review_priority: str = ""
     notes: str = ""
 
 
@@ -187,10 +201,15 @@ class ClusterPlanRow:
 
     action: str
     tier: str
+    review_priority: str
     cluster_id: str
     winner_id: int
     winner_public_id: str
     winner_name: str
+    proposed_display_name: str
+    rename_required: bool
+    display_name_confidence: str
+    display_name_evidence: str
     winner_revision: int
     winner_releases: int
     winner_credits: int
@@ -203,6 +222,7 @@ class ClusterPlanRow:
     add_alias: bool
     alias_conflict: str
     ext_id_conflict: bool
+    risk_flags: str
     lev_dist: int | None
     lev_ratio: float
     shared_releases: int
@@ -707,6 +727,11 @@ def evaluate_pair(
     if distinction is not None:
         d_kind, rel_type, src_id, tgt_id, reason = distinction
         signals.append(d_kind)
+        is_compound_credit = (
+            d_kind == "compound_participant"
+            or bool(_FEATURED_MARKER_RE.search(a.display_name))
+            or bool(_FEATURED_MARKER_RE.search(b.display_name))
+        )
         return PairEvaluation(
             artist_a_id=pair_key[0],
             artist_b_id=pair_key[1],
@@ -724,6 +749,7 @@ def evaluate_pair(
             proposed_relationship_type=rel_type,
             relationship_source_id=src_id,
             relationship_target_id=tgt_id,
+            is_compound_credit_candidate=is_compound_credit,
             notes=reason,
         )
 
@@ -751,10 +777,26 @@ def evaluate_pair(
     # POSITIVE IDENTITY-EQUIVALENCE TIERS (Evidence only; never proof!)
     # =========================================================================
     min_len = min(len(a_fold), len(b_fold))
+    risk_flags: list[str] = []
+    both_own_releases_no_overlap = (
+        a.release_count > 0 and b.release_count > 0 and shared_rel_cnt == 0
+    )
+    if both_own_releases_no_overlap:
+        risk_flags.append("both_own_releases_no_overlap")
+    if min_len < MIN_UNSHARED_TIER1_LEN and shared_rel_cnt == 0:
+        risk_flags.append("short_name_no_shared_release")
+    punct_a = set(_IDENTITY_PUNCT_RE.findall(a.display_name))
+    punct_b = set(_IDENTITY_PUNCT_RE.findall(b.display_name))
+    identity_punct_diff = punct_a != punct_b
+    if identity_punct_diff and shared_rel_cnt == 0:
+        risk_flags.append("identity_punctuation_diff_no_overlap")
+    if disambig_match and shared_rel_cnt == 0:
+        risk_flags.append("geo_or_disambig_no_overlap")
 
     # Compound formatting variation (e.g. "Busta Rhymes & J Dilla" vs "Busta Rhymes X J Dilla"):
     # Always route to REVIEW rather than auto-MERGE.
     if compound_format_variant:
+        risk_flags.append("compound_billing_variant")
         return PairEvaluation(
             artist_a_id=pair_key[0],
             artist_b_id=pair_key[1],
@@ -769,17 +811,23 @@ def evaluate_pair(
             shared_tracks=shared_tracks,
             sample_shared_titles=sample_titles,
             ext_id_conflict=False,
+            risk_flags=tuple(risk_flags),
+            review_priority="standard_review",
             notes="Formatting variation of identical compound billing; verify before merging.",
         )
 
+    # Guardrail: demote insufficiently supported high-risk pairs to tier2_review:
+    # - Short names (<6 chars) with 0 shared releases (e.g. Free!!/Free, God/God?, Frost*/Frost, TM/TM (PT))
+    # - Identity-bearing punctuation diff (?, !, *, $, ') when BOTH artists own releases with 0 overlap
+    #   (e.g. Therapy/Therapy?, Harm's Way/Harms Way, Frost*/Frost)
+    blocked_from_tier1 = (
+        (min_len < MIN_UNSHARED_TIER1_LEN and shared_rel_cnt == 0)
+        or (identity_punct_diff and both_own_releases_no_overlap)
+        or (disambig_match and shared_rel_cnt == 0)
+    )
+
     # Tier 1 (High-confidence duplicate recommendation):
-    # - Exact Unicode soft-key match (punctuation/dash/escape/& only; no diacritic loss)
-    # - Exact comma inversion ("Joel, Billy" <-> "Billy Joel", "Offspring, The" <-> "The Offspring")
-    # - Damerau-Levenshtein dist <= 2 (ratio >= 0.80, normal or inverted) + rare shared release
-    # - Leading 'The' diff + rare shared release
-    # - Trailing disambiguation parenthetical + rare shared release
-    # - Diacritic-only match + rare shared release
-    is_tier1 = (
+    is_tier1 = (not blocked_from_tier1) and (
         (exact_soft_no_diacritic_change and min_len >= 3)
         or (exact_comma_inv and min_len >= 4)
         or (
@@ -826,18 +874,15 @@ def evaluate_pair(
             shared_tracks=shared_tracks,
             sample_shared_titles=sample_titles,
             ext_id_conflict=False,
+            risk_flags=tuple(risk_flags),
+            review_priority="tier1_candidate",
             notes="High-confidence identity-equivalence candidate (review required before apply).",
         )
 
     # Tier 2 (Review required):
-    # - Diacritic-only match without shared release (diacritics can alter meaning)
-    # - Leading 'The' diff without shared release (guards against Cake vs The Cake)
-    # - Disambiguation parenthetical without shared release
-    # - Damerau-Levenshtein dist <= 2 (ratio >= 0.82, len >= 6) without shared release
-    # - Token reorder without shared release
-    # - Suspected historical name change: rare same-year release + track-title overlap
     is_tier2 = (
-        diacritic_only_match
+        exact_soft_no_diacritic_change
+        or diacritic_only_match
         or leading_the_only
         or disambig_match
         or token_reorder_match
@@ -850,8 +895,23 @@ def evaluate_pair(
         )
     )
     if is_tier2:
+        max_rel = max(a.release_count, b.release_count)
+        if (
+            (leading_the_only and max_rel >= 8 and min_len >= 6)
+            or (shared_rare_cnt >= 1 and shared_same_year_cnt >= 1 and shared_tracks >= 3)
+            or (lev_dist_out == 1 and lev_ratio >= 0.88 and max_rel >= 5)
+            or (diacritic_only_match and max_rel >= 5)
+        ):
+            priority = "high_priority_review"
+        elif max_rel >= 1:
+            priority = "standard_review"
+        else:
+            priority = "low_priority_review"
+
         note = "Review required: verify identity equivalence before merging."
-        if lev_ratio < 0.40 and shared_tracks >= 3:
+        if blocked_from_tier1:
+            note = f"Demoted from tier1_high for safety ({', '.join(risk_flags)}); verify before merging."
+        elif lev_ratio < 0.40 and shared_tracks >= 3:
             note = (
                 "Possible historical name change or misattributed release "
                 "(rare same-year release + shared track titles; verify carefully)."
@@ -870,6 +930,8 @@ def evaluate_pair(
             shared_tracks=shared_tracks,
             sample_shared_titles=sample_titles,
             ext_id_conflict=False,
+            risk_flags=tuple(risk_flags),
+            review_priority=priority,
             notes=note,
         )
 
@@ -911,6 +973,63 @@ def choose_winner(members: list[ArtistRecord]) -> ArtistRecord:
 
     # Sort descending by rank_key, tie-breaking by lowest id (earliest ingested).
     return max(members, key=lambda a: (rank_key(a), -a.id))
+
+
+def propose_canonical_display_name(
+    winner: ArtistRecord, members: list[ArtistRecord]
+) -> tuple[str, bool, str, str]:
+    """Propose the preferred canonical display name separately from the surviving Artist ID.
+
+    Returns `(proposed_name, rename_required, confidence, evidence)`.
+    """
+    candidates = [m for m in members if not m.is_system]
+    if not candidates:
+        return winner.display_name, False, "high", "survivor_default"
+
+    def is_malformed(name: str) -> bool:
+        return (
+            name.startswith(".")
+            or "\ufffd" in name
+            or has_hex_escape(name)
+            or comma_invert(name) is not None
+            or strip_trailing_disambiguation(name)[1] is not None
+        )
+
+    def has_diacritics(name: str) -> bool:
+        return fold_diacritics(name) != name
+
+    def has_meaningful_styling(name: str) -> bool:
+        return bool(re.search(r"[-'$*]|(?:[A-Z]\.){2,}", name)) and not is_malformed(name)
+
+    def style_score(m: ArtistRecord) -> tuple[int, int, int, int, int, int]:
+        name = m.display_name
+        return (
+            1 if m.field_lock_count > 0 else 0,
+            0 if is_malformed(name) else 1,
+            1 if has_diacritics(name) and not is_malformed(name) else 0,
+            1 if has_meaningful_styling(name) else 0,
+            1 if name != name.lower() and name != name.upper() else 0,
+            m.release_count,
+        )
+
+    best = max(candidates, key=lambda m: (style_score(m), -m.id))
+    if best.display_name == winner.display_name:
+        return winner.display_name, False, "high", "survivor_name_clean"
+
+    reasons: list[str] = []
+    if is_malformed(winner.display_name) and not is_malformed(best.display_name):
+        reasons.append("survivor_name_malformed")
+    if has_diacritics(best.display_name) and not has_diacritics(winner.display_name):
+        reasons.append("preserves_diacritics")
+    if has_meaningful_styling(best.display_name) and not has_meaningful_styling(winner.display_name):
+        reasons.append("preserves_punctuation_or_styling")
+    if best.field_lock_count > 0:
+        reasons.append("field_locked_name")
+    if not reasons:
+        return winner.display_name, False, "high", "survivor_default"
+
+    conf = "high" if ("survivor_name_malformed" in reasons or "field_locked_name" in reasons) else "medium"
+    return best.display_name, True, conf, ";".join(reasons)
 
 
 def check_alias_eligibility(

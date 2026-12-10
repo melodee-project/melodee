@@ -313,6 +313,44 @@ proxy without a separately qualified configuration. Bundled PostgreSQL major
 changes are not automated; external server major upgrades remain the database
 owner's responsibility and must keep the API and schema compatible.
 
+## Duplicate Artist reduction and Artist Relationships (ADR-0063)
+
+Melodee separates **identity-equivalent duplicate Artists** from **factual
+Artist-to-Artist relationships** (backing bands, band membership, side projects,
+and collaborations): distinct musical entities keep independent canonical IDs,
+discographies, artwork, metadata and listener state.
+
+- **Read-only diagnostic pass** (safe to run while ingestion is active; uses a
+  `REPEATABLE READ READ ONLY` transaction):
+  ```sh
+  python3 scripts/ops/detect-duplicate-artists.py --dsn "$DATABASE_URL" --out-dir ./artist-reports
+  ```
+  Emits `duplicate-artists-plan.csv` (with a SHA-256 digest), `duplicate-artists-summary.md`,
+  `related-artists-candidates.csv` (unverified factual relationship candidates),
+  `compound-artist-credit-candidates.csv` (diagnostic only), `orphans.csv`
+  (diagnostic only), and `release-attribution-candidates.csv` (diagnostic only).
+- **Transactional Artist merge** (dry-run by default; requires a maintenance
+  window with ingestion paused and an exact `--approved-plan-sha256`):
+  ```sh
+  python3 scripts/ops/merge-duplicate-artists.py --dsn "$DATABASE_URL" --plan ./artist-reports/duplicate-artists-plan.csv
+  python3 scripts/ops/merge-duplicate-artists.py --dsn "$DATABASE_URL" --plan ./artist-reports/duplicate-artists-plan.csv \
+    --apply --approved-plan-sha256 "<sha256>" --actor "<operator>"
+  ```
+  Re-validates all entity-distinction guards, foreign-key tables, stale-plan
+  revisions, alias conflicts and field locks in one transaction, records
+  `artist_redirect` + `operations_audit`, and reports any newly exposed release
+  collisions for separate review via `scripts/ops/fold-duplicate-releases.sh`.
+- **Reviewed relationship candidate import** (exclusively via the authenticated
+  Admin API — no direct-DB bypass):
+  ```sh
+  python3 scripts/ops/import-artist-relationships.py \
+    --csv ./artist-reports/related-artists-candidates.csv \
+    --base-url https://melodee.example --token "$ADMIN_TOKEN" [--apply]
+  ```
+  Only rows with `review_disposition` set to `IMPORT_UNVERIFIED` or
+  `IMPORT_VERIFIED` are submitted; Phase 1 redirects are resolved via the API
+  and repeated runs are idempotent.
+
 ## Development topology
 
 ```sh

@@ -302,6 +302,7 @@ class TestArtistDedupUnit(unittest.TestCase):
                 "duplicate-artists-plan.csv",
                 "duplicate-artists-summary.md",
                 "related-artists-candidates.csv",
+                "compound-artist-credit-candidates.csv",
                 "orphans.csv",
                 "release-attribution-candidates.csv",
             ):
@@ -312,6 +313,44 @@ class TestArtistDedupUnit(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["has_any_reference"], "true")
             self.assertEqual(rows[0]["artwork_count"], "1")
+
+    def test_high_risk_punctuation_short_names_and_featuring_guards(self) -> None:
+        # Identity-bearing punctuation / short names with 0 shared releases MUST demote to tier2_review.
+        for n1, n2 in [
+            ("Frost*", "Frost"),
+            ("Therapy?", "Therapy"),
+            ("Free!!", "Free"),
+            ("God?", "God"),
+            ("TM", "TM (PT)"),
+            ("Harm's Way", "Harms Way"),
+        ]:
+            a = _art(1, n1, rel=2)
+            b = _art(2, n2, rel=2)
+            ctx = lib.DetectionContext(
+                artists={1: a, 2: b},
+                releases_by_artist={
+                    1: [_rel(10, 1, "Album Alpha", year=2001)],
+                    2: [_rel(11, 2, "Album Beta", year=2005)],
+                },
+            )
+            ev = lib.evaluate_pair(a, b, ctx, lib.compute_release_title_artist_counts(ctx.releases_by_artist))
+            self.assertEqual(ev.tier, lib.TIER_REVIEW, f"{n1} vs {n2} should be demoted to tier2_review")
+
+        # Featured-artist billing MUST be compound credit, NEVER side_project_of!
+        u2 = _art(10, "U2", rel=20)
+        feat = _art(11, "U2 Feat. Ed Sheeran & Taras Topolia", rel=1)
+        ctx2 = lib.DetectionContext(artists={10: u2, 11: feat})
+        ev2 = lib.evaluate_pair(u2, feat, ctx2, {})
+        self.assertEqual(ev2.tier, lib.TIER_RELATED)
+        self.assertTrue(ev2.is_compound_credit_candidate)
+        self.assertNotEqual(ev2.proposed_relationship_type, "side_project_of")
+
+        # Separate canonical display name proposal (Olivia Newton John 16r survives, proposes Olivia Newton-John).
+        onj1 = _art(20, "Olivia Newton John", rel=16)
+        onj2 = _art(21, "Olivia Newton-John", rel=13)
+        prop, rename, _, _ = lib.propose_canonical_display_name(onj1, [onj1, onj2])
+        self.assertEqual(prop, "Olivia Newton-John")
+        self.assertTrue(rename)
 
 
 def _free_port() -> int:

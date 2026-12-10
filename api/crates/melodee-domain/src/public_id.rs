@@ -93,6 +93,9 @@ pub mod kind {
     /// One frozen evaluation occurrence identity (DP-03).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
     pub struct PlaylistEvaluationItem;
+    /// One factual Artist-to-Artist relationship (ADR-0063).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct ArtistRelationship;
 }
 
 /// A marker type naming the entity a [`PublicId`] belongs to.
@@ -203,6 +206,10 @@ impl EntityKind for kind::ListeningEvent {
 
 impl EntityKind for kind::PasskeyCredential {
     const NAME: &'static str = "passkey_credential";
+}
+
+impl EntityKind for kind::ArtistRelationship {
+    const NAME: &'static str = "artist_relationship";
 }
 
 /// Parse failure for an externally supplied public identifier.

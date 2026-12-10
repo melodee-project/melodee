@@ -473,6 +473,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "extended_release_edition_folding",
         sql: include_str!("../../migrations/0096_extended_release_edition_folding.sql"),
     },
+    Migration {
+        version: 97,
+        description: "artist_relationships",
+        sql: include_str!("../../migrations/0097_artist_relationships.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

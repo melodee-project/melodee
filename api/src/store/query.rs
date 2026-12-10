@@ -1379,6 +1379,34 @@ type RawSearchRelease = (
 );
 type RawSearchTrack = (Uuid, String, Option<i64>, bool, String, i32);
 
+/// Explicit allowlist of `artist_alias.scope` values eligible for listener-facing
+/// Artist search (ADR-0063 §4.5). Arbitrary future internal scopes are excluded.
+pub const LISTENER_SEARCH_ALIAS_SCOPES: &[&str] = &[
+    "ingestion",
+    "canonical",
+    "historical",
+    "editorial",
+    "musicbrainz",
+];
+
+/// Maximum number of `rank 0..2` seed Artists used for 1-hop verified relationship expansion.
+pub const RELATIONSHIP_SEARCH_MAX_SEEDS: i64 = 20;
+/// Maximum number of verified related Artists expanded per seed Artist.
+pub const RELATIONSHIP_SEARCH_MAX_PER_SEED: i64 = 25;
+/// Maximum number of unique relationship-only (`rank 4`) Artists added to one search query.
+pub const RELATIONSHIP_SEARCH_MAX_RELATED_RESULTS: i64 = 50;
+
+/// Deterministic, bounded, 1-hop relationship-aware Artist search (ADR-0063 §4.5).
+///
+/// Ranking tiers (deduplicated per canonical `artist.id` by `MIN(rank)`):
+/// - `0`: exact canonical `artist.name_key`
+/// - `1`: exact allowlisted, unambiguous `artist_alias.name_key`
+/// - `2`: direct `artist.name_key` prefix match
+/// - `3`: direct `artist.name_key` substring match (when `allow_substring` is true)
+/// - `4`: direct 1-hop `verified` `artist_relationship` from `rank 0..2` seeds only
+///
+/// Expansion limits (`20` seeds, `25` per seed, `50` unique relationship-only results)
+/// apply exclusively to `rank 4` and never truncate direct (`rank 0..3`) results.
 async fn search_artists_page(
     pool: &PgPool,
     key: &str,
@@ -1389,16 +1417,80 @@ async fn search_artists_page(
     cursor: Option<&SearchCursor>,
 ) -> Result<(Vec<ArtistRow>, Option<SearchCursor>), StoreError> {
     let rows: Vec<RawSearchArtist> = sqlx::query_as(
-        "SELECT public_id, display_name, name_key, rank FROM ( \
-           SELECT a.public_id, a.display_name, a.name_key, a.id, \
+        "WITH unambiguous_aliases AS ( \
+           SELECT al.name_key, min(al.artist_id) AS artist_id \
+           FROM artist_alias al \
+           JOIN artist a ON a.id = al.artist_id \
+           WHERE a.retired_at IS NULL \
+             AND al.scope = ANY($9::text[]) \
+             AND al.name_key = $1 \
+           GROUP BY al.name_key, al.scope \
+           HAVING count(DISTINCT al.artist_id) = 1 \
+         ), \
+         direct_raw AS ( \
+           SELECT a.id, a.public_id, a.display_name, a.name_key, \
                   CASE WHEN a.name_key = $1 THEN 0 \
-                       WHEN a.name_key LIKE $2 ESCAPE '\\' THEN 1 ELSE 2 END AS rank \
-           FROM artist a WHERE a.retired_at IS NULL \
+                       WHEN a.name_key LIKE $2 ESCAPE '\\' THEN 2 ELSE 3 END AS rank \
+           FROM artist a \
+           WHERE a.retired_at IS NULL \
              AND (a.name_key = $1 OR a.name_key LIKE $2 ESCAPE '\\' \
                   OR ($3::bool AND a.name_key LIKE $4 ESCAPE '\\')) \
-         ) x \
+           UNION ALL \
+           SELECT a.id, a.public_id, a.display_name, a.name_key, 1 AS rank \
+           FROM unambiguous_aliases ua \
+           JOIN artist a ON a.id = ua.artist_id \
+           WHERE a.retired_at IS NULL \
+         ), \
+         direct_dedup AS ( \
+           SELECT id, public_id, display_name, name_key, min(rank)::int AS rank \
+           FROM direct_raw \
+           GROUP BY id, public_id, display_name, name_key \
+         ), \
+         seeds AS ( \
+           SELECT id \
+           FROM direct_dedup \
+           WHERE rank <= 2 \
+           ORDER BY rank ASC, name_key COLLATE \"C\" ASC, public_id ASC \
+           LIMIT 20 \
+         ), \
+         per_seed_rel AS ( \
+           SELECT s.id AS seed_id, a.id, a.public_id, a.display_name, a.name_key, \
+                  ROW_NUMBER() OVER ( \
+                    PARTITION BY s.id \
+                    ORDER BY a.name_key COLLATE \"C\" ASC, a.public_id ASC \
+                  ) AS rn \
+           FROM seeds s \
+           JOIN ( \
+             SELECT r.source_artist_id AS seed_id, r.target_artist_id AS related_id \
+             FROM artist_relationship r \
+             WHERE r.verification_status = 'verified' \
+             UNION \
+             SELECT r.target_artist_id AS seed_id, r.source_artist_id AS related_id \
+             FROM artist_relationship r \
+             WHERE r.verification_status = 'verified' \
+           ) edges ON edges.seed_id = s.id \
+           JOIN artist a ON a.id = edges.related_id \
+           WHERE a.retired_at IS NULL AND a.system_key IS NULL \
+         ), \
+         related_only AS ( \
+           SELECT id, public_id, display_name, name_key, 4 AS rank \
+           FROM per_seed_rel \
+           WHERE rn <= 25 \
+             AND id NOT IN (SELECT id FROM direct_dedup) \
+           GROUP BY id, public_id, display_name, name_key \
+           ORDER BY name_key COLLATE \"C\" ASC, public_id ASC \
+           LIMIT 50 \
+         ), \
+         combined AS ( \
+           SELECT public_id, display_name, name_key, rank FROM direct_dedup \
+           UNION ALL \
+           SELECT public_id, display_name, name_key, rank FROM related_only \
+         ) \
+         SELECT public_id, display_name, name_key, rank \
+         FROM combined \
          WHERE ($5::int IS NULL OR (rank, name_key COLLATE \"C\", public_id) > ($5, $6::text COLLATE \"C\", $7::uuid)) \
-         ORDER BY rank, name_key COLLATE \"C\", public_id LIMIT $8",
+         ORDER BY rank ASC, name_key COLLATE \"C\" ASC, public_id ASC \
+         LIMIT $8",
     )
     .bind(key)
     .bind(prefix)
@@ -1408,6 +1500,7 @@ async fn search_artists_page(
     .bind(cursor.map(|cursor| cursor.key.clone()))
     .bind(cursor.map(|cursor| cursor.id))
     .bind(limit)
+    .bind(LISTENER_SEARCH_ALIAS_SCOPES)
     .fetch_all(pool)
     .await?;
     let next = rows.last().map(|(_, _, key, rank)| SearchCursor {
@@ -1426,6 +1519,117 @@ async fn search_artists_page(
         .then_some(next)
         .flatten();
     Ok((items, next))
+}
+
+/// Centralized deterministic Artist search returning canonical public IDs in rank order
+/// for protocol compatibility adapters (OpenSubsonic `search3`, Jellyfin `MusicArtist`).
+///
+/// Excludes system Artists (`system_key IS NOT NULL`) and retired Artists, applies the
+/// exact same ADR-0063 ranking, alias allowlist, and bounded 1-hop verified relationship
+/// expansion as Native `/api/v1/search`.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn search_artist_ids_ranked(
+    pool: &PgPool,
+    raw_query: &str,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<Uuid>, StoreError> {
+    let Some(key) = melodee_domain::text::search_key(raw_query) else {
+        return Ok(Vec::new());
+    };
+    let key_str = key.as_str();
+    if key_str.is_empty() || limit <= 0 {
+        return Ok(Vec::new());
+    }
+    let (pattern, prefix, _) = search_patterns(key_str);
+    let allow_substring = key_str.split_whitespace().count() < 3;
+    let rows: Vec<(Uuid,)> = sqlx::query_as(
+        "WITH unambiguous_aliases AS ( \
+           SELECT al.name_key, min(al.artist_id) AS artist_id \
+           FROM artist_alias al \
+           JOIN artist a ON a.id = al.artist_id \
+           WHERE a.retired_at IS NULL AND a.system_key IS NULL \
+             AND al.scope = ANY($7::text[]) \
+             AND al.name_key = $1 \
+           GROUP BY al.name_key, al.scope \
+           HAVING count(DISTINCT al.artist_id) = 1 \
+         ), \
+         direct_raw AS ( \
+           SELECT a.id, a.public_id, a.name_key, \
+                  CASE WHEN a.name_key = $1 THEN 0 \
+                       WHEN a.name_key LIKE $2 ESCAPE '\\' THEN 2 ELSE 3 END AS rank \
+           FROM artist a \
+           WHERE a.retired_at IS NULL AND a.system_key IS NULL \
+             AND (a.name_key = $1 OR a.name_key LIKE $2 ESCAPE '\\' \
+                  OR ($3::bool AND a.name_key LIKE $4 ESCAPE '\\')) \
+           UNION ALL \
+           SELECT a.id, a.public_id, a.name_key, 1 AS rank \
+           FROM unambiguous_aliases ua \
+           JOIN artist a ON a.id = ua.artist_id \
+           WHERE a.retired_at IS NULL AND a.system_key IS NULL \
+         ), \
+         direct_dedup AS ( \
+           SELECT id, public_id, name_key, min(rank)::int AS rank \
+           FROM direct_raw \
+           GROUP BY id, public_id, name_key \
+         ), \
+         seeds AS ( \
+           SELECT id \
+           FROM direct_dedup \
+           WHERE rank <= 2 \
+           ORDER BY rank ASC, name_key COLLATE \"C\" ASC, public_id ASC \
+           LIMIT 20 \
+         ), \
+         per_seed_rel AS ( \
+           SELECT s.id AS seed_id, a.id, a.public_id, a.name_key, \
+                  ROW_NUMBER() OVER ( \
+                    PARTITION BY s.id \
+                    ORDER BY a.name_key COLLATE \"C\" ASC, a.public_id ASC \
+                  ) AS rn \
+           FROM seeds s \
+           JOIN ( \
+             SELECT r.source_artist_id AS seed_id, r.target_artist_id AS related_id \
+             FROM artist_relationship r \
+             WHERE r.verification_status = 'verified' \
+             UNION \
+             SELECT r.target_artist_id AS seed_id, r.source_artist_id AS related_id \
+             FROM artist_relationship r \
+             WHERE r.verification_status = 'verified' \
+           ) edges ON edges.seed_id = s.id \
+           JOIN artist a ON a.id = edges.related_id \
+           WHERE a.retired_at IS NULL AND a.system_key IS NULL \
+         ), \
+         related_only AS ( \
+           SELECT id, public_id, name_key, 4 AS rank \
+           FROM per_seed_rel \
+           WHERE rn <= 25 \
+             AND id NOT IN (SELECT id FROM direct_dedup) \
+           GROUP BY id, public_id, name_key \
+           ORDER BY name_key COLLATE \"C\" ASC, public_id ASC \
+           LIMIT 50 \
+         ), \
+         combined AS ( \
+           SELECT public_id, name_key, rank FROM direct_dedup \
+           UNION ALL \
+           SELECT public_id, name_key, rank FROM related_only \
+         ) \
+         SELECT public_id \
+         FROM combined \
+         ORDER BY rank ASC, name_key COLLATE \"C\" ASC, public_id ASC \
+         LIMIT $5 OFFSET $6",
+    )
+    .bind(key_str)
+    .bind(&prefix)
+    .bind(allow_substring)
+    .bind(&pattern)
+    .bind(limit)
+    .bind(offset.max(0))
+    .bind(LISTENER_SEARCH_ALIAS_SCOPES)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
 }
 
 async fn search_releases_page(

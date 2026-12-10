@@ -26,6 +26,7 @@
 
 mod admin_accounts;
 mod admin_catalog;
+mod artist_relationships;
 mod artworks;
 mod auth_tokens;
 mod bootstrap;
@@ -85,7 +86,7 @@ use axum::extract::{Extension, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{get, patch, post, put};
 use melodee_domain::public_id::{PublicId, kind};
 use melodee_domain::reporting::{PlaybackPolicy, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -640,6 +641,10 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/capabilities", get(capabilities))
         .route("/api/v1/artists", get(catalog::list_artists))
         .route("/api/v1/artists/{artist_id}", get(catalog::artist_detail))
+        .route(
+            "/api/v1/artists/{artist_id}/relationships",
+            get(artist_relationships::list_verified),
+        )
         .route("/api/v1/releases", get(catalog::list_releases))
         .route(
             "/api/v1/releases/{release_id}",
@@ -1118,6 +1123,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/admin/artists/{artist_id}/aliases",
             post(admin_catalog::create_alias),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/relationships",
+            get(artist_relationships::admin_list).post(artist_relationships::admin_create),
+        )
+        .route(
+            "/api/v1/admin/artist-relationships/{relationship_id}",
+            patch(artist_relationships::admin_update).delete(artist_relationships::admin_delete),
         )
         .route(
             "/api/v1/admin/match-decisions",
@@ -1728,6 +1741,7 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/tracks/")
         || path.starts_with("/api/v1/admin/releases/")
         || path.starts_with("/api/v1/admin/artists/")
+        || path.starts_with("/api/v1/admin/artist-relationships/")
         || path.starts_with("/api/v1/admin/match-decisions")
         || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
@@ -1737,7 +1751,7 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
     {
         return match method {
             "GET" => Some("catalog.admin.read"),
-            "POST" | "PUT" | "DELETE" => Some("catalog.admin.write"),
+            "POST" | "PUT" | "PATCH" | "DELETE" => Some("catalog.admin.write"),
             _ => None,
         };
     }
@@ -1917,6 +1931,7 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/tracks/")
         || path.starts_with("/api/v1/admin/releases/")
         || path.starts_with("/api/v1/admin/artists/")
+        || path.starts_with("/api/v1/admin/artist-relationships/")
         || path.starts_with("/api/v1/admin/match-decisions")
         || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")

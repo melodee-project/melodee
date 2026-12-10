@@ -12,7 +12,7 @@ const CSRF_COOKIE = "melodee_csrf";
 const CSRF_HEADER = "X-CSRF-Token";
 const MAX_REQUEST_ID = 128;
 
-export type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 function readCookie(name: string): string | null {
   try {
@@ -269,6 +269,20 @@ export async function putJson<T>(
 ): Promise<T> {
   const response = await ensureOk(
     await execute("PUT", url, {
+      body: JSON.stringify(body),
+      onUnauthorizedRefresh: true,
+    }),
+  );
+  return (await readJson(response, operationId)) as T;
+}
+
+export async function patchJson<T>(
+  operationId: string,
+  url: string,
+  body: unknown,
+): Promise<T> {
+  const response = await ensureOk(
+    await execute("PATCH", url, {
       body: JSON.stringify(body),
       onUnauthorizedRefresh: true,
     }),

@@ -8,6 +8,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+## 1.6.0 — Artist Relationships and deterministic relationship-aware discovery (2026-12-10)
+
 ### Fixed
 
 - Quality comparison is lineage-aware: a normalized lossless asset is scored at
@@ -47,6 +49,24 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   bracketed and dash-separated edition suffixes; creation-time resolution folds
   a decorated later-year reissue forward (D2b) and stores the clean studio title
   with a `release.title_normalized` audit record (D3).
+- ADR-0063 (migration 0097): `artist_relationship` and
+  `artist_relationship_evidence` persist factual Artist-to-Artist relationships
+  with full partial-date `NULLS NOT DISTINCT` uniqueness (excluding mutable
+  `ended`), calendar-date/leap-year validation, canonical ordering for symmetric
+  `collaborates_with`, and explicit verification-state merge conflict rules.
+- Additive `/api/v1` Artist Relationship endpoints (`listArtistRelationships`,
+  `adminListArtistRelationships`, `adminCreateArtistRelationship`,
+  `adminUpdateArtistRelationship`, `adminDeleteArtistRelationship`) with
+  `admin_catalog` capability enforcement, `catalog.admin.read`/`write` scopes,
+  and `operations_audit` records.
+- Centralized deterministic bounded 1-hop relationship-aware Artist search in
+  `store::query` (`search_artists_page` and `search_artist_ids_ranked`), shared
+  by Native `/api/v1/search`, OpenSubsonic `search3`, and Jellyfin `MusicArtist`
+  search, with an explicit canonical-identity alias scope allowlist (`ingestion`,
+  `canonical`, `historical`, `editorial`, `musicbrainz`).
+- Administrative Artist deletion (`store::deletion::delete_artist`) removes
+  `artist_relationship` rows touching the deleted Artist without modifying any
+  surviving Artist's releases, artwork, metadata, or listener state.
 
 ### Changed
 
@@ -54,7 +74,9 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   disc and emits `REPLACE-CANDIDATE` rows for better loser audio so operators
   can execute preferred-audio correction through the Track merge/correction API.
 - ADR-0059 amends ADR-0018/ADR-0056 and ADR-0062 amends ADR-0058; reciprocal
-  amendment links are recorded. No `/api/v1` wire schema or operation change.
+  amendment links are recorded. ADR-0063 refines ADR-0007 and adds five `MINOR`
+  `/api/v1` relationship operations (222 paths, 275 operations, 114 admin, 331
+  schemas).
 
 ## 1.5.2 — Canonical release identity with edition-suffix folding — NOT PUBLISHED
 

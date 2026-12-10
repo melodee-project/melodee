@@ -5,6 +5,7 @@ import {
   getJson,
   getReadiness,
   getText,
+  patchJson,
   postBinary,
   postJson,
   postJsonNoBody,
@@ -305,6 +306,107 @@ export const releaseArtistLock = (artistId: string, field: string) =>
 
 export const createArtistAlias = (artistId: string, name: string, scope: string) =>
   postNoContent(`/api/v1/admin/artists/${enc(artistId)}/aliases`, { name, scope });
+
+export interface ArtistRelationshipEvidenceDto {
+  sourceKind: string;
+  sourceRef?: string;
+  evidenceSummary: string;
+  confidence?: string;
+  recordedBy?: string;
+  createdAtMillis: number;
+}
+
+export interface ArtistRelationshipDto {
+  id: string;
+  direction: string;
+  relationshipType: string;
+  label: string;
+  sourceArtistId: string;
+  targetArtistId: string;
+  relatedArtistId: string;
+  relatedArtistName: string;
+  relatedArtistRetired: boolean;
+  startYear?: number;
+  startMonth?: number;
+  startDay?: number;
+  endYear?: number;
+  endMonth?: number;
+  endDay?: number;
+  ended: boolean;
+  verificationStatus: string;
+  verifiedBy?: string;
+  verifiedAtMillis?: number;
+  notes?: string;
+  createdAtMillis: number;
+  updatedAtMillis: number;
+  evidence?: ArtistRelationshipEvidenceDto[];
+}
+
+export interface ArtistRelationshipListDto {
+  items: ArtistRelationshipDto[];
+}
+
+export const adminListArtistRelationships = (
+  artistId: string,
+  signal?: AbortSignal,
+): Promise<ArtistRelationshipListDto> =>
+  getJson(
+    "adminListArtistRelationships",
+    `/api/v1/admin/artists/${enc(artistId)}/relationships`,
+    signal,
+  );
+
+export const adminCreateArtistRelationship = (
+  artistId: string,
+  body: {
+    relatedArtistId: string;
+    direction?: "outgoing" | "incoming";
+    relationshipType: string;
+    startYear?: number | null;
+    startMonth?: number | null;
+    startDay?: number | null;
+    endYear?: number | null;
+    endMonth?: number | null;
+    endDay?: number | null;
+    ended?: boolean;
+    verificationStatus?: "unverified" | "verified" | "rejected";
+    notes?: string | null;
+    evidenceSourceKind?: string;
+    evidenceSourceRef?: string | null;
+    evidenceSummary: string;
+    evidenceConfidence?: string | null;
+  },
+): Promise<ArtistRelationshipDto> =>
+  postJson(
+    "adminCreateArtistRelationship",
+    `/api/v1/admin/artists/${enc(artistId)}/relationships`,
+    body,
+  );
+
+export const adminUpdateArtistRelationship = (
+  relationshipId: string,
+  body: {
+    startYear?: number | null;
+    startMonth?: number | null;
+    startDay?: number | null;
+    endYear?: number | null;
+    endMonth?: number | null;
+    endDay?: number | null;
+    updateDates?: boolean;
+    ended?: boolean;
+    verificationStatus?: "unverified" | "verified" | "rejected";
+    notes?: string | null;
+    appendEvidenceSummary?: string | null;
+  },
+): Promise<ArtistRelationshipDto> =>
+  patchJson(
+    "adminUpdateArtistRelationship",
+    `/api/v1/admin/artist-relationships/${enc(relationshipId)}`,
+    body,
+  );
+
+export const adminDeleteArtistRelationship = (relationshipId: string) =>
+  deleteNoContent(`/api/v1/admin/artist-relationships/${enc(relationshipId)}`);
 
 export const recordMatchDecision = (body: {
   scopeNamespace: string;

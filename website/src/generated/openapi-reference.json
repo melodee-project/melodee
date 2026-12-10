@@ -2,7 +2,7 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "openapi": "3.1.0",
   "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
   "license": {
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e"
+    "sha256": "578f9e8bb2cc7cf7da68829be892b57e9d11dd0c1cd2046772ace122b8a1dac0"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 110
+      "count": 114
     },
     {
       "name": "favorites",
@@ -52,7 +52,7 @@
     },
     {
       "name": "catalog",
-      "count": 11
+      "count": 12
     },
     {
       "name": "playback",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 219,
-  "operationCount": 270,
+  "pathCount": 222,
+  "operationCount": 275,
   "operations": [
     {
       "method": "GET",
@@ -1012,6 +1012,124 @@
     },
     {
       "method": "DELETE",
+      "path": "/api/v1/admin/artist-relationships/{relationship_id}",
+      "operationId": "adminDeleteArtistRelationship",
+      "anchor": "operation-admindeleteartistrelationship",
+      "tag": "admin",
+      "summary": "Delete an Artist relationship without modifying either Artist",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "relationship_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "204",
+          "description": "Deleted",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/artist-relationships/{relationship_id}",
+      "operationId": "adminUpdateArtistRelationship",
+      "anchor": "operation-adminupdateartistrelationship",
+      "tag": "admin",
+      "summary": "Edit, verify, or reject an Artist relationship",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "relationship_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "UpdateArtistRelationshipRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Updated Artist relationship",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        },
+        {
+          "status": "422",
+          "description": "Unprocessable entity",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "DELETE",
       "path": "/api/v1/admin/artists/{artist_id}",
       "operationId": "deleteAdminArtist",
       "anchor": "operation-deleteadminartist",
@@ -1420,6 +1538,126 @@
         {
           "status": "404",
           "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artists/{artist_id}/relationships",
+      "operationId": "adminListArtistRelationships",
+      "anchor": "operation-adminlistartistrelationships",
+      "tag": "admin",
+      "summary": "List all factual relationships and provenance for an Artist",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Artist relationships with evidence",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/relationships",
+      "operationId": "adminCreateArtistRelationship",
+      "anchor": "operation-admincreateartistrelationship",
+      "tag": "admin",
+      "summary": "Create a factual Artist-to-Artist relationship with provenance",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "CreateArtistRelationshipRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "201",
+          "description": "Created Artist relationship",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        },
+        {
+          "status": "422",
+          "description": "Unprocessable entity",
           "contentTypes": []
         }
       ]
@@ -9968,6 +10206,50 @@
           "contentTypes": [
             "application/json"
           ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/artists/{artist_id}/relationships",
+      "operationId": "listArtistRelationships",
+      "anchor": "operation-listartistrelationships",
+      "tag": "catalog",
+      "summary": "List verified factual relationships for an Artist",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Verified Artist relationships",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
         }
       ]
     },

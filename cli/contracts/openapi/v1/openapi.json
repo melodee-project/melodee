@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.5.2",
+    "version": "1.6.0",
     "summary": "Versioned native client API",
     "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
@@ -10365,6 +10365,251 @@
             "items": {
               "$ref": "#/components/schemas/ProfileNowPlaying"
             }
+          }
+        }
+      },
+      "RelationshipEvidence": {
+        "type": "object",
+        "required": [
+          "sourceKind",
+          "evidenceSummary",
+          "createdAtMillis"
+        ],
+        "properties": {
+          "sourceKind": {
+            "type": "string"
+          },
+          "sourceRef": {
+            "type": "string"
+          },
+          "evidenceSummary": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "string"
+          },
+          "recordedBy": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtistRelationship": {
+        "type": "object",
+        "required": [
+          "id",
+          "direction",
+          "relationshipType",
+          "label",
+          "sourceArtistId",
+          "targetArtistId",
+          "relatedArtistId",
+          "relatedArtistName",
+          "relatedArtistRetired",
+          "ended",
+          "verificationStatus",
+          "createdAtMillis",
+          "updatedAtMillis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "relationshipType": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "sourceArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relatedArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relatedArtistName": {
+            "type": "string"
+          },
+          "relatedArtistRetired": {
+            "type": "boolean"
+          },
+          "startYear": {
+            "type": "integer"
+          },
+          "startMonth": {
+            "type": "integer"
+          },
+          "startDay": {
+            "type": "integer"
+          },
+          "endYear": {
+            "type": "integer"
+          },
+          "endMonth": {
+            "type": "integer"
+          },
+          "endDay": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "verificationStatus": {
+            "type": "string"
+          },
+          "verifiedBy": {
+            "type": "string"
+          },
+          "verifiedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "createdAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "updatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RelationshipEvidence"
+            }
+          }
+        }
+      },
+      "ArtistRelationshipList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistRelationship"
+            }
+          }
+        }
+      },
+      "CreateArtistRelationshipRequest": {
+        "type": "object",
+        "required": [
+          "relatedArtistId",
+          "relationshipType",
+          "evidenceSummary"
+        ],
+        "properties": {
+          "relatedArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "relationshipType": {
+            "type": "string"
+          },
+          "startYear": {
+            "type": "integer"
+          },
+          "startMonth": {
+            "type": "integer"
+          },
+          "startDay": {
+            "type": "integer"
+          },
+          "endYear": {
+            "type": "integer"
+          },
+          "endMonth": {
+            "type": "integer"
+          },
+          "endDay": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "verificationStatus": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "evidenceSourceKind": {
+            "type": "string"
+          },
+          "evidenceSourceRef": {
+            "type": "string"
+          },
+          "evidenceSummary": {
+            "type": "string"
+          },
+          "evidenceConfidence": {
+            "type": "string"
+          }
+        }
+      },
+      "UpdateArtistRelationshipRequest": {
+        "type": "object",
+        "properties": {
+          "startYear": {
+            "type": "integer"
+          },
+          "startMonth": {
+            "type": "integer"
+          },
+          "startDay": {
+            "type": "integer"
+          },
+          "endYear": {
+            "type": "integer"
+          },
+          "endMonth": {
+            "type": "integer"
+          },
+          "endDay": {
+            "type": "integer"
+          },
+          "updateDates": {
+            "type": "boolean"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "verificationStatus": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "appendEvidenceSummary": {
+            "type": "string"
+          },
+          "appendEvidenceSourceKind": {
+            "type": "string"
+          },
+          "appendEvidenceSourceRef": {
+            "type": "string"
           }
         }
       }
@@ -29523,6 +29768,304 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/artists/{artist_id}/relationships": {
+      "get": {
+        "operationId": "listArtistRelationships",
+        "summary": "List verified factual relationships for an Artist",
+        "tags": [
+          "catalog"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified Artist relationships",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistRelationshipList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artists/{artist_id}/relationships": {
+      "get": {
+        "operationId": "adminListArtistRelationships",
+        "summary": "List all factual relationships and provenance for an Artist",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artist relationships with evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistRelationshipList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      },
+      "post": {
+        "operationId": "adminCreateArtistRelationship",
+        "summary": "Create a factual Artist-to-Artist relationship with provenance",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateArtistRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created Artist relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistRelationship"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artist-relationships/{relationship_id}": {
+      "patch": {
+        "operationId": "adminUpdateArtistRelationship",
+        "summary": "Edit, verify, or reject an Artist relationship",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "relationship_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateArtistRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated Artist relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistRelationship"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "422": {
+            "description": "Unprocessable entity"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "adminDeleteArtistRelationship",
+        "summary": "Delete an Artist relationship without modifying either Artist",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "relationship_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
       }
     }
   },

@@ -599,6 +599,14 @@ async fn delete_artist_in_tx(
             .await?
             .rows_affected(),
     );
+    // ADR-0063-C07: remove Artist relationships touching the deleted Artist without
+    // modifying any related Artist's releases, artwork, metadata, or listener state.
+    sqlx::query(
+        "DELETE FROM artist_relationship WHERE source_artist_id = $1 OR target_artist_id = $1",
+    )
+    .bind(artist_id)
+    .execute(&mut **tx)
+    .await?;
     sqlx::query("DELETE FROM artist WHERE id = $1")
         .bind(artist_id)
         .execute(&mut **tx)

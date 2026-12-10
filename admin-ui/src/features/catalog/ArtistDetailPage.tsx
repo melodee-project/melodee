@@ -41,6 +41,7 @@ import { DataTable } from "../../design-system/DataTable";
 import { formatDateTime } from "../../shared/format";
 import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
+import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
 import { humanizeToken } from "../../shared/format";
 
@@ -599,6 +600,11 @@ export function ArtistDetailPage() {
                   empty={<EmptyState title="No Releases" />}
                 />
               </Panel>
+
+              <ArtistRelationshipsPanel
+                artistId={artistId}
+                catalogDenied={catalogDenied}
+              />
 
               <Panel
                 title="Field locks"

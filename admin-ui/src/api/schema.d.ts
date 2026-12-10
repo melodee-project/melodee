@@ -3946,6 +3946,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/artists/{artist_id}/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List verified factual relationships for an Artist */
+        get: operations["listArtistRelationships"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artists/{artist_id}/relationships": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List all factual relationships and provenance for an Artist */
+        get: operations["adminListArtistRelationships"];
+        put?: never;
+        /** Create a factual Artist-to-Artist relationship with provenance */
+        post: operations["adminCreateArtistRelationship"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artist-relationships/{relationship_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an Artist relationship without modifying either Artist */
+        delete: operations["adminDeleteArtistRelationship"];
+        options?: never;
+        head?: never;
+        /** Edit, verify, or reject an Artist relationship */
+        patch: operations["adminUpdateArtistRelationship"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6697,6 +6750,84 @@ export interface components {
             recentActivity: components["schemas"]["ProfileActivity"][];
             devices: components["schemas"]["ProfileDevices"];
             nowPlaying: components["schemas"]["ProfileNowPlaying"][];
+        };
+        RelationshipEvidence: {
+            sourceKind: string;
+            sourceRef?: string;
+            evidenceSummary: string;
+            confidence?: string;
+            recordedBy?: string;
+            /** Format: int64 */
+            createdAtMillis: number;
+        };
+        ArtistRelationship: {
+            /** Format: uuid */
+            id: string;
+            direction: string;
+            relationshipType: string;
+            label: string;
+            /** Format: uuid */
+            sourceArtistId: string;
+            /** Format: uuid */
+            targetArtistId: string;
+            /** Format: uuid */
+            relatedArtistId: string;
+            relatedArtistName: string;
+            relatedArtistRetired: boolean;
+            startYear?: number;
+            startMonth?: number;
+            startDay?: number;
+            endYear?: number;
+            endMonth?: number;
+            endDay?: number;
+            ended: boolean;
+            verificationStatus: string;
+            verifiedBy?: string;
+            /** Format: int64 */
+            verifiedAtMillis?: number;
+            notes?: string;
+            /** Format: int64 */
+            createdAtMillis: number;
+            /** Format: int64 */
+            updatedAtMillis: number;
+            evidence?: components["schemas"]["RelationshipEvidence"][];
+        };
+        ArtistRelationshipList: {
+            items: components["schemas"]["ArtistRelationship"][];
+        };
+        CreateArtistRelationshipRequest: {
+            /** Format: uuid */
+            relatedArtistId: string;
+            direction?: string;
+            relationshipType: string;
+            startYear?: number;
+            startMonth?: number;
+            startDay?: number;
+            endYear?: number;
+            endMonth?: number;
+            endDay?: number;
+            ended?: boolean;
+            verificationStatus?: string;
+            notes?: string;
+            evidenceSourceKind?: string;
+            evidenceSourceRef?: string;
+            evidenceSummary: string;
+            evidenceConfidence?: string;
+        };
+        UpdateArtistRelationshipRequest: {
+            startYear?: number;
+            startMonth?: number;
+            startDay?: number;
+            endYear?: number;
+            endMonth?: number;
+            endDay?: number;
+            updateDates?: boolean;
+            ended?: boolean;
+            verificationStatus?: string;
+            notes?: string;
+            appendEvidenceSummary?: string;
+            appendEvidenceSourceKind?: string;
+            appendEvidenceSourceRef?: string;
         };
     };
     responses: never;
@@ -21127,6 +21258,258 @@ export interface operations {
             };
             /** @description Not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listArtistRelationships: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified Artist relationships */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistRelationshipList"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminListArtistRelationships: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Artist relationships with evidence */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistRelationshipList"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminCreateArtistRelationship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateArtistRelationshipRequest"];
+            };
+        };
+        responses: {
+            /** @description Created Artist relationship */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistRelationship"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminDeleteArtistRelationship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminUpdateArtistRelationship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                relationship_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateArtistRelationshipRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated Artist relationship */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistRelationship"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unprocessable entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

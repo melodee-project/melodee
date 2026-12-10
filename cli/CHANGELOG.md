@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.2 — ADR-0063 contract 1.6.0 re-pin (2026-12-10)
+
+- Re-pinned the vendored OpenAPI contract (SHA-256
+  `578f9e8bb2cc7cf7da68829be892b57e9d11dd0c1cd2046772ace122b8a1dac0`; 222 paths,
+  275 operations, 114 administrative operations, 331 schemas) and regenerated
+  `src/generated/operations.rs` for the five additive ADR-0063 Artist
+  Relationship operations.
+
 ## 2026.12.1 — contract re-pin and dependency hygiene (2026-12-09)
 
 - Re-pinned the vendored contract to the current `1.5.1` artifact and refreshed

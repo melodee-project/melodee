@@ -556,19 +556,42 @@ async fn artists(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Value>, Response> {
+    let _ = parent;
+    if let Some(term) = search.map(str::trim).filter(|s| !s.is_empty()) {
+        let ranked_ids = crate::store::query::search_artist_ids_ranked(pool, term, limit, offset)
+            .await
+            .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+        if ranked_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = format!(
+            "SELECT ar.public_id, ar.display_name, \
+                    (SELECT count(*)::bigint FROM release r WHERE r.main_artist_id = ar.id \
+                      AND r.retired_at IS NULL) AS album_count, \
+                    (SELECT aw.public_id FROM artwork aw WHERE aw.owner_kind = 'artist' \
+                      AND aw.owner_public_id = ar.public_id AND aw.retired_at IS NULL \
+                      ORDER BY aw.revision DESC LIMIT 1) AS artwork_id \
+             FROM unnest($1::uuid[]) WITH ORDINALITY AS ord(pub_id, ord_pos) \
+             JOIN artist ar ON ar.public_id = ord.pub_id \
+             ORDER BY ord.ord_pos"
+        );
+        let rows = sqlx::query(sqlx::AssertSqlSafe(query))
+            .bind(&ranked_ids)
+            .fetch_all(pool)
+            .await
+            .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
+        return Ok(rows.iter().map(artist_value).collect());
+    }
     let query = format!(
         "{ARTIST_SELECT} \
-           AND ($1::text IS NULL OR ar.name_key LIKE $1 ESCAPE '\\') \
-         ORDER BY ar.name_key, ar.id LIMIT $2 OFFSET $3"
+         ORDER BY ar.name_key, ar.id LIMIT $1 OFFSET $2"
     );
     let rows = sqlx::query(sqlx::AssertSqlSafe(query))
-        .bind(like_pattern(search))
         .bind(limit)
         .bind(offset)
         .fetch_all(pool)
         .await
         .map_err(|error| fail(StatusCode::INTERNAL_SERVER_ERROR, &error.to_string()))?;
-    let _ = parent;
     Ok(rows.iter().map(artist_value).collect())
 }
 

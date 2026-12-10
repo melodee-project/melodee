@@ -27,6 +27,7 @@
 #![forbid(unsafe_code)]
 
 pub mod artist;
+pub mod artist_relationship;
 pub mod credit;
 pub mod identity;
 pub mod ids;

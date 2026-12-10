@@ -48,12 +48,15 @@ separate guarded workflows.
 
 ### Artists
 
-`/library/artists` is cursor-paged and locally filterable. The API has no Artist
-GET or relationship-count operation, so the detail page is rehydrated from the
-selected list/search object. A cold deep link shows the id and an honest
-limitation message rather than inventing a name or count. Alias creation and the
-explicit scoped match-decision form are available; the complete alias inventory
-and deletion are not published.
+`/library/artists` is cursor-paged and locally filterable. `/library/artists/:artistId`
+loads the canonical Artist detail from the API (including releases, artwork,
+field locks, alias creation, scoped match decisions, and factual Artist
+Relationships per ADR-0063). The **Relationships** panel displays outgoing and
+incoming relationships with human-readable directional labels (`Member of`,
+`Has member`, `Former member of`, `Backing band for`, `Collaborates with`,
+etc.), provenance evidence, search-to-add, and `Verify`, `Reject`, and `Remove`
+actions. Removing a relationship deletes only the link and never modifies either
+Artist's releases, artwork, metadata, or listener state.
 
 ### Releases
 

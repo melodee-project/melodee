@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.5.2",
+  "contractVersion": "1.6.0",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e",
-  "artifactBytes": 728456,
+  "artifactSha256": "578f9e8bb2cc7cf7da68829be892b57e9d11dd0c1cd2046772ace122b8a1dac0",
+  "artifactBytes": 741771,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -21,12 +21,12 @@
     "status": "internal development-era pre-release contract revision; never published as a supported public API version"
   },
   "counts": {
-    "paths": 219,
-    "operations": 270,
-    "administrativeOperations": 110,
-    "schemas": 326
+    "paths": 222,
+    "operations": 275,
+    "administrativeOperations": 114,
+    "schemas": 331
   },
-  "note": "Patch 1.5.2 implements ADR-0058 canonical release identity (edition-suffix folding); internal catalog behavior only, no API surface change. Not published as images/packages; not production-qualified.",
+  "note": "Minor 1.6.0 implements ADR-0063 Artist Relationships (five additive /api/v1 operations, migration 0097) and deterministic bounded 1-hop relationship-aware Artist search.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"

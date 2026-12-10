@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.1</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This guide describes the implemented administration surfaces and their safe
@@ -57,12 +57,15 @@ separate guarded workflows.
 
 ### Artists
 
-`/library/artists` is cursor-paged and locally filterable. The API has no Artist
-GET or relationship-count operation, so the detail page is rehydrated from the
-selected list/search object. A cold deep link shows the id and an honest
-limitation message rather than inventing a name or count. Alias creation and the
-explicit scoped match-decision form are available; the complete alias inventory
-and deletion are not published.
+`/library/artists` is cursor-paged and locally filterable. `/library/artists/:artistId`
+loads the canonical Artist detail from the API (including releases, artwork,
+field locks, alias creation, scoped match decisions, and factual Artist
+Relationships per ADR-0063). The **Relationships** panel displays outgoing and
+incoming relationships with human-readable directional labels (`Member of`,
+`Has member`, `Former member of`, `Backing band for`, `Collaborates with`,
+etc.), provenance evidence, search-to-add, and `Verify`, `Reject`, and `Remove`
+actions. Removing a relationship deletes only the link and never modifies either
+Artist's releases, artwork, metadata, or listener state.
 
 ### Releases
 

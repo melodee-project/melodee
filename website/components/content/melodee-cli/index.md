@@ -6,16 +6,16 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.1</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 <div class="component-summary">
 <dl>
-<dt>Source version</dt><dd><code>2026.12.1</code></dd>
+<dt>Source version</dt><dd><code>2026.12.2</code></dd>
 <dt>Source path</dt><dd><code>cli/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified</dd>
-<dt>Compatibility</dt><dd>Implements the native API 1.5.2 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.</dd>
+<dt>Compatibility</dt><dd>Implements the native API 1.6.0 client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.</dd>
 </dl>
 </div>
 

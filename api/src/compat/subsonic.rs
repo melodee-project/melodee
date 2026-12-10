@@ -927,20 +927,48 @@ async fn dispatch(
         "search3" => {
             let query = params.get("query").cloned().unwrap_or_default();
             let pattern = search_pattern(&query);
-            let artists = sqlx::query(
-                "SELECT ar.public_id AS artist_id, ar.display_name, \
-                        (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
-                          AND r2.retired_at IS NULL) AS album_count \
-                 FROM artist ar WHERE ar.name_key LIKE $1 ESCAPE '\\' \
-                   AND ar.retired_at IS NULL AND ar.kind <> 'system' \
-                 ORDER BY ar.name_key, ar.id \
-                 LIMIT $2",
-            )
-            .bind(&pattern)
-            .bind(page(params, "artistCount", 20).clamp(0, MAX_PAGE))
-            .fetch_all(pool)
-            .await
-            .map_err(|error| Fault::from(StoreError::Database(error)))?;
+            let artist_limit = page(params, "artistCount", 20).clamp(0, MAX_PAGE);
+            let artist_offset = page(params, "artistOffset", 0).max(0);
+            let artists = if query.trim().is_empty() {
+                sqlx::query(
+                    "SELECT ar.public_id AS artist_id, ar.display_name, \
+                            (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
+                              AND r2.retired_at IS NULL) AS album_count \
+                     FROM artist ar WHERE ar.retired_at IS NULL AND ar.kind <> 'system' \
+                     ORDER BY ar.name_key, ar.id \
+                     LIMIT $1 OFFSET $2",
+                )
+                .bind(artist_limit)
+                .bind(artist_offset)
+                .fetch_all(pool)
+                .await
+                .map_err(|error| Fault::from(StoreError::Database(error)))?
+            } else {
+                let ranked_ids = crate::store::query::search_artist_ids_ranked(
+                    pool,
+                    &query,
+                    artist_limit,
+                    artist_offset,
+                )
+                .await
+                .map_err(Fault::from)?;
+                if ranked_ids.is_empty() {
+                    Vec::new()
+                } else {
+                    sqlx::query(
+                        "SELECT ar.public_id AS artist_id, ar.display_name, \
+                                (SELECT count(*)::bigint FROM release r2 WHERE r2.main_artist_id = ar.id \
+                                  AND r2.retired_at IS NULL) AS album_count \
+                         FROM unnest($1::uuid[]) WITH ORDINALITY AS ord(pub_id, ord_pos) \
+                         JOIN artist ar ON ar.public_id = ord.pub_id \
+                         ORDER BY ord.ord_pos",
+                    )
+                    .bind(&ranked_ids)
+                    .fetch_all(pool)
+                    .await
+                    .map_err(|error| Fault::from(StoreError::Database(error)))?
+                }
+            };
             let albums = sqlx::query(sqlx::AssertSqlSafe(format!(
                 "{ALBUM_SELECT} AND r.title_key LIKE $1 ESCAPE '\\' ORDER BY r.title_key, r.id \
                  LIMIT $2"

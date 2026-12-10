@@ -15,7 +15,7 @@ custom_edit_url: null
 <dt>Source path</dt><dd><code>auth-ui/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed</dd>
-<dt>Compatibility</dt><dd>Vendors native API 1.5.2 and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.</dd>
+<dt>Compatibility</dt><dd>Vendors native API 1.6.0 and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.</dd>
 </dl>
 </div>
 

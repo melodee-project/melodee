@@ -67,3 +67,27 @@ those scopes **and** the account holds the capability.
 Responses intentionally exclude contact addresses, token digests, protected
 object paths and listener state. A disabled account cannot authenticate by
 session, refresh, magic link, passkey, Google or automation credential.
+
+## Artist relationships (ADR-0063)
+
+Factual Artist-to-Artist relationships link independently retained canonical
+Artists (`member_of`, `founder_of`, `leader_of`, `contributor_to`,
+`collaborates_with`, `side_project_of`, `backing_band_of`, `successor_of`)
+without collapsing identities, aliases, or credits.
+
+- Listener read (`GET /api/v1/artists/{artist_id}/relationships`): authenticated
+  catalog read; returns only `verified` relationships referencing non-retired
+  Artists.
+- Administrative routes require `admin_catalog` capability and
+  `catalog.admin.read` (`GET`) or `catalog.admin.write` (`POST`, `PATCH`,
+  `DELETE`). Every mutation records an `operations_audit` entry
+  (`artist_relationship.created`, `.updated`, `.verified`, `.rejected`, or
+  `.deleted`).
+
+| Operation | Notes |
+|---|---|
+| `GET /api/v1/artists/{artist_id}/relationships` | Verified relationships only (both directions, with human-readable labels) |
+| `GET /api/v1/admin/artists/{artist_id}/relationships` | All statuses (`unverified`, `verified`, `rejected`) plus `evidence[]` provenance |
+| `POST /api/v1/admin/artists/{artist_id}/relationships` | Creates a relationship with required `evidenceSummary`; resolves Artist redirects; canonicalizes symmetric `collaborates_with` ordering; validates calendar dates |
+| `PATCH /api/v1/admin/artist-relationships/{relationship_id}` | Updates partial dates/ended/notes or transitions `verificationStatus` |
+| `DELETE /api/v1/admin/artist-relationships/{relationship_id}` | Removes the relationship link only; never modifies either Artist's releases, artwork, metadata, or listener state |

@@ -59,6 +59,8 @@ KNOWN_ARTIST_FKS: frozenset[tuple[str, str]] = frozenset(
         ("artist_rating", "artist_id"),
         ("artist_redirect", "from_artist_id"),
         ("artist_redirect", "to_artist_id"),
+        ("artist_relationship", "source_artist_id"),
+        ("artist_relationship", "target_artist_id"),
         ("playlist", "concert_artist_id"),
         ("release", "main_artist_id"),
         ("release_credit", "artist_id"),
@@ -97,6 +99,8 @@ class PlannedMerge:
     winner_id: int
     winner_public_id: str
     winner_name: str
+    proposed_display_name: str
+    rename_required: bool
     winner_revision: int
     winner_releases: int
     winner_credits: int
@@ -126,6 +130,8 @@ def parse_plan_csv(plan_path: Path) -> list[PlannedMerge]:
                     winner_id=int(row["winner_id"]),
                     winner_public_id=(row.get("winner_public_id") or "").strip(),
                     winner_name=row["winner_name"],
+                    proposed_display_name=(row.get("proposed_display_name") or row["winner_name"]).strip(),
+                    rename_required=(row.get("rename_required") or "").strip().lower() == "true",
                     winner_revision=int(row["winner_revision"]),
                     winner_releases=int(row["winner_releases"]),
                     winner_credits=int(row["winner_credits"]),
@@ -493,6 +499,24 @@ def build_apply_sql(
         l_pub = sql_quote(str(l_row["public_id"]))
         add_alias_sql = "TRUE" if m.add_alias else "FALSE"
 
+        prop_name_key = " ".join(m.proposed_display_name.strip().lower().split())
+        if m.rename_required and m.proposed_display_name and m.proposed_display_name != m.winner_name:
+            rename_sql = (
+                f"INSERT INTO artist_alias (artist_id, name, name_key, scope)\n"
+                f"    SELECT {w_id}, w.display_name, w.name_key, 'ingestion'\n"
+                f"      FROM artist w\n"
+                f"     WHERE w.id = {w_id} AND w.display_name <> {sql_quote(m.proposed_display_name)}\n"
+                f"    ON CONFLICT (artist_id, name_key, scope) DO NOTHING;\n"
+                f"    UPDATE artist\n"
+                f"       SET display_name = {sql_quote(m.proposed_display_name)},\n"
+                f"           name_key = {sql_quote(prop_name_key)},\n"
+                f"           updated_at = now(),\n"
+                f"           revision = revision + 1\n"
+                f"     WHERE id = {w_id} AND display_name <> {sql_quote(m.proposed_display_name)};"
+            )
+        else:
+            rename_sql = f"UPDATE artist SET updated_at = now(), revision = revision + 1 WHERE id = {w_id};"
+
         stmts.append(
             f"""
 DO $merge_{l_id}$
@@ -692,11 +716,43 @@ BEGIN
         v_alias_added := TRUE;
     END IF;
 
-    -- 10. Remaining FK references.
+    -- 10. Remaining FK references (including artist_relationship when 0097 is applied).
     UPDATE playlist SET concert_artist_id = {w_id} WHERE concert_artist_id = {l_id};
     UPDATE track_merge_dropped_credit SET artist_id = {w_id} WHERE artist_id = {l_id};
     UPDATE user_state_import_item SET target_artist_id = {w_id} WHERE target_artist_id = {l_id};
     UPDATE user_state_unresolved SET resolved_artist_id = {w_id} WHERE resolved_artist_id = {l_id};
+    IF to_regclass('artist_relationship') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM artist_relationship
+             WHERE verification_status = 'verified'
+               AND ((source_artist_id = {l_id} AND target_artist_id = {w_id})
+                    OR (source_artist_id = {w_id} AND target_artist_id = {l_id}))
+        ) THEN
+            RAISE EXCEPTION 'ADR-0063-C05: verified Artist Relationship blocks merging % into %', {l_id}, {w_id};
+        END IF;
+        UPDATE artist_relationship
+           SET source_artist_id = CASE
+                   WHEN relationship_type = 'collaborates_with' AND {w_id} > target_artist_id THEN target_artist_id
+                   ELSE {w_id}
+               END,
+               target_artist_id = CASE
+                   WHEN relationship_type = 'collaborates_with' AND {w_id} > target_artist_id THEN {w_id}
+                   ELSE target_artist_id
+               END,
+               updated_at = now()
+         WHERE source_artist_id = {l_id} AND target_artist_id <> {w_id};
+        UPDATE artist_relationship
+           SET source_artist_id = CASE
+                   WHEN relationship_type = 'collaborates_with' AND source_artist_id > {w_id} THEN {w_id}
+                   ELSE source_artist_id
+               END,
+               target_artist_id = CASE
+                   WHEN relationship_type = 'collaborates_with' AND source_artist_id > {w_id} THEN source_artist_id
+                   ELSE {w_id}
+               END,
+               updated_at = now()
+         WHERE target_artist_id = {l_id} AND source_artist_id <> {w_id};
+    END IF;
 
     -- 11. Flatten existing redirects and record durable redirect loser -> winner.
     UPDATE artist_redirect SET to_artist_id = {w_id} WHERE to_artist_id = {l_id};
@@ -704,8 +760,10 @@ BEGIN
     VALUES ({l_id}, {w_id}, {sql_quote(reason)});
 
     -- 12. Retire loser (never hard-delete; bump winner revision).
+    --     If an approved canonical display-name rename was requested on the survivor,
+    --     preserve the survivor's previous display_name/name_key as an 'ingestion' alias first.
     UPDATE artist SET retired_at = now(), updated_at = now(), revision = revision + 1 WHERE id = {l_id};
-    UPDATE artist SET updated_at = now(), revision = revision + 1 WHERE id = {w_id};
+    {rename_sql}
 
     -- 13. Operations audit (bounded <= 2000 chars).
     v_detail := left(jsonb_build_object(

@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.5.2** by `scripts/admin_inventory.py`.
-Total: **110** administrative operations.
+Generated from OpenAPI **1.6.0** by `scripts/admin_inventory.py`.
+Total: **114** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 18 |
-| `catalog.admin.write` | 37 |
+| `catalog.admin.read` | 19 |
+| `catalog.admin.write` | 40 |
 | `interactive-only` | 25 |
 | `operations.read` | 7 |
 | `operations.write` | 11 |
@@ -30,12 +30,16 @@ Total: **110** administrative operations.
 | `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `interactive-only` | `admin_accounts` |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `interactive-only` | `admin_accounts` |
+| `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin_catalog` |
+| `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin_catalog` |
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin_catalog` |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
+| `adminListArtistRelationships` | GET | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.read` | `admin_catalog` |
+| `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.write` | `admin_catalog` |
 | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | `catalog.admin.read` | `admin_catalog` |
 | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | `catalog.admin.write` | `admin_catalog` |
 | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | `catalog.admin.write` | `admin_catalog` |

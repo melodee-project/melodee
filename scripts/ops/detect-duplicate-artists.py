@@ -50,6 +50,7 @@ from artist_dedup_lib import (  # noqa: E402
     evaluate_pair,
     fold_diacritics,
     normalize_unicode_soft_key,
+    propose_canonical_display_name,
     sorted_tokens_key,
     split_compound_participants,
     strip_leading_the,
@@ -547,6 +548,7 @@ def build_reports(
         cluster_id = f"C{c_idx:04d}"
         members = [ctx.artists[mid] for mid in member_ids]
         winner = choose_winner(members)
+        prop_name, rename_req, name_conf, name_ev = propose_canonical_display_name(winner, members)
         for loser in members:
             if loser.id == winner.id:
                 continue
@@ -558,10 +560,15 @@ def build_reports(
                 ClusterPlanRow(
                     action=ev.default_action,
                     tier=TIER_HIGH,
+                    review_priority=ev.review_priority or "tier1_candidate",
                     cluster_id=cluster_id,
                     winner_id=winner.id,
                     winner_public_id=winner.public_id,
                     winner_name=winner.display_name,
+                    proposed_display_name=prop_name,
+                    rename_required=rename_req,
+                    display_name_confidence=name_conf,
+                    display_name_evidence=name_ev,
                     winner_revision=winner.revision,
                     winner_releases=winner.release_count,
                     winner_credits=winner.track_credit_count + winner.release_credit_count,
@@ -574,6 +581,7 @@ def build_reports(
                     add_alias=add_alias,
                     alias_conflict=alias_conflict,
                     ext_id_conflict=ev.ext_id_conflict,
+                    risk_flags=";".join(ev.risk_flags),
                     lev_dist=ev.lev_dist,
                     lev_ratio=ev.lev_ratio,
                     shared_releases=ev.shared_releases,
@@ -586,24 +594,41 @@ def build_reports(
             )
 
     # 2) Unclustered tier2_review rows + transitive-blocked edges
+    prio_rank = {"high_priority_review": 0, "standard_review": 1, "low_priority_review": 2, "": 3}
     review_evals = [
-        ev for ev in evaluations if ev.tier == TIER_REVIEW and (ev.artist_a_id, ev.artist_b_id) not in clustered_pairs
+        ev
+        for ev in evaluations
+        if ev.tier == TIER_REVIEW and (ev.artist_a_id, ev.artist_b_id) not in clustered_pairs
     ] + blocked_transitive
-    review_evals.sort(key=lambda e: (-e.shared_releases, -e.lev_ratio, e.artist_a_id, e.artist_b_id))
+    review_evals.sort(
+        key=lambda e: (
+            prio_rank.get(e.review_priority, 3),
+            -e.shared_releases,
+            -e.lev_ratio,
+            e.artist_a_id,
+            e.artist_b_id,
+        )
+    )
     for r_idx, ev in enumerate(review_evals, start=1):
         a = ctx.artists[ev.artist_a_id]
         b = ctx.artists[ev.artist_b_id]
         winner = choose_winner([a, b])
         loser = b if winner.id == a.id else a
+        prop_name, rename_req, name_conf, name_ev = propose_canonical_display_name(winner, [a, b])
         add_alias, alias_conflict = check_alias_eligibility(winner, loser, TIER_REVIEW, ctx)
         plan_rows.append(
             ClusterPlanRow(
                 action=ACTION_REVIEW,
                 tier=TIER_REVIEW,
+                review_priority=ev.review_priority or "standard_review",
                 cluster_id=f"R{r_idx:04d}",
                 winner_id=winner.id,
                 winner_public_id=winner.public_id,
                 winner_name=winner.display_name,
+                proposed_display_name=prop_name,
+                rename_required=rename_req,
+                display_name_confidence=name_conf,
+                display_name_evidence=name_ev,
                 winner_revision=winner.revision,
                 winner_releases=winner.release_count,
                 winner_credits=winner.track_credit_count + winner.release_credit_count,
@@ -616,6 +641,7 @@ def build_reports(
                 add_alias=add_alias,
                 alias_conflict=alias_conflict,
                 ext_id_conflict=ev.ext_id_conflict,
+                risk_flags=";".join(ev.risk_flags),
                 lev_dist=ev.lev_dist,
                 lev_ratio=ev.lev_ratio,
                 shared_releases=ev.shared_releases,
@@ -639,13 +665,18 @@ def build_reports(
                 else:
                     seen_rel_keys.add(key)
 
-    # Build related-artists-candidates.csv rows (tier3_related) — strictly unverified!
-    related_evals = [ev for ev in evaluations if ev.tier == TIER_RELATED]
+    # Split tier3_related into:
+    # - factual Artist Relationship candidates (backing bands, side projects, non-compound entities)
+    # - compound Artist credit candidates (multi-artist billing strings -> separate diagnostic CSV)
+    all_related_evals = [ev for ev in evaluations if ev.tier == TIER_RELATED]
+    related_evals = [ev for ev in all_related_evals if not ev.is_compound_credit_candidate]
+    compound_credit_evals = [ev for ev in all_related_evals if ev.is_compound_credit_candidate]
     related_evals.sort(key=lambda e: (-e.shared_releases, e.artist_a_id, e.artist_b_id))
+    compound_credit_evals.sort(key=lambda e: (-e.shared_releases, e.artist_a_id, e.artist_b_id))
 
     # Build release-attribution-candidates.csv rows (overlapping releases across distinct tier3_related artists).
     attribution_rows: list[dict] = []
-    for ev in related_evals:
+    for ev in all_related_evals:
         if ev.shared_releases == 0:
             continue
         a = ctx.artists[ev.artist_a_id]
@@ -694,10 +725,15 @@ def build_reports(
             [
                 "action",
                 "tier",
+                "review_priority",
                 "cluster_id",
                 "winner_id",
                 "winner_public_id",
                 "winner_name",
+                "proposed_display_name",
+                "rename_required",
+                "display_name_confidence",
+                "display_name_evidence",
                 "winner_revision",
                 "winner_releases",
                 "winner_credits",
@@ -710,6 +746,7 @@ def build_reports(
                 "add_alias",
                 "alias_conflict",
                 "ext_id_conflict",
+                "risk_flags",
                 "lev_dist",
                 "lev_ratio",
                 "shared_releases",
@@ -725,10 +762,15 @@ def build_reports(
                 [
                     row.action,
                     row.tier,
+                    row.review_priority,
                     row.cluster_id,
                     row.winner_id,
                     row.winner_public_id,
                     row.winner_name,
+                    row.proposed_display_name,
+                    "true" if row.rename_required else "false",
+                    row.display_name_confidence,
+                    row.display_name_evidence,
                     row.winner_revision,
                     row.winner_releases,
                     row.winner_credits,
@@ -741,6 +783,7 @@ def build_reports(
                     "true" if row.add_alias else "false",
                     row.alias_conflict,
                     "true" if row.ext_id_conflict else "false",
+                    row.risk_flags,
                     "" if row.lev_dist is None else row.lev_dist,
                     f"{row.lev_ratio:.4f}",
                     row.shared_releases,
@@ -799,6 +842,48 @@ def build_reports(
                     " | ".join(ev.sample_shared_titles),
                     "unverified_candidate",
                     ev.notes,
+                ]
+            )
+
+    # 2b. compound-artist-credit-candidates.csv (diagnostic only — separate from factual relationships)
+    compound_path = out_dir / "compound-artist-credit-candidates.csv"
+    with compound_path.open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(
+            [
+                "compound_artist_id",
+                "compound_public_id",
+                "compound_artist_name",
+                "compound_releases",
+                "compound_credits",
+                "participant_artist_id",
+                "participant_public_id",
+                "participant_artist_name",
+                "shared_release_count",
+                "sample_shared_releases",
+                "signals",
+                "notes",
+            ]
+        )
+        for ev in compound_credit_evals:
+            a = ctx.artists[ev.artist_a_id]
+            b = ctx.artists[ev.artist_b_id]
+            # Longer name is the compound billing string; shorter is the constituent participant.
+            comp, part = (a, b) if len(a.display_name) >= len(b.display_name) else (b, a)
+            writer.writerow(
+                [
+                    comp.id,
+                    comp.public_id,
+                    comp.display_name,
+                    comp.release_count,
+                    comp.track_credit_count + comp.release_credit_count,
+                    part.id,
+                    part.public_id,
+                    part.display_name,
+                    ev.shared_releases,
+                    " | ".join(ev.sample_shared_titles),
+                    ";".join(ev.signals),
+                    "Diagnostic only: suspected compound billing string (do not auto-split or auto-merge).",
                 ]
             )
 
@@ -915,7 +1000,10 @@ def build_reports(
         f"| `tier1_high` clusters (recommended `MERGE`) | {len(clusters)} |",
         f"| `tier1_high` Artist merges (estimated active Artist reduction) | {len(tier1_rows)} |",
         f"| `tier2_review` pairs (`REVIEW` required) | {len(tier2_rows)} |",
-        f"| `tier3_related` protected distinct musical entities (`KEEP_SEPARATE`) | {len(related_evals)} |",
+        f"| `tier3_related` factual Artist Relationship candidates (`KEEP_SEPARATE`) | {len(related_evals)} |",
+        f"| Compound Artist credit candidates (`compound-artist-credit-candidates.csv`, protected) | {len(compound_credit_evals)} |",
+        f"| `tier1_high` proposed display-name renames | {sum(1 for r in tier1_rows if r.rename_required)} |",
+        f"| `tier2_review` high-priority review candidates | {sum(1 for r in tier2_rows if r.review_priority == 'high_priority_review')} |",
         f"| `tier4_distinct` split/soundtrack false positives filtered (`SKIP`) | {len(distinct_split_ost)} |",
         f"| Conflicting accepted external identifiers | {len(ext_conflicts)} |",
         f"| Blocked transitive cluster edges | {len(blocked_transitive)} |",
@@ -965,6 +1053,9 @@ def build_reports(
         "tier1_merges": len(tier1_rows),
         "tier2_review": len(tier2_rows),
         "tier3_related": len(related_evals),
+        "compound_credit_candidates": len(compound_credit_evals),
+        "tier1_renames_proposed": sum(1 for r in tier1_rows if r.rename_required),
+        "tier2_high_priority": sum(1 for r in tier2_rows if r.review_priority == "high_priority_review"),
         "tier4_distinct_filtered": len(distinct_split_ost),
         "ext_id_conflicts": len(ext_conflicts),
         "blocked_transitive": len(blocked_transitive),
@@ -975,6 +1066,7 @@ def build_reports(
             "plan": str(plan_path),
             "summary": str(summary_path),
             "related": str(related_path),
+            "compound_credits": str(compound_path),
             "orphans": str(orphans_path),
             "release_attribution": str(attr_path),
         },

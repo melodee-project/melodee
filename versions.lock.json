@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "distribution_version": "1.5.2",
+  "distribution_version": "1.6.0",
   "status": "candidate",
-  "status_note": "Patch 1.5.2 implements ADR-0058 canonical release identity (edition-suffix folding, migration 0092) and the retro-fold operator script; no API wire change. Image pins still need a publish run before deployment.",
+  "status_note": "Minor 1.6.0 implements ADR-0063 Artist Relationships (migration 0097), deterministic bounded 1-hop relationship-aware Artist search, five additive /api/v1 relationship operations, Admin UI management, API-only bulk import, and Phase 1 duplicate-artist operational tooling.",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -10,13 +10,13 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.5.2",
+      "source_version": "1.6.0",
       "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:bf424010ef351cec28e31d2ebd7f9649762eddc1bcc66955c3e2b8b87189ed33",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
-      "source_version": "2026.12.1",
+      "source_version": "2026.12.2",
       "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.1@sha256:348bf5762c06369f946dc04034913809d26914cc3e2bf1df569f4b7eb7f123d6",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
@@ -28,7 +28,7 @@
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
-      "source_version": "2026.12.1",
+      "source_version": "2026.12.2",
       "image": "ghcr.io/melodee-project/melodee-cli:2026.12.1@sha256:b964f8ee1b39986e72757dd9fe890859e9f54e405e0f2aa147afd16078900f64",
       "env": "MELODEE_CLI_IMAGE"
     },
