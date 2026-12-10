@@ -120,3 +120,8 @@ without dropping/replacing local search; removal condition is recorded in
 
 No Melodee component/source image build or deployment was performed; the website's approved appearance,
 branding, content, navigation and GitHub Pages strategy were preserved.
+
+## Later advisory records
+
+- 2026-12-02 zero-advisory recheck: [`audit-2026-12-02.md`](audit-2026-12-02.md)
+- 2026-12-10 `css-what` remediation: [`audit-2026-12-10.md`](audit-2026-12-10.md)

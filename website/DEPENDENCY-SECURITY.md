@@ -44,6 +44,7 @@ the set changes without updating the policy and tests.
 
 | Package | Forced | Upstream constraint | Why | Tested by | Remove when |
 | --- | --- | --- | --- | --- | --- |
+| `css-what` | `8.1.0` | `css-select@4.3.0` and `5.2.2`, `cheerio-select@2.1.0` and `svgo@3.3.5` -> `^6.0.1`/`^6.1.0` | GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (moderate); fixed in `8.1.0`. Consumers only call `parse(selector)` and use exports that `8.1.0` keeps; parsed ASTs are identical for every selector form the site uses. | `scripts/css-what.test.mjs` drives cheerio -> cheerio-select -> css-select 5, pretty-error -> renderkid -> css-select 4 and svgo stylesheet parsing, and asserts each consumer resolves `8.1.0`; the local/preview/canonical production builds exercise the same chains. | Every consumer declares `css-what >=8.1.0`; verify with the same test. |
 | `tinypool` | `2.1.2` | `@docusaurus/core@3.10.2` -> `^1.0.2` | GHSA-5gmw-xhrv-c9v3 and GHSA-85c8-ppgw-ccpr (critical); fixed in `2.1.2`. | Production build with `DOCUSAURUS_SSG_WORKER_THREADS=2` (forces the pool) and normal build. | `@docusaurus/core` declares `tinypool >=2.1.2`. |
 | `serialize-javascript` | `7.1.4` | `copy-webpack-plugin@11.0.0` and `css-minimizer-webpack-plugin@5.0.1` -> `^6` | GHSA-5c6j-r48x-rmvq (high), GHSA-qj8w-gfj5-8c6v, GHSA-m5mm-p8h7-m29v; fixed in `7.1.3+`. | Production build (both plugins run in the build). | Both webpack plugins accept `serialize-javascript >=7.1.4`. |
 | `websocket-driver` | `0.8.3` | `sockjs@0.3.24` and `faye-websocket@0.11.4` -> `^0.7.4` | Denial of service and message-corruption advisories fixed in `0.8.1+`; `sockjs@0.3.24` is the latest release and still pins `^0.7.4`, so upstream cannot fix it yet. | `scripts/websocket-driver.test.mjs` performs a real WebSocket handshake and echo through `faye-websocket`, the exact adapter `sockjs` uses. | `sockjs` (or its replacement) accepts `websocket-driver >=0.8.3`; verify with the same test. |
@@ -108,6 +109,14 @@ one package. Adding the reviewed `websocket-driver@0.8.3` override restored
 latest published `3.10.2`. See
 [`../design/evidence/website/remediation.md`](../design/evidence/website/remediation.md)
 and the raw audit records beside it.
+
+2026-12-10: newly published `css-what` advisories reintroduced 30 moderate
+results in every transitive consumer (`css-select`, `cheerio`, `svgo`,
+`cssnano`, `postcss-svgo`, `html-webpack-plugin`/`renderkid`, the `@svgr` and
+Docusaurus packages and `@easyops-cn/docusaurus-search-local`). Adding the
+reviewed `css-what@8.1.0` override restored 0 critical, 0 high, 0 moderate and
+0 low with `@docusaurus/core` still pinned to its latest published `3.10.2`.
+See [`../design/evidence/website/audit-2026-12-10.md`](../design/evidence/website/audit-2026-12-10.md).
 
 ## Removal procedure
 

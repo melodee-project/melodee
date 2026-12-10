@@ -102,7 +102,9 @@ expired or stale exception fails the gate.
 
 Both UI CI workflows run the scan; the website runs it inside `npm run prechecks`.
 The latest website recheck, its lock hash and exposure classification are in
-[`design/evidence/website/audit-2026-12-02.md`](https://github.com/melodee-project/melodee/blob/main/design/evidence/website/audit-2026-12-02.md).
+[`design/evidence/website/audit-2026-12-10.md`](https://github.com/melodee-project/melodee/blob/main/design/evidence/website/audit-2026-12-10.md);
+the earlier zero-advisory replay is in
+[`audit-2026-12-02.md`](https://github.com/melodee-project/melodee/blob/main/design/evidence/website/audit-2026-12-02.md).
 
 ## Container least privilege
 

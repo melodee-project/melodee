@@ -1,0 +1,596 @@
+{
+  "auditReportVersion": 2,
+  "vulnerabilities": {
+    "@docusaurus/bundler": {
+      "name": "@docusaurus/bundler",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/cssnano-preset",
+        "cssnano"
+      ],
+      "effects": [
+        "@docusaurus/core"
+      ],
+      "range": "<=3.5.2-canary-6131 || 3.6.0-canary-6132 - 4.0.0-canary-6894",
+      "nodes": [
+        "node_modules/@docusaurus/bundler"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/core": {
+      "name": "@docusaurus/core",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "@docusaurus/bundler",
+        "html-webpack-plugin"
+      ],
+      "effects": [
+        "@docusaurus/plugin-content-blog",
+        "@docusaurus/plugin-content-docs",
+        "@docusaurus/plugin-content-pages",
+        "@docusaurus/plugin-css-cascade-layers",
+        "@docusaurus/plugin-debug",
+        "@docusaurus/plugin-google-analytics",
+        "@docusaurus/plugin-google-gtag",
+        "@docusaurus/plugin-google-tag-manager",
+        "@docusaurus/plugin-sitemap",
+        "@docusaurus/plugin-svgr",
+        "@docusaurus/preset-classic",
+        "@docusaurus/theme-classic",
+        "@docusaurus/theme-mermaid",
+        "@docusaurus/theme-search-algolia"
+      ],
+      "range": "<=4.0.0-canary-6894",
+      "nodes": [
+        "node_modules/@docusaurus/core"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/cssnano-preset": {
+      "name": "@docusaurus/cssnano-preset",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "cssnano-preset-advanced"
+      ],
+      "effects": [
+        "@docusaurus/bundler"
+      ],
+      "range": "<=0.0.0-6119 || >=3.3.0",
+      "nodes": [
+        "node_modules/@docusaurus/cssnano-preset"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-content-blog": {
+      "name": "@docusaurus/plugin-content-blog",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core",
+        "cheerio"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic",
+        "@docusaurus/theme-classic"
+      ],
+      "range": "<=4.0.0-canary-7182",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-content-blog"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-content-docs": {
+      "name": "@docusaurus/plugin-content-docs",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic",
+        "@docusaurus/theme-classic",
+        "@docusaurus/theme-search-algolia",
+        "@easyops-cn/docusaurus-search-local"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-content-docs"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-content-pages": {
+      "name": "@docusaurus/plugin-content-pages",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic",
+        "@docusaurus/theme-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-content-pages"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-css-cascade-layers": {
+      "name": "@docusaurus/plugin-css-cascade-layers",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-css-cascade-layers"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-debug": {
+      "name": "@docusaurus/plugin-debug",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-debug"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-google-analytics": {
+      "name": "@docusaurus/plugin-google-analytics",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "*",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-google-analytics"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-google-gtag": {
+      "name": "@docusaurus/plugin-google-gtag",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-google-gtag"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-google-tag-manager": {
+      "name": "@docusaurus/plugin-google-tag-manager",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-google-tag-manager"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-sitemap": {
+      "name": "@docusaurus/plugin-sitemap",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-sitemap"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/plugin-svgr": {
+      "name": "@docusaurus/plugin-svgr",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/plugin-svgr"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/preset-classic": {
+      "name": "@docusaurus/preset-classic",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "@docusaurus/core",
+        "@docusaurus/plugin-content-blog",
+        "@docusaurus/plugin-content-docs",
+        "@docusaurus/plugin-content-pages",
+        "@docusaurus/plugin-css-cascade-layers",
+        "@docusaurus/plugin-debug",
+        "@docusaurus/plugin-google-analytics",
+        "@docusaurus/plugin-google-gtag",
+        "@docusaurus/plugin-google-tag-manager",
+        "@docusaurus/plugin-sitemap",
+        "@docusaurus/plugin-svgr",
+        "@docusaurus/theme-classic",
+        "@docusaurus/theme-search-algolia"
+      ],
+      "effects": [],
+      "range": "<=4.0.0-canary-7182",
+      "nodes": [
+        "node_modules/@docusaurus/preset-classic"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/theme-classic": {
+      "name": "@docusaurus/theme-classic",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core",
+        "@docusaurus/plugin-content-blog",
+        "@docusaurus/plugin-content-docs",
+        "@docusaurus/plugin-content-pages"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-7182",
+      "nodes": [
+        "node_modules/@docusaurus/theme-classic"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/theme-mermaid": {
+      "name": "@docusaurus/theme-mermaid",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "@docusaurus/core"
+      ],
+      "effects": [],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/theme-mermaid"
+      ],
+      "fixAvailable": false
+    },
+    "@docusaurus/theme-search-algolia": {
+      "name": "@docusaurus/theme-search-algolia",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "@docusaurus/core",
+        "@docusaurus/plugin-content-docs"
+      ],
+      "effects": [
+        "@docusaurus/preset-classic"
+      ],
+      "range": "<=4.0.0-canary-6844",
+      "nodes": [
+        "node_modules/@docusaurus/theme-search-algolia"
+      ],
+      "fixAvailable": false
+    },
+    "@easyops-cn/docusaurus-search-local": {
+      "name": "@easyops-cn/docusaurus-search-local",
+      "severity": "moderate",
+      "isDirect": true,
+      "via": [
+        "@docusaurus/plugin-content-docs",
+        "cheerio"
+      ],
+      "effects": [],
+      "range": ">=0.27.0",
+      "nodes": [
+        "node_modules/@easyops-cn/docusaurus-search-local"
+      ],
+      "fixAvailable": {
+        "name": "@easyops-cn/docusaurus-search-local",
+        "version": "0.44.4",
+        "isSemVerMajor": true
+      }
+    },
+    "cheerio": {
+      "name": "cheerio",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "cheerio-select"
+      ],
+      "effects": [
+        "@docusaurus/plugin-content-blog",
+        "@easyops-cn/docusaurus-search-local"
+      ],
+      "range": ">=1.0.0-rc.1",
+      "nodes": [
+        "node_modules/@easyops-cn/docusaurus-search-local/node_modules/cheerio",
+        "node_modules/cheerio"
+      ],
+      "fixAvailable": false
+    },
+    "cheerio-select": {
+      "name": "cheerio-select",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "css-select",
+        "css-what"
+      ],
+      "effects": [
+        "cheerio"
+      ],
+      "range": ">=1.0.0",
+      "nodes": [
+        "node_modules/cheerio-select"
+      ],
+      "fixAvailable": false
+    },
+    "css-select": {
+      "name": "css-select",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "css-what"
+      ],
+      "effects": [
+        "cheerio-select",
+        "renderkid",
+        "svgo"
+      ],
+      "range": "2.1.0 - 6.0.0",
+      "nodes": [
+        "node_modules/css-select",
+        "node_modules/renderkid/node_modules/css-select"
+      ],
+      "fixAvailable": false
+    },
+    "css-what": {
+      "name": "css-what",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        {
+          "source": 1252497,
+          "name": "css-what",
+          "dependency": "css-what",
+          "title": "css-what accepts and re-emits raw CSS structural delimiters in selectors (scope-escape / CSS injection in consumers)",
+          "url": "https://github.com/advisories/GHSA-4x64-245j-54h4",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-116"
+          ],
+          "cvss": {
+            "score": 5.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N"
+          },
+          "range": ">=3.0.0 <8.1.0"
+        },
+        {
+          "source": 1252498,
+          "name": "css-what",
+          "dependency": "css-what",
+          "title": "css-what: Deeply nested selectors overflow the parser call stack",
+          "url": "https://github.com/advisories/GHSA-2xp8-p559-r942",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-674"
+          ],
+          "cvss": {
+            "score": 5.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+          },
+          "range": ">=2.0.0 <8.1.0"
+        },
+        {
+          "source": 1252499,
+          "name": "css-what",
+          "dependency": "css-what",
+          "title": "css-what: Serializing deeply nested selector ASTs exhausts the call stack",
+          "url": "https://github.com/advisories/GHSA-9j36-46c5-8qff",
+          "severity": "moderate",
+          "cwe": [
+            "CWE-674"
+          ],
+          "cvss": {
+            "score": 5.3,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+          },
+          "range": ">=3.0.0 <8.1.0"
+        }
+      ],
+      "effects": [
+        "cheerio-select",
+        "css-select",
+        "svgo"
+      ],
+      "range": "2.0.0 - 8.0.0",
+      "nodes": [
+        "node_modules/css-what"
+      ],
+      "fixAvailable": false
+    },
+    "cssnano": {
+      "name": "cssnano",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "cssnano-preset-default"
+      ],
+      "effects": [
+        "@docusaurus/bundler"
+      ],
+      "range": "4.0.0-nightly.2020.1.9 - 4.0.0-rc.2 || 6.0.2 - 8.0.10",
+      "nodes": [
+        "node_modules/cssnano"
+      ],
+      "fixAvailable": false
+    },
+    "cssnano-preset-advanced": {
+      "name": "cssnano-preset-advanced",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "cssnano-preset-default"
+      ],
+      "effects": [
+        "@docusaurus/cssnano-preset"
+      ],
+      "range": "<=4.0.0-rc.2 || 6.0.2 - 8.0.10",
+      "nodes": [
+        "node_modules/cssnano-preset-advanced"
+      ],
+      "fixAvailable": false
+    },
+    "cssnano-preset-default": {
+      "name": "cssnano-preset-default",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "postcss-svgo"
+      ],
+      "effects": [
+        "cssnano",
+        "cssnano-preset-advanced"
+      ],
+      "range": "<=4.0.0-rc.2 || 6.0.2 - 9.7.0",
+      "nodes": [
+        "node_modules/cssnano-preset-default"
+      ],
+      "fixAvailable": false
+    },
+    "html-webpack-plugin": {
+      "name": "html-webpack-plugin",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "pretty-error"
+      ],
+      "effects": [
+        "@docusaurus/core"
+      ],
+      "range": ">=5.3.2",
+      "nodes": [
+        "node_modules/html-webpack-plugin"
+      ],
+      "fixAvailable": false
+    },
+    "postcss-svgo": {
+      "name": "postcss-svgo",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "svgo"
+      ],
+      "effects": [
+        "cssnano-preset-default"
+      ],
+      "range": ">=6.0.1",
+      "nodes": [
+        "node_modules/postcss-svgo"
+      ],
+      "fixAvailable": false
+    },
+    "pretty-error": {
+      "name": "pretty-error",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "renderkid"
+      ],
+      "effects": [
+        "html-webpack-plugin"
+      ],
+      "range": "<=0.1.3 || >=3.0.4",
+      "nodes": [
+        "node_modules/pretty-error"
+      ],
+      "fixAvailable": false
+    },
+    "renderkid": {
+      "name": "renderkid",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "css-select"
+      ],
+      "effects": [
+        "pretty-error"
+      ],
+      "range": ">=2.0.6",
+      "nodes": [
+        "node_modules/renderkid"
+      ],
+      "fixAvailable": false
+    },
+    "svgo": {
+      "name": "svgo",
+      "severity": "moderate",
+      "isDirect": false,
+      "via": [
+        "css-select",
+        "css-what"
+      ],
+      "effects": [
+        "postcss-svgo"
+      ],
+      "range": ">=2.0.0",
+      "nodes": [
+        "node_modules/svgo"
+      ],
+      "fixAvailable": false
+    }
+  },
+  "metadata": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 30,
+      "high": 0,
+      "critical": 0,
+      "total": 30
+    },
+    "dependencies": {
+      "prod": 1409,
+      "dev": 2,
+      "optional": 22,
+      "peer": 1,
+      "peerOptional": 0,
+      "total": 1433
+    }
+  }
+}
