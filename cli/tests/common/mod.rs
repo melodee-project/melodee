@@ -639,5 +639,5 @@ pub fn legacy_manifest(members: &BTreeMap<&'static str, Vec<u8>>) -> Value {
 
 pub fn hex_sha256(data: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    format!("{:x}", Sha256::digest(data))
+    hex::encode(Sha256::digest(data))
 }

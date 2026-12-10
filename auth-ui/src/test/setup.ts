@@ -35,6 +35,18 @@ Object.defineProperty(window.HTMLElement.prototype, "scrollIntoView", {
   value: vi.fn(),
 });
 
+// jsdom does not implement the CSS Font Loading API used by Mantine's
+// autosizing textarea; provide the two listeners it registers.
+if (!document.fonts) {
+  Object.defineProperty(document, "fonts", {
+    configurable: true,
+    value: {
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+  });
+}
+
 afterEach(() => {
   cleanup();
   resetContractDocumentCacheForTests();

@@ -34,9 +34,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [signOutError, setSignOutError] = useState<ApiError | null>(null);
   const knownEpoch = useRef(sessionProtocol.invalidatedAt());
   const statusRef = useRef(state.status);
-  statusRef.current = state.status;
   const checkRef = useRef<Promise<void> | null>(null);
   const mounted = useRef(true);
+
+  useEffect(() => {
+    statusRef.current = state.status;
+  }, [state.status]);
 
   useEffect(() => {
     mounted.current = true;
@@ -132,7 +135,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async (): Promise<SignOutOutcome> => {
-    let outcome: SignOutOutcome = "unconfirmed";
+    let outcome: SignOutOutcome;
     let failure: ApiError | null = null;
     try {
       await postNoContent("/api/v1/auth/logout");

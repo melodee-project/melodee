@@ -73,7 +73,7 @@ export function rememberContinuation(raw: string | null | undefined): void {
 }
 
 export function consumeContinuation(): string {
-  let stored: string | null = null;
+  let stored: string | null;
   try {
     stored = window.sessionStorage.getItem(STORAGE_KEY);
     window.sessionStorage.removeItem(STORAGE_KEY);

@@ -58,8 +58,8 @@ function timestamp(millis: number | null | undefined): string {
   return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleString();
 }
 
-function isActive(token: AutomationToken): boolean {
-  return !token.revoked && token.expiresAtMillis > Date.now();
+function isActive(token: AutomationToken, now: number): boolean {
+  return !token.revoked && token.expiresAtMillis > now;
 }
 
 export function AutomationPage() {
@@ -76,6 +76,17 @@ export function AutomationPage() {
   const [issuedPurpose, setIssuedPurpose] = useState("");
   const [copied, setCopied] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<AutomationToken | null>(null);
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    const immediate = window.setTimeout(update, 0);
+    const timer = window.setInterval(update, 30_000);
+    return () => {
+      window.clearTimeout(immediate);
+      window.clearInterval(timer);
+    };
+  }, []);
   const secretRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
@@ -292,10 +303,13 @@ export function AutomationPage() {
                       <Text size="xs">{timestamp(token.lastUsedAtMillis)}</Text>
                     </Table.Td>
                     <Table.Td>
-                      <Badge variant="light" color={isActive(token) ? "teal" : "gray"}>
+                      <Badge
+                        variant="light"
+                        color={isActive(token, now) ? "teal" : "gray"}
+                      >
                         {token.revoked
                           ? "Revoked"
-                          : token.expiresAtMillis <= Date.now()
+                          : token.expiresAtMillis <= now
                             ? "Expired"
                             : "Active"}
                       </Badge>

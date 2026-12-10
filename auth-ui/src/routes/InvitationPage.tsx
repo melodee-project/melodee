@@ -65,12 +65,20 @@ export function InvitationPage() {
   const [principal, setPrincipal] = useState<Principal | null>(null);
   const [acceptedAttempt, setAcceptedAttempt] = useState(0);
   const busyRef = useRef(false);
+  const [previousAcceptedKey, setPreviousAcceptedKey] = useState<string | null>(null);
+  const acceptedKey = `${acceptedParam ? "1" : "0"}|${acceptedAttempt}`;
+
+  if (previousAcceptedKey !== acceptedKey) {
+    setPreviousAcceptedKey(acceptedKey);
+    if (acceptedParam) {
+      setAcceptedPhase("checking");
+      setPrincipal(null);
+    }
+  }
 
   useEffect(() => {
     if (!acceptedParam) return;
     const controller = new AbortController();
-    setAcceptedPhase("checking");
-    setPrincipal(null);
     getAuthPrincipal(controller.signal)
       .then((loaded) => {
         if (controller.signal.aborted) return;

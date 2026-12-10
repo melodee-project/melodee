@@ -33,14 +33,25 @@ export function CommunityRatingSharingDialog({
   const [saved, setSaved] = useState<CommunitySharing | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const reloadToken = useRef(0);
+  const [previousOpened, setPreviousOpened] = useState(false);
+
+  if (previousOpened !== opened) {
+    setPreviousOpened(opened);
+    if (opened) {
+      setChecked(false);
+      setSharing(null);
+      setSaved(null);
+      setError(null);
+      setLoading(true);
+      setLoadError(null);
+    }
+  }
 
   const load = () => {
     controllerRef.current?.abort();
     const controller = new AbortController();
     controllerRef.current = controller;
     const token = ++reloadToken.current;
-    setLoading(true);
-    setLoadError(null);
     void getCommunityPlaylistSharing(controller.signal)
       .then((value) => {
         if (token !== reloadToken.current || controller.signal.aborted) return;
@@ -64,10 +75,6 @@ export function CommunityRatingSharingDialog({
       controllerRef.current?.abort();
       return;
     }
-    setChecked(false);
-    setSharing(null);
-    setSaved(null);
-    setError(null);
     load();
     return () => controllerRef.current?.abort();
   }, [opened]);
@@ -178,6 +185,8 @@ export function CommunityRatingSharingDialog({
                 onReRead={
                   isConflict(error)
                     ? () => {
+                        setLoading(true);
+                        setLoadError(null);
                         load();
                       }
                     : undefined

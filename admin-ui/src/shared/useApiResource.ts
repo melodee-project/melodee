@@ -35,14 +35,32 @@ export function useApiResource<T>(
 ): ApiResource<T> {
   const enabled = options.enabled ?? true;
   const fetcherRef = useRef(fetcher);
-  fetcherRef.current = fetcher;
-  const [status, setStatus] = useState<ResourceStatus>(enabled ? "loading" : "loading");
+  const [status, setStatus] = useState<ResourceStatus>("loading");
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [activeKey, setActiveKey] = useState(key);
+  const [previousEnabled, setPreviousEnabled] = useState(enabled);
+  const dataRef = useRef(data);
+
+  useEffect(() => {
+    fetcherRef.current = fetcher;
+  }, [fetcher]);
+
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+
+  if (previousEnabled !== enabled) {
+    setPreviousEnabled(enabled);
+    if (enabled) {
+      setError(null);
+      if (data !== null) setRefreshing(true);
+      else setStatus("loading");
+    }
+  }
 
   // Reset synchronously when the identity key changes so a stale record cannot
   // be displayed under a new route parameter.
@@ -59,10 +77,6 @@ export function useApiResource<T>(
     if (!enabled) return;
     const controller = new AbortController();
     let disposed = false;
-    const hasData = data !== null;
-    if (hasData) setRefreshing(true);
-    else setStatus("loading");
-    setError(null);
 
     fetcherRef
       .current(controller.signal)
@@ -107,6 +121,9 @@ export function useApiResource<T>(
   }, [key, reloadToken, enabled]);
 
   const reload = useCallback(() => {
+    if (dataRef.current !== null) setRefreshing(true);
+    else setStatus("loading");
+    setError(null);
     setReloadToken((token) => token + 1);
   }, []);
 

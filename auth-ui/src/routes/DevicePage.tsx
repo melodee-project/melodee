@@ -71,7 +71,9 @@ export function DevicePage() {
   );
   const [envelope, dispatch] = useReducer(deviceReducer, initialCode, initialState);
   const envelopeRef = useRef(envelope);
-  envelopeRef.current = envelope;
+  useEffect(() => {
+    envelopeRef.current = envelope;
+  }, [envelope]);
   const controllerRef = useRef<AbortController | null>(null);
   const activeGenerationRef = useRef<number | null>(null);
   const autoLookupRef = useRef(false);

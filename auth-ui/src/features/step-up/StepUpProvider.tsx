@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Alert, Button, List, Modal, Stack, Text } from "@mantine/core";
 import { useNavigate } from "react-router";
@@ -29,7 +29,10 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pendingRef = useRef<PendingStepUp | null>(null);
-  pendingRef.current = pending;
+
+  useEffect(() => {
+    pendingRef.current = pending;
+  }, [pending]);
 
   const finish = useCallback((outcome: StepUpOutcome) => {
     const current = pendingRef.current;

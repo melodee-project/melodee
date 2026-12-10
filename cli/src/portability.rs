@@ -431,7 +431,7 @@ fn validate_revision(revision: i64) -> Result<()> {
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn validate_document(document: &UserStateDocument) -> std::result::Result<(), String> {

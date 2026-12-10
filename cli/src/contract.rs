@@ -207,7 +207,7 @@ mod tests {
     fn pinned_artifact_matches_the_declared_version_sha_and_operations() {
         use sha2::{Digest, Sha256};
         let bytes = include_bytes!("../contracts/openapi/v1/openapi.json");
-        assert_eq!(format!("{:x}", Sha256::digest(bytes)), CONTRACT_SHA256);
+        assert_eq!(hex::encode(Sha256::digest(bytes)), CONTRACT_SHA256);
         let document: serde_json::Value =
             serde_json::from_slice(bytes).expect("pinned OpenAPI is JSON");
         assert_eq!(document["openapi"], "3.1.0");
@@ -229,7 +229,7 @@ mod tests {
     fn published_automation_scope_vocabulary_matches_the_artifact() {
         use sha2::{Digest, Sha256};
         let bytes = include_bytes!("../contracts/openapi/v1/openapi.json");
-        assert_eq!(format!("{:x}", Sha256::digest(bytes)), CONTRACT_SHA256);
+        assert_eq!(hex::encode(Sha256::digest(bytes)), CONTRACT_SHA256);
         let document: serde_json::Value =
             serde_json::from_slice(bytes).expect("pinned OpenAPI is JSON");
         let published: Vec<&str> = document["components"]["schemas"]["AutomationScope"]["enum"]

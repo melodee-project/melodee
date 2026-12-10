@@ -516,7 +516,7 @@ export function subscribeJobEvents(
     });
     current.addEventListener("terminal", (event: Event) => {
       if (source !== current) return;
-      let parsed: unknown = null;
+      let parsed: unknown;
       try {
         parsed = event instanceof MessageEvent ? JSON.parse(String(event.data)) : null;
       } catch {

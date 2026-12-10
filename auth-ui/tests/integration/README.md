@@ -6,7 +6,7 @@ compiled API.
 
 ## What it proves
 
-* Verifies the repository-local API contract digest (`1.5.1`) before building,
+* Verifies the repository-local API contract digest (`1.5.2`) before building,
   copies that exact tree into disposable state and never consumes a sibling
   checkout or a dirty working tree.
 * Builds the API with `cargo build --release --locked`, starts disposable

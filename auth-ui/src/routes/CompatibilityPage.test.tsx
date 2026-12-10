@@ -84,7 +84,7 @@ describe("compatibility credentials", () => {
     });
     renderAt("/auth/account/compatibility");
     await screen.findByText(/No compatibility credentials/i);
-    const protocolSelect = screen.getByRole("textbox", { name: /^Protocol/ });
+    const protocolSelect = screen.getByRole("combobox", { name: /^Protocol/ });
     await userEvent.click(protocolSelect);
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await userEvent.type(screen.getByLabelText(/^Device label/), "Phone");

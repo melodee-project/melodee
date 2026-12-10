@@ -38,6 +38,10 @@ function formatExpiry(expiresAtMillis: number): string {
   return Number.isNaN(date.getTime()) ? "an unknown time" : date.toLocaleString();
 }
 
+function shareExpired(view: ShareRecipientView): boolean {
+  return Date.now() >= view.expiresAtMillis;
+}
+
 function failureState(error: unknown): LoadState {
   if (error instanceof ApiError) {
     if (error.kind === "network") return "error";
@@ -110,26 +114,29 @@ export function SharePage() {
   const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const requestRef = useRef(0);
+  const [previousLoadKey, setPreviousLoadKey] = useState<string | null>(null);
+  const loadKey = `${token}|${reloadKey}`;
 
-  useEffect(() => {
-    document.title = "Shared with you · Melodee";
-  }, []);
-
-  useEffect(() => {
-    if (!token) {
-      setState("unavailable");
-      return;
-    }
-    const controller = new AbortController();
-    const request = requestRef.current + 1;
-    requestRef.current = request;
-    setState("loading");
+  if (previousLoadKey !== loadKey) {
+    setPreviousLoadKey(loadKey);
+    setState(token ? "loading" : "unavailable");
     setView(null);
     setItems([]);
     setNextCursor(null);
     setPageError(null);
     setPlaying(null);
     setPlaybackError(null);
+  }
+
+  useEffect(() => {
+    document.title = "Shared with you · Melodee";
+  }, []);
+
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    const request = requestRef.current + 1;
+    requestRef.current = request;
     void getSharedView(token, null, controller.signal)
       .then((result) => {
         if (controller.signal.aborted || requestRef.current !== request) return;
@@ -165,7 +172,7 @@ export function SharePage() {
   };
 
   const play = (item: ShareRecipientItem) => {
-    if (view && Date.now() >= view.expiresAtMillis) {
+    if (view && shareExpired(view)) {
       setState("unavailable");
       return;
     }

@@ -2371,16 +2371,13 @@ fn generated_idempotency_key() -> String {
         .map(|duration| duration.as_nanos())
         .unwrap_or(0);
     let counter = COUNTER.fetch_add(1, Ordering::Relaxed);
-    format!(
-        "{:x}",
-        Sha256::digest(
-            format!(
-                "{nanos}:{}:{counter}:melodee-cli-definition-create",
-                std::process::id()
-            )
-            .as_bytes()
+    hex::encode(Sha256::digest(
+        format!(
+            "{nanos}:{}:{counter}:melodee-cli-definition-create",
+            std::process::id()
         )
-    )
+        .as_bytes(),
+    ))
 }
 
 fn concert_body(

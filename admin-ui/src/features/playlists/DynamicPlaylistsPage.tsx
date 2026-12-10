@@ -160,9 +160,12 @@ export function DynamicPlaylistsPage() {
   const tab = tabFrom(nav.params.get("tab"));
   const filters = useMemo(() => parseFilters(nav.params), [nav.params]);
   const paramsRef = useRef(nav.params);
-  paramsRef.current = nav.params;
   const setFilterRef = useRef(nav.setFilter);
-  setFilterRef.current = nav.setFilter;
+
+  useEffect(() => {
+    paramsRef.current = nav.params;
+    setFilterRef.current = nav.setFilter;
+  }, [nav.params, nav.setFilter]);
 
   const initialQuery = nav.params.get("q") ?? "";
   const [searchText, setSearchText] = useState(initialQuery);

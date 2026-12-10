@@ -713,7 +713,7 @@ pub fn verify(path: &Path) -> Result<Value> {
             continue;
         }
         let data = package.read(name)?;
-        let actual = format!("{:x}", Sha256::digest(&data));
+        let actual = hex::encode(Sha256::digest(&data));
         let checksum_ok = manifest
             .checksums
             .get(name)

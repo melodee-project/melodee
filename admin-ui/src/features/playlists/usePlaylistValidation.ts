@@ -24,6 +24,15 @@ export function usePlaylistValidation(query: string) {
 
   const trimmed = query.trim();
   const eligible = trimmed.length > 0 && unicodeLength(trimmed) <= MQL_MAX_LENGTH;
+  const [previousTrimmed, setPreviousTrimmed] = useState(trimmed);
+
+  if (previousTrimmed !== trimmed) {
+    setPreviousTrimmed(trimmed);
+    setValidation(null);
+    setValidatedQuery(null);
+    setError(null);
+    if (!eligible) setValidating(false);
+  }
 
   useEffect(() => {
     mounted.current = true;
@@ -36,14 +45,8 @@ export function usePlaylistValidation(query: string) {
 
   useEffect(() => {
     sequence.current += 1;
-    setValidation(null);
-    setValidatedQuery(null);
-    setError(null);
     controller.current?.abort();
-    if (!eligible) {
-      setValidating(false);
-      return;
-    }
+    if (!eligible) return;
     const seq = sequence.current;
     const timer = window.setTimeout(() => {
       const pending = new AbortController();

@@ -180,7 +180,7 @@ fn now_millis() -> u64 {
 }
 
 fn sha256_hex(value: &str) -> String {
-    format!("{:x}", Sha256::digest(value.as_bytes()))
+    hex::encode(Sha256::digest(value.as_bytes()))
 }
 
 fn storage_root() -> Result<PathBuf> {

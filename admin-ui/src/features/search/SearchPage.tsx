@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate, useSearchParams, NavLink } from "react-router";
 import { IconSearch } from "@tabler/icons-react";
 import { searchCatalog, searchCatalogPage } from "../../api/endpoints";
@@ -117,14 +117,18 @@ export function SearchPage() {
   const [pending, setPending] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const [previousResetKey, setPreviousResetKey] = useState<string | null>(null);
+
+  const resetKey = `${query}|${result.updatedAt ?? "none"}`;
+  if (previousResetKey !== resetKey) {
+    setPreviousResetKey(resetKey);
     setExtraArtists([]);
     setExtraReleases([]);
     setExtraTracks([]);
     setCursors({});
     setPending(null);
     setLoadError(null);
-  }, [query, result.updatedAt]);
+  }
 
   const artists = [...(result.data?.artists ?? []), ...extraArtists];
   const releases = [...(result.data?.releases ?? []), ...extraReleases];

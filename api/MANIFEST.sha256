@@ -27,7 +27,7 @@ a2232de621efbd80a96c2c1bfee9d4db232a9b84c844e04c53f0eb467c3b7c22  ../design/ADR/
 ef6b12ca2e527e063f4aa5399d5e874fe1e1f4165c6359929ecb9ac168bb10b7  ../design/ADR/0017-session-refresh.md
 d3acad9f8d1704dc9678a960ba2c962b0bf2d9e8023acf2ad0dc6fb1a7b670fd  ../design/ADR/0018-ingestion-pipeline-as-built.md
 fde7785bc7dd21aa63a424387ec2a55ef0ee4dd303b16057b94bc98a6588d463  ../design/ADR/0019-mql-engine-as-built.md
-0c1104b30e41b6613468d471ed6db7526c7d3ae647859309baab2d9913cf9881  ../design/ADR/README.md
+e210d85e6d8b80b3f74241f4753ff991eb1824045e65f16b3b8b3687727b09b5  ../design/ADR/README.md
 7322124b4fdf5afefed3c550108d111600d7d832e680e64cea972ad8f479f68d  design/architecture/01-catalog.md
 6dccaccebfe8135c49128f8cc977571c2db505209605d6e233330b090ff14fa2  design/architecture/02-query-and-playlists.md
 5b61b1f1a75bee9f8944775d68081abedd683e490f7ae00da5e3dd535fa4913e  design/architecture/03-storage-and-media.md

@@ -63,17 +63,12 @@ export function IdentitiesPage() {
   const resource = useSessionResource((signal) => listIdentities(signal));
   const { capabilities } = useCapabilities();
   const { promptStepUp } = useStepUp();
-  const [identities, setIdentities] = useState<Identity[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<Identity | null>(null);
   const linkAbortRef = useRef<AbortController | null>(null);
   const linkingConfigured = isGoogleLinkingConfigured();
-
-  useEffect(() => {
-    if (resource.data) setIdentities(resource.data);
-  }, [resource.data]);
 
   useEffect(
     () => () => {
@@ -171,7 +166,7 @@ export function IdentitiesPage() {
   }
 
   const googleEnabled = capabilities?.auth.google.enabled === true;
-  const list = identities ?? [];
+  const list = resource.data ?? [];
 
   return (
     <Stack gap="lg">

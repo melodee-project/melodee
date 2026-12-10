@@ -529,7 +529,7 @@ fn user_state_inspection_recomputes_the_canonical_digest_and_fails_on_tampering(
     let dir = tempfile::tempdir().unwrap();
     let document = canonical_document();
     let bytes = CANONICAL_DOCUMENT.as_bytes().to_vec();
-    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let digest = hex::encode(Sha256::digest(&bytes));
     let path = dir.path().join("state.json");
     std::fs::write(
         &path,

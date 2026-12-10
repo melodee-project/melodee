@@ -220,7 +220,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async (): Promise<SignOutOutcome> => {
-    let outcome: SignOutOutcome = "unconfirmed";
+    let outcome: SignOutOutcome;
     let failure: ApiError | null = null;
     try {
       await logout();
