@@ -180,8 +180,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        84,
-        "eighty-four embedded forward migrations expected (through 0091 playback presence)"
+        85,
+        "eighty-five embedded forward migrations expected (through 0092 release edition folding)"
     );
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
@@ -472,6 +472,231 @@ async fn release_has_exactly_one_main_artist() {
     .expect("Various Artists release");
     assert_eq!(compilation.main_artist().artist_id(), reserved.id());
 
+    db.cleanup().await;
+}
+
+/// ADR-0058: edition-suffix variants fold into the canonical release;
+/// performance markers and year/kind/artist differences never fold.
+#[tokio::test]
+async fn release_edition_variants_fold_into_the_canonical_release() {
+    let db = TestDb::create().await;
+    let artist = create_artist(&db.pool, "Fold Test Artist").await;
+    let input = |title: &'static str, release_year: u16| NewRelease {
+        title,
+        kind: ReleaseKind::Real,
+        classification: ReleaseClassification::Studio,
+        main_artist_id: artist.id(),
+        year: year(release_year),
+    };
+
+    // The canonical release is created first.
+    let canonical = catalog::resolve_or_create_release(&db.pool, &input("The Stranger", 1977))
+        .await
+        .expect("resolve canonical");
+    let catalog::ReleaseResolution::Resolved(canonical_ref) = canonical else {
+        panic!("expected a decisive resolution")
+    };
+    assert!(canonical_ref.created);
+
+    // Edition decorations fold into it instead of creating new releases.
+    for variant in [
+        "The Stranger (2013 REMASTERED)",
+        "The Stranger (RL)",
+        "The Stranger (9086-11051-2)",
+        "The Stranger (Deluxe Edition)",
+    ] {
+        let resolution = catalog::resolve_or_create_release(&db.pool, &input(variant, 1977))
+            .await
+            .expect("fold resolution");
+        let catalog::ReleaseResolution::Resolved(reference) = resolution else {
+            panic!("{variant} must fold decisively")
+        };
+        assert!(!reference.created, "{variant} must not create a release");
+        assert_eq!(reference.id, canonical_ref.id, "{variant} must fold");
+    }
+
+    // The generated identity column carries the stripped key.
+    let stored: String =
+        sqlx::query_scalar("SELECT canonical_title_key FROM release WHERE id = $1")
+            .bind(canonical_ref.id.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("canonical key");
+    assert_eq!(stored, "the stranger");
+
+    // Every fold is audited (ADR-0058-C03).
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'release.edition_folded'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audit count");
+    assert_eq!(audits, 4, "one audit entry per fold");
+
+    // A different original year never folds an edition variant (ADR-0058-C01).
+    // (An exact-title reissue still resolves to the canonical release; that is
+    // the pre-existing reissue contract, not folding.)
+    let other_year =
+        catalog::resolve_or_create_release(&db.pool, &input("The Stranger (RL)", 1978))
+            .await
+            .expect("year-guarded resolution");
+    let catalog::ReleaseResolution::Resolved(other_ref) = other_year else {
+        panic!("expected a decisive resolution")
+    };
+    assert!(other_ref.created, "a different year is a different release");
+    assert_ne!(other_ref.id, canonical_ref.id);
+
+    // Performance markers are not stripped: a live album stays distinct.
+    let studio = catalog::resolve_or_create_release(&db.pool, &input("Ummagumma", 1969))
+        .await
+        .expect("studio resolution");
+    let catalog::ReleaseResolution::Resolved(studio_ref) = studio else {
+        panic!("expected a decisive resolution")
+    };
+    let live = catalog::resolve_or_create_release(&db.pool, &input("Ummagumma (Live)", 1969))
+        .await
+        .expect("live resolution");
+    let catalog::ReleaseResolution::Resolved(live_ref) = live else {
+        panic!("expected a decisive resolution")
+    };
+    assert!(
+        live_ref.created,
+        "a live recording must not fold into the studio album"
+    );
+    assert_ne!(live_ref.id, studio_ref.id);
+
+    // A different main Artist never folds.
+    let other_artist = create_artist(&db.pool, "Other Fold Artist").await;
+    let foreign = catalog::resolve_or_create_release(
+        &db.pool,
+        &NewRelease {
+            title: "The Stranger",
+            kind: ReleaseKind::Real,
+            classification: ReleaseClassification::Studio,
+            main_artist_id: other_artist.id(),
+            year: year(1977),
+        },
+    )
+    .await
+    .expect("artist-guarded resolution");
+    let catalog::ReleaseResolution::Resolved(foreign_ref) = foreign else {
+        panic!("expected a decisive resolution")
+    };
+    assert!(foreign_ref.created);
+
+    db.cleanup().await;
+}
+
+/// ADR-0058: the quality score preserves the ADR-0056 order (lossless tier,
+/// then bitrate, then sample rate) and is strict about missing metadata.
+#[tokio::test]
+async fn asset_quality_score_orders_by_tier_then_bitrate_then_rate() {
+    let db = TestDb::create().await;
+    let row: (Option<i64>, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT melodee_asset_quality_score('mp3', NULL, NULL),
+                melodee_asset_quality_score('flac', 1000, 96000),
+                melodee_asset_quality_score('mp3', 320, 44100),
+                melodee_asset_quality_score('flac', 0, 44100),
+                melodee_asset_quality_score('mp3', 128, 44100)",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("quality scores");
+    assert_eq!(row.0, None, "a strict score never guesses missing metadata");
+    assert!(row.1 > row.2, "lossless beats lossy regardless of bitrate");
+    assert!(row.3 > row.2, "the tier dominates the bitrate");
+    assert!(row.2 > row.4, "within a tier the bitrate decides");
+    db.cleanup().await;
+}
+
+/// ADR-0058: when legacy data already holds several fold candidates, the
+/// input resolves as Ambiguous for review rather than picking a winner.
+#[tokio::test]
+async fn ambiguous_legacy_fold_candidates_are_not_silently_chosen() {
+    let db = TestDb::create().await;
+    let artist = create_artist(&db.pool, "Legacy Fold Artist").await;
+    // Simulate legacy duplicate rows created before edition folding existed.
+    for (title, key) in [
+        ("Song (Deluxe)", "song (deluxe)"),
+        ("Song (Remastered)", "song (remastered)"),
+    ] {
+        sqlx::query(
+            "INSERT INTO release (public_id, title, title_key, release_kind, classification, \
+              main_artist_id, original_year, year_precision) \
+             VALUES (gen_random_uuid(), $1, $2, 'real', 'studio', $3, 2001, 'year')",
+        )
+        .bind(title)
+        .bind(key)
+        .bind(artist.id().raw())
+        .execute(&db.pool)
+        .await
+        .expect("legacy duplicate row");
+    }
+    let resolution = catalog::resolve_or_create_release(
+        &db.pool,
+        &NewRelease {
+            title: "Song",
+            kind: ReleaseKind::Real,
+            classification: ReleaseClassification::Studio,
+            main_artist_id: artist.id(),
+            year: year(2001),
+        },
+    )
+    .await
+    .expect("ambiguous resolution");
+    match resolution {
+        catalog::ReleaseResolution::Ambiguous { candidates } => {
+            assert_eq!(candidates.len(), 2, "both legacy candidates are reported");
+        }
+        catalog::ReleaseResolution::Resolved(unexpected) => {
+            panic!("expected ambiguity, got {unexpected:?}")
+        }
+    }
+    // No third release was created behind the ambiguity.
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM release")
+        .fetch_one(&db.pool)
+        .await
+        .expect("release count");
+    assert_eq!(count, 2);
+    db.cleanup().await;
+}
+
+/// ADR-0058: the canonical-key derivation itself, including the fallback that
+/// a title made entirely of decoration keeps its full key.
+#[tokio::test]
+async fn canonical_release_key_strips_only_approved_decorations() {
+    let db = TestDb::create().await;
+    let cases: &[(&str, &str)] = &[
+        ("the stranger (2013 remastered)", "the stranger"),
+        ("the stranger (rl)", "the stranger"),
+        ("the stranger (deluxe edition)", "the stranger"),
+        ("the stranger (9086-11051-2)", "the stranger"),
+        ("fleetwood mac (1968)", "fleetwood mac"),
+        (
+            "roll the bones (2015 remastered pbthal 24/96)",
+            "roll the bones",
+        ),
+        ("the cars (2016 remastered) (deluxe edition)", "the cars"),
+        // Performance markers survive.
+        ("ummagumma (live)", "ummagumma (live)"),
+        ("songs in the attic (live)", "songs in the attic (live)"),
+        ("chromatica (acoustic)", "chromatica (acoustic)"),
+        // Interior and non-trailing parentheses survive.
+        (
+            "a night at the opera (live at the borealis)",
+            "a night at the opera (live at the borealis)",
+        ),
+        // A fully decorative title keeps its key rather than folding to blank.
+        ("(deluxe)", "(deluxe)"),
+    ];
+    for (source, expected) in cases {
+        let stored: String = sqlx::query_scalar("SELECT melodee_canonical_release_key($1)")
+            .bind(*source)
+            .fetch_one(&db.pool)
+            .await
+            .unwrap_or_else(|error| panic!("canonical key of {source}: {error}"));
+        assert_eq!(&stored, expected, "canonical key of {source:?}");
+    }
     db.cleanup().await;
 }
 

@@ -2,7 +2,7 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "openapi": "3.1.0",
   "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
   "license": {
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b"
+    "sha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e"
   },
   "servers": [
     {

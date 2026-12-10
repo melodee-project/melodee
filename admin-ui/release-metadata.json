@@ -1,7 +1,7 @@
 {
   "application": "melodee-admin-ui",
   "releaseStatus": "initial-release",
-  "supportedApiContract": "1.5.1",
+  "supportedApiContract": "1.5.2",
   "apiUpstreamCommit": null,
   "designSystem": "melodee-operations/1.0.0",
   "publication": "not-published"

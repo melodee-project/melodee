@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.5.1",
+    "version": "1.5.2",
     "summary": "Versioned native client API",
     "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
@@ -29529,11 +29529,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.5.1",
+    "contractVersion": "1.5.2",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.5.0",
-    "previousArtifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
-    "note": "Patch 1.5.1 corrects release metadata and the stale ADR-0056 ingest test; no API surface change. Not published as images/packages; not production-qualified."
+    "previousArtifactVersion": "1.5.1",
+    "previousArtifactSha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b",
+    "note": "Patch 1.5.2 implements ADR-0058 canonical release identity (edition-suffix folding); internal catalog behavior only, no API surface change. Not published as images/packages; not production-qualified."
   }
 }

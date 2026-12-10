@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.5.1",
+  "contractVersion": "1.5.2",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b",
-  "artifactBytes": 728413,
+  "artifactSha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e",
+  "artifactBytes": 728456,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -26,15 +26,15 @@
     "administrativeOperations": 110,
     "schemas": 326
   },
-  "note": "Patch 1.5.1 corrects release metadata and the stale ADR-0056 ingest test; no API surface change. Not published as images/packages; not production-qualified.",
+  "note": "Patch 1.5.2 implements ADR-0058 canonical release identity (edition-suffix folding); internal catalog behavior only, no API surface change. Not published as images/packages; not production-qualified.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.5.0",
-    "artifactSha256": "3ccc6fee72ecae6df3a9061913276609bd1fdc430b941bc3019d720f956dc495",
-    "status": "Now Playing and account profile candidate; superseded by the 1.5.1 metadata/test correction"
+    "contractVersion": "1.5.1",
+    "artifactSha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b",
+    "status": "Patch: release metadata/test correction; superseded by the 1.5.2 ADR-0058 edition-folding patch"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",

@@ -795,6 +795,13 @@ pub enum ReleaseResolution {
 /// Equal title text alone is never enough: the main Artist and kind are part of
 /// the identity scope.
 ///
+/// ADR-0058: when no exact `title_key` match exists, an **edition fold**
+/// candidate may claim the input: the same main Artist, kind and original
+/// year with an equal canonical (edition-stripped) title key. The input then
+/// resolves to that canonical Release instead of creating a duplicate; the
+/// fold is audited in the same transaction. Performance markers are never
+/// folded (the canonical-key vocabulary excludes them).
+///
 /// # Errors
 /// Returns [`StoreError`] for invalid titles, a missing/retired main Artist, or
 /// database failure.
@@ -809,8 +816,12 @@ pub async fn resolve_or_create_release(
         StoreError::InvalidInput("release title has no usable search key".to_owned())
     })?;
     let mut transaction = pool.begin().await?;
+    // ADR-0058: serialize on the canonical identity namespace so an exact and
+    // an edition-variant contender for the same canonical group cannot race
+    // past each other.
     sqlx::query(
-        "SELECT pg_advisory_xact_lock($1::int, hashtext($2 || ':' || $3::text || ':' || $4)::int)",
+        "SELECT pg_advisory_xact_lock($1::int, hashtext(melodee_canonical_release_key($2) \
+           || ':' || $3::text || ':' || $4)::int)",
     )
     .bind(RELEASE_RESOLUTION_LOCK_CLASS)
     .bind(key.as_str())
@@ -833,6 +844,68 @@ pub async fn resolve_or_create_release(
 
     match rows.len() {
         0 => {
+            let incoming_year = i16::try_from(input.year.year()).map_err(|_| {
+                StoreError::InvalidInput("release year out of storage range".to_owned())
+            })?;
+            // ADR-0058: edition fold. No exact title match; look for a
+            // canonical release with the same identity scope, original year
+            // and edition-stripped title key. The year guard is binding: a
+            // genuinely different edition released in another year is never
+            // folded.
+            let fold_rows: Vec<(i64, Uuid, String, i16)> = sqlx::query_as(
+                "SELECT id, public_id, title, original_year FROM release \
+                 WHERE canonical_title_key = melodee_canonical_release_key($1) \
+                   AND main_artist_id = $2 AND release_kind = $3 \
+                   AND original_year = $4 \
+                   AND retired_at IS NULL \
+                 ORDER BY id LIMIT 2",
+            )
+            .bind(key.as_str())
+            .bind(input.main_artist_id.raw())
+            .bind(input.kind.as_str())
+            .bind(incoming_year)
+            .fetch_all(&mut *transaction)
+            .await?;
+            match fold_rows.len() {
+                1 => {
+                    let (id, public_id, title, original_year) =
+                        fold_rows.into_iter().next().expect("one row");
+                    // ADR-0058-C03: the fold is audited in the same
+                    // transaction that resolves it.
+                    sqlx::query(
+                        "INSERT INTO operations_audit (actor, action, target, detail) \
+                         VALUES ('system', 'release.edition_folded', $1, $2)",
+                    )
+                    .bind(public_id.to_string())
+                    .bind(format!(
+                        "edition variant {:?} (year {}) resolved into canonical release {}; \
+                         no duplicate release created",
+                        display.as_str(),
+                        incoming_year,
+                        public_id
+                    ))
+                    .execute(&mut *transaction)
+                    .await?;
+                    transaction.commit().await?;
+                    return Ok(ReleaseResolution::Resolved(ReleaseRef {
+                        id: ReleaseId::new(id)
+                            .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                        public_id: PublicId::from_uuid(public_id),
+                        title,
+                        original_year,
+                        created: false,
+                    }));
+                }
+                2 => {
+                    let candidates = fold_rows
+                        .into_iter()
+                        .map(|(_, public_id, _, _)| PublicId::from_uuid(public_id))
+                        .collect();
+                    transaction.rollback().await?;
+                    return Ok(ReleaseResolution::Ambiguous { candidates });
+                }
+                _ => {}
+            }
             let (live,): (bool,) =
                 sqlx::query_as("SELECT retired_at IS NULL FROM artist WHERE id = $1")
                     .bind(input.main_artist_id.raw())
@@ -857,9 +930,7 @@ pub async fn resolve_or_create_release(
             .bind(input.kind.as_str())
             .bind(input.classification.as_str())
             .bind(input.main_artist_id.raw())
-            .bind(i16::try_from(input.year.year()).map_err(|_| {
-                StoreError::InvalidInput("release year out of storage range".to_owned())
-            })?)
+            .bind(incoming_year)
             .bind(input.year.precision().as_str())
             .bind(input.year.month().map(i16::from))
             .bind(input.year.day().map(i16::from))
@@ -871,7 +942,7 @@ pub async fn resolve_or_create_release(
                     .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
                 public_id,
                 title: display.as_str().to_owned(),
-                original_year: i16::try_from(input.year.year()).unwrap_or(i16::MAX),
+                original_year: incoming_year,
                 created: true,
             }))
         }

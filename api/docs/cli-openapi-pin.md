@@ -1,19 +1,20 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.5.1`**, URL major
-`1`. Patch 1.5.1 corrects release metadata and the stale ADR-0056 ingest test over
-the additive Now Playing/account profile surface under `/api/v1`; the policy is in
+The authoritative native contract is **OpenAPI 3.1, contract `1.5.2`**, URL major
+`1`. Patch 1.5.2 implements ADR-0058 canonical release identity (edition-suffix
+folding) as internal catalog behavior over the Now Playing/account profile
+surface under `/api/v1`; the policy is in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b |
-| Artifact bytes | 728,413 |
+| SHA-256 | 71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e |
+| Artifact bytes | 728,456 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.5.1` |
-| ETag | `"openapi-1.5.1"` |
+| Version header | `X-Melodee-API-Version: 1.5.2` |
+| ETag | `"openapi-1.5.2"` |
 | URL major | `/api/v1` |
 | Paths / operations | 219 / 270 (110 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |

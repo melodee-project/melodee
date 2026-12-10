@@ -20,7 +20,7 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.5.1");
+    assert_eq!(value["contract"], "1.5.2");
     assert_eq!(value["operation_count"], 270);
     assert_eq!(value["admin_operation_count"], 110);
     let rows = value["rows"].as_array().unwrap();

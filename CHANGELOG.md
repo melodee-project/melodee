@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.5.2] - 2026-12-10
+
+### Fixed
+
+- Duplicate release rows for edition variants no longer accumulate: release
+  identity matches on an edition-stripped canonical title key (ADR-0058,
+  migration 0092), so remaster/deluxe/year/catalog-number variants of the
+  same album resolve to the canonical release. Folds are audited; performance
+  markers are never folded; year, artist and kind guards are binding. The
+  operator script `scripts/ops/fold-duplicate-releases.sh` folds existing
+  duplicate groups (dry-run by default). No API wire change.
+
 ## [1.5.1] - 2026-12-09
 
 ### Fixed

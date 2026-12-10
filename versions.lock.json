@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "distribution_version": "1.5.1",
+  "distribution_version": "1.5.2",
   "status": "candidate",
-  "status_note": "Patch 1.5.1 corrects release metadata and the stale ADR-0056 ingest test; no API surface change. Image pins still need a publish run before deployment.",
+  "status_note": "Patch 1.5.2 implements ADR-0058 canonical release identity (edition-suffix folding, migration 0092) and the retro-fold operator script; no API wire change. Image pins still need a publish run before deployment.",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -10,7 +10,7 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.5.1",
+      "source_version": "1.5.2",
       "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:bf424010ef351cec28e31d2ebd7f9649762eddc1bcc66955c3e2b8b87189ed33",
       "env": "MELODEE_API_IMAGE"
     },

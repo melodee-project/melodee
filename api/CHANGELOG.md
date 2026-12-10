@@ -10,6 +10,22 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 No unreleased API changes are pending.
 
+## 1.5.2 — Canonical release identity with edition-suffix folding — NOT PUBLISHED
+
+### Added
+
+- ADR-0058: release identity now matches on an edition-stripped canonical
+  title key (migration 0092). Remaster/deluxe/year/catalog-number variants
+  of the same album resolve to the canonical release instead of creating
+  duplicate release rows; each fold is audited (`release.edition_folded`).
+  Performance markers (live, acoustic, unplugged) are never folded, and the
+  year, artist and kind guards remain binding.
+- `melodee_asset_quality_score()` collapses the ADR-0056 quality order into
+  one comparable bigint for quality-based resolution.
+- Operator script `scripts/ops/fold-duplicate-releases.sh` folds existing
+  duplicate release groups (dry-run by default, `--apply` to execute,
+  idempotent, single transaction, audited).
+
 ## 1.5.1 — Release metadata and stale test correction — NOT PUBLISHED
 
 ### Fixed
