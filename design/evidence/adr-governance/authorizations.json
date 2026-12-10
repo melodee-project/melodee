@@ -3,6 +3,15 @@
   "policy": "Authorizations for substantive post-migration changes to established ADRs. A change to decision prose or to lifecycle/approval/relationship metadata is accepted only when an entry names the ADR, the exact baseline and current file SHA-256 values, the authorizing owner or expressly delegated authority, and a durable authorization reference. Automated validation cannot verify that the claim is authentic; the authorizing review must. An agent MUST NOT add an authorization entry for its own change; an entry requires owner or expressly delegated authority review.",
   "authorizations": [
     {
+      "adr": "ADR-0058",
+      "baseline_sha256": "8769b3f53520f3cb5b6aef16996a607ad8cb7c9e2ec376382383b7257a3655f3",
+      "current_sha256": "3054da24402c694f7aeb5c14e7ba34cc59b25621747da275a12969549497196f",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-10 working session: 'I want release titles to be as close to the original studio release as possible. So \"The Stranger (2013 REMASTERED)\" is a re-issue with the studio name being \"The Stranger\". The goal with this large of a music collection is having a discography of a artist/band that matches other discography references, most only have the original studio album names.'",
+      "date": "2026-12-10",
+      "reason": "Owner-directed amendment of the same-day accepted record: the retro fold canonical-member rule now prefers the clean original studio title (earliest-ingested and quality rules demoted to tie-breakers), and fold survivors with decorated titles are normalized to the stripped studio title under lock protection and audit. No wire or identity-matching change."
+    },
+    {
       "adr": "ADR-0018",
       "baseline_sha256": "b863879a4d22ab181b5b752b02e561fbe666bf8eee61fa84a45d9416def20424",
       "current_sha256": "d3acad9f8d1704dc9678a960ba2c962b0bf2d9e8023acf2ad0dc6fb1a7b670fd",

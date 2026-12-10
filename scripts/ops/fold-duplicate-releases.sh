@@ -6,11 +6,21 @@
 #   fold-duplicate-releases.sh          dry-run: report the plan only
 #   fold-duplicate-releases.sh --apply  execute the plan
 #
-# Canonical member rule (owner-approved): the earliest-ingested member wins
-# unless another member has strictly higher-quality audio on a majority of its
-# title-matched tracks and a higher aggregate quality score.
+# Canonical member rule (owner-approved, amended 2026-12-10): the original
+# studio title comes first — the member whose title is the clean studio title
+# (title_key equals its canonical key) is preferred, so the surviving
+# discography matches external discography references. Among members without
+# a clean title, the earliest-ingested member wins unless another has
+# strictly higher-quality audio on a majority of its title-matched tracks.
 #
-# Scope of this first version:
+# Survivor title normalization (owner direction 2026-12-10): a canonical
+# member that still carries edition decoration (the group had no clean-title
+# member) is renamed to the stripped studio title in display form, preserving
+# case; an active editorial title lock suppresses the rename and is reported.
+# Every rename is audited (release.title_normalized). Catalog-wide
+# normalization of non-duplicate decorated releases is NOT part of this pass.
+#
+# Other semantics:
 #   - tracks the canonical release does not already have (by title key) are
 #     re-homed as end additions (is_addition, position after the last one);
 #   - tracks the canonical release already has are compared on audio quality
@@ -60,14 +70,16 @@ CREATE TEMP TABLE fold_plan (
 
 DO \$fold\$
 DECLARE
-    g           record;
-    member      record;
-    baseline_id bigint;
-    chosen_id   bigint;
-    chosen_via  text;
-    rehome_n    int;
-    kept_n      int;
-    repl_n      int;
+    g             record;
+    member        record;
+    candidate_ids bigint[];
+    baseline_id   bigint;
+    chosen_id     bigint;
+    chosen_via    text;
+    rehome_n      int;
+    kept_n        int;
+    repl_n        int;
+    normalized_n  int;
 BEGIN
     FOR g IN
         SELECT r.canonical_title_key AS ckey,
@@ -86,20 +98,31 @@ BEGIN
                 format('artist=%s | kind=%s | year=%s | members=%s',
                        g.aid, g.kind, g.oyear, array_to_string(g.ids, ',')));
 
-        -- Earliest-ingested member is the baseline (owner-approved rule).
-        baseline_id := g.ids[1];
-        chosen_id := baseline_id;
-        chosen_via := 'earliest ingested';
+        -- Owner rule 2026-12-10: the original studio title comes first.
+        -- Candidate members are those whose title is already the clean
+        -- studio title; when none exists, every member is a candidate.
+        SELECT array_agg(id ORDER BY id) INTO candidate_ids
+          FROM (SELECT r2.id
+                  FROM release r2
+                 WHERE r2.id = ANY(g.ids)
+                   AND r2.title_key = r2.canonical_title_key) clean;
+        chosen_via := 'no clean-title member; ';
+        IF candidate_ids IS NOT NULL THEN
+            chosen_via := 'clean studio title; ';
+        ELSE
+            candidate_ids := g.ids;
+        END IF;
+        baseline_id := candidate_ids[1];
 
-        -- Challenger: a member whose title-matched tracks are strictly
-        -- higher quality on a majority of matches, with a higher aggregate
-        -- score than the baseline.
+        -- Tie-breaker among candidates: a member whose title-matched tracks
+        -- are strictly higher quality on a majority of matches, with a
+        -- higher aggregate score than the baseline.
         SELECT cand.id
           INTO chosen_id
           FROM (
             SELECT m.id,
                    ms.total
-              FROM (SELECT unnest(g.ids) AS id) m
+              FROM (SELECT unnest(candidate_ids) AS id) m
               JOIN LATERAL (
                 SELECT COALESCE(SUM(melodee_asset_quality_score(
                           a.media_format, a.bitrate_kbps, a.sample_rate_hz)), 0)::bigint AS total
@@ -137,14 +160,66 @@ BEGIN
           ) cand;
         IF NOT FOUND THEN
             chosen_id := baseline_id;
-            chosen_via := 'earliest ingested';
+            chosen_via := chosen_via || 'earliest ingested';
         ELSE
-            chosen_via := 'majority-higher-quality challenger';
+            chosen_via := chosen_via || '+ majority-higher-quality challenger';
         END IF;
 
         INSERT INTO fold_plan (group_key, action, release_id, detail)
         VALUES (g.ckey, 'CANONICAL', chosen_id,
                 format('canonical member chosen via %s', chosen_via));
+
+        -- Survivor title normalization (owner direction 2026-12-10): the
+        -- canonical still decorated means the group had no clean-title
+        -- member; rename it to the stripped studio title, display form.
+        IF $APPLY = 1 THEN
+            UPDATE release r
+               SET title = melodee_canonical_release_key(r.title),
+                   title_key = melodee_canonical_release_key(r.title_key),
+                   revision = r.revision + 1,
+                   updated_at = now()
+              WHERE r.id = chosen_id
+                AND r.title_key <> r.canonical_title_key
+                AND melodee_canonical_release_key(r.title) <> r.title
+                AND NOT EXISTS (
+                    SELECT 1 FROM release_field_lock l
+                     WHERE l.release_id = r.id AND l.field = 'title'
+                       AND l.released_at IS NULL);
+            GET DIAGNOSTICS normalized_n = ROW_COUNT;
+            IF normalized_n = 1 THEN
+                INSERT INTO fold_plan (group_key, action, release_id, detail)
+                VALUES (g.ckey, 'NORMALIZED', chosen_id,
+                        'survivor renamed to the stripped studio title');
+                INSERT INTO operations_audit (actor, action, target, detail)
+                SELECT 'system',
+                       'release.title_normalized',
+                       cr.public_id::text,
+                       format('normalized decorated title to the studio title %s (ADR-0058)', cr.title)
+                  FROM release cr
+                 WHERE cr.id = chosen_id;
+            ELSIF EXISTS (
+                SELECT 1 FROM release r2
+                 WHERE r2.id = chosen_id
+                   AND r2.title_key <> r2.canonical_title_key)
+            THEN
+                INSERT INTO fold_plan (group_key, action, release_id, detail)
+                VALUES (g.ckey, 'NORMALIZE-SKIPPED', chosen_id,
+                        'decorated title kept: active editorial title lock');
+            END IF;
+        ELSE
+            IF EXISTS (
+                SELECT 1 FROM release r2
+                 WHERE r2.id = chosen_id
+                   AND r2.title_key <> r2.canonical_title_key
+                   AND melodee_canonical_release_key(r2.title) <> r2.title)
+            THEN
+                INSERT INTO fold_plan (group_key, action, release_id, detail)
+                SELECT g.ckey, 'WOULD-NORMALIZE', chosen_id,
+                       format('rename %s -> %s', r3.title, melodee_canonical_release_key(r3.title))
+                  FROM release r3
+                 WHERE r3.id = chosen_id;
+            END IF;
+        END IF;
 
         FOR member IN
             SELECT unnest(g.ids) AS id
@@ -230,7 +305,7 @@ BEGIN
 END;
 \$fold\$;
 
-SELECT format('%-13s %-28s %s', action, coalesce(group_key, ''), coalesce(detail, ''))
+SELECT format('%-18s %-28s %s', action, coalesce(group_key, ''), coalesce(detail, ''))
 FROM fold_plan
 ORDER BY seq;
 "

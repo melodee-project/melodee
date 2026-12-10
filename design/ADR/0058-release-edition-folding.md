@@ -29,7 +29,7 @@ related_adrs:
   - ADR-0052
   - ADR-0056
 legacy_ids: []
-qualification: "Accepted by owner 2026-12-10. Analysis evidence: production duplicate audit 2026-12-10 found 32 duplicate release groups, all edition-suffix or catalog-number variants (example: Billy Joel, The Stranger, 1977, three releases). Implementation and verification status tracked in section 11."
+qualification: "Accepted by owner 2026-12-10; amended the same day by owner direction to prefer the original studio title as the fold survivor and normalize decorated survivor titles. Analysis evidence: production duplicate audit 2026-12-10 found 32 duplicate release groups, all edition-suffix or catalog-number variants (example: Billy Joel, The Stranger, 1977, three releases). Implementation and verification status tracked in section 11."
 ---
 
 # ADR 0058 — Canonical release identity with edition-suffix folding
@@ -101,11 +101,22 @@ Accepted by the owner on 2026-12-10 as proposed:
    (merge, replace on higher quality, quarantine on ambiguity).
 3. **Retro fold pass.** A one-shot, idempotent maintenance operation finds
    existing duplicate groups (same artist, kind, canonical key, compatible
-   year), picks the canonical member (lowest release id, i.e. earliest
-   ingested, unless another member has strictly higher-quality audio for a
-   majority of tracks), re-homes tracks per ADR-0056 semantics and retires
-   the losers with an audit entry. It runs as an explicit operator command,
-   not automatically in the background.
+   year) and picks the canonical member by **original studio title first**
+   (owner direction 2026-12-10: the discography must match external
+   discography references, which carry the original studio album names): the
+   member whose title is the clean studio title (`title_key` equals its
+   canonical key) is preferred; among members without a clean title, the
+   earliest-ingested member wins unless another has strictly higher-quality
+   audio for a majority of its title-matched tracks. Tracks are re-homed per
+   ADR-0056 semantics and the losers are retired with an audit entry. It runs
+   as an explicit operator command, not automatically in the background.
+4. **Survivor title normalization.** A fold survivor whose title still carries
+   edition decoration (no clean-title member existed in the group) is renamed
+   to the stripped studio title in display form, preserving case, in the same
+   transaction; an active editorial `title` lock suppresses the rename and is
+   reported instead. Every rename is audited (`release.title_normalized`).
+   Catalog-wide normalization of non-duplicate decorated releases is a
+   separate, owner-approved operation and is not part of this decision.
 4. **Guard rails.** Never fold across different `release_kind`; never fold
    across differing non-null `original_year`; never delete tracks or audio
    objects; every fold writes an audit entry naming both releases and the
@@ -133,6 +144,7 @@ folding genuinely different editions released in different years (e.g. a
 | ADR-0058-C03 | Every fold MUST write an audit entry naming both releases and the resolution. | V03 |
 | ADR-0058-C04 | The canonical key MUST NOT appear in any API wire schema or user-visible surface. | V04 |
 | ADR-0058-C05 | The retro fold pass MUST be idempotent and operator-invoked. | V05 |
+| ADR-0058-C06 | Survivor title normalization MUST preserve display case, MUST respect an active editorial `title` lock and MUST be audited. | V06 |
 
 ## 7. Consequences and trade-offs
 
@@ -186,6 +198,7 @@ prior behavior without data loss.
 | V03 | C03 | Audit table contains one entry per fold | Pass | Planned |
 | V04 | C04 | OpenAPI diff shows no new fields | Pass | Planned |
 | V05 | C05 | Run retro pass twice; second run is a no-op | Pass | Planned |
+| V06 | C06 | Locked survivor is skipped and reported; renamed survivors carry the clean studio title with original case; audit rows exist | Pass | Planned |
 
 ## 12. Related decisions and references
 
@@ -201,6 +214,7 @@ prior behavior without data loss.
 |---|---|---|---|
 | 2026-12-10 | Proposed | Coding agent (Steven's session) | Owner directed duplicate resolution by quality on 2026-12-08/2026-12-10; this record proposes the identity mechanism. |
 | 2026-12-10 | Accepted | Owner (Steven) | Owner instruction "approved" in the 2026-12-10 working session, covering the proposal as written including section 14's open questions. |
+| 2026-12-10 | Amended | Owner (Steven) | Owner direction in the 2026-12-10 working session: "I want release titles to be as close to the original studio release as possible… having a discography of a artist/band that matches other discography references, most only have the original studio album names." Amends the retro-fold canonical-member rule (studio title first) and adds survivor title normalization (sections 4.3, 4.4, constraint C06). Authorization recorded in design/evidence/adr-governance/authorizations.json. |
 
 ## 14. As-built reconstruction and outstanding decisions
 
@@ -214,4 +228,12 @@ real collisions of that shape (`Ummagumma (Live)` vs the 1969 studio
 `Ummagumma`; `Songs In the Attic (Live)`). Section 4.1 therefore excludes
 performance markers from the vocabulary. This narrows folding; it does not
 expand it, and no approved duplicate group in the 2026-12-10 audit involved a
-performance marker. No outstanding owner questions.
+performance marker.
+
+Later the same day the owner directed the studio-title-first canonical rule
+and survivor title normalization (sections 4.3, 4.4); the dry-run of the
+original earliest-ingested rule showed survivors such as "The Stranger
+(2013 REMASTERED)" would keep decorated titles, which the owner rejected in
+favor of matching external discography references. Outstanding question
+(deferred by the owner's own scoping in section 4.4): whether to run a
+separate catalog-wide normalization of non-duplicate decorated releases.
