@@ -26,3 +26,4 @@ artifacts/
 # Anchored: config/dev/ holds reviewed development templates and is committed.
 /dev/
 design/SETUP-SERVER.md
+.dsh-tmp/

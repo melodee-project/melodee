@@ -29,9 +29,13 @@
 #   - losers are retired (never deleted) and every fold is audited in
 #     operations_audit (ADR-0058-C02/C03).
 #
-# Phase 2 (reissue fold): after phase 1, remaining exact-title collision
-# groups (same title_key, main Artist and kind, any original years) are the
-# legacy reissue pairs the edition fold's year guard intentionally skipped.
+# Phase 2 (reissue fold): after phase 1, remaining cross-year canonical-title
+# collision groups (same canonical_title_key, main Artist and kind, but
+# spanning more than one original year) are the legacy reissue pairs the
+# edition fold's year guard intentionally skipped. Grouping on the canonical
+# key also catches decorated reissues ("X (Deluxe Edition)") whose clean
+# original ("X") is already in the catalog. Same-year groups stay under
+# phase 1's jurisdiction (and its ambiguous-review path).
 # They follow the pre-existing reissue contract of resolve_or_create_release
 # (same title, main Artist and kind resolve to the canonical Release; the
 # original year is never replaced): the earliest-year member is canonical,
@@ -351,15 +355,15 @@ DECLARE
     repl_n      int;
 BEGIN
     FOR g IN
-        SELECT r.title_key AS tkey,
+        SELECT r.canonical_title_key AS tkey,
                r.main_artist_id AS aid,
                r.release_kind AS kind,
                (array_agg(r.id ORDER BY r.original_year, r.id))[1] AS canon
           FROM release r
          WHERE r.retired_at IS NULL
-         GROUP BY r.title_key, r.main_artist_id, r.release_kind
-        HAVING count(*) > 1
-         ORDER BY r.title_key
+         GROUP BY r.canonical_title_key, r.main_artist_id, r.release_kind
+        HAVING count(*) > 1 AND count(DISTINCT r.original_year) > 1
+         ORDER BY r.canonical_title_key
     LOOP
         canonical_id := g.canon;
         INSERT INTO fold_plan (group_key, action, release_id, detail)
@@ -371,7 +375,7 @@ BEGIN
             SELECT r2.id
               FROM release r2
              WHERE r2.retired_at IS NULL
-               AND r2.title_key = g.tkey
+               AND r2.canonical_title_key = g.tkey
                AND r2.main_artist_id = g.aid
                AND r2.release_kind = g.kind
              ORDER BY r2.original_year, r2.id
