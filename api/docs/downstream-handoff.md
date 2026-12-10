@@ -1,13 +1,13 @@
-# Downstream contract handoff — native API 1.5.2
+# Downstream contract handoff — native API 1.6.0
 
-## Current contract (1.5.2)
+## Current contract (1.6.0)
 
-- **Contract:** OpenAPI 3.1.0, version `1.5.2`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.6.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e
-- **Artifact bytes:** 728,456
-- **Surface:** 219 paths / 270 operations / 110 administrative operations /
-  326 schemas
+- **SHA-256:** 6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e
+- **Artifact bytes:** 751,488
+- **Surface:** 222 paths / 275 operations / 114 administrative operations /
+  331 schemas
 - **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
 - **Status:** patch release metadata/test correction over the 1.5.0 Now Playing
   and account profile candidate — **not published as images/packages, not

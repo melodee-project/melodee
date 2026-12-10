@@ -5,8 +5,8 @@
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "578f9e8bb2cc7cf7da68829be892b57e9d11dd0c1cd2046772ace122b8a1dac0",
-  "artifactBytes": 741771,
+  "artifactSha256": "6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e",
+  "artifactBytes": 741770,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -32,9 +32,9 @@
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.5.1",
-    "artifactSha256": "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b",
-    "status": "Patch: release metadata/test correction; superseded by the 1.5.2 ADR-0058 edition-folding patch"
+    "contractVersion": "1.5.2",
+    "artifactSha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e",
+    "status": "Patch: ADR-0058 canonical release identity (edition-suffix folding); superseded by 1.6.0 ADR-0063 Artist Relationships"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",

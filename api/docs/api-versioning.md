@@ -1,10 +1,9 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.5.2`**
-(patch implementing ADR-0058 canonical release identity with edition-suffix
-folding; internal catalog behavior with no API surface change over 1.5.1;
-1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never published). The ecosystem policy is recorded in
+Versioning for release and contract metadata. The current contract is **`1.6.0`**
+(minor implementing ADR-0063 Artist Relationships and bounded 1-hop relationship-aware
+Artist discovery with 5 additive `/api/v1` endpoints; 1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never published). The ecosystem policy is recorded in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
@@ -13,19 +12,19 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.5.2`
-- `ETag: "openapi-1.5.2"`
+- `X-Melodee-API-Version: 1.6.0`
+- `ETag: "openapi-1.6.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.5.2` |
+| Contract version | `1.6.0` |
 | URL major | `1` |
-| SHA-256 | 71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e |
-| Artifact bytes | 728,456 |
-| Paths / operations | 219 / 270 |
-| Administrative operations | 110 |
-| Schemas | 326 |
+| SHA-256 | 6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e |
+| Artifact bytes | 751,488 |
+| Paths / operations | 222 / 275 |
+| Administrative operations | 114 |
+| Schemas | 331 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 
 1.0.0 is preserved as the first prepared release baseline and was never

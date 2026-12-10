@@ -128,6 +128,8 @@ jobs:
         run: cargo nextest run --test ingest
       - name: Secured native API contract
         run: cargo nextest run --test api_v1
+      - name: Artist relationships and bounded search (ADR-0063)
+        run: cargo nextest run --test artist_relationships
       - name: Authentication/authorization security regressions
         run: cargo nextest run --test security
       - name: Bounded soak regression
