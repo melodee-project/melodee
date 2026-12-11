@@ -242,6 +242,34 @@ pub async fn delete_album_state(
     Ok(())
 }
 
+/// The subset of the given job identities that have at least one committed
+/// ingestion effect.
+///
+/// The watcher uses this to keep emitting terminal-failed directories whose
+/// job nevertheless committed effects: those still need the consumption pass
+/// and must never be skipped at scan-emission time.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn jobs_with_committed_effects(
+    pool: &PgPool,
+    jobs: &[Uuid],
+) -> Result<std::collections::HashSet<Uuid>, StoreError> {
+    if jobs.is_empty() {
+        return Ok(std::collections::HashSet::new());
+    }
+    let rows: Vec<(Uuid,)> = sqlx::query_as(
+        "SELECT DISTINCT o.public_id \
+         FROM ingestion_effect e \
+         JOIN ingestion_operation o ON o.id = e.operation_id \
+         WHERE o.public_id = ANY($1)",
+    )
+    .bind(jobs)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|(public_id,)| public_id).collect())
+}
+
 /// Record that a scan accepted `source_path` with `signature` by enqueueing `job`.
 ///
 /// # Errors

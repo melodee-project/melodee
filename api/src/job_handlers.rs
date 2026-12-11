@@ -1715,6 +1715,12 @@ pub struct AutoIngestScan {
     /// True when a scan budget cut the walk short (ADR-0055): the candidates
     /// found so far are still emitted and the next scan continues the walk.
     pub truncated: bool,
+    /// Music-bearing directories skipped at emission because their last
+    /// watcher job reached a terminal state without committed effects and
+    /// their content is unchanged since observation (ADR-0055 continuation).
+    /// Skipping them keeps the per-scan candidate budget for directories that
+    /// still need work instead of letting handled directories pin the walk.
+    pub stable_handled_skipped: usize,
 }
 
 /// Compute the watcher content signature of one release directory: a SHA-256
@@ -2012,7 +2018,48 @@ pub fn scan_auto_ingest_drop(
     volume_root: &std::path::Path,
     drop_directory: &str,
 ) -> Result<Vec<AutoIngestCandidate>, &'static str> {
-    scan_auto_ingest_drop_with_policy(volume_root, drop_directory, true).map(|scan| scan.candidates)
+    scan_auto_ingest_drop_with_policy(
+        volume_root,
+        drop_directory,
+        true,
+        &std::collections::HashMap::new(),
+    )
+    .map(|scan| scan.candidates)
+}
+
+/// Build the emission-time skip map from watcher scan state.
+///
+/// A directory qualifies when its last watcher job reached a terminal state
+/// (`failed`/`cancelled`), the job committed no ingestion effect (a committed
+/// effect still needs the consumption pass) and a seen signature is recorded.
+/// The scan compares the directory's live signature against the recorded seen
+/// signature at walk time, so a directory that changed afterwards is never
+/// skipped. This is the ADR-0055 continuation: handled candidates are skipped
+/// at emission instead of consuming the per-scan budget.
+pub fn stable_handled_skip_map<S: std::hash::BuildHasher>(
+    states: &std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState>,
+    committed_jobs: &std::collections::HashSet<sqlx::types::Uuid, S>,
+) -> std::collections::HashMap<String, String> {
+    let mut map = std::collections::HashMap::new();
+    for (source_path, state) in states {
+        let terminal = matches!(
+            state.last_job_state.as_deref(),
+            Some("failed" | "cancelled")
+        );
+        if !terminal {
+            continue;
+        }
+        let Some(job) = state.last_job_public_id else {
+            continue;
+        };
+        if committed_jobs.contains(&job.as_uuid()) {
+            continue;
+        }
+        if let Some(seen) = &state.seen_signature {
+            map.insert(source_path.clone(), seen.clone());
+        }
+    }
+    map
 }
 
 /// Discover release directories under a volume's drop directory with the
@@ -2034,10 +2081,11 @@ pub fn scan_auto_ingest_drop(
 /// it must stay group-writable or the operator could never drop a release into
 /// the very folder the watcher watches.
 #[allow(clippy::too_many_lines)] // explicit bounded walk and video policy
-pub fn scan_auto_ingest_drop_with_policy(
+pub fn scan_auto_ingest_drop_with_policy<S: std::hash::BuildHasher>(
     volume_root: &std::path::Path,
     drop_directory: &str,
     delete_videos: bool,
+    stable_handled: &std::collections::HashMap<String, String, S>,
 ) -> Result<AutoIngestScan, &'static str> {
     let inbound = resolve_inbound_root(volume_root)?;
     let mut drop = inbound.clone();
@@ -2107,6 +2155,23 @@ pub fn scan_auto_ingest_drop_with_policy(
             }
         }
         if has_audio {
+            let source_path = if prefix.is_empty() {
+                drop_relative.clone()
+            } else {
+                format!("{drop_relative}/{prefix}")
+            };
+            safe_inbound_relative(&source_path)?;
+            // ADR-0055 continuation: a directory already handled to a terminal
+            // state with unchanged content is skipped at emission, without
+            // consuming the per-scan candidate budget, so the walk continues
+            // past handled directories instead of stalling behind them.
+            if let Some(expected) = stable_handled.get(&source_path)
+                && auto_ingest_signature(&directory).map_err(|_| "job.scan.unreadable")?
+                    == *expected
+            {
+                scan.stable_handled_skipped += 1;
+                continue;
+            }
             if scan.candidates.len() >= AUTO_INGEST_MAX_ALBUMS {
                 scan.truncated = true;
                 break 'walk;
@@ -2126,12 +2191,6 @@ pub fn scan_auto_ingest_drop_with_policy(
                     }
                 }
             }
-            let source_path = if prefix.is_empty() {
-                drop_relative.clone()
-            } else {
-                format!("{drop_relative}/{prefix}")
-            };
-            safe_inbound_relative(&source_path)?;
             // The signature is computed after deletion so the next scan sees a
             // stable tree instead of treating the removal as new content.
             scan.candidates.push(AutoIngestCandidate {
@@ -2366,12 +2425,57 @@ impl JobHandler for AutoIngestHandler {
         let purge_mount = mount_path.clone();
         let drop_owned = drop_directory.to_owned();
         let delete_videos = self.delete_videos;
+        // Scan state is loaded before the walk so emission can skip
+        // directories already handled to a terminal state (ADR-0055
+        // continuation): without the skip, handled directories that never
+        // leave the drop pin the walk behind the per-scan candidate budget.
+        let states =
+            match crate::store::auto_ingest::load_album_states(context.pool(), watcher.schedule_id)
+                .await
+            {
+                Ok(states) => states,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+        let states: std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState> =
+            states
+                .into_iter()
+                .map(|state| (state.source_path.clone(), state))
+                .collect();
+        let terminal_jobs: Vec<sqlx::types::Uuid> = states
+            .values()
+            .filter(|state| {
+                matches!(
+                    state.last_job_state.as_deref(),
+                    Some("failed" | "cancelled")
+                )
+            })
+            .filter_map(|state| {
+                state
+                    .last_job_public_id
+                    .map(melodee_domain::PublicId::as_uuid)
+            })
+            .collect();
+        let committed_jobs = match crate::store::auto_ingest::jobs_with_committed_effects(
+            context.pool(),
+            &terminal_jobs,
+        )
+        .await
+        {
+            Ok(committed) => committed,
+            Err(error) => {
+                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+            }
+        };
+        let stable_handled = stable_handled_skip_map(&states, &committed_jobs);
         let scan = context
             .run_blocking(move || {
                 scan_auto_ingest_drop_with_policy(
                     std::path::Path::new(&mount_path),
                     &drop_owned,
                     delete_videos,
+                    &stable_handled,
                 )
             })
             .await;
@@ -2390,7 +2494,14 @@ impl JobHandler for AutoIngestHandler {
             tracing::info!(
                 volume = %volume_public.to_hyphenated(),
                 emitted = candidates.len(),
+                stable_handled_skipped = scan.stable_handled_skipped,
                 "auto-ingest scan reached its per-scan budget; truncated fairly, next scan continues (ADR-0055)"
+            );
+        } else if scan.stable_handled_skipped > 0 {
+            tracing::info!(
+                volume = %volume_public.to_hyphenated(),
+                stable_handled_skipped = scan.stable_handled_skipped,
+                "auto-ingest scan skipped stable handled directories at emission (ADR-0055)"
             );
         }
         if scan.video_delete_failures > 0 {
@@ -2416,20 +2527,6 @@ impl JobHandler for AutoIngestHandler {
             })
             .await
             .unwrap_or(0);
-        let states =
-            match crate::store::auto_ingest::load_album_states(context.pool(), watcher.schedule_id)
-                .await
-            {
-                Ok(states) => states,
-                Err(error) => {
-                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
-                }
-            };
-        let states: std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState> =
-            states
-                .into_iter()
-                .map(|state| (state.source_path.clone(), state))
-                .collect();
         let now = Timestamp::from_millis(
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -3036,9 +3133,13 @@ mod tests {
         fixture.write("inbound/incoming/Artist - Album/concert.mkv", b"video");
         fixture.write("inbound/incoming/Artist - Album/Disc 1/bonus.MP4", b"video");
         fixture.write("inbound/incoming/Artist - Album/cover.jpg", b"image");
-        let scan =
-            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", true)
-                .expect("scan");
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &std::collections::HashMap::new(),
+        )
+        .expect("scan");
         let paths: Vec<&str> = scan
             .candidates
             .iter()
@@ -3088,9 +3189,13 @@ mod tests {
         let fixture = WatcherFixture::create();
         fixture.write("inbound/incoming/Album/01.mp3", b"one");
         fixture.write("inbound/incoming/Album/concert.mkv", b"video");
-        let scan =
-            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", false)
-                .expect("scan");
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            false,
+            &std::collections::HashMap::new(),
+        )
+        .expect("scan");
         assert_eq!(scan.candidates.len(), 1);
         assert_eq!(scan.video_files_deleted, 0);
         assert!(
@@ -3113,9 +3218,13 @@ mod tests {
             fixture.root.join("inbound/incoming/Album/link.mkv"),
         )
         .expect("symlink");
-        let scan =
-            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", true)
-                .expect("scan");
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &std::collections::HashMap::new(),
+        )
+        .expect("scan");
         assert_eq!(scan.candidates.len(), 1);
         assert_eq!(scan.video_files_deleted, 0);
         assert!(
@@ -3138,9 +3247,13 @@ mod tests {
         // A stray video at the parent must not hide music in a subdirectory.
         fixture.write("inbound/incoming/Box/concert.mkv", b"video");
         fixture.write("inbound/incoming/Box/CD 1/01.mp3", b"one");
-        let scan =
-            scan_auto_ingest_drop_with_policy(&fixture.root.join("library"), "incoming", true)
-                .expect("scan");
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &std::collections::HashMap::new(),
+        )
+        .expect("scan");
         let paths: Vec<&str> = scan
             .candidates
             .iter()
@@ -3148,6 +3261,121 @@ mod tests {
             .collect();
         assert_eq!(paths, vec!["incoming/Box/CD 1"]);
         assert_eq!(scan.video_only_skipped, 0);
+    }
+
+    #[test]
+    fn scan_skips_stable_handled_directories_without_consuming_the_budget() {
+        let fixture = WatcherFixture::create();
+        // The walk visits directories in reverse-alphabetical order. One scan
+        // budget of already-handled directories sorts ahead of a fresh
+        // release, so without emission-time skipping the fresh release is cut
+        // off by the per-scan budget (the production starvation mode).
+        let mut stable_handled = std::collections::HashMap::new();
+        for index in 0..AUTO_INGEST_MAX_ALBUMS {
+            let name = format!("Z Handled {index:04}");
+            fixture.write(&format!("inbound/incoming/{name}/01.mp3"), b"one");
+            let signature =
+                auto_ingest_signature(&fixture.root.join("inbound/incoming").join(&name))
+                    .expect("signature");
+            stable_handled.insert(format!("incoming/{name}"), signature);
+        }
+        fixture.write("inbound/incoming/A Fresh/01.mp3", b"one");
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &stable_handled,
+        )
+        .expect("scan");
+        let paths: Vec<&str> = scan
+            .candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(paths, vec!["incoming/A Fresh"]);
+        assert!(
+            !scan.truncated,
+            "handled directories must not consume the per-scan candidate budget"
+        );
+        assert_eq!(scan.stable_handled_skipped, AUTO_INGEST_MAX_ALBUMS);
+    }
+
+    #[test]
+    fn scan_emits_a_handled_directory_whose_content_changed() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Album/01.mp3", b"one");
+        let mut stable_handled = std::collections::HashMap::new();
+        stable_handled.insert("incoming/Album".to_owned(), "stale-signature".to_owned());
+        let scan = scan_auto_ingest_drop_with_policy(
+            &fixture.root.join("library"),
+            "incoming",
+            true,
+            &stable_handled,
+        )
+        .expect("scan");
+        let paths: Vec<&str> = scan
+            .candidates
+            .iter()
+            .map(|candidate| candidate.source_path.as_str())
+            .collect();
+        assert_eq!(paths, vec!["incoming/Album"]);
+        assert_eq!(scan.stable_handled_skipped, 0);
+    }
+
+    #[test]
+    fn stable_handled_skip_map_selects_only_terminal_uncommitted_states() {
+        use melodee_domain::public_id::{PublicId, kind};
+        use sqlx::types::Uuid;
+        let state = |seen: Option<&str>, last_state: Option<&str>, last_job: Option<Uuid>| {
+            crate::store::auto_ingest::AlbumState {
+                source_path: String::new(),
+                signature: "sig".to_owned(),
+                seen_signature: seen.map(str::to_owned),
+                last_job_state: last_state.map(str::to_owned),
+                last_job_public_id: last_job.map(PublicId::<kind::Job>::from_uuid),
+            }
+        };
+        let committed = PublicId::<kind::Job>::generate().as_uuid();
+        let failed = PublicId::<kind::Job>::generate().as_uuid();
+        let succeeded = PublicId::<kind::Job>::generate().as_uuid();
+        let states: std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState> = [
+            (
+                "failed-uncommitted".to_owned(),
+                state(Some("seen"), Some("failed"), Some(failed)),
+            ),
+            (
+                "failed-committed".to_owned(),
+                state(Some("seen"), Some("failed"), Some(committed)),
+            ),
+            (
+                "cancelled-uncommitted".to_owned(),
+                state(Some("seen"), Some("cancelled"), Some(failed)),
+            ),
+            (
+                "succeeded".to_owned(),
+                state(Some("seen"), Some("succeeded"), Some(succeeded)),
+            ),
+            (
+                "failed-no-seen".to_owned(),
+                state(None, Some("failed"), Some(failed)),
+            ),
+            (
+                "failed-no-job".to_owned(),
+                state(Some("seen"), Some("failed"), None),
+            ),
+            (
+                "running".to_owned(),
+                state(Some("seen"), Some("running"), Some(failed)),
+            ),
+        ]
+        .into_iter()
+        .collect();
+        let committed_jobs = std::collections::HashSet::from([committed]);
+        let map = stable_handled_skip_map(&states, &committed_jobs);
+        let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
+        keys.sort_unstable();
+        assert_eq!(keys, vec!["cancelled-uncommitted", "failed-uncommitted"]);
+        assert_eq!(map["failed-uncommitted"], "seen");
     }
 
     #[test]
