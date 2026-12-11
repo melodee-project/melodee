@@ -8,6 +8,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+## 1.7.0 — Legacy artwork capture and fair bounded scans (2026-12-11)
+
 ### Added
 
 - Automatic ingestion attaches artist artwork and legacy gallery imagery
@@ -25,6 +27,13 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   accumulate (the ADR-0054 role model). Outcomes are audited as
   `ingest.artist_artwork`/`ingest.artist_gallery`; attachment stays
   best-effort and manual ingestion is unchanged.
+
+### Changed
+
+- Automatic ingestion scans are fair and bounded (ADR-0055): each scan emits
+  the candidates it finds within its budget and continues on the next cycle,
+  replacing the former all-or-nothing scan that a growing tree could exceed.
+  Scan audits and logs gain the bounded-scan counters.
 
 ### Fixed
 

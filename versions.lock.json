@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "distribution_version": "1.6.0",
+  "distribution_version": "1.7.0",
   "status": "candidate",
-  "status_note": "Minor 1.6.0 implements ADR-0063 Artist Relationships (migration 0097), deterministic bounded 1-hop relationship-aware Artist search, five additive /api/v1 relationship operations, Admin UI management, API-only bulk import, and Phase 1 duplicate-artist operational tooling.",
+  "status_note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion — release-root covers for multi-disc releases (ADR-0065), numbered band photographs as artist artwork and gallery imagery (ADR-0066, migration 0098) — cleans up fully ingested release directories (ADR-0064), and runs fair bounded auto-ingest scans (ADR-0055). Owner-directed release; production deployment authorized by the owner on 2026-12-11.",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -10,7 +10,7 @@
   "components": {
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
-      "source_version": "1.6.0",
+      "source_version": "1.7.0",
       "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:bf424010ef351cec28e31d2ebd7f9649762eddc1bcc66955c3e2b8b87189ed33",
       "env": "MELODEE_API_IMAGE"
     },

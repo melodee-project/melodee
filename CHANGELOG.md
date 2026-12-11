@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-11
+
 ### Added
 
 - Ingestion now attaches artist imagery from legacy drop layouts (ADR-0066):
@@ -20,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the gallery — so discography drops no longer leave artists without artwork.
   A schema migration lets the gallery accumulate while keeping a single
   current primary per artist.
+
+### Changed
+
+- Automatic ingestion scans are fair and bounded (ADR-0055): each scan emits
+  the candidates it finds within its budget and continues on the next cycle,
+  so a growing drop no longer meets an all-or-nothing scan ceiling.
 
 ### Fixed
 

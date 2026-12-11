@@ -6,14 +6,15 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.6.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.7.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.5.2`**
-(patch implementing ADR-0058 canonical release identity with edition-suffix
-folding; internal catalog behavior with no API surface change over 1.5.1;
-1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never published). The ecosystem policy is recorded in
+Versioning for release and contract metadata. The current contract is **`1.7.0`**
+(minor capturing legacy drop artwork during automatic ingestion, cleaning up fully
+ingested release directories and running fair bounded auto-ingest scans; no
+wire-contract surface change over 1.6.0; 1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never
+published). The ecosystem policy is recorded in
 [ADR-0016](https://github.com/melodee-project/melodee/blob/main/design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
@@ -22,19 +23,19 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](/api-reference/) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.5.2`
-- `ETag: "openapi-1.5.2"`
+- `X-Melodee-API-Version: 1.7.0`
+- `ETag: "openapi-1.7.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.5.2` |
+| Contract version | `1.7.0` |
 | URL major | `1` |
-| SHA-256 | 71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e |
-| Artifact bytes | 728,456 |
-| Paths / operations | 219 / 270 |
-| Administrative operations | 110 |
-| Schemas | 326 |
+| SHA-256 | 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c |
+| Artifact bytes | 741,898 |
+| Paths / operations | 222 / 275 |
+| Administrative operations | 114 |
+| Schemas | 331 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 
 1.0.0 is preserved as the first prepared release baseline and was never

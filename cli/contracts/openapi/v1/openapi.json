@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "summary": "Versioned native client API",
     "description": "Melodee native API 1.4.0. 1.4.0 adds administrative Artist/Release/Track deletion with explicit cascade options, account profile editing and custom avatars, and a liveness startedAtMillis field used for uptime. The URL major remains /api/v1 and published operations are preserved. Not published and not production-qualified.",
     "license": {
@@ -30072,11 +30072,11 @@
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
     "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-    "contractVersion": "1.6.0",
+    "contractVersion": "1.7.0",
     "contractStatus": "feature-candidate",
     "releaseBaseline": false,
-    "previousArtifactVersion": "1.5.2",
-    "previousArtifactSha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e",
-    "note": "Minor 1.6.0 implements ADR-0063 Artist Relationships and bounded 1-hop relationship-aware Artist search with 5 additive /api/v1 endpoints. Not published as images/packages; not production-qualified."
+    "previousArtifactVersion": "1.6.0",
+    "previousArtifactSha256": "6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e",
+    "note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion (release-root covers for multi-disc releases, numbered band photographs as artist artwork and gallery imagery, migration 0098), cleans up fully ingested release directories, and runs fair bounded auto-ingest scans. No wire-contract surface change over 1.6.0."
   }
 }

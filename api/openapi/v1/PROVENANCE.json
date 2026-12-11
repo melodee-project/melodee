@@ -1,12 +1,12 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.6.0",
+  "contractVersion": "1.7.0",
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e",
-  "artifactBytes": 741770,
+  "artifactSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
+  "artifactBytes": 741898,
   "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
   "sourceDevelopmentRevisionShort": "294925e",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
@@ -26,15 +26,15 @@
     "administrativeOperations": 114,
     "schemas": 331
   },
-  "note": "Minor 1.6.0 implements ADR-0063 Artist Relationships (five additive /api/v1 operations, migration 0097) and deterministic bounded 1-hop relationship-aware Artist search.",
+  "note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion (release-root covers for multi-disc releases, numbered band photographs as artist artwork and gallery imagery, migration 0098), cleans up fully ingested release directories, and runs fair bounded auto-ingest scans. No wire-contract surface change over 1.6.0.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
   },
   "previousReleaseContract": {
-    "contractVersion": "1.5.2",
-    "artifactSha256": "71da7241edd754b61a9e4c17abfd7f8159bdbef5965023a9e6cf9cf62db6650e",
-    "status": "Patch: ADR-0058 canonical release identity (edition-suffix folding); superseded by 1.6.0 ADR-0063 Artist Relationships"
+    "contractVersion": "1.6.0",
+    "artifactSha256": "6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e",
+    "status": "Minor: ADR-0063 Artist Relationships (five additive /api/v1 operations, migration 0097) and bounded 1-hop relationship-aware Artist search; superseded by 1.7.0 legacy artwork capture and fair bounded scans"
   },
   "sourceRepository": "melodee-project/melodee",
   "sourcePath": "api/openapi/v1/openapi.json",

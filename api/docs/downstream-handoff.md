@@ -1,17 +1,18 @@
-# Downstream contract handoff — native API 1.6.0
+# Downstream contract handoff — native API 1.7.0
 
-## Current contract (1.6.0)
+## Current contract (1.7.0)
 
-- **Contract:** OpenAPI 3.1.0, version `1.6.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.7.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e
-- **Artifact bytes:** 751,488
+- **SHA-256:** 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c
+- **Artifact bytes:** 741,898
 - **Surface:** 222 paths / 275 operations / 114 administrative operations /
   331 schemas
 - **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
-- **Status:** patch release metadata/test correction over the 1.5.0 Now Playing
-  and account profile candidate — **not published as images/packages, not
-  production-qualified**
+- **Status:** minor release over 1.6.0 with **no wire-contract surface change**:
+  automatic-ingestion behavior (legacy artwork capture, fully-ingested directory
+  cleanup, fair bounded scans) and one additive storage-schema migration
+  (0098). Owner-authorized for production deployment 2026-12-11.
 
 `1.4.0` adds `DELETE /api/v1/admin/artists/{artist_id}` (optional
 `deleteReleases`), `DELETE /api/v1/admin/releases/{release_id}` (optional
