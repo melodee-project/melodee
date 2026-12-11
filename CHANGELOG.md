@@ -11,8 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Ingestion now attaches artist imagery from legacy drop layouts (ADR-0066):
+  numbered band photographs (`Band 01.jpg` beside the album directories) and
+  `artist.jpg` become the artist's cover during automatic ingestion — the
+  first verifiable photograph is the artist's primary image and the rest join
+  the gallery — so discography drops no longer leave artists without artwork.
+  A schema migration lets the gallery accumulate while keeping a single
+  current primary per artist.
+
 ### Fixed
 
+- Multi-disc releases now pick up their release-root cover during ingestion
+  (ADR-0065): `cover.jpg` beside a release's disc directories becomes the
+  release artwork instead of leaving the Admin UI with a not-found placeholder.
+  The automatic search is bounded to the release root's direct children, keeps
+  the existing image verification, and never replaces owner-set artwork.
 - Auto-ingest no longer leaves artwork-only residue in the inbound drop: a
   fully ingested multi-disc release now leaves the drop entirely, including its
   release root with cover art and downloader metadata (ADR-0064). Cleanup is

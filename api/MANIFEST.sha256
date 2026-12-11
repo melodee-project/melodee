@@ -1,5 +1,5 @@
 e488860490338b479a2808c77577fb40ff79b8d7d8eb10a20cd37545899bbab6  AGENTS.md
-8976a18a003e377da4d815fae0432b78f5bbb0c7ec84c71d8bf59bbea4791bb9  CHANGELOG.md
+0c9e5661d648ea1fa7387f765c4894fe69e691e6490c623a3c6a1074467bc1cc  CHANGELOG.md
 6509b2e20931c84af6b6e64cc0701751e99a1d3863c75a90327bb9ff6cecd3e7  README.md
 cb1d9a30bc4ab8a397f39b7d786bb82aca0b816077eefc35d7c822017d75f6a5  VERSION
 ba71f950e60f23a3ff9d0675ee7402c309176d97da6d79d4470b6f3263debde4  design/ACCEPTANCE.md
@@ -27,7 +27,7 @@ a2232de621efbd80a96c2c1bfee9d4db232a9b84c844e04c53f0eb467c3b7c22  ../design/ADR/
 ef6b12ca2e527e063f4aa5399d5e874fe1e1f4165c6359929ecb9ac168bb10b7  ../design/ADR/0017-session-refresh.md
 3f93da55a7b189b6baa017c78c0d37c47d17418cf9f31a7ca6a91debaff66a69  ../design/ADR/0018-ingestion-pipeline-as-built.md
 fde7785bc7dd21aa63a424387ec2a55ef0ee4dd303b16057b94bc98a6588d463  ../design/ADR/0019-mql-engine-as-built.md
-a630155e647760da2b7ce481472e6f63537190203a8659e5def05c0733e05581  ../design/ADR/README.md
+02f3db485613f4c982367986595da1ae007744316f7fce2f1dc1493a99ea0036  ../design/ADR/README.md
 7322124b4fdf5afefed3c550108d111600d7d832e680e64cea972ad8f479f68d  design/architecture/01-catalog.md
 6dccaccebfe8135c49128f8cc977571c2db505209605d6e233330b090ff14fa2  design/architecture/02-query-and-playlists.md
 5b61b1f1a75bee9f8944775d68081abedd683e490f7ae00da5e3dd535fa4913e  design/architecture/03-storage-and-media.md

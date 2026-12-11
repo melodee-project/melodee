@@ -794,6 +794,27 @@ impl JobHandler for IngestHandler {
         else {
             return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
         };
+        // Release-root cover directories of a watcher-created nested candidate
+        // (ADR-0065). A manual ingest carries no field and keeps today's
+        // source-tree-only cover detection. The entries are validated here;
+        // resolving them inside the inbound tree is best-effort further down.
+        let cover_root_arguments: Vec<String> = match payload.get("coverRoots") {
+            None => Vec::new(),
+            Some(serde_json::Value::Array(entries)) => {
+                let mut roots = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let Some(text) = entry.as_str() else {
+                        return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                    };
+                    if safe_inbound_relative(text).is_err() {
+                        return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                    }
+                    roots.push(text.to_owned());
+                }
+                roots
+            }
+            Some(_) => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
+        };
         // One durable job owns one logical operation, so a retry reports the same
         // operation and the same deterministic effect instead of inventing new
         // identities. The attempt identity is the claim's own reporting attempt.
@@ -850,15 +871,26 @@ impl JobHandler for IngestHandler {
         let requested_source = source_path.to_owned();
         let resolved = context
             .run_blocking(
-                move || -> Result<(std::path::PathBuf, std::path::PathBuf), &'static str> {
+                move || -> Result<(std::path::PathBuf, std::path::PathBuf, Vec<std::path::PathBuf>), &'static str>
+                {
                     let inbound = resolve_inbound_root(&volume_root)?;
                     let source_root = resolve_inbound_entry(&inbound, &requested_source, true)?;
-                    Ok((inbound, source_root))
+                    // Cover roots are best-effort (ADR-0065): a root that
+                    // cannot be resolved inside the inbound tree — for example
+                    // one removed between the scan and the job — is skipped
+                    // and never fails the ingest itself.
+                    let mut cover_roots = Vec::new();
+                    for root in &cover_root_arguments {
+                        if let Ok(resolved) = resolve_inbound_entry(&inbound, root, true) {
+                            cover_roots.push(resolved);
+                        }
+                    }
+                    Ok((inbound, source_root, cover_roots))
                 },
             )
             .await;
-        let source_root = match resolved {
-            Ok(Ok((_, source_root))) => source_root,
+        let (source_root, cover_roots) = match resolved {
+            Ok(Ok((_, source_root, cover_roots))) => (source_root, cover_roots),
             Ok(Err(reason)) => {
                 return if reason == "job.volume.unavailable" {
                     HandlerOutcome::TransientFailure(reason.to_owned())
@@ -1078,6 +1110,7 @@ impl JobHandler for IngestHandler {
                 record.id,
                 &input,
                 &report,
+                &cover_roots,
                 now,
             )
             .await
@@ -1092,6 +1125,65 @@ impl JobHandler for IngestHandler {
             let _ = context
                 .audit("ingest.cover", source_path, &cover.audit_detail())
                 .await;
+        }
+        // Automatic artist artwork and legacy gallery (ADR-0054, ADR-0066):
+        // best-effort after the audio effect commits. The first verifiable
+        // conventional artist image (artist.jpg or a numbered band photograph)
+        // becomes the Artist's primary artwork only when the Artist has none;
+        // conventional photographs are additionally imported as gallery
+        // imagery. The cover roots' direct children are searched after the
+        // candidate's own tree. Every failure is audited and ignored, never
+        // fatal to the ingestion itself.
+        if report.outcome.has_effects()
+            && let Some(release) = report.release.as_ref()
+        {
+            let release_public_id = release.public_id.as_uuid();
+            let artist_outcome = crate::ingest::cover::attach_artist_artwork(
+                context.pool(),
+                &volume,
+                record.id,
+                release_public_id,
+                &source_root,
+                &cover_roots,
+                now,
+            )
+            .await;
+            if matches!(
+                artist_outcome,
+                crate::ingest::cover::CoverOutcome::Failed { .. }
+            ) {
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    detail = artist_outcome.audit_detail(),
+                    "automatic artist artwork attachment failed; ingestion is unaffected"
+                );
+            }
+            let _ = context
+                .audit(
+                    "ingest.artist_artwork",
+                    source_path,
+                    &artist_outcome.audit_detail(),
+                )
+                .await;
+            let gallery_attached = crate::ingest::cover::attach_legacy_artwork_gallery(
+                context.pool(),
+                &volume,
+                record.id,
+                release_public_id,
+                &source_root,
+                &cover_roots,
+                now,
+            )
+            .await;
+            if gallery_attached > 0 {
+                let _ = context
+                    .audit(
+                        "ingest.artist_gallery",
+                        source_path,
+                        &format!("attached={gallery_attached}"),
+                    )
+                    .await;
+            }
         }
         // A review-only/rejected run commits no domain effect; it is recorded as
         // a finished attempt, never as a zero-count effect. A run with counters
@@ -2434,6 +2526,31 @@ fn delete_videos_under(
     Ok(removed)
 }
 
+/// The release-root cover directories of one watcher candidate (ADR-0065).
+///
+/// Returns the candidate's ancestor directories within the drop directory,
+/// nearest first and excluding the drop root itself, so a nested candidate
+/// (a disc directory under a release root) can find a conventional cover file
+/// beside the discs. A candidate directly under the drop root has no cover
+/// roots. The result is inbound-relative and matches the candidate's own path
+/// namespace, so the ingest job resolves it with the same inbound contract.
+#[must_use]
+pub fn auto_ingest_cover_roots(source_path: &str, drop_directory: &str) -> Vec<String> {
+    let Ok(drop_relative) = safe_inbound_relative(drop_directory) else {
+        return Vec::new();
+    };
+    let mut roots = Vec::new();
+    let mut current = std::path::Path::new(source_path).parent();
+    while let Some(relative) = current {
+        if relative == drop_relative || !relative.starts_with(drop_relative) {
+            break;
+        }
+        roots.push(relative.to_string_lossy().into_owned());
+        current = relative.parent();
+    }
+    roots
+}
+
 /// The calendar year stamped onto ingest jobs enqueued by a watcher.
 #[must_use]
 pub fn auto_ingest_current_year(now: Timestamp) -> u16 {
@@ -2835,6 +2952,9 @@ impl JobHandler for AutoIngestHandler {
                 "currentYear": current_year,
                 "mainArtistKind": main_artist_kind,
                 "creditKind": credit_kind,
+                // Release-root cover directories for nested candidates
+                // (ADR-0065); empty for a candidate directly under the drop.
+                "coverRoots": auto_ingest_cover_roots(&candidate.source_path, drop_directory),
             });
             let child = melodee_domain::jobs::JobId::generate();
             let outcome = match crate::store::jobs::enqueue_with_argument(
@@ -3438,6 +3558,37 @@ mod tests {
             .collect();
         assert_eq!(paths, vec!["incoming/Box/CD 1"]);
         assert_eq!(scan.video_only_skipped, 0);
+    }
+
+    #[test]
+    fn cover_roots_list_the_candidate_ancestors_within_the_drop() {
+        // A nested disc candidate gets its release root, nearest first; the
+        // drop root itself is never a cover root (ADR-0065).
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Album/Disc 1", "complete"),
+            vec!["complete/Album".to_owned()],
+        );
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Various/2024/Single - Song", "complete"),
+            vec![
+                "complete/Various/2024".to_owned(),
+                "complete/Various".to_owned(),
+            ],
+        );
+        // A candidate directly under the drop root has no cover roots, and a
+        // path outside the drop namespace yields nothing.
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Album", "complete"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            auto_ingest_cover_roots("elsewhere/Album/Disc 1", "complete"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Album/Disc 1", "../escape"),
+            Vec::<String>::new()
+        );
     }
 
     #[test]
