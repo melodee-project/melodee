@@ -52,6 +52,10 @@ DATABASE_URL_KEYS = {'MELODEE_DB_ADMIN_URL', 'MELODEE_DB_APP_URL'}
 # can never reinterpret a credential or URL written by the operator.
 ENV_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@-]*\Z')
 DATABASE_URL_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@?&=%+~\[\]!*(),;-]*\Z')
+# MELODEE_DEVICE_CLIENT_IDS is a comma-separated list of registered native
+# client ids (compose.yaml interpolates it verbatim); the comma is structural.
+# `$` stays excluded so Compose interpolation can never reinterpret the value.
+DEVICE_CLIENT_IDS_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@,-]*\Z')
 CLIENT_IMAGE_RE = re.compile(r'[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}\Z')
 # Provider configuration is read from the private `config/api.env` file that
 # Compose mounts as the API service environment. Every key is allowlisted and
@@ -134,7 +138,12 @@ def read_env(path: Path = ENV) -> dict[str, str]:
         if not line.strip() or line.lstrip().startswith('#'):
             continue
         key, sep, value = line.partition('=')
-        pattern = DATABASE_URL_VALUE_RE if key in DATABASE_URL_KEYS else ENV_VALUE_RE
+        if key in DATABASE_URL_KEYS:
+            pattern = DATABASE_URL_VALUE_RE
+        elif key == 'MELODEE_DEVICE_CLIENT_IDS':
+            pattern = DEVICE_CLIENT_IDS_VALUE_RE
+        else:
+            pattern = ENV_VALUE_RE
         if not sep or key not in ENV_KEYS or key in values or not pattern.fullmatch(value):
             raise Failure(f'Invalid/duplicate .env entry on line {i}; use plain literal values.')
         values[key] = value
