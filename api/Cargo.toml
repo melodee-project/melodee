@@ -6,7 +6,7 @@ resolver = "3"
 # Single authoritative release version for every first-party package. The
 # release-baseline policy is recorded in design/ADR/0016-ecosystem-versioning.md;
 # prechecks compare this value with VERSION, Cargo.lock and the OpenAPI artifact.
-version = "1.6.0"
+version = "1.7.0"
 
 [package]
 name = "melodee-api"

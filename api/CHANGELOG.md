@@ -8,6 +8,57 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+## 1.7.0 — Legacy artwork capture and fair bounded scans (2026-12-11)
+
+### Added
+
+- Automatic ingestion attaches artist artwork and legacy gallery imagery
+  (ADR-0066): a watcher-created ingest job attaches the resolved release's
+  main-artist artwork from a conventional `artist.jpg` or a numbered band
+  photograph (`band.jpg`, `band01.jpg`, `Band 02.jpg`) in the candidate's own
+  tree or the cover roots' direct children. The first verifiable candidate
+  becomes the Artist's `primary` artwork when the Artist has none — so it
+  renders instead of the placeholder — and every recognized conventional
+  photograph is additionally imported as `additional` gallery imagery,
+  bounded and deduplicated. Discography drops like `Monstrosity (USA)` — band
+  photographs beside the album directories — give the artist its images during
+  ingestion. Migration `0098` narrows the role-agnostic current-artwork
+  uniqueness index to the primary role so additional gallery imagery can
+  accumulate (the ADR-0054 role model). Outcomes are audited as
+  `ingest.artist_artwork`/`ingest.artist_gallery`; attachment stays
+  best-effort and manual ingestion is unchanged.
+
+### Changed
+
+- Automatic ingestion scans are fair and bounded (ADR-0055): each scan emits
+  the candidates it finds within its budget and continues on the next cycle,
+  replacing the former all-or-nothing scan that a growing tree could exceed.
+  Scan audits and logs gain the bounded-scan counters.
+
+### Fixed
+
+- Multi-disc releases pick up their release-root artwork during ingestion
+  (ADR-0065): a watcher-created ingest job now carries the candidate's
+  ancestor directories within the drop, and automatic cover detection looks
+  for a conventional cover file among their direct children when the
+  candidate's own tree has none — so `cover.jpg` beside `Disc 01`/`Disc 02`
+  becomes the Release's `auto_ingest` artwork instead of the Admin UI
+  not-found placeholder. The search is bounded to direct children (a sibling
+  release's nested artwork is unreachable), every candidate keeps the full
+  verification floor, and manual ingestion is unchanged.
+- Auto-ingest cleans up fully ingested release directories: after a watched
+  directory is consumed, the watcher also consumes ancestor release directories
+  whose remaining subtree holds no audio or video, through the same guarded
+  rename-into-`.consumed`-then-delete mechanism, so multi-disc releases
+  (`<release>/Disc 01`, `<release>/Disc 02`, artwork at the release root) no
+  longer leave artwork-only residue in the drop (ADR-0064). Cleanup is bounded
+  and fail-closed: it stops at the first ancestor that still holds media (so
+  pending discs and video-only material keep their directories), never follows
+  symlinks, never consumes the drop root, and never blanket-deletes the drop
+  tree shared with other inbound utilities. The `ingest.auto.scan` audit entry
+  and scan log gain `ancestorsRemoved`, `ancestorsDeferred`, `pruneFailed` and
+  `pruneReason`.
+
 ## 1.6.0 — Artist Relationships and deterministic relationship-aware discovery (2026-12-10)
 
 ### Fixed

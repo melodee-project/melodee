@@ -794,6 +794,27 @@ impl JobHandler for IngestHandler {
         else {
             return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
         };
+        // Release-root cover directories of a watcher-created nested candidate
+        // (ADR-0065). A manual ingest carries no field and keeps today's
+        // source-tree-only cover detection. The entries are validated here;
+        // resolving them inside the inbound tree is best-effort further down.
+        let cover_root_arguments: Vec<String> = match payload.get("coverRoots") {
+            None => Vec::new(),
+            Some(serde_json::Value::Array(entries)) => {
+                let mut roots = Vec::with_capacity(entries.len());
+                for entry in entries {
+                    let Some(text) = entry.as_str() else {
+                        return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                    };
+                    if safe_inbound_relative(text).is_err() {
+                        return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                    }
+                    roots.push(text.to_owned());
+                }
+                roots
+            }
+            Some(_) => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
+        };
         // One durable job owns one logical operation, so a retry reports the same
         // operation and the same deterministic effect instead of inventing new
         // identities. The attempt identity is the claim's own reporting attempt.
@@ -850,15 +871,26 @@ impl JobHandler for IngestHandler {
         let requested_source = source_path.to_owned();
         let resolved = context
             .run_blocking(
-                move || -> Result<(std::path::PathBuf, std::path::PathBuf), &'static str> {
+                move || -> Result<(std::path::PathBuf, std::path::PathBuf, Vec<std::path::PathBuf>), &'static str>
+                {
                     let inbound = resolve_inbound_root(&volume_root)?;
                     let source_root = resolve_inbound_entry(&inbound, &requested_source, true)?;
-                    Ok((inbound, source_root))
+                    // Cover roots are best-effort (ADR-0065): a root that
+                    // cannot be resolved inside the inbound tree — for example
+                    // one removed between the scan and the job — is skipped
+                    // and never fails the ingest itself.
+                    let mut cover_roots = Vec::new();
+                    for root in &cover_root_arguments {
+                        if let Ok(resolved) = resolve_inbound_entry(&inbound, root, true) {
+                            cover_roots.push(resolved);
+                        }
+                    }
+                    Ok((inbound, source_root, cover_roots))
                 },
             )
             .await;
-        let source_root = match resolved {
-            Ok(Ok((_, source_root))) => source_root,
+        let (source_root, cover_roots) = match resolved {
+            Ok(Ok((_, source_root, cover_roots))) => (source_root, cover_roots),
             Ok(Err(reason)) => {
                 return if reason == "job.volume.unavailable" {
                     HandlerOutcome::TransientFailure(reason.to_owned())
@@ -1078,6 +1110,7 @@ impl JobHandler for IngestHandler {
                 record.id,
                 &input,
                 &report,
+                &cover_roots,
                 now,
             )
             .await
@@ -1092,6 +1125,65 @@ impl JobHandler for IngestHandler {
             let _ = context
                 .audit("ingest.cover", source_path, &cover.audit_detail())
                 .await;
+        }
+        // Automatic artist artwork and legacy gallery (ADR-0054, ADR-0066):
+        // best-effort after the audio effect commits. The first verifiable
+        // conventional artist image (artist.jpg or a numbered band photograph)
+        // becomes the Artist's primary artwork only when the Artist has none;
+        // conventional photographs are additionally imported as gallery
+        // imagery. The cover roots' direct children are searched after the
+        // candidate's own tree. Every failure is audited and ignored, never
+        // fatal to the ingestion itself.
+        if report.outcome.has_effects()
+            && let Some(release) = report.release.as_ref()
+        {
+            let release_public_id = release.public_id.as_uuid();
+            let artist_outcome = crate::ingest::cover::attach_artist_artwork(
+                context.pool(),
+                &volume,
+                record.id,
+                release_public_id,
+                &source_root,
+                &cover_roots,
+                now,
+            )
+            .await;
+            if matches!(
+                artist_outcome,
+                crate::ingest::cover::CoverOutcome::Failed { .. }
+            ) {
+                tracing::warn!(
+                    job = %context.job.public_id().to_hyphenated(),
+                    detail = artist_outcome.audit_detail(),
+                    "automatic artist artwork attachment failed; ingestion is unaffected"
+                );
+            }
+            let _ = context
+                .audit(
+                    "ingest.artist_artwork",
+                    source_path,
+                    &artist_outcome.audit_detail(),
+                )
+                .await;
+            let gallery_attached = crate::ingest::cover::attach_legacy_artwork_gallery(
+                context.pool(),
+                &volume,
+                record.id,
+                release_public_id,
+                &source_root,
+                &cover_roots,
+                now,
+            )
+            .await;
+            if gallery_attached > 0 {
+                let _ = context
+                    .audit(
+                        "ingest.artist_gallery",
+                        source_path,
+                        &format!("attached={gallery_attached}"),
+                    )
+                    .await;
+            }
         }
         // A review-only/rejected run commits no domain effect; it is recorded as
         // a finished attempt, never as a zero-count effect. A run with counters
@@ -1601,10 +1693,12 @@ fn resolve_inbound_output(
 /// per invocation. It enqueues the ordinary ingest jobs for new or changed
 /// release directories, and consumes a directory once its ingest job durably
 /// reports every discovered Track: the directory is moved out of the drop tree
-/// (so the drop holds only pending work) and purged. A directory whose ingest
-/// reported review, rejection or a partial publication is left in place for the
-/// operator, and the durable per-directory scan state keeps repeated scans of
-/// pending content idempotent.
+/// (so the drop holds only pending work) and purged. Consuming a directory
+/// also cleans up its fully ingested release ancestors: directories above the
+/// consumed one that hold no audio or video leave the drop with it (ADR-0064).
+/// A directory whose ingest reported review, rejection or a partial publication
+/// is left in place for the operator, and the durable per-directory scan state
+/// keeps repeated scans of pending content idempotent.
 #[derive(Debug, Clone, Copy)]
 pub struct AutoIngestHandler {
     /// Whether video files inside a music-bearing directory are deleted.
@@ -1850,7 +1944,7 @@ fn auto_ingest_release_is_complete(
     }
 }
 
-/// How a completed watched directory left the drop tree.
+/// How a directory left the drop tree during consumption.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DropConsumption {
     /// Moved out of the drop tree and deleted.
@@ -1862,6 +1956,18 @@ enum DropConsumption {
     Deferred,
 }
 
+/// The effect of consuming one completed release directory (ADR-0064).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ConsumedDrop {
+    /// How the consumed directory itself left the drop tree.
+    consumption: DropConsumption,
+    /// Ancestor release directories consumed by the cleanup walk, each with
+    /// its inbound-relative path and the outcome of its move.
+    ancestors: Vec<(String, DropConsumption)>,
+    /// Stable reason that stopped the ancestor cleanup walk, if any.
+    ancestor_failure: Option<&'static str>,
+}
+
 /// Map a filesystem failure to a stable reason an operator can act on.
 fn consume_reason(error: &std::io::Error) -> &'static str {
     if error.kind() == std::io::ErrorKind::PermissionDenied {
@@ -1871,23 +1977,117 @@ fn consume_reason(error: &std::io::Error) -> &'static str {
     }
 }
 
-/// Delete now-empty ancestor directories of a consumed release, stopping at
-/// the drop root.
-fn prune_empty_parents(mut directory: &std::path::Path, drop: &std::path::Path) {
-    while directory != drop && directory.starts_with(drop) {
-        let empty = std::fs::read_dir(directory).is_ok_and(|mut entries| entries.next().is_none());
-        if !empty || std::fs::remove_dir(directory).is_err() {
-            return;
-        }
-        let Some(parent) = directory.parent() else {
-            return;
-        };
-        directory = parent;
+/// Whether any audio or video file exists in the bounded subtree rooted at
+/// `directory`.
+///
+/// Used only by the ADR-0064 ancestor cleanup: cleanup proceeds only when the
+/// subtree is provably media-free. Unreadable or over-bound subtrees report
+/// `true` so the cleanup stops instead of deleting a tree the watcher could
+/// not fully inspect.
+fn subtree_contains_media(directory: &std::path::Path, depth: usize, visited: &mut usize) -> bool {
+    if depth > AUTO_INGEST_MAX_DEPTH {
+        return true;
     }
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return true;
+    };
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return true;
+        };
+        *visited = visited.saturating_add(1);
+        if *visited > AUTO_INGEST_MAX_ENTRIES {
+            return true;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(metadata) = std::fs::symlink_metadata(entry.path()) else {
+            return true;
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_file() {
+            if is_auto_ingest_audio(&entry.path()) || is_auto_ingest_video(&entry.path()) {
+                return true;
+            }
+        } else if metadata.is_dir() && subtree_contains_media(&entry.path(), depth + 1, visited) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Consume the ancestor directories a fully ingested release leaves behind
+/// (ADR-0064).
+///
+/// Walks from the consumed directory's parent up to, but not including, the
+/// drop root. Each ancestor whose remaining bounded subtree holds no audio and
+/// no video — every Track it accounted for was already committed by the child
+/// ingest jobs — is consumed through the same guarded rename-then-delete
+/// mechanism, so artwork-only residue leaves the drop with its release. The
+/// walk stops at the first ancestor that still holds media, cannot be resolved
+/// inside the inbound root, or cannot be moved; ancestors above the stop are
+/// left for the operator. The drop root itself is never consumed.
+fn prune_consumed_parents(
+    volume_root: &std::path::Path,
+    drop_directory: &str,
+    source_path: &str,
+    tag: &str,
+) -> (Vec<(String, DropConsumption)>, Option<&'static str>) {
+    let inbound = match resolve_inbound_root(volume_root) {
+        Ok(value) => value,
+        Err(reason) => return (Vec::new(), Some(reason)),
+    };
+    let drop = match resolve_inbound_entry(&inbound, drop_directory, true) {
+        Ok(value) => value,
+        Err(reason) => return (Vec::new(), Some(reason)),
+    };
+    let Ok(drop_relative) = safe_inbound_relative(drop_directory) else {
+        return (Vec::new(), Some("job.source.unsafe"));
+    };
+    let mut ancestors: Vec<(String, DropConsumption)> = Vec::new();
+    let mut current = std::path::Path::new(source_path).parent();
+    while let Some(relative) = current {
+        // The drop root is never consumed: other pending releases may live
+        // directly inside it.
+        if relative == drop_relative || !relative.starts_with(drop_relative) {
+            break;
+        }
+        let relative_text = relative.to_string_lossy().into_owned();
+        // An unresolvable ancestor means the tree changed underneath the scan;
+        // stop rather than guess.
+        let Ok(directory) = resolve_inbound_entry(&inbound, &relative_text, true) else {
+            break;
+        };
+        if directory == drop || !directory.starts_with(&drop) {
+            break;
+        }
+        let Ok(metadata) = std::fs::symlink_metadata(&directory) else {
+            break;
+        };
+        if metadata.file_type().is_symlink() || !metadata.is_dir() {
+            return (ancestors, Some("job.source.unsafe"));
+        }
+        // Fail closed: media, or a subtree the watcher cannot fully inspect.
+        let mut visited = 0_usize;
+        if subtree_contains_media(&directory, 0, &mut visited) {
+            break;
+        }
+        match move_directory_to_consumed(&drop, &directory, tag) {
+            Ok(consumption) => ancestors.push((relative_text, consumption)),
+            Err(reason) => return (ancestors, Some(reason)),
+        }
+        current = relative.parent();
+    }
+    (ancestors, None)
 }
 
 /// Move one completed release directory out of the watcher's drop tree and try
-/// to delete it.
+/// to delete it, then clean up its fully ingested release ancestors
+/// (ADR-0064).
 ///
 /// Moving the directory first keeps a partial deletion out of the drop tree.
 /// A cross-directory rename updates the moved directory's `..` entry, so the
@@ -1895,14 +2095,14 @@ fn prune_empty_parents(mut directory: &std::path::Path, drop: &std::path::Path) 
 /// drop root; a release copied as `0755` owned by another user therefore fails
 /// with `job.source.permission` and is left untouched for the operator instead
 /// of being deleted partially. The drop root itself is never consumed, because
-/// other pending releases may live directly inside it. Empty ancestors left by
-/// a consumed nested release are pruned.
+/// other pending releases may live directly inside it. Ancestors left media-free
+/// by the consumption are cleaned up by [`prune_consumed_parents`].
 fn consume_drop_directory(
     volume_root: &std::path::Path,
     drop_directory: &str,
     source_path: &str,
     tag: &str,
-) -> Result<DropConsumption, &'static str> {
+) -> Result<ConsumedDrop, &'static str> {
     let drop_relative = safe_inbound_relative(drop_directory)?;
     let source_relative = safe_inbound_relative(source_path)?;
     if source_relative == drop_relative || !source_relative.starts_with(drop_relative) {
@@ -1918,9 +2118,27 @@ fn consume_drop_directory(
     if metadata.file_type().is_symlink() || !metadata.is_dir() {
         return Err("job.source.unsafe");
     }
-    // The consumed area is hidden inside the drop root. The scan skips hidden
-    // entries, and the drop root is the one directory the watcher is guaranteed
-    // to be able to create inside (it created it itself when it was missing).
+    let consumption = move_directory_to_consumed(&drop, &source, tag)?;
+    let (ancestors, ancestor_failure) =
+        prune_consumed_parents(volume_root, drop_directory, source_path, tag);
+    Ok(ConsumedDrop {
+        consumption,
+        ancestors,
+        ancestor_failure,
+    })
+}
+
+/// Move one resolved directory out of the drop tree into the hidden consumed
+/// area and try to delete it.
+///
+/// The consumed area is hidden inside the drop root. The scan skips hidden
+/// entries, and the drop root is the one directory the watcher is guaranteed
+/// to be able to create inside (it created it itself when it was missing).
+fn move_directory_to_consumed(
+    drop: &std::path::Path,
+    source: &std::path::Path,
+    tag: &str,
+) -> Result<DropConsumption, &'static str> {
     let consumed = drop.join(".consumed");
     match std::fs::symlink_metadata(&consumed) {
         Ok(existing) if existing.file_type().is_symlink() || !existing.is_dir() => {
@@ -1946,11 +2164,7 @@ fn consume_drop_directory(
     if destination.exists() {
         return Err("job.source.consume");
     }
-    let parent = source.parent().map(std::path::Path::to_path_buf);
-    std::fs::rename(&source, &destination).map_err(|error| consume_reason(&error))?;
-    if let Some(parent) = parent {
-        prune_empty_parents(&parent, &drop);
-    }
+    std::fs::rename(source, &destination).map_err(|error| consume_reason(&error))?;
     match std::fs::remove_dir_all(&destination) {
         Ok(()) => Ok(DropConsumption::Removed),
         Err(_) => Ok(DropConsumption::Deferred),
@@ -2312,6 +2526,31 @@ fn delete_videos_under(
     Ok(removed)
 }
 
+/// The release-root cover directories of one watcher candidate (ADR-0065).
+///
+/// Returns the candidate's ancestor directories within the drop directory,
+/// nearest first and excluding the drop root itself, so a nested candidate
+/// (a disc directory under a release root) can find a conventional cover file
+/// beside the discs. A candidate directly under the drop root has no cover
+/// roots. The result is inbound-relative and matches the candidate's own path
+/// namespace, so the ingest job resolves it with the same inbound contract.
+#[must_use]
+pub fn auto_ingest_cover_roots(source_path: &str, drop_directory: &str) -> Vec<String> {
+    let Ok(drop_relative) = safe_inbound_relative(drop_directory) else {
+        return Vec::new();
+    };
+    let mut roots = Vec::new();
+    let mut current = std::path::Path::new(source_path).parent();
+    while let Some(relative) = current {
+        if relative == drop_relative || !relative.starts_with(drop_relative) {
+            break;
+        }
+        roots.push(relative.to_string_lossy().into_owned());
+        current = relative.parent();
+    }
+    roots
+}
+
 /// The calendar year stamped onto ingest jobs enqueued by a watcher.
 #[must_use]
 pub fn auto_ingest_current_year(now: Timestamp) -> u16 {
@@ -2541,6 +2780,10 @@ impl JobHandler for AutoIngestHandler {
         let mut deferred = 0_usize;
         let mut consume_failed = 0_usize;
         let mut first_consume_failure: Option<&'static str> = None;
+        let mut ancestors_removed = 0_usize;
+        let mut ancestors_deferred = 0_usize;
+        let mut prune_failed = 0_usize;
+        let mut first_prune_failure: Option<&'static str> = None;
         for candidate in candidates {
             if context.is_cancelled() {
                 return HandlerOutcome::Cancelled;
@@ -2601,7 +2844,7 @@ impl JobHandler for AutoIngestHandler {
                             String::new,
                             melodee_domain::public_id::PublicId::to_hyphenated,
                         );
-                        let consumption = match context
+                        let consumed = match context
                             .run_blocking(move || {
                                 consume_drop_directory(
                                     std::path::Path::new(&mount),
@@ -2612,7 +2855,7 @@ impl JobHandler for AutoIngestHandler {
                             })
                             .await
                         {
-                            Ok(Ok(consumption)) => Some(consumption),
+                            Ok(Ok(consumed)) => Some(consumed),
                             Ok(Err(reason)) => {
                                 consume_failed += 1;
                                 first_consume_failure.get_or_insert(reason);
@@ -2624,16 +2867,32 @@ impl JobHandler for AutoIngestHandler {
                                 None
                             }
                         };
-                        match consumption {
-                            Some(DropConsumption::Removed) => {
-                                removed += 1;
-                                left_drop = true;
+                        let mut ancestor_paths: Vec<String> = Vec::new();
+                        if let Some(consumed) = consumed {
+                            match consumed.consumption {
+                                DropConsumption::Removed => {
+                                    removed += 1;
+                                    left_drop = true;
+                                }
+                                DropConsumption::Deferred => {
+                                    deferred += 1;
+                                    left_drop = true;
+                                }
                             }
-                            Some(DropConsumption::Deferred) => {
-                                deferred += 1;
-                                left_drop = true;
+                            // ADR-0064: media-free release ancestors left the
+                            // drop with the release; count them and forget any
+                            // scan state they carry.
+                            for (path, consumption) in &consumed.ancestors {
+                                match consumption {
+                                    DropConsumption::Removed => ancestors_removed += 1,
+                                    DropConsumption::Deferred => ancestors_deferred += 1,
+                                }
+                                ancestor_paths.push(path.clone());
                             }
-                            None => {}
+                            if let Some(reason) = consumed.ancestor_failure {
+                                prune_failed += 1;
+                                first_prune_failure.get_or_insert(reason);
+                            }
                         }
                         if left_drop {
                             // The path left the drop and its pending state is
@@ -2648,6 +2907,19 @@ impl JobHandler for AutoIngestHandler {
                                 return HandlerOutcome::TransientFailure(
                                     error.reason_code().to_owned(),
                                 );
+                            }
+                            for path in &ancestor_paths {
+                                if let Err(error) = crate::store::auto_ingest::delete_album_state(
+                                    context.pool(),
+                                    watcher.schedule_id,
+                                    path,
+                                )
+                                .await
+                                {
+                                    return HandlerOutcome::TransientFailure(
+                                        error.reason_code().to_owned(),
+                                    );
+                                }
                             }
                         }
                     }
@@ -2680,6 +2952,9 @@ impl JobHandler for AutoIngestHandler {
                 "currentYear": current_year,
                 "mainArtistKind": main_artist_kind,
                 "creditKind": credit_kind,
+                // Release-root cover directories for nested candidates
+                // (ADR-0065); empty for a candidate directly under the drop.
+                "coverRoots": auto_ingest_cover_roots(&candidate.source_path, drop_directory),
             });
             let child = melodee_domain::jobs::JobId::generate();
             let outcome = match crate::store::jobs::enqueue_with_argument(
@@ -2732,6 +3007,16 @@ impl JobHandler for AutoIngestHandler {
                 "auto-ingest could not consume completed drop directories; the source was kept"
             );
         }
+        if let Some(reason) = first_prune_failure {
+            tracing::warn!(
+                job = %context.job.public_id().to_hyphenated(),
+                volume = %volume_public.to_hyphenated(),
+                drop_directory,
+                pruneReason = reason,
+                pruneFailed = prune_failed,
+                "auto-ingest ancestor cleanup stopped; the remaining directories were kept"
+            );
+        }
         let _ = context
             .audit(
                 "ingest.auto.scan",
@@ -2739,6 +3024,7 @@ impl JobHandler for AutoIngestHandler {
                 &format!(
                     "volume={} dropDirectory={} candidates={} enqueued={} skipped={} \
                      removed={} deferred={} consumeFailed={} consumeReason={} purged={} \
+                     ancestorsRemoved={} ancestorsDeferred={} pruneFailed={} pruneReason={} \
                      deleteVideos={} videoFilesDeleted={} videoOnlySkipped={} videoDeleteFailed={} \
                      videoDeleteReason={}",
                     volume_public.to_hyphenated(),
@@ -2751,6 +3037,10 @@ impl JobHandler for AutoIngestHandler {
                     consume_failed,
                     first_consume_failure.unwrap_or("none"),
                     purged,
+                    ancestors_removed,
+                    ancestors_deferred,
+                    prune_failed,
+                    first_prune_failure.unwrap_or("none"),
                     delete_videos,
                     scan.video_files_deleted,
                     scan.video_only_skipped,
@@ -2764,6 +3054,9 @@ impl JobHandler for AutoIngestHandler {
             || deferred > 0
             || consume_failed > 0
             || purged > 0
+            || ancestors_removed > 0
+            || ancestors_deferred > 0
+            || prune_failed > 0
             || scan.video_files_deleted > 0
             || scan.video_only_skipped > 0
             || scan.video_delete_failures > 0
@@ -2780,6 +3073,10 @@ impl JobHandler for AutoIngestHandler {
                 consumeFailed = consume_failed,
                 consumeReason = first_consume_failure.unwrap_or("none"),
                 purged,
+                ancestorsRemoved = ancestors_removed,
+                ancestorsDeferred = ancestors_deferred,
+                pruneFailed = prune_failed,
+                pruneReason = first_prune_failure.unwrap_or("none"),
                 deleteVideos = delete_videos,
                 videoFilesDeleted = scan.video_files_deleted,
                 videoOnlySkipped = scan.video_only_skipped,
@@ -3264,6 +3561,153 @@ mod tests {
     }
 
     #[test]
+    fn cover_roots_list_the_candidate_ancestors_within_the_drop() {
+        // A nested disc candidate gets its release root, nearest first; the
+        // drop root itself is never a cover root (ADR-0065).
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Album/Disc 1", "complete"),
+            vec!["complete/Album".to_owned()],
+        );
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Various/2024/Single - Song", "complete"),
+            vec![
+                "complete/Various/2024".to_owned(),
+                "complete/Various".to_owned(),
+            ],
+        );
+        // A candidate directly under the drop root has no cover roots, and a
+        // path outside the drop namespace yields nothing.
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Album", "complete"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            auto_ingest_cover_roots("elsewhere/Album/Disc 1", "complete"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            auto_ingest_cover_roots("complete/Album/Disc 1", "../escape"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn consumption_cleans_up_media_free_release_ancestors() {
+        let fixture = WatcherFixture::create();
+        // A multi-disc release: the disc directories are the watched
+        // candidates; the release root holds artwork residue (ADR-0064).
+        fixture.write("inbound/incoming/Album/Disc 1/01.mp3", b"one");
+        fixture.write("inbound/incoming/Album/Disc 2/02.mp3", b"two");
+        fixture.write("inbound/incoming/Album/cover.jpg", b"art");
+        let volume = fixture.root.join("library");
+        // Consuming the first disc keeps the release root: the second disc
+        // still holds audio beneath it.
+        let consumed =
+            consume_drop_directory(&volume, "incoming", "incoming/Album/Disc 1", "job-1")
+                .expect("consume disc 1");
+        assert_eq!(consumed.consumption, DropConsumption::Removed);
+        assert!(
+            consumed.ancestors.is_empty(),
+            "the release root still holds media"
+        );
+        assert!(fixture.root.join("inbound/incoming/Album/Disc 2").is_dir());
+        assert!(
+            fixture
+                .root
+                .join("inbound/incoming/Album/cover.jpg")
+                .exists()
+        );
+        // Consuming the last disc leaves a media-free release root: the
+        // artwork-only residue leaves the drop with its release.
+        let consumed =
+            consume_drop_directory(&volume, "incoming", "incoming/Album/Disc 2", "job-2")
+                .expect("consume disc 2");
+        assert_eq!(consumed.consumption, DropConsumption::Removed);
+        assert_eq!(consumed.ancestor_failure, None);
+        assert_eq!(
+            consumed
+                .ancestors
+                .iter()
+                .map(|(path, consumption)| (path.as_str(), *consumption))
+                .collect::<Vec<_>>(),
+            vec![("incoming/Album", DropConsumption::Removed)],
+        );
+        assert!(!fixture.root.join("inbound/incoming/Album").exists());
+        // The drop root survives and only the consumed trees wait in
+        // `.consumed`; both were deleted, so it is empty.
+        assert!(fixture.root.join("inbound/incoming").is_dir());
+        let consumed_dir = fixture.root.join("inbound/incoming/.consumed");
+        assert!(consumed_dir.is_dir());
+        assert!(
+            std::fs::read_dir(consumed_dir)
+                .expect("consumed area")
+                .next()
+                .is_none(),
+            "removed trees leave nothing behind"
+        );
+    }
+
+    #[test]
+    fn consumption_does_not_delete_video_residue_with_a_fully_ingested_release() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Album/Disc 1/01.mp3", b"one");
+        fixture.write("inbound/incoming/Album/Bonus/scene.mp4", b"video");
+        fixture.write("inbound/incoming/Album/cover.jpg", b"art");
+        let volume = fixture.root.join("library");
+        let consumed =
+            consume_drop_directory(&volume, "incoming", "incoming/Album/Disc 1", "job-1")
+                .expect("consume");
+        assert!(
+            consumed.ancestors.is_empty(),
+            "video residue blocks ancestor cleanup (ADR-0050-C01)"
+        );
+        let album = fixture.root.join("inbound/incoming/Album");
+        assert!(album.is_dir());
+        assert!(
+            album.join("Bonus/scene.mp4").exists(),
+            "video material is never deleted"
+        );
+        assert!(album.join("cover.jpg").exists());
+        assert!(
+            !album.join("Disc 1").exists(),
+            "the fully ingested disc still leaves the drop"
+        );
+    }
+
+    #[test]
+    fn consumption_prunes_media_free_ancestor_chains_up_to_the_drop_root() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Group/2024/Album/Disc 1/01.mp3", b"one");
+        fixture.write("inbound/incoming/Group/2024/Album/cover.jpg", b"art");
+        let volume = fixture.root.join("library");
+        let consumed = consume_drop_directory(
+            &volume,
+            "incoming",
+            "incoming/Group/2024/Album/Disc 1",
+            "job-1",
+        )
+        .expect("consume");
+        assert_eq!(consumed.ancestor_failure, None);
+        assert_eq!(
+            consumed
+                .ancestors
+                .iter()
+                .map(|(path, _)| path.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "incoming/Group/2024/Album",
+                "incoming/Group/2024",
+                "incoming/Group"
+            ],
+        );
+        assert!(!fixture.root.join("inbound/incoming/Group").exists());
+        assert!(
+            fixture.root.join("inbound/incoming").is_dir(),
+            "the drop root is never consumed"
+        );
+    }
+
+    #[test]
     fn scan_skips_stable_handled_directories_without_consuming_the_budget() {
         let fixture = WatcherFixture::create();
         // The walk visits directories in reverse-alphabetical order. One scan
@@ -3442,7 +3886,11 @@ mod tests {
             .expect("consumed area")
             .map(|entry| entry.expect("entry").file_name())
             .collect();
-        match outcome {
+        assert!(
+            outcome.ancestors.is_empty(),
+            "a flat release has no release ancestors above the drop root"
+        );
+        match outcome.consumption {
             DropConsumption::Removed => assert!(left.is_empty(), "{left:?}"),
             DropConsumption::Deferred => {
                 assert_eq!(left.len(), 1);

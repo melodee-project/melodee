@@ -131,6 +131,59 @@ pub fn find_cover_files(root: &Path) -> Vec<PathBuf> {
     found.into_iter().map(|(_, _, path)| path).collect()
 }
 
+/// Scan the direct children of one release-root cover directory (ADR-0065).
+///
+/// Only direct children qualify: a conventional cover file deeper inside an
+/// ancestor directory belongs to a nested collection or a sibling release and
+/// must never be selected through a cover root. Symlinks and hidden entries
+/// are skipped, matching source discovery, and candidates are ordered by the
+/// same name preference as [`find_cover_files`].
+#[must_use]
+pub fn find_release_root_cover_files(root: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<(usize, String, PathBuf)> = Vec::new();
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut entries: Vec<_> = entries.collect::<Result<_, _>>().unwrap_or_default();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    for entry in entries {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() || !file_type.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let stem = path.file_stem().map_or_else(String::new, |value| {
+            value.to_string_lossy().to_ascii_lowercase()
+        });
+        let extension = path
+            .extension()
+            .and_then(|value| value.to_str())
+            .map_or_else(String::new, str::to_ascii_lowercase);
+        if !IMAGE_EXTENSIONS.contains(&extension.as_str()) {
+            continue;
+        }
+        let Some(rank) = NAME_PREFERENCE
+            .iter()
+            .position(|want| *want == stem.as_str())
+        else {
+            continue;
+        };
+        found.push((rank, name.into_owned(), path));
+        if found.len() >= MAX_CANDIDATES {
+            break;
+        }
+    }
+    found.sort_by(|left, right| left.0.cmp(&right.0).then(left.1.cmp(&right.1)));
+    found.into_iter().map(|(_, _, path)| path).collect()
+}
+
 fn collect_candidates(directory: &Path, depth: usize, found: &mut Vec<(usize, usize, PathBuf)>) {
     if depth > MAX_DEPTH || found.len() >= MAX_CANDIDATES {
         return;
@@ -343,8 +396,18 @@ fn extract_embedded(path: &Path) -> Option<DetectedCover> {
 /// `audio_files` are the Release's audio paths. File candidates win over
 /// embedded ones; among embedded candidates, the first file whose picture
 /// passes verification wins. Probes are bounded by [`MAX_EMBEDDED_PROBES`].
+///
+/// `cover_roots` are the release-root cover directories of a nested watcher
+/// candidate (ADR-0065), nearest first. After the Release's own tree, the
+/// conventional cover files among each root's direct children are verified in
+/// order; a root contributes nothing beyond its direct children, so a sibling
+/// release's nested artwork is unreachable.
 #[must_use]
-pub fn detect(root: &Path, audio_files: &[PathBuf]) -> Option<DetectedCover> {
+pub fn detect(
+    root: &Path,
+    cover_roots: &[PathBuf],
+    audio_files: &[PathBuf],
+) -> Option<DetectedCover> {
     for candidate in find_cover_files(root) {
         if let Some((bytes, media_type, width, height)) = verify_image_file(&candidate) {
             let relative = candidate
@@ -361,6 +424,26 @@ pub fn detect(root: &Path, audio_files: &[PathBuf]) -> Option<DetectedCover> {
                 width,
                 height,
             });
+        }
+    }
+    for cover_root in cover_roots {
+        for candidate in find_release_root_cover_files(cover_root) {
+            if let Some((bytes, media_type, width, height)) = verify_image_file(&candidate) {
+                let relative = candidate
+                    .strip_prefix(cover_root)
+                    .unwrap_or(candidate.as_path())
+                    .to_string_lossy()
+                    .into_owned();
+                return Some(DetectedCover {
+                    origin: CoverOrigin::File {
+                        relative_path: relative,
+                    },
+                    bytes,
+                    media_type,
+                    width,
+                    height,
+                });
+            }
         }
     }
     for audio in audio_files.iter().take(MAX_EMBEDDED_PROBES) {
@@ -424,14 +507,16 @@ const MAX_GALLERY_FILES: usize = 32;
 ///
 /// `artist.jpg` itself is the artist's primary artwork and is handled by
 /// [`attach_artist_artwork`]; other conventional artist photographs map to the
-/// artist and conventional extra fronts map to the release.
+/// artist and conventional extra fronts map to the release. Numbered band
+/// photographs (`band.jpg`, `band01.jpg`, `Band 02.jpg`, ADR-0066) are artist
+/// photographs too.
 #[must_use]
 pub fn legacy_gallery_owner(name: &str) -> Option<OwnerKind> {
     let lower = name.to_ascii_lowercase();
     if lower == "artist.jpg" {
         return None;
     }
-    if lower.contains("artist") || lower.ends_with("band.jpg") {
+    if lower.contains("artist") || lower.ends_with("band.jpg") || is_band_photo_name(&lower) {
         return Some(OwnerKind::Artist);
     }
     if lower.contains("front") {
@@ -440,10 +525,87 @@ pub fn legacy_gallery_owner(name: &str) -> Option<OwnerKind> {
     None
 }
 
-/// Attach a legacy multi-image gallery as `additional` artwork (ADR-0054).
+/// Conventional artist primary filenames, in preference order within one root
+/// (ADR-0066).
+const ARTIST_PRIMARY_NAMES: [&str; 2] = ["artist.jpg", "Artist.jpg"];
+
+/// Whether a filename matches the numbered band photograph stem convention
+/// (ADR-0066): the stem `band` optionally followed only by digits and the
+/// separators space, hyphen or underscore, with an extension present.
 ///
-/// Every conventional additional artist photograph and extra release image in
-/// the release tree is imported as `additional` artwork for the resolved
+/// `bandicoot.jpg` and `band live.jpg` are **not** band photographs; callers
+/// additionally restrict the extension to the supported image formats.
+#[must_use]
+fn is_band_photo_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let Some((stem, _extension)) = lower.rsplit_once('.') else {
+        return false;
+    };
+    let Some(rest) = stem.strip_prefix("band") else {
+        return false;
+    };
+    if rest.is_empty() {
+        return true;
+    }
+    rest.chars()
+        .all(|ch| ch.is_ascii_digit() || matches!(ch, ' ' | '-' | '_'))
+        && rest.chars().any(|ch| ch.is_ascii_digit())
+}
+
+/// Conventional artist-image candidates for one ingest, in preference order
+/// (ADR-0066): within each root, `artist.jpg`/`Artist.jpg` first and then band
+/// photographs sorted by name; the candidate's own tree is searched before
+/// each cover root, nearest root first. Only direct children of each root
+/// qualify, so a sibling release's photographs stay unreachable.
+#[must_use]
+fn artist_image_candidates(root: &Path, cover_roots: &[PathBuf]) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    for base in std::iter::once(root).chain(cover_roots.iter().map(PathBuf::as_path)) {
+        let Ok(entries) = std::fs::read_dir(base) else {
+            continue;
+        };
+        let mut found: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file())
+            .filter(|path| {
+                path.extension().is_some_and(|ext| {
+                    matches!(
+                        ext.to_string_lossy().to_lowercase().as_str(),
+                        "jpg" | "jpeg" | "png" | "webp"
+                    )
+                })
+            })
+            .filter(|path| {
+                let name = path
+                    .file_name()
+                    .map_or(String::new(), |name| name.to_string_lossy().into_owned());
+                ARTIST_PRIMARY_NAMES.contains(&name.as_str()) || is_band_photo_name(&name)
+            })
+            .collect();
+        found.sort_by(|left, right| {
+            let rank = |path: &Path| {
+                let name = path
+                    .file_name()
+                    .map_or(String::new(), |name| name.to_string_lossy().into_owned());
+                ARTIST_PRIMARY_NAMES
+                    .iter()
+                    .position(|preferred| *preferred == name)
+                    .unwrap_or(usize::MAX)
+            };
+            rank(left).cmp(&rank(right)).then_with(|| left.cmp(right))
+        });
+        candidates.extend(found);
+    }
+    candidates
+}
+
+/// Attach a legacy multi-image gallery as `additional` artwork (ADR-0054,
+/// ADR-0066).
+///
+/// Every conventional additional artist photograph (including numbered band
+/// photographs) and extra release image in the release tree and the cover
+/// roots' direct children is imported as `additional` artwork for the resolved
 /// release's main artist and release. Deduplicated by content digest, bounded
 /// by [`MAX_GALLERY_FILES`], and best-effort: failures skip the file and never
 /// change the ingest outcome.
@@ -453,6 +615,7 @@ pub async fn attach_legacy_artwork_gallery(
     volume_id: i64,
     release_public_id: Uuid,
     root: &Path,
+    cover_roots: &[PathBuf],
     now: Timestamp,
 ) -> usize {
     let Ok(artist) = sqlx::query_scalar(
@@ -468,10 +631,10 @@ pub async fn attach_legacy_artwork_gallery(
     let Some(artist) = artist else {
         return 0;
     };
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return 0;
-    };
-    let mut candidates: Vec<std::path::PathBuf> = entries
+    let mut candidates: Vec<std::path::PathBuf> = std::iter::once(root)
+        .chain(cover_roots.iter().map(PathBuf::as_path))
+        .filter_map(|base| std::fs::read_dir(base).ok())
+        .flatten()
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.is_file())
@@ -541,9 +704,11 @@ pub async fn attach_legacy_artwork_gallery(
 }
 
 /// Attach an automatic artist artwork to a resolved Release's main Artist when
-/// that Artist has no current artwork and the Release tree carries a
-/// conventional `artist.jpg`. Best-effort by design: failures are reported
-/// inside [`CoverOutcome`] and never hold up audio ingestion.
+/// that Artist has no current artwork and the Release tree or the cover roots'
+/// direct children carry a conventional `artist.jpg` or a numbered band
+/// photograph (ADR-0066). The first verifiable candidate in preference order
+/// wins. Best-effort by design: failures are reported inside [`CoverOutcome`]
+/// and never hold up audio ingestion.
 ///
 /// # Errors
 /// Never fails; every failure path yields a [`CoverOutcome`] variant.
@@ -553,6 +718,7 @@ pub async fn attach_artist_artwork(
     volume_id: i64,
     release_public_id: Uuid,
     root: &Path,
+    cover_roots: &[PathBuf],
     now: Timestamp,
 ) -> CoverOutcome {
     let Ok(artist) = sqlx::query_scalar(
@@ -579,16 +745,22 @@ pub async fn attach_artist_artwork(
             };
         }
     }
-    let candidate = ["artist.jpg", "Artist.jpg"]
-        .into_iter()
-        .map(|name| root.join(name))
-        .find(|path| path.is_file());
-    let Some(candidate) = candidate else {
-        return CoverOutcome::None;
-    };
-    let Some((bytes, media_type, _width, _height)) = verify_image_file(&candidate) else {
-        return CoverOutcome::Failed {
-            reason: "cover.invalid",
+    let mut chosen: Option<(PathBuf, Vec<u8>, &'static str)> = None;
+    let mut saw_candidate = false;
+    for candidate in artist_image_candidates(root, cover_roots) {
+        saw_candidate = true;
+        if let Some((bytes, media_type, _width, _height)) = verify_image_file(&candidate) {
+            chosen = Some((candidate, bytes, media_type));
+            break;
+        }
+    }
+    let Some((candidate, bytes, media_type)) = chosen else {
+        return if saw_candidate {
+            CoverOutcome::Failed {
+                reason: "cover.invalid",
+            }
+        } else {
+            CoverOutcome::None
         };
     };
     let media_type = media_type.to_string();
@@ -606,8 +778,9 @@ pub async fn attach_artist_artwork(
                 };
             }
         };
-    let relative = candidate
-        .strip_prefix(root)
+    let relative = std::iter::once(root)
+        .chain(cover_roots.iter().map(PathBuf::as_path))
+        .find_map(|base| candidate.strip_prefix(base).ok())
         .unwrap_or(candidate.as_path())
         .to_string_lossy()
         .into_owned();
@@ -647,12 +820,14 @@ pub async fn attach_artist_artwork(
 /// # Errors
 /// Never fails; storage/database/processing failures are reported inside
 /// [`CoverOutcome`] so the caller can audit them.
+#[allow(clippy::too_many_arguments)] // explicit cover attachment inputs
 pub async fn attach_release_cover(
     pool: &PgPool,
     volume: &Volume,
     volume_id: i64,
     release_public_id: Uuid,
     root: &Path,
+    cover_roots: &[PathBuf],
     audio_files: &[PathBuf],
     now: Timestamp,
 ) -> CoverOutcome {
@@ -666,16 +841,18 @@ pub async fn attach_release_cover(
         }
     }
     let root = root.to_path_buf();
+    let cover_roots = cover_roots.to_vec();
     let audio = audio_files.to_vec();
-    let detected = match tokio::task::spawn_blocking(move || detect(&root, &audio)).await {
-        Ok(Some(cover)) => cover,
-        Ok(None) => return CoverOutcome::None,
-        Err(_) => {
-            return CoverOutcome::Failed {
-                reason: "cover.scan",
-            };
-        }
-    };
+    let detected =
+        match tokio::task::spawn_blocking(move || detect(&root, &cover_roots, &audio)).await {
+            Ok(Some(cover)) => cover,
+            Ok(None) => return CoverOutcome::None,
+            Err(_) => {
+                return CoverOutcome::Failed {
+                    reason: "cover.scan",
+                };
+            }
+        };
     let prepared = match tokio::task::spawn_blocking(move || {
         artwork::prepare(&detected.bytes, detected.media_type).map(|prepared| (prepared, detected))
     })
@@ -749,6 +926,55 @@ mod tests {
             Some(OwnerKind::Release)
         );
         assert_eq!(legacy_gallery_owner("notes.txt"), None);
+        // Numbered band photographs are artist photographs too (ADR-0066).
+        assert_eq!(legacy_gallery_owner("Band 01.jpg"), Some(OwnerKind::Artist));
+        assert_eq!(legacy_gallery_owner("band02.jpeg"), Some(OwnerKind::Artist));
+        assert_eq!(legacy_gallery_owner("bandicoot.jpg"), None);
+        assert_eq!(legacy_gallery_owner("band live.jpg"), None);
+    }
+
+    #[test]
+    fn numbered_band_photo_stems_are_recognized() {
+        assert!(is_band_photo_name("band.jpg"));
+        assert!(is_band_photo_name("Band 01.jpg"));
+        assert!(is_band_photo_name("band02.jpeg"));
+        assert!(is_band_photo_name("band-03.png"));
+        assert!(is_band_photo_name("BAND_04.webp"));
+        assert!(!is_band_photo_name("bandicoot.jpg"));
+        assert!(!is_band_photo_name("band live.jpg"));
+        assert!(!is_band_photo_name("band 01 front.jpg"));
+        assert!(!is_band_photo_name("myband.jpg"));
+        assert!(!is_band_photo_name("band"));
+        assert!(!is_band_photo_name("cover.jpg"));
+    }
+
+    #[test]
+    fn artist_image_candidates_prefer_artist_jpg_then_band_photos_then_cover_roots() {
+        let root = scratch_tree("artist-candidates");
+        let cover_root = scratch_tree("artist-candidates-cover");
+        std::fs::create_dir_all(cover_root.join("Nested")).unwrap();
+        // The listing and pattern layer needs only file presence.
+        for name in ["Band 02.jpg", "artist.jpg", "Band 01.jpg", "notes.txt"] {
+            std::fs::write(root.join(name), b"x").unwrap();
+        }
+        std::fs::write(cover_root.join("Band 09.jpg"), b"x").unwrap();
+        // A photograph nested inside a cover root's subdirectory is a sibling
+        // or nested-collection image and stays unreachable (ADR-0066-C03).
+        std::fs::write(cover_root.join("Nested/Band 99.jpg"), b"x").unwrap();
+        let candidates = artist_image_candidates(&root, std::slice::from_ref(&cover_root));
+        let names: Vec<String> = candidates
+            .iter()
+            .map(|path| {
+                path.file_name()
+                    .map_or(String::new(), |name| name.to_string_lossy().into_owned())
+            })
+            .collect();
+        assert_eq!(
+            names,
+            vec!["artist.jpg", "Band 01.jpg", "Band 02.jpg", "Band 09.jpg"]
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&cover_root);
     }
 
     fn scratch_tree(label: &str) -> PathBuf {
@@ -816,6 +1042,61 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    #[test]
+    fn cover_roots_contribute_direct_children_after_the_release_tree() {
+        // A nested candidate's own tree holds no cover; the release root
+        // (a cover root) does (ADR-0065).
+        let root = scratch_tree("cover-root");
+        let release_root = scratch_tree("cover-root-release");
+        synthetic_image(&release_root.join("cover.jpg"), 500, 500, false);
+        let detected =
+            detect(&root, std::slice::from_ref(&release_root), &[]).expect("cover root cover");
+        assert_eq!(
+            detected.origin,
+            CoverOrigin::File {
+                relative_path: "cover.jpg".to_owned()
+            }
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&release_root);
+    }
+
+    #[test]
+    fn cover_roots_only_reach_direct_children() {
+        // A conventional cover nested inside a cover root's subdirectory
+        // belongs to a nested collection or sibling release and must never be
+        // selected through the cover root.
+        let root = scratch_tree("cover-root-nested");
+        let release_root = scratch_tree("cover-root-nested-release");
+        std::fs::create_dir_all(release_root.join("SingleA")).unwrap();
+        synthetic_image(&release_root.join("SingleA/cover.jpg"), 500, 500, false);
+        assert_eq!(
+            find_release_root_cover_files(&release_root),
+            Vec::<PathBuf>::new()
+        );
+        assert!(detect(&root, std::slice::from_ref(&release_root), &[]).is_none());
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&release_root);
+    }
+
+    #[test]
+    fn the_release_tree_cover_outranks_a_cover_root_cover() {
+        let root = scratch_tree("cover-precedence");
+        let release_root = scratch_tree("cover-precedence-release");
+        synthetic_image(&root.join("front.jpg"), 400, 400, false);
+        synthetic_image(&release_root.join("cover.jpg"), 600, 600, false);
+        let detected = detect(&root, std::slice::from_ref(&release_root), &[]).expect("cover");
+        assert_eq!(
+            detected.origin,
+            CoverOrigin::File {
+                relative_path: "front.jpg".to_owned()
+            },
+            "the candidate's own tree wins over the release root"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&release_root);
+    }
+
     #[cfg(unix)]
     #[test]
     fn symlinked_cover_files_are_ignored() {
@@ -840,7 +1121,7 @@ mod tests {
         let verified = verify_image_file(&big).expect("300px cover verifies");
         assert_eq!(verified.2, 300);
         assert_eq!(verified.3, 300);
-        let detected = detect(&root, &[]).expect("the 300px cover is detected");
+        let detected = detect(&root, &[], &[]).expect("the 300px cover is detected");
         assert_eq!(
             detected.origin,
             CoverOrigin::File {
@@ -869,7 +1150,7 @@ mod tests {
             .expect("ffmpeg available");
         assert!(status.success());
         assert!(!has_embedded_picture(&audio));
-        let detected = detect(&root, std::slice::from_ref(&audio));
+        let detected = detect(&root, &[], std::slice::from_ref(&audio));
         assert!(detected.is_none(), "an audio-only file yields no cover");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -902,7 +1183,7 @@ mod tests {
         // A non-conventional name keeps the file lane empty, so the embedded
         // lane must win.
         std::fs::remove_file(&cover).unwrap();
-        let detected = detect(&root, &[audio]).expect("embedded cover detected");
+        let detected = detect(&root, &[], &[audio]).expect("embedded cover detected");
         assert!(matches!(detected.origin, CoverOrigin::Embedded { .. }));
         assert!(detected.width >= MIN_COVER_PIXELS);
         assert!(detected.height >= MIN_COVER_PIXELS);
@@ -934,7 +1215,7 @@ mod tests {
             .expect("ffmpeg available");
         assert!(status.success());
         std::fs::remove_file(&cover).unwrap();
-        let detected = detect(&root, &[audio]);
+        let detected = detect(&root, &[], &[audio]);
         assert!(
             detected.is_none(),
             "a 120px embedded image must never become a canonical cover"

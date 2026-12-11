@@ -4318,6 +4318,467 @@ async fn watcher_consumes_a_fully_ingested_drop_directory() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)] // watcher scan, two disc ingests, consume in one durable scenario
+async fn watcher_consumes_a_multidisc_release_and_cleans_up_the_release_directory() {
+    use melodee_api::job_handlers::{AutoIngestHandler, IngestHandler};
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::auto_ingest;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "watcher-multidisc").await;
+    // The volume mount is <root>/library; the watcher's drop tree is the
+    // sibling <root>/inbound (ADR-0047).
+    let mount = space.root.join("library").to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    let at = Timestamp::from_millis(1_700_000_000_000);
+    auto_ingest::ensure_volume_watchers(&db.pool, at)
+        .await
+        .expect("seed watcher");
+    // The production multi-disc layout ADR-0064 fixes: the disc directories
+    // hold the audio, the release root holds artwork residue.
+    let album = space
+        .root
+        .join("inbound/incoming/Inbound Artist - Inbound Album");
+    Space::tagged_mp3(
+        &album.join("Disc 1"),
+        "01 - Inbound Song.mp3",
+        440,
+        &[
+            ("title", "Inbound Song"),
+            ("artist", "Inbound Artist"),
+            ("album", "Inbound Album"),
+            ("album_artist", "Inbound Artist"),
+            ("track", "1/2"),
+            ("date", "2024"),
+        ],
+    );
+    Space::tagged_mp3(
+        &album.join("Disc 2"),
+        "02 - Inbound Song Two.mp3",
+        520,
+        &[
+            ("title", "Inbound Song Two"),
+            ("artist", "Inbound Artist"),
+            ("album", "Inbound Album"),
+            ("album_artist", "Inbound Artist"),
+            ("track", "2/2"),
+            ("date", "2024"),
+        ],
+    );
+    // The production layout ADR-0065 fixes: a real cover image beside the
+    // disc directories at the release root.
+    let cover_status = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=500x500:d=1",
+            "-frames:v",
+            "1",
+            album.join("cover.jpg").to_string_lossy().as_ref(),
+        ])
+        .status()
+        .expect("ffmpeg available for the ingest suite");
+    assert!(cover_status.success(), "cover fixture generation failed");
+
+    let scan_payload = serde_json::json!({
+        "action": "autoIngest",
+        "volume": space.volume.public_id().to_hyphenated(),
+    })
+    .to_string();
+    let enqueue_scan = |payload: String, at: Timestamp| {
+        let pool = db.pool.clone();
+        async move {
+            let job = JobId::generate();
+            melodee_api::store::jobs::enqueue_with_argument(
+                &pool,
+                job,
+                JobKind::AutoIngest,
+                0,
+                &[],
+                at,
+                &payload,
+            )
+            .await
+            .expect("enqueue scan");
+            let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+                .bind(job.public_id().as_uuid())
+                .fetch_one(&pool)
+                .await
+                .expect("scan job id");
+            let schedule_id: i64 =
+                sqlx::query_scalar("SELECT id FROM job_schedule WHERE kind = 'auto_ingest'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("watcher schedule");
+            sqlx::query(
+                "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+                 VALUES ($1, now(), $2)",
+            )
+            .bind(schedule_id)
+            .bind(internal)
+            .execute(&pool)
+            .await
+            .expect("occurrence");
+            jobs_runtime::run_once_kind(
+                &pool,
+                "watcher-worker",
+                &AutoIngestHandler::new(),
+                at,
+                60_000,
+                JobKind::AutoIngest,
+            )
+            .await
+            .expect("scan run")
+            .expect("scan claimed")
+        }
+    };
+    // First sighting defers (ADR-0051); the second stable scan enqueues one
+    // ingest job per disc directory.
+    let first_scan = enqueue_scan(scan_payload.clone(), at).await;
+    assert_eq!(first_scan.state, "succeeded", "{first_scan:?}");
+    let stable_scan = enqueue_scan(
+        scan_payload.clone(),
+        Timestamp::from_millis(1_700_000_060_000),
+    )
+    .await;
+    assert_eq!(stable_scan.state, "succeeded", "{stable_scan:?}");
+    let enqueued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'ingest' AND state = 'queued'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("queued ingest");
+    assert_eq!(enqueued, 2, "each disc directory enqueues one ingest job");
+
+    // Both disc ingests commit their Tracks.
+    for _ in 0..2 {
+        let ingest = jobs_runtime::run_once_kind(
+            &db.pool,
+            "ingest-worker",
+            &IngestHandler::new(),
+            Timestamp::from_millis(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .expect("clock")
+                    .as_millis()
+                    .try_into()
+                    .unwrap_or(u64::MAX),
+            ),
+            120_000,
+            JobKind::Ingest,
+        )
+        .await
+        .expect("ingest run")
+        .expect("ingest claimed");
+        assert_eq!(ingest.state, "succeeded", "{ingest:?}");
+    }
+
+    // The next scan consumes both disc directories and, with them, the
+    // media-free release root that only the artwork residue occupied
+    // (ADR-0064).
+    let second_scan = enqueue_scan(scan_payload, Timestamp::from_millis(1_700_000_120_000)).await;
+    assert_eq!(second_scan.state, "succeeded", "{second_scan:?}");
+    assert!(
+        !album.exists(),
+        "the fully ingested release leaves the incoming drop, artwork included"
+    );
+    let consumed_dir = space.root.join("inbound/incoming/.consumed");
+    let left: Vec<String> = std::fs::read_dir(&consumed_dir)
+        .expect("consumed area")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert!(left.is_empty(), "consumed trees are purged: {left:?}");
+    let states: i64 = sqlx::query_scalar("SELECT count(*) FROM auto_ingest_album_state")
+        .fetch_one(&db.pool)
+        .await
+        .expect("scan states");
+    assert_eq!(states, 0, "consumed state is forgotten for a later re-drop");
+    let retained: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM track JOIN release_membership m ON m.track_id = track.id \
+         JOIN release r ON r.id = m.release_id WHERE r.title = 'Inbound Album'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("tracks");
+    assert_eq!(
+        retained, 2,
+        "consuming the drop keeps both published Tracks"
+    );
+
+    // The release-root cover was picked up during ingestion (ADR-0065): the
+    // first disc job attached it, the second observed it already present.
+    let releases: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release WHERE title = 'Inbound Album'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("releases");
+    assert_eq!(releases, 1, "both discs fold onto one canonical release");
+    let attached: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artwork a \
+         JOIN release r ON r.public_id = a.owner_public_id \
+         WHERE a.owner_kind = 'release' AND a.source_kind = 'auto_ingest' \
+           AND r.title = 'Inbound Album' AND a.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("artwork");
+    assert_eq!(
+        attached, 1,
+        "the release-root cover becomes the release artwork"
+    );
+    let cover_audits: Vec<String> = sqlx::query_scalar(
+        "SELECT detail FROM operations_audit WHERE action = 'ingest.cover' ORDER BY id",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("cover audits");
+    assert_eq!(
+        cover_audits.len(),
+        2,
+        "each disc job audited its cover outcome: {cover_audits:?}"
+    );
+    assert!(
+        cover_audits
+            .iter()
+            .any(|detail| detail.contains("attached") && detail.contains("origin=file:cover.jpg")),
+        "the cover attached from the release root: {cover_audits:?}"
+    );
+    assert!(
+        cover_audits
+            .iter()
+            .any(|detail| detail.contains("already has current artwork")),
+        "the second disc job observed the existing artwork: {cover_audits:?}"
+    );
+
+    db.cleanup().await;
+}
+
+/// ADR-0066: the production `Monstrosity (USA)` layout — numbered band
+/// photographs at the discography root, album subdirectories as the ingest
+/// candidates — gives the Artist a primary image and a gallery during
+/// automatic ingestion.
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // watcher scan, ingest, and artist-artwork assertions in one durable scenario
+async fn watcher_attaches_numbered_band_photos_as_artist_artwork() {
+    use melodee_api::job_handlers::{AutoIngestHandler, IngestHandler};
+    use melodee_api::jobs_runtime;
+    use melodee_api::store::auto_ingest;
+    use melodee_domain::jobs::{JobId, JobKind};
+
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "watcher-band-photos").await;
+    // The volume mount is <root>/library; the watcher's drop tree is the
+    // sibling <root>/inbound (ADR-0047).
+    let mount = space.root.join("library").to_string_lossy().to_string();
+    sqlx::query("UPDATE storage_volume SET mount_path = $1 WHERE id = $2")
+        .bind(&mount)
+        .bind(space.volume_id)
+        .execute(&db.pool)
+        .await
+        .expect("mount path");
+    let at = Timestamp::from_millis(1_700_000_000_000);
+    auto_ingest::ensure_volume_watchers(&db.pool, at)
+        .await
+        .expect("seed watcher");
+    // The production discography layout: the band photographs sit at the
+    // discography root while the album directory (and its disc subdirectory)
+    // are the watcher candidates.
+    let discography = space
+        .root
+        .join("inbound/incoming/Inbound Band - Discography");
+    let album = discography.join("2024 - Inbound Album");
+    Space::tagged_mp3(
+        &album.join("Disc 1"),
+        "01 - Inbound Song.mp3",
+        440,
+        &[
+            ("title", "Inbound Song"),
+            ("artist", "Inbound Band"),
+            ("album", "Inbound Album"),
+            ("album_artist", "Inbound Band"),
+            ("track", "1/1"),
+            ("date", "2024"),
+        ],
+    );
+    for (name, color) in [("Band 01.jpg", "blue"), ("Band 02.jpg", "green")] {
+        let status = std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "lavfi",
+                "-i",
+                &format!("color=c={color}:s=500x500:d=1"),
+                "-frames:v",
+                "1",
+                discography.join(name).to_string_lossy().as_ref(),
+            ])
+            .status()
+            .expect("ffmpeg available for the ingest suite");
+        assert!(status.success(), "band photo fixture generation failed");
+    }
+
+    let scan_payload = serde_json::json!({
+        "action": "autoIngest",
+        "volume": space.volume.public_id().to_hyphenated(),
+    })
+    .to_string();
+    let enqueue_scan = |payload: String, at: Timestamp| {
+        let pool = db.pool.clone();
+        async move {
+            let job = JobId::generate();
+            melodee_api::store::jobs::enqueue_with_argument(
+                &pool,
+                job,
+                JobKind::AutoIngest,
+                0,
+                &[],
+                at,
+                &payload,
+            )
+            .await
+            .expect("enqueue scan");
+            let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+                .bind(job.public_id().as_uuid())
+                .fetch_one(&pool)
+                .await
+                .expect("scan job id");
+            let schedule_id: i64 =
+                sqlx::query_scalar("SELECT id FROM job_schedule WHERE kind = 'auto_ingest'")
+                    .fetch_one(&pool)
+                    .await
+                    .expect("watcher schedule");
+            sqlx::query(
+                "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+                 VALUES ($1, now(), $2)",
+            )
+            .bind(schedule_id)
+            .bind(internal)
+            .execute(&pool)
+            .await
+            .expect("occurrence");
+            jobs_runtime::run_once_kind(
+                &pool,
+                "watcher-worker",
+                &AutoIngestHandler::new(),
+                at,
+                60_000,
+                JobKind::AutoIngest,
+            )
+            .await
+            .expect("scan run")
+            .expect("scan claimed")
+        }
+    };
+    // First sighting defers (ADR-0051); the second stable scan enqueues the
+    // one album candidate.
+    let first_scan = enqueue_scan(scan_payload.clone(), at).await;
+    assert_eq!(first_scan.state, "succeeded", "{first_scan:?}");
+    let stable_scan = enqueue_scan(
+        scan_payload.clone(),
+        Timestamp::from_millis(1_700_000_060_000),
+    )
+    .await;
+    assert_eq!(stable_scan.state, "succeeded", "{stable_scan:?}");
+    let enqueued: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'ingest' AND state = 'queued'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("queued ingest");
+    assert_eq!(
+        enqueued, 1,
+        "the album disc directory enqueues one ingest job"
+    );
+
+    let ingest = jobs_runtime::run_once_kind(
+        &db.pool,
+        "ingest-worker",
+        &IngestHandler::new(),
+        Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_millis()
+                .try_into()
+                .unwrap_or(u64::MAX),
+        ),
+        120_000,
+        JobKind::Ingest,
+    )
+    .await
+    .expect("ingest run")
+    .expect("ingest claimed");
+    assert_eq!(ingest.state, "succeeded", "{ingest:?}");
+
+    // The band photographs became the Artist's imagery (ADR-0066): the first
+    // verifiable photograph is the primary, both are gallery additions.
+    let primary: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artwork a \
+         JOIN artist ar ON ar.public_id = a.owner_public_id \
+         WHERE a.owner_kind = 'artist' AND a.role = 'primary' \
+           AND a.source_kind = 'auto_ingest' AND a.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("primary artist artwork");
+    assert_eq!(
+        primary, 1,
+        "the first band photograph is the Artist primary"
+    );
+    let additional: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM artwork a \
+         JOIN artist ar ON ar.public_id = a.owner_public_id \
+         WHERE a.owner_kind = 'artist' AND a.role = 'additional' \
+           AND a.source_kind = 'auto_ingest' AND a.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("additional artist artwork");
+    assert_eq!(
+        additional, 2,
+        "both band photographs join the Artist gallery"
+    );
+    let audits: Vec<String> = sqlx::query_scalar(
+        "SELECT action || ': ' || detail FROM operations_audit \
+         WHERE action IN ('ingest.artist_artwork', 'ingest.artist_gallery') ORDER BY id",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("artist artwork audits");
+    assert!(
+        audits
+            .iter()
+            .any(|detail| detail.contains("ingest.artist_artwork")
+                && detail.contains("attached")
+                && detail.contains("origin=file:Band 01.jpg")),
+        "the first band photograph attached as primary from the discography root: {audits:?}"
+    );
+    assert!(
+        audits.iter().any(|detail| detail.contains("ingest.artist_gallery")
+            && detail.contains("attached=2")),
+        "the gallery attached both band photographs: {audits:?}"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)] // one end-to-end same-quality conflict scenario
 async fn lossless_vs_normalized_lossless_variant_ties_and_keeps_the_incumbent() {
     let db = TestDb::create().await;

@@ -118,6 +118,15 @@
       "authorization": "Owner instruction in the 2026-12-09 project conversation: 'proposals are accepted. proceed.'",
       "date": "2026-12-09",
       "reason": "Owner acceptance of ADR-0062 on 2026-12-09 amends the canonical-key vocabulary, the creation-time fold guard and creation-time title normalization. The only change to ADR-0058 is the required reciprocal amended_by link; decision prose is unchanged."
+    },
+    {
+      "adr": "ADR-0065",
+      "baseline_sha256": "d059be02c8658fe84ae2f44e958f02139f1ad2d96b1702196978dc8c55d6a83f",
+      "current_sha256": "de1fb5b83bd02c44f2e7d2020544f529c77ace4796269cfbfb72a531b13850c2",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-11 session: \"first lets ensure that 'BandXX.jpg' also gets picked up as artist images as seen /mnt/fileserver_incoming/complete/Monstrosity (USA)\".",
+      "date": "2026-12-11",
+      "reason": "Owner-directed extension of automatic artwork detection to artist images: ADR-0066 wires artist-artwork and legacy-gallery attachment into watcher-created ingest jobs, adds numbered band photograph naming with primary promotion, and searches cover roots' direct children, replacing ADR-0065-C05's artist-artwork source-root scope clause. All other ADR-0065 provisions are unaffected."
     }
   ]
 }

@@ -1,5 +1,90 @@
 # Status
 
+## Automatic cover detection for nested release directories (2026-12-11)
+
+- Multi-disc releases no longer ingest without artwork: watcher-created
+  ingest jobs now carry the candidate's ancestor directories within the drop
+  (`coverRoots`, nearest first, drop root excluded), and automatic cover
+  detection considers the conventional cover files among each cover root's
+  **direct children** after the candidate's own tree (ADR
+  [ADR-0065](ADR/0065-automatic-cover-detection-release-root.md)). The
+  production observation behind the fix: every `Disc 01`/`Disc 02` job of the
+  2026-12-11 multi-disc drops audited `ingest.cover … no verified cover
+  found` while flat releases in the same drop attached `file:cover.jpg`.
+- Direct-children-only selection is deliberate: a full-subtree scan of a
+  shared ancestor could attach a sibling release's cover. Every cover-root
+  candidate keeps the existing verification (symlink refusal, byte bound,
+  decode, 300px floor) and attachment rules (only when the Release has no
+  current artwork; best-effort; `ingest.cover` audit). Manual ingestion and
+  flat candidates are unchanged.
+- Covered by `cover.rs` unit tests (direct-child selection, sibling nesting
+  refusal, source-tree precedence), a watcher cover-roots unit test, and the
+  disposable-DB `watcher_consumes_a_multidisc_release_and_cleans_up_the_release_directory`
+  scenario asserting the attached `auto_ingest` artwork and both cover audits.
+- Releases already ingested without artwork are not retrofitted; the owner
+  artwork upload path (or a re-ingest) remains the recovery.
+
+## Artist artwork from numbered band photographs during auto-ingest (2026-12-11)
+
+- Auto-ingest now attaches artist artwork and legacy gallery imagery (ADR
+  [ADR-0066](ADR/0066-automatic-ingest-attaches-numbered-band-photographs-as-artist-artwork.md),
+  activating the ADR-0054 role model): watcher-created ingest jobs attach the
+  resolved release's main-artist artwork from a conventional `artist.jpg` or a
+  numbered band photograph (`band.jpg`, `band01.jpg`, `Band 02.jpg`) in the
+  candidate's own tree or the cover roots' direct children (ADR-0065 roots,
+  nearest first). The first verifiable candidate becomes the Artist's
+  `primary` artwork when the Artist has none — so it renders instead of the
+  placeholder — and recognized conventional photographs are additionally
+  imported as `additional` gallery imagery, bounded and deduplicated.
+- Production observation behind the fix: the `Monstrosity (USA)` drop carries
+  `Band 01.jpg`/`Band 02.jpg` at the discography root beside the album
+  directories, while the artwork table held 14,313 Artist rows — every one
+  `upload`, none `auto_ingest`: the artist-artwork and gallery attachment path
+  was dormant (reachable only through an uncalled combined entry point) and
+  numbered band photographs matched no known convention.
+- Migration `0098_artwork_current_owner_primary_index.sql` narrows migration
+  0020's role-agnostic `artwork_current_owner_idx` to `role = 'primary'`:
+  single current primary per owner stays enforced while additional gallery
+  imagery can accumulate (the stale index made every additional import fail
+  once the owner held a current row).
+- Outcomes are audited (`ingest.artist_artwork`, `ingest.artist_gallery`);
+  attachment stays best-effort and never fails ingestion. Manual ingestion is
+  unchanged. Covered by `cover.rs` unit tests (band-photo naming, candidate
+  preference, direct-children boundary) and the disposable-DB
+  `watcher_attaches_numbered_band_photos_as_artist_artwork` scenario (primary
+  from the discography root, two gallery additions, both audits).
+- ADR-0066 amends ADR-0065 (its C05 artist-scope clause); the amendment and
+  its owner authorization are recorded in the ADR governance evidence.
+  Artists ingested before this change are not retrofitted; the owner upload
+  path remains the recovery.
+
+## Automatic ingestion cleans up fully ingested release directories (2026-12-11)
+
+- The watcher no longer leaves artwork-only residue in the drop: after a
+  watched directory is fully ingested and consumed, ancestor release
+  directories whose remaining subtree holds no audio or video are consumed
+  with it through the same guarded rename-into-`.consumed`-then-delete
+  mechanism, and the emptied chain is pruned up to the drop root (ADR
+  [ADR-0064](ADR/0064-auto-ingest-cleans-up-ingested-release-directories.md)).
+  This fixes the production multi-disc layout (`<release>/Disc 01`,
+  `<release>/Disc 02`, `cover.jpg` at the release root), where each disc was
+  ingested and consumed but the release root survived forever with its
+  artwork and downloader metadata.
+- Cleanup is bounded and fail-closed: it never blanket-deletes the drop (other
+  inbound utilities keep their files), stops at the first ancestor that still
+  holds audio or video, never follows symlinks, never consumes the drop root,
+  and treats unreadable or over-bound subtrees as media-bearing. Video residue
+  therefore keeps its directory, preserving the ADR-0050 video policy.
+- The `ingest.auto.scan` audit entry and info log gain `ancestorsRemoved`,
+  `ancestorsDeferred`, `pruneFailed` and `pruneReason`; a stopped cleanup logs
+  at `warn`. `docs/operations.md` documents the fields.
+- Covered by `api/src/job_handlers.rs` unit tests (media-free ancestor cleanup,
+  video-residue stop, deep-chain prune, drop-root safety) and the disposable-DB
+  end-to-end `watcher_consumes_a_multidisc_release_and_cleans_up_the_release_directory`.
+- Residue directories created by the previous behaviour are not reached by the
+  new code (nothing consumes them); the three observed in the production drop
+  on 2026-12-11 need a one-time operator cleanup.
+
 ## 1.4.0 candidate — administrative deletion, account avatars, inbound video policy (2026-12-06)
 
 - Contract `1.4.0` adds administrative Artist/Release/Track deletion with explicit

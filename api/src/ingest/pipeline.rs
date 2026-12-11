@@ -318,7 +318,10 @@ pub async fn ingest_release_with_artwork(
 ) -> Result<(ReleaseReport, Option<super::cover::CoverOutcome>), IngestError> {
     let report =
         ingest_release(pool, volume, volume_id, owner_epoch, input, workspace, now).await?;
-    let cover = attach_cover_for_report(pool, volume, volume_id, input, &report, now).await;
+    // The combined entry point has no watcher context, so no release-root
+    // cover roots are supplied (ADR-0065); the ingest handler passes them for
+    // watcher-created jobs.
+    let cover = attach_cover_for_report(pool, volume, volume_id, input, &report, &[], now).await;
     if let Some(release) = report.release.as_ref() {
         let _ = super::cover::attach_artist_artwork(
             pool,
@@ -326,6 +329,7 @@ pub async fn ingest_release_with_artwork(
             volume_id,
             release.public_id.as_uuid(),
             &input.source_root,
+            &[],
             now,
         )
         .await;
@@ -335,6 +339,7 @@ pub async fn ingest_release_with_artwork(
             volume_id,
             release.public_id.as_uuid(),
             &input.source_root,
+            &[],
             now,
         )
         .await;
@@ -347,12 +352,17 @@ pub async fn ingest_release_with_artwork(
 /// Returns `None` when the run resolved no canonical Release. Every failure is
 /// reported through the returned [`super::cover::CoverOutcome`], never through
 /// an error, so audio ingestion is never held hostage by cover handling.
+///
+/// `cover_roots` are the release-root cover directories of a nested watcher
+/// candidate (ADR-0065); they are searched after the Release's own source tree
+/// and only contribute their direct children.
 pub async fn attach_cover_for_report(
     pool: &PgPool,
     volume: &Volume,
     volume_id: i64,
     input: &ReleaseInput,
     report: &ReleaseReport,
+    cover_roots: &[std::path::PathBuf],
     now: Timestamp,
 ) -> Option<super::cover::CoverOutcome> {
     let release = report.release.as_ref()?;
@@ -368,6 +378,7 @@ pub async fn attach_cover_for_report(
             volume_id,
             release.public_id.as_uuid(),
             &input.source_root,
+            cover_roots,
             &audio,
             now,
         )

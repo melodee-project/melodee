@@ -1,19 +1,20 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.6.0`**, URL major
-`1`. Minor 1.6.0 implements ADR-0063 Artist Relationships and bounded 1-hop
-relationship-aware Artist discovery with 5 additive `/api/v1` endpoints; the policy is in
+The authoritative native contract is **OpenAPI 3.1, contract `1.7.0`**, URL major
+`1`. Minor 1.7.0 captures legacy drop artwork during automatic ingestion, cleans up
+fully ingested release directories and runs fair bounded auto-ingest scans; there is
+no wire-contract surface change over 1.6.0. The policy is in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e |
-| Artifact bytes | 751,488 |
+| SHA-256 | 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c |
+| Artifact bytes | 741,898 |
 | Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.6.0` |
-| ETag | `"openapi-1.6.0"` |
+| Version header | `X-Melodee-API-Version: 1.7.0` |
+| ETag | `"openapi-1.7.0"` |
 | URL major | `/api/v1` |
 | Paths / operations | 222 / 275 (114 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |

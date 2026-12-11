@@ -478,6 +478,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "artist_relationships",
         sql: include_str!("../../migrations/0097_artist_relationships.sql"),
     },
+    Migration {
+        version: 98,
+        description: "artwork_current_owner_primary_index",
+        sql: include_str!("../../migrations/0098_artwork_current_owner_primary_index.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.
