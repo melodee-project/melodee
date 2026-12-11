@@ -8,6 +8,21 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+### Fixed
+
+- Auto-ingest cleans up fully ingested release directories: after a watched
+  directory is consumed, the watcher also consumes ancestor release directories
+  whose remaining subtree holds no audio or video, through the same guarded
+  rename-into-`.consumed`-then-delete mechanism, so multi-disc releases
+  (`<release>/Disc 01`, `<release>/Disc 02`, artwork at the release root) no
+  longer leave artwork-only residue in the drop (ADR-0064). Cleanup is bounded
+  and fail-closed: it stops at the first ancestor that still holds media (so
+  pending discs and video-only material keep their directories), never follows
+  symlinks, never consumes the drop root, and never blanket-deletes the drop
+  tree shared with other inbound utilities. The `ingest.auto.scan` audit entry
+  and scan log gain `ancestorsRemoved`, `ancestorsDeferred`, `pruneFailed` and
+  `pruneReason`.
+
 ## 1.6.0 — Artist Relationships and deterministic relationship-aware discovery (2026-12-10)
 
 ### Fixed

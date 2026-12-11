@@ -87,7 +87,7 @@ its server-side warning or error without logging headers or bodies.
 | `job`, `kind`, `attempt`, `state`, `reason`, `terminal_failure`, `elapsed_ms` | `job finished` | Diagnose retries (`retry_scheduled`), terminal failures (`failed`), cancellation and run time. Failures log at `error`, retries/cancel at `warn`. |
 | `source`, `tracks`, `reviews`, `terminal` | `release ingested` | Confirm what an ingest job actually published or reviewed. |
 | `source`, `reason`, `missing` | `ingest source rejected` / `ingest source incomplete` / `ingest failed` | See why a dropped release did not publish, including the missing required fields. |
-| `candidates`, `enqueued`, `skipped`, `removed`, `deferred`, `consumeFailed`, `consumeReason`, `purged`, `deleteVideos`, `videoFilesDeleted`, `videoOnlySkipped`, `videoDeleteFailed`, `videoDeleteReason` | `auto-ingest scan` | See what a watcher scan found, queued, consumed and did to video files. Idle scans do not log; failures log at `warn`. |
+| `candidates`, `enqueued`, `skipped`, `removed`, `deferred`, `consumeFailed`, `consumeReason`, `purged`, `ancestorsRemoved`, `ancestorsDeferred`, `pruneFailed`, `pruneReason`, `deleteVideos`, `videoFilesDeleted`, `videoOnlySkipped`, `videoDeleteFailed`, `videoDeleteReason` | `auto-ingest scan` | See what a watcher scan found, queued, consumed, cleaned up and did to video files. Idle scans do not log; failures log at `warn`. |
 | `reason` | scheduler, storage and notification warnings | Stable reason codes; the same code is stored on the job/attempt row. |
 
 Typical first checks:
@@ -183,10 +183,12 @@ group, or an equivalent default ACL); the dev launcher repairs
 cannot write stays in the drop and the scan records `consumeFailed` with
 `consumeReason=job.source.permission`; it is never partially deleted. A folder
 that moves successfully but whose contents cannot be deleted waits in the
-hidden `incoming/.consumed/` area and is purged on later scans. Empty parent
-folders left by a consumed nested release are removed. The drop directory
-itself is never removed, because other pending releases may live directly
-inside it.
+hidden `incoming/.consumed/` area and is purged on later scans. When a nested
+release is consumed, any ancestor folders left holding no audio or video
+(only artwork, sidecars or other residue) are consumed with it, so a
+multi-disc release leaves nothing behind; the walk stops at the first ancestor
+that still holds media, and the drop directory itself is never removed,
+because other pending releases may live directly inside it.
 
 - Control: the watcher honours the standard schedule surface. `paused` stops
   automatic scans, rescheduling changes the cadence (default one minute),
@@ -198,7 +200,7 @@ inside it.
   avoid ingesting a half-copy prefer `mv` of a completed folder into the drop
   directory. Hidden folders and symlinks are ignored.
 - Troubleshooting: each scan writes an `ingest.auto.scan` audit entry
-  (`candidates/enqueued/skipped/removed/deferred/consumeFailed/consumeReason/purged`).
+  (`candidates/enqueued/skipped/removed/deferred/consumeFailed/consumeReason/purged/ancestorsRemoved/ancestorsDeferred/pruneFailed/pruneReason`).
   A folder that never appears is usually outside the drop directory, missing
   audio files, or already ingested with unchanged contents — check
   `auto_ingest_album_state`, then the child ingest job shown in Admin UI →

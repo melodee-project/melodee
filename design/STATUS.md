@@ -1,5 +1,32 @@
 # Status
 
+## Automatic ingestion cleans up fully ingested release directories (2026-12-11)
+
+- The watcher no longer leaves artwork-only residue in the drop: after a
+  watched directory is fully ingested and consumed, ancestor release
+  directories whose remaining subtree holds no audio or video are consumed
+  with it through the same guarded rename-into-`.consumed`-then-delete
+  mechanism, and the emptied chain is pruned up to the drop root (ADR
+  [ADR-0064](ADR/0064-auto-ingest-cleans-up-ingested-release-directories.md)).
+  This fixes the production multi-disc layout (`<release>/Disc 01`,
+  `<release>/Disc 02`, `cover.jpg` at the release root), where each disc was
+  ingested and consumed but the release root survived forever with its
+  artwork and downloader metadata.
+- Cleanup is bounded and fail-closed: it never blanket-deletes the drop (other
+  inbound utilities keep their files), stops at the first ancestor that still
+  holds audio or video, never follows symlinks, never consumes the drop root,
+  and treats unreadable or over-bound subtrees as media-bearing. Video residue
+  therefore keeps its directory, preserving the ADR-0050 video policy.
+- The `ingest.auto.scan` audit entry and info log gain `ancestorsRemoved`,
+  `ancestorsDeferred`, `pruneFailed` and `pruneReason`; a stopped cleanup logs
+  at `warn`. `docs/operations.md` documents the fields.
+- Covered by `api/src/job_handlers.rs` unit tests (media-free ancestor cleanup,
+  video-residue stop, deep-chain prune, drop-root safety) and the disposable-DB
+  end-to-end `watcher_consumes_a_multidisc_release_and_cleans_up_the_release_directory`.
+- Residue directories created by the previous behaviour are not reached by the
+  new code (nothing consumes them); the three observed in the production drop
+  on 2026-12-11 need a one-time operator cleanup.
+
 ## 1.4.0 candidate — administrative deletion, account avatars, inbound video policy (2026-12-06)
 
 - Contract `1.4.0` adds administrative Artist/Release/Track deletion with explicit

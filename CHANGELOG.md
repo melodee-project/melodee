@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Auto-ingest no longer leaves artwork-only residue in the inbound drop: a
+  fully ingested multi-disc release now leaves the drop entirely, including its
+  release root with cover art and downloader metadata (ADR-0064). Cleanup is
+  bounded to directories whose usable files were all ingested; other utilities
+  sharing the drop directory are unaffected.
+
 ## [1.6.0] - 2026-12-10
 
 ### Fixed

@@ -272,6 +272,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0061](0061-track-edition-suffix-folding.md) | Canonical Track title edition-suffix folding | Accepted | component; api; accepted 2026-12-09; conservative remaster/reissue strip with protected performance markers; implemented and API-precheck verified 2026-12-09 |
 | [ADR-0062](0062-extended-release-edition-folding.md) | Extended release edition folding and creation-time studio-title normalization | Accepted | component; api; accepted 2026-12-09; bracketed/dash suffixes plus guarded reissue-year (D2b) and creation-time title normalization; implemented and API-precheck verified 2026-12-09 |
 | [ADR-0063](0063-artist-relationships.md) | Artist relationships and relationship-aware Artist discovery | Accepted | cross-component; api, admin-ui, cli; accepted 2026-12-10; distinct canonical Artist entities with factual Artist-to-Artist relationships and deterministic bounded 1-hop search |
+| [ADR-0064](0064-auto-ingest-cleans-up-ingested-release-directories.md) | Automatic ingestion cleans up fully ingested release directories | Accepted | component; api; accepted 2026-12-11; owner-directed post-consume ancestor cleanup consumes media-free release ancestors so multi-disc drops leave no residue |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
