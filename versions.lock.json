@@ -2,7 +2,7 @@
   "schema": 1,
   "distribution_version": "1.7.0",
   "status": "candidate",
-  "status_note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion — release-root covers for multi-disc releases (ADR-0065), numbered band photographs as artist artwork and gallery imagery (ADR-0066, migration 0098) — cleans up fully ingested release directories (ADR-0064), and runs fair bounded auto-ingest scans (ADR-0055). Owner-directed release; production deployment authorized by the owner on 2026-12-11.",
+  "status_note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion — release-root covers for multi-disc releases (ADR-0065), numbered band photographs as artist artwork and gallery imagery (ADR-0066, migration 0098) — cleans up fully ingested release directories (ADR-0064), and runs fair bounded auto-ingest scans (ADR-0055). Owner-directed release; component images published to GHCR from main (publish-images run 48884134150, source 5d68cb8) with registry-confirmed multi-arch index digests pinned above; production deployment authorized by the owner on 2026-12-11.",
   "platforms": [
     "linux/amd64",
     "linux/arm64"
@@ -11,25 +11,25 @@
     "api": {
       "repository": "ghcr.io/melodee-project/melodee-api",
       "source_version": "1.7.0",
-      "image": "ghcr.io/melodee-project/melodee-api:1.3.3@sha256:bf424010ef351cec28e31d2ebd7f9649762eddc1bcc66955c3e2b8b87189ed33",
+      "image": "ghcr.io/melodee-project/melodee-api:1.7.0@sha256:b0c8f3db87d7122faa047a6da087e607530407157cba8f047593714aeacc7f90",
       "env": "MELODEE_API_IMAGE"
     },
     "admin-ui": {
       "repository": "ghcr.io/melodee-project/melodee-admin-ui",
       "source_version": "2026.12.2",
-      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.1@sha256:348bf5762c06369f946dc04034913809d26914cc3e2bf1df569f4b7eb7f123d6",
+      "image": "ghcr.io/melodee-project/melodee-admin-ui:2026.12.2@sha256:7232516471f47f8dce5c1168226aeb87d28eb635702b43c318b0936f3194224d",
       "env": "MELODEE_ADMIN_UI_IMAGE"
     },
     "auth-ui": {
       "repository": "ghcr.io/melodee-project/melodee-auth-ui",
       "source_version": "2026.12.0",
-      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.0@sha256:e946800a804a5abe359ddd37eb7d140f68de507b414b80c033ea64286ccd4783",
+      "image": "ghcr.io/melodee-project/melodee-auth-ui:2026.12.0@sha256:28300642cbb200e454c41474f635d7caf0874f3ec1240d6e2707ab20f350a78e",
       "env": "MELODEE_AUTH_UI_IMAGE"
     },
     "cli": {
       "repository": "ghcr.io/melodee-project/melodee-cli",
       "source_version": "2026.12.2",
-      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.1@sha256:b964f8ee1b39986e72757dd9fe890859e9f54e405e0f2aa147afd16078900f64",
+      "image": "ghcr.io/melodee-project/melodee-cli:2026.12.2@sha256:e487f9881fd1ee78d8b0541c2af8561eecb0fae0b560834608fec7ff6fccd16a",
       "env": "MELODEE_CLI_IMAGE"
     },
     "postgres": {
