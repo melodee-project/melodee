@@ -205,6 +205,20 @@ class SystemTests(unittest.TestCase):
             with self.assertRaises(system.Failure):
                 system.read_env(p)
 
+    def test_env_device_client_ids_accept_comma_separated_list(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/'.env'
+            content = ''.join(f'{k}={v}\n' for k, v in self.values.items())
+            content += 'MELODEE_DEVICE_CLIENT_IDS=melodee-cli,meloamp,melodee-android\n'
+            system.private_write(p, content)
+            values = system.read_env(p)
+            self.assertEqual(values['MELODEE_DEVICE_CLIENT_IDS'],
+                             'melodee-cli,meloamp,melodee-android')
+            p.write_text(content.replace('melodee-cli,meloamp,melodee-android',
+                                         'melodee-cli$(id)'))
+            with self.assertRaises(system.Failure):
+                system.read_env(p)
+
     def test_compose_environment_scrubbed(self):
         with mock.patch.dict(os.environ, {'MELODEE_DB_PASSWORD':'bad','COMPOSE_FILE':'bad','DOCKER_CONTEXT':'keep'}):
             env = system.clean_environment()
