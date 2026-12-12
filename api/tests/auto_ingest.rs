@@ -437,3 +437,76 @@ async fn committed_track_count_resolves_the_watched_jobs_effect() {
 
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn drop_janitors_are_seeded_once_per_active_volume_and_never_recreated() {
+    let db = TestDb::create().await;
+    let first = register(&db, "first", "/srv/first").await;
+    let _second = register(&db, "second", "/srv/second").await;
+
+    assert_eq!(
+        auto_ingest::ensure_volume_janitors(&db.pool, now())
+            .await
+            .expect("seed janitors"),
+        2
+    );
+    assert_eq!(
+        auto_ingest::ensure_volume_janitors(&db.pool, now())
+            .await
+            .expect("reseed janitors"),
+        0
+    );
+    let rows: Vec<(String, String, i64, String, bool)> = sqlx::query_as(
+        "SELECT payload_json::jsonb ->> 'volume', payload_json::jsonb ->> 'action', interval_ms, \
+                overlap_policy, enabled \
+         FROM job_schedule WHERE kind = 'drop_janitor' ORDER BY payload_json::jsonb ->> 'volume'",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("janitor schedules");
+    assert_eq!(rows.len(), 2);
+    assert!(rows.iter().all(|(_, action, interval, policy, enabled)| {
+        action == "dropJanitor"
+            && interval == &auto_ingest::DROP_JANITOR_INTERVAL_MS
+            && policy == "coalesce"
+            && *enabled
+    }));
+    // The dry-run default is visible in the seeded payload: no enforce opt-in.
+    let payloads: Vec<(String,)> =
+        sqlx::query_as("SELECT payload_json FROM job_schedule WHERE kind = 'drop_janitor'")
+            .fetch_all(&db.pool)
+            .await
+            .expect("payloads");
+    assert!(
+        payloads
+            .iter()
+            .all(|(payload,)| !payload.contains("\"enforce\":true")),
+        "the seeded janitor must never request enforce mode"
+    );
+
+    // The internal kind is limited to one running instance.
+    let (max_running,): (i32,) =
+        sqlx::query_as("SELECT max_running FROM job_type_control WHERE kind = 'drop_janitor'")
+            .fetch_one(&db.pool)
+            .await
+            .expect("control row");
+    assert_eq!(max_running, 1);
+
+    // A retired janitor is a durable opt-out: the seeder never recreates it.
+    sqlx::query(
+        "UPDATE job_schedule SET retired_at = now(), retired_by = 'test', enabled = FALSE \
+         WHERE kind = 'drop_janitor' AND payload_json::jsonb ->> 'volume' = $1",
+    )
+    .bind(first.to_hyphenated())
+    .execute(&db.pool)
+    .await
+    .expect("retire janitor");
+    assert_eq!(
+        auto_ingest::ensure_volume_janitors(&db.pool, now())
+            .await
+            .expect("reseed after retire"),
+        0
+    );
+
+    db.cleanup().await;
+}

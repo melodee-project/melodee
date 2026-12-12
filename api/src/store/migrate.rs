@@ -483,6 +483,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "artwork_current_owner_primary_index",
         sql: include_str!("../../migrations/0098_artwork_current_owner_primary_index.sql"),
     },
+    Migration {
+        version: 99,
+        description: "drop_janitor",
+        sql: include_str!("../../migrations/0099_drop_janitor.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

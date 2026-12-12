@@ -8,6 +8,17 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+### Added
+
+- Drop janitor (ADR-0067, migration `0099`): an automatic-ingest child writes a
+  hidden `.melodee-processed.json` receipt recording the directory signature,
+  job, per-file digest and disposition; a per-volume `drop_janitor` job
+  classifies every drop directory and, only in owner-enabled enforce mode,
+  reclaims receipt/ledger-verified residue through the existing `.consumed`
+  mechanism. Report-only is the default and deletes nothing; every action is
+  audited as `ingest.janitor`; the ADR-0066 artist-artwork harvest runs before
+  reclaim; a corrupt receipt or unresolved digest fails closed.
+
 ## 1.7.0 — Legacy artwork capture and fair bounded scans (2026-12-11)
 
 ### Added

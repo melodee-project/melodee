@@ -41,7 +41,11 @@ OPTIONAL_SETTINGS = {'MELODEE_STORAGE_GID', 'MELODEE_APP_DB_PASSWORD', 'MELODEE_
                      'MELODEE_DB_TLS_CA_PATH', 'MELODEE_EDGE_MODE', 'MELODEE_EDGE_PORT',
                      'MELODEE_API_UID', 'MELODEE_API_GID',
                      'MELODEE_JOB_MAX_SLOTS', 'MELODEE_AUTO_INGEST_DELETE_VIDEOS',
-                     'MELODEE_DEVICE_CLIENT_IDS'}
+                     'MELODEE_DEVICE_CLIENT_IDS',
+                     'MELODEE_DROP_JANITOR_ENFORCE', 'MELODEE_DROP_JANITOR_SETTLE_SECS',
+                     'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
+                     'MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS',
+                     'MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS'}
 ENV_KEYS = SETTINGS | BUNDLED_SETTINGS | OPTIONAL_SETTINGS | {v[1] for v in KEYS.values()}
 DATABASE_MODES = {'bundled', 'external'}
 EDGE_MODES = {'tls', 'proxy-front'}
@@ -56,6 +60,14 @@ DATABASE_URL_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@?&=%+~\[\]!*(),;-]*\Z')
 # client ids (compose.yaml interpolates it verbatim); the comma is structural.
 # `$` stays excluded so Compose interpolation can never reinterpret the value.
 DEVICE_CLIENT_IDS_VALUE_RE = re.compile(r'[A-Za-z0-9_./:@,-]*\Z')
+# Drop-janitor file-type lists are comma-separated lowercase extensions (with an
+# optional leading dot); the comma is structural, and nothing else is accepted.
+JANITOR_EXTENSION_LIST_KEYS = {
+    'MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS',
+    'MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS',
+    'MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS',
+}
+JANITOR_EXTENSION_LIST_VALUE_RE = re.compile(r'[a-z0-9,._-]*\Z')
 CLIENT_IMAGE_RE = re.compile(r'[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}\Z')
 # Provider configuration is read from the private `config/api.env` file that
 # Compose mounts as the API service environment. Every key is allowlisted and
@@ -142,6 +154,8 @@ def read_env(path: Path = ENV) -> dict[str, str]:
             pattern = DATABASE_URL_VALUE_RE
         elif key == 'MELODEE_DEVICE_CLIENT_IDS':
             pattern = DEVICE_CLIENT_IDS_VALUE_RE
+        elif key in JANITOR_EXTENSION_LIST_KEYS:
+            pattern = JANITOR_EXTENSION_LIST_VALUE_RE
         else:
             pattern = ENV_VALUE_RE
         if not sep or key not in ENV_KEYS or key in values or not pattern.fullmatch(value):

@@ -775,6 +775,7 @@ pub async fn scheduler_tick(
 ) -> Result<u64, StoreError> {
     operations::ensure_reference_schedules(pool, now).await?;
     crate::store::auto_ingest::ensure_volume_watchers(pool, now).await?;
+    crate::store::auto_ingest::ensure_volume_janitors(pool, now).await?;
     operations::enqueue_due_schedules(pool, now, max_schedules).await
 }
 

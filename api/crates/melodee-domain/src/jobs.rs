@@ -41,11 +41,15 @@ pub enum JobKind {
     Cleanup,
     /// Recompute bounded report rollups.
     Report,
+    /// Reclaim processed residue from a reserved inbound drop directory
+    /// (ADR-0067): classify every drop directory and, in enforce mode, delete
+    /// only what a processing receipt or the catalog ledger verifies.
+    DropJanitor,
 }
 
 impl JobKind {
     /// Every kind, for limit defaults and parity tests.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Ingest,
         Self::AutoIngest,
         Self::Probe,
@@ -56,6 +60,7 @@ impl JobKind {
         Self::Reassess,
         Self::Cleanup,
         Self::Report,
+        Self::DropJanitor,
     ];
 
     /// Stable name.
@@ -72,6 +77,7 @@ impl JobKind {
             Self::Reassess => "reassess",
             Self::Cleanup => "cleanup",
             Self::Report => "report",
+            Self::DropJanitor => "drop_janitor",
         }
     }
 }

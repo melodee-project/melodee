@@ -1328,3 +1328,64 @@ fn new_admin_edit_denials_keep_scope_and_capability_codes() {
         assert_eq!(error["code"], expected, "{error}");
     }
 }
+
+#[test]
+fn drop_janitor_reuses_schedule_and_report_surfaces() {
+    let volume = "22222222-2222-4222-8222-222222222222";
+    let schedule = "33333333-3333-4333-8333-333333333333";
+    let snap = "44444444-4444-4444-8444-444444444444";
+    let mock = serve(vec![
+        Response::json(&format!(
+            r#"[{{"id":"{volume}","name":"Main","status":"active"}}]"#
+        )),
+        Response::json(&format!(
+            r#"{{"id":"{schedule}","kind":"drop_janitor","hasPayload":true}}"#
+        )),
+        Response::json(r#"{"enqueued":1}"#),
+        Response::json(&format!(
+            r#"{{"items":[{{"id":"{JOB}","state":"queued"}}]}}"#
+        )),
+        Response::json(r#"{"state":"succeeded"}"#),
+        Response::json(&format!(
+            r#"[{{"id":"{snap}","kind":"drop_janitor","generatedAt":"2026-12-11T00:00:00Z","dictionaryVersion":1}}]"#
+        )),
+        Response::json(&format!(
+            r#"{{"schemaVersion":1,"volume":"{volume}","jobId":"{JOB}","enforce":false,"counts":{{"reclaim":1}},"entries":[]}}"#
+        )),
+        Response::json(r#"{}"#),
+    ]);
+    let out = run_with_env(
+        &["--server", &mock.url, "-o", "json", "admin", "drop-janitor"],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["jobId"], JOB);
+    assert_eq!(value["enforce"], false);
+    let requests = mock.requests();
+    assert!(request_text(&requests, 0).starts_with("GET /api/v1/admin/storage/volumes"));
+    let created = request_text(&requests, 1);
+    assert!(created.starts_with("POST /api/v1/admin/job-schedules"));
+    assert!(created.contains(r#""kind":"drop_janitor""#));
+    assert!(created.contains("volumeName"));
+    assert!(created.contains("Main"));
+    assert!(created.contains(r#"\"enforce\":false"#));
+    // The account payload must not pin the volume id, because the per-volume
+    // seeding query would then believe a periodic janitor already exists.
+    assert!(!created.contains(volume));
+    assert!(request_text(&requests, 2).starts_with("POST /api/v1/admin/job-schedules/run-due"));
+    assert!(request_text(&requests, 3).starts_with("GET /api/v1/admin/jobs?"));
+    assert!(request_text(&requests, 3).contains("kind=drop_janitor"));
+    assert!(request_text(&requests, 3).contains(&format!("schedule={schedule}")));
+    assert!(request_text(&requests, 4).starts_with(&format!("GET /api/v1/admin/jobs/{JOB}")));
+    assert!(request_text(&requests, 5).starts_with("GET /api/v1/admin/reports/snapshots?"));
+    assert!(
+        request_text(&requests, 6)
+            .starts_with(&format!("GET /api/v1/admin/reports/snapshots/{snap}"))
+    );
+    assert!(
+        request_text(&requests, 7)
+            .starts_with(&format!("DELETE /api/v1/admin/job-schedules/{schedule}"))
+    );
+}

@@ -815,6 +815,16 @@ impl JobHandler for IngestHandler {
             }
             Some(_) => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
         };
+        // Automatic-ingest children write a hidden processing receipt on full
+        // completion (ADR-0067 C01); a manual ingest never does.
+        let automatic = payload
+            .get("automatic")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let receipt_drop_directory = payload["dropDirectory"]
+            .as_str()
+            .unwrap_or(crate::store::auto_ingest::DEFAULT_DROP_DIRECTORY);
+        let receipt_source_signature = payload["sourceSignature"].as_str().map(str::to_owned);
         // One durable job owns one logical operation, so a retry reports the same
         // operation and the same deterministic effect instead of inventing new
         // identities. The attempt identity is the claim's own reporting attempt.
@@ -1103,6 +1113,7 @@ impl JobHandler for IngestHandler {
         // artwork revision only when the resolved Release has no current
         // artwork; every failure path here is audited and ignored, never fatal
         // to the ingestion itself.
+        let mut cover_origin: Option<String> = None;
         if report.outcome.has_effects()
             && let Some(cover) = crate::ingest::pipeline::attach_cover_for_report(
                 context.pool(),
@@ -1115,6 +1126,11 @@ impl JobHandler for IngestHandler {
             )
             .await
         {
+            if let crate::ingest::cover::CoverOutcome::Attached { origin, .. } = &cover
+                && let Some(relative) = origin.strip_prefix("file:")
+            {
+                cover_origin = Some(relative.to_owned());
+            }
             if matches!(cover, crate::ingest::cover::CoverOutcome::Failed { .. }) {
                 tracing::warn!(
                     job = %context.job.public_id().to_hyphenated(),
@@ -1134,6 +1150,7 @@ impl JobHandler for IngestHandler {
         // imagery. The cover roots' direct children are searched after the
         // candidate's own tree. Every failure is audited and ignored, never
         // fatal to the ingestion itself.
+        let mut artist_origin: Option<String> = None;
         if report.outcome.has_effects()
             && let Some(release) = report.release.as_ref()
         {
@@ -1148,6 +1165,11 @@ impl JobHandler for IngestHandler {
                 now,
             )
             .await;
+            if let crate::ingest::cover::CoverOutcome::Attached { origin, .. } = &artist_outcome
+                && let Some(relative) = origin.strip_prefix("file:")
+            {
+                artist_origin = Some(relative.to_owned());
+            }
             if matches!(
                 artist_outcome,
                 crate::ingest::cover::CoverOutcome::Failed { .. }
@@ -1271,6 +1293,47 @@ impl JobHandler for IngestHandler {
         .await
         {
             return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        // ADR-0067 C01: an automatic-ingest child that committed one Track per
+        // discovered audio file writes the hidden, signature-bound processing
+        // receipt before the watcher attempts consumption. This is best-effort
+        // and never changes the ingest outcome; on failure the janitor falls
+        // back to ledger analysis for the surviving directory.
+        if automatic && report.outcome.has_effects() {
+            match write_processing_receipt(
+                context,
+                &source_root,
+                source_path,
+                receipt_drop_directory,
+                &source,
+                &report,
+                cover_origin.as_deref(),
+                artist_origin.as_deref(),
+                receipt_source_signature.as_deref(),
+                now,
+            )
+            .await
+            {
+                Ok(Some(detail)) => {
+                    let _ = context.audit("ingest.receipt", source_path, &detail).await;
+                }
+                Ok(None) => {}
+                Err(reason) => {
+                    tracing::warn!(
+                        job = %context.job.public_id().to_hyphenated(),
+                        source = source_path,
+                        reason,
+                        "processing receipt not written; ingestion is unaffected"
+                    );
+                    let _ = context
+                        .audit(
+                            "ingest.receipt",
+                            source_path,
+                            &format!("skipped reason={reason}"),
+                        )
+                        .await;
+                }
+            }
         }
         tracing::info!(
             job = %context.job.public_id().to_hyphenated(),
@@ -2139,6 +2202,18 @@ fn move_directory_to_consumed(
     source: &std::path::Path,
     tag: &str,
 ) -> Result<DropConsumption, &'static str> {
+    // Idempotent handoff: a second actor that lost the race sees "already
+    // gone" instead of a generic rename failure (ADR-0067 C06).
+    match std::fs::symlink_metadata(source) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err("job.source.missing");
+        }
+        Err(_) => return Err("job.source.consume"),
+        Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+            return Err("job.source.unsafe");
+        }
+        Ok(_) => {}
+    }
     let consumed = drop.join(".consumed");
     match std::fs::symlink_metadata(&consumed) {
         Ok(existing) if existing.file_type().is_symlink() || !existing.is_dir() => {
@@ -2955,6 +3030,14 @@ impl JobHandler for AutoIngestHandler {
                 // Release-root cover directories for nested candidates
                 // (ADR-0065); empty for a candidate directly under the drop.
                 "coverRoots": auto_ingest_cover_roots(&candidate.source_path, drop_directory),
+                // Marks an automatic-ingest child so its completion path writes
+                // the hidden processing receipt (ADR-0067 C01), and binds that
+                // receipt to the signature the watcher accepted. A directory
+                // that changed between the scan and ingest completion therefore
+                // never gets a receipt for content the job did not process.
+                "automatic": true,
+                "dropDirectory": drop_directory,
+                "sourceSignature": candidate.signature,
             });
             let child = melodee_domain::jobs::JobId::generate();
             let outcome = match crate::store::jobs::enqueue_with_argument(
@@ -3096,6 +3179,1105 @@ async fn retire_watcher(
     let _ = crate::store::operations::delete_schedule(context.pool(), schedule, "system").await;
 }
 
+/// One file collected by the receipt writer before its image disposition is
+/// resolved against the catalog.
+enum ReceiptPendingKind {
+    /// Audio with its already-final disposition.
+    Audio(String),
+    /// An image whose disposition depends on what ingestion attached.
+    Image,
+    /// A recognized sidecar.
+    Sidecar,
+    /// Everything else: never ingested, recorded as skipped non-media.
+    NonMedia,
+}
+
+struct ReceiptPendingFile {
+    relative: String,
+    size: u64,
+    digest: String,
+    kind: ReceiptPendingKind,
+}
+
+/// Walk the auto-ingest source tree and collect every visible regular file.
+fn collect_receipt_files(
+    root: &std::path::Path,
+) -> Result<Vec<(String, u64, std::path::PathBuf)>, ()> {
+    fn walk(
+        directory: &std::path::Path,
+        prefix: &str,
+        depth: usize,
+        visited: &mut usize,
+        files: &mut Vec<(String, u64, std::path::PathBuf)>,
+    ) -> Result<(), ()> {
+        if depth > crate::ingest::source::MAX_SOURCE_DEPTH {
+            return Ok(());
+        }
+        let entries = std::fs::read_dir(directory).map_err(|_| ())?;
+        for entry in entries {
+            let entry = entry.map_err(|_| ())?;
+            *visited = visited.saturating_add(1);
+            if *visited > crate::ingest::source::MAX_SOURCE_FILES {
+                return Err(());
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy().into_owned();
+            if name.starts_with('.') {
+                continue;
+            }
+            let metadata = std::fs::symlink_metadata(entry.path()).map_err(|_| ())?;
+            if metadata.file_type().is_symlink() {
+                continue;
+            }
+            let relative = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            if metadata.is_dir() {
+                walk(&entry.path(), &relative, depth + 1, visited, files)?;
+            } else if metadata.is_file() {
+                files.push((relative, metadata.len(), entry.path()));
+            }
+        }
+        Ok(())
+    }
+    let mut visited = 0_usize;
+    let mut files = Vec::new();
+    walk(root, "", 0, &mut visited, &mut files)?;
+    files.sort_by(|left, right| left.0.cmp(&right.0));
+    Ok(files)
+}
+
+fn is_receipt_image(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| {
+            crate::ingest::janitor::DEFAULT_RESIDUE_EXTENSIONS.contains(&extension.as_str())
+        })
+}
+
+fn is_receipt_sidecar(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| {
+            crate::ingest::janitor::DEFAULT_SIDECAR_EXTENSIONS.contains(&extension.as_str())
+        })
+}
+
+/// Write the hidden, signature-bound `.melodee-processed.json` receipt for a
+/// fully processed automatic-ingest directory (ADR-0067 C01/C02).
+///
+/// Returns `Ok(None)` when the job did not fully process the directory (review,
+/// rejection or partial publication), `Ok(Some(detail))` when written, and an
+/// error reason when the best-effort write could not complete. Any error leaves
+/// ingestion successful; the janitor falls back to ledger analysis.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // explicit receipt provenance inputs
+async fn write_processing_receipt(
+    context: &JobContext,
+    source_root: &std::path::Path,
+    source_path: &str,
+    drop_directory: &str,
+    source: &crate::ingest::source::SourceRelease,
+    report: &crate::ingest::pipeline::ReleaseReport,
+    cover_origin: Option<&str>,
+    artist_origin: Option<&str>,
+    expected_signature: Option<&str>,
+    now: Timestamp,
+) -> Result<Option<String>, &'static str> {
+    use crate::ingest::pipeline::TrackAction;
+    use crate::ingest::receipt::{self, ProcessingReceipt, ReceiptFile};
+
+    let audio_files = u64::try_from(source.tracks.len()).unwrap_or(u64::MAX);
+    let committed = u64::from(report.effects.tracks_created)
+        .saturating_add(u64::from(report.effects.tracks_reused));
+    if audio_files == 0 || report.tracks.len() != source.tracks.len() || committed != audio_files {
+        return Ok(None);
+    }
+    // Audio dispositions and digests are already known to the pipeline.
+    let mut audio: std::collections::HashMap<String, (String, Option<String>)> =
+        std::collections::HashMap::new();
+    for (source_track, track) in source.tracks.iter().zip(report.tracks.iter()) {
+        let disposition = match track.action {
+            TrackAction::Published | TrackAction::Reused => track
+                .track
+                .as_ref()
+                .map_or_else(receipt::disposition_reused, |track| {
+                    receipt::disposition_track(&track.public_id.to_hyphenated())
+                }),
+            TrackAction::Review | TrackAction::Rejected => receipt::disposition_skipped(
+                track
+                    .reason
+                    .map_or("skipped", melodee_domain::quality::ReasonCode::as_str),
+            ),
+        };
+        audio.insert(
+            source_track.relative_path.clone(),
+            (disposition, track.digest.clone()),
+        );
+    }
+    let cover_origin = cover_origin.map(str::to_owned);
+    let artist_origin = artist_origin.map(str::to_owned);
+    let root = source_root.to_path_buf();
+    let walked = context
+        .run_blocking(move || {
+            const MAX_NON_AUDIO_BYTES: u64 = 256 * 1024 * 1024;
+            let files = collect_receipt_files(&root)?;
+            let signature = auto_ingest_signature(&root).map_err(|_| ())?;
+            // Only write a receipt for exactly the audio set the ingest
+            // discovered. A file added while the job ran is not residue and
+            // must not be covered by a receipt.
+            let discovered: std::collections::HashSet<&str> =
+                audio.keys().map(String::as_str).collect();
+            let mut seen = 0_usize;
+            let mut unexpected_audio = false;
+            for (relative, _, _) in &files {
+                if audio.contains_key(relative) {
+                    seen += 1;
+                } else if is_auto_ingest_audio(std::path::Path::new(relative)) {
+                    unexpected_audio = true;
+                }
+            }
+            let complete_audio_set = !unexpected_audio && seen == discovered.len();
+            let mut visited = 0_usize;
+            let subtree_signature = crate::ingest::janitor::subtree_signature(
+                &root,
+                0,
+                crate::ingest::source::MAX_SOURCE_DEPTH + 2,
+                &mut visited,
+                crate::ingest::source::MAX_SOURCE_FILES * 4,
+            )
+            .ok_or(())?;
+            let mut pending = Vec::with_capacity(files.len());
+            let mut non_audio_bytes = 0_u64;
+            for (relative, size, absolute) in files {
+                if let Some((disposition, digest)) = audio.get(&relative) {
+                    let digest = match digest {
+                        Some(digest) => digest.clone(),
+                        None => receipt::digest_file(&absolute).map_err(|_| ())?,
+                    };
+                    pending.push(ReceiptPendingFile {
+                        relative,
+                        size,
+                        digest,
+                        kind: ReceiptPendingKind::Audio(disposition.clone()),
+                    });
+                    continue;
+                }
+                non_audio_bytes = non_audio_bytes.saturating_add(size);
+                if non_audio_bytes > MAX_NON_AUDIO_BYTES {
+                    return Err(());
+                }
+                let digest = receipt::digest_file(&absolute).map_err(|_| ())?;
+                let kind = if is_receipt_image(&relative) {
+                    ReceiptPendingKind::Image
+                } else if is_receipt_sidecar(&relative) {
+                    ReceiptPendingKind::Sidecar
+                } else {
+                    ReceiptPendingKind::NonMedia
+                };
+                pending.push(ReceiptPendingFile {
+                    relative,
+                    size,
+                    digest,
+                    kind,
+                });
+            }
+            Ok::<_, ()>((signature, subtree_signature, pending, complete_audio_set))
+        })
+        .await
+        .map_err(|_| "janitor.receipt.walk")?
+        .map_err(|()| "janitor.receipt.walk")?;
+    let (signature, subtree_signature, pending, complete_audio_set) = walked;
+    // The receipt is bound to the signature the watcher accepted. A changed
+    // directory, or an audio set that changed during the job, defers the
+    // receipt to the janitor's ledger fallback instead of mislabeling content.
+    if !complete_audio_set || expected_signature.is_some_and(|expected| expected != signature) {
+        return Ok(None);
+    }
+    let image_digests: Vec<String> = pending
+        .iter()
+        .filter(|file| matches!(file.kind, ReceiptPendingKind::Image))
+        .map(|file| file.digest.clone())
+        .collect();
+    let resolved = if image_digests.is_empty() {
+        std::collections::HashSet::new()
+    } else {
+        crate::store::janitor::resolve_digests(context.pool(), &image_digests)
+            .await
+            .map_err(|_| "janitor.receipt.resolve")?
+    };
+    let mut files = Vec::with_capacity(pending.len());
+    for file in pending {
+        let disposition = match file.kind {
+            ReceiptPendingKind::Audio(disposition) => disposition,
+            ReceiptPendingKind::Sidecar => receipt::disposition_sidecar(),
+            ReceiptPendingKind::NonMedia => receipt::disposition_skipped("non-media"),
+            ReceiptPendingKind::Image => {
+                let name = std::path::Path::new(&file.relative)
+                    .file_name()
+                    .map_or(String::new(), |name| name.to_string_lossy().into_owned());
+                if resolved.contains(&file.digest) {
+                    if cover_origin.as_deref() == Some(file.relative.as_str()) {
+                        receipt::disposition_release_artwork("primary")
+                    } else if artist_origin.as_deref() == Some(file.relative.as_str()) {
+                        receipt::disposition_artist_artwork("primary")
+                    } else {
+                        match crate::ingest::cover::legacy_gallery_owner(&name) {
+                            Some(crate::artwork::OwnerKind::Artist) => {
+                                receipt::disposition_artist_artwork("additional")
+                            }
+                            Some(crate::artwork::OwnerKind::Release) => {
+                                receipt::disposition_release_artwork("additional")
+                            }
+                            _ => receipt::disposition_skipped("unmatched-artwork"),
+                        }
+                    }
+                } else {
+                    receipt::disposition_skipped("unmatched-artwork")
+                }
+            }
+        };
+        files.push(ReceiptFile {
+            path: file.relative,
+            digest: file.digest,
+            size: file.size,
+            disposition,
+        });
+    }
+    let receipt = ProcessingReceipt {
+        schema_version: receipt::RECEIPT_SCHEMA_VERSION,
+        signature,
+        subtree_signature,
+        job_id: context.job.public_id().to_hyphenated(),
+        source_path: source_path.to_owned(),
+        drop_directory: drop_directory.to_owned(),
+        processed_at_ms: now.as_millis(),
+        melodee_version: env!("CARGO_PKG_VERSION").to_owned(),
+        files,
+    };
+    let root = source_root.to_path_buf();
+    let file_count = receipt.files.len();
+    context
+        .run_blocking(move || receipt::write(&root, &receipt))
+        .await
+        .map_err(|_| "janitor.receipt.write")?
+        .map_err(|_| "janitor.receipt.write")?;
+    Ok(Some(format!(
+        "written path={} files={file_count}",
+        receipt::RECEIPT_FILE_NAME
+    )))
+}
+
+/// Bounded drop janitor for the reserved inbound drop (ADR-0067).
+///
+/// The janitor is an ordinary internal job kind on the existing scheduler, one
+/// seeded schedule per active volume. It classifies every directory beneath the
+/// configured drop directory and, only when enforce mode was explicitly enabled
+/// by the owner, reclaims what a hidden signature-bound receipt or the catalog
+/// ledger verifies as fully processed. Every other ambiguity fails closed to a
+/// report-only classification (ADR-0067 C03-C10).
+///
+/// Deletion reuses the existing rename-into-`.consumed`-then-bounded-purge
+/// mechanism; there is no second deletion path. Report-only is the default and
+/// deletes nothing (C12).
+#[derive(Debug, Clone)]
+pub struct DropJanitorHandler {
+    policy: crate::ingest::janitor::JanitorPolicy,
+}
+
+impl DropJanitorHandler {
+    /// Build the handler with the documented report-only policy.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            policy: crate::ingest::janitor::JanitorPolicy::report_only(),
+        }
+    }
+
+    /// Override the operator policy (configuration wiring and tests).
+    #[must_use]
+    pub fn with_policy(policy: crate::ingest::janitor::JanitorPolicy) -> Self {
+        Self { policy }
+    }
+
+    /// The effective policy this handler runs under.
+    #[must_use]
+    pub fn policy(&self) -> &crate::ingest::janitor::JanitorPolicy {
+        &self.policy
+    }
+}
+
+impl Default for DropJanitorHandler {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Whether a live ingest source path references a directory (exactly, as a
+/// descendant, or as an ancestor). Any overlap means the janitor must not touch
+/// the directory (ADR-0067 C05).
+fn janitor_job_references(source: &str, directory: &str) -> bool {
+    let source = source.trim_matches('/');
+    let directory = directory.trim_matches('/');
+    if source.is_empty() || directory.is_empty() {
+        return true;
+    }
+    source == directory
+        || source.starts_with(&format!("{directory}/"))
+        || directory.starts_with(&format!("{source}/"))
+}
+
+/// Resolve the configured drop directory inside the single inbound root.
+///
+/// Returns `Ok(None)` when the inbound root or drop directory does not exist yet
+/// (the watcher creates it); any symlink or non-directory component refuses.
+fn resolve_janitor_drop(
+    volume_root: &std::path::Path,
+    drop_directory: &str,
+) -> Result<Option<std::path::PathBuf>, &'static str> {
+    let inbound = match resolve_inbound_root(volume_root) {
+        Ok(inbound) => inbound,
+        Err("job.source.missing") => return Ok(None),
+        Err(reason) => return Err(reason),
+    };
+    let mut drop = inbound.clone();
+    for component in safe_inbound_relative(drop_directory)?.components() {
+        let next = drop.join(component.as_os_str());
+        match std::fs::symlink_metadata(&next) {
+            Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_dir() => {
+                return Err("janitor.drop.unsafe");
+            }
+            Ok(_) => drop = next,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("janitor.drop.unsafe"),
+        }
+    }
+    let canonical = std::fs::canonicalize(&drop).map_err(|_| "janitor.drop.unsafe")?;
+    if !canonical.starts_with(&inbound) || canonical == inbound {
+        return Err("janitor.drop.unsafe");
+    }
+    Ok(Some(canonical))
+}
+
+/// Track public ids recorded in a receipt, used to resolve the harvest Release.
+fn receipt_track_ids(
+    receipt: &crate::ingest::receipt::ProcessingReceipt,
+) -> Vec<sqlx::types::Uuid> {
+    receipt
+        .files
+        .iter()
+        .filter_map(|file| file.disposition.strip_prefix("track:"))
+        .filter_map(|value| sqlx::types::Uuid::parse_str(value).ok())
+        .collect()
+}
+
+/// Run the ADR-0066 artist-artwork harvest over a residue directory before it is
+/// reclaimed. Best-effort and bounded; owner-set artwork is never replaced.
+async fn janitor_harvest(
+    pool: &sqlx::PgPool,
+    volume: &crate::storage::Volume,
+    volume_id: i64,
+    release: sqlx::types::Uuid,
+    directory: &std::path::Path,
+    now: Timestamp,
+) -> Result<u64, &'static str> {
+    let artist = crate::ingest::cover::attach_artist_artwork(
+        pool,
+        volume,
+        volume_id,
+        release,
+        directory,
+        &[],
+        now,
+    )
+    .await;
+    let mut harvested: u64 = match artist {
+        crate::ingest::cover::CoverOutcome::Attached { .. } => 1,
+        crate::ingest::cover::CoverOutcome::AlreadyPresent
+        | crate::ingest::cover::CoverOutcome::None => 0,
+        crate::ingest::cover::CoverOutcome::Failed { reason } => {
+            tracing::warn!(
+                reason,
+                "drop-janitor artist-artwork harvest failed; the directory is kept"
+            );
+            return Err("janitor.harvest.failed");
+        }
+    };
+    harvested = harvested.saturating_add(
+        crate::ingest::cover::attach_legacy_artwork_gallery(
+            pool,
+            volume,
+            volume_id,
+            release,
+            directory,
+            &[],
+            now,
+        )
+        .await as u64,
+    );
+    Ok(harvested)
+}
+
+impl JobHandler for DropJanitorHandler {
+    #[allow(clippy::too_many_lines)] // one explicit classify/harvest/act/report pass
+    async fn handle(&self, context: &JobContext) -> HandlerOutcome {
+        let payload = match crate::store::jobs::argument(context.pool(), context.internal_id).await
+        {
+            Ok(Some(value)) => value,
+            Ok(None) => return HandlerOutcome::PermanentFailure("job.argument.missing".to_owned()),
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let payload: serde_json::Value = match serde_json::from_str(&payload) {
+            Ok(value) => value,
+            Err(_) => return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned()),
+        };
+        if payload["action"].as_str() != Some("dropJanitor") {
+            return HandlerOutcome::PermanentFailure("job.argument.unsupported".to_owned());
+        }
+        // The seeded schedule pins the volume id; an operator-triggered one-off
+        // schedule (the CLI) names the volume so its payload never matches the
+        // per-volume seeding query and cannot suppress the periodic janitor.
+        let requested_public = match payload.get("volume").and_then(serde_json::Value::as_str) {
+            Some(text) => match PublicId::<kind::StorageVolume>::parse(text) {
+                Ok(public) => Some(public),
+                Err(_) => {
+                    return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+                }
+            },
+            None => None,
+        };
+        let requested_name = payload
+            .get("volumeName")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        if requested_public.is_none() && requested_name.is_none() {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        }
+        let drop_directory = payload["dropDirectory"]
+            .as_str()
+            .unwrap_or(crate::store::auto_ingest::DEFAULT_DROP_DIRECTORY);
+        if safe_inbound_relative(drop_directory).is_err() {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        }
+        // A retired per-volume schedule is a durable opt-out and is never
+        // re-created. An operator-triggered one-off run (volumeName payload)
+        // was requested explicitly and still runs, so retiring its transient
+        // schedule can never turn the requested run into a silent no-op.
+        let seeded_schedule = payload.get("volume").is_some();
+        match crate::store::auto_ingest::watcher_for_job(context.pool(), context.internal_id).await
+        {
+            Ok(Some(watcher)) if watcher.retired && seeded_schedule => {
+                return HandlerOutcome::Succeeded;
+            }
+            Ok(_) => {}
+            Err(error) => {
+                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+            }
+        }
+        if context.is_cancelled() {
+            return HandlerOutcome::Cancelled;
+        }
+        // Enforce mode needs the owner's server-side switch and may only be
+        // narrowed by the job argument; it can never be widened by it.
+        let enforce = self.policy.enforce
+            && payload
+                .get("enforce")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(true);
+        let volumes = match crate::store::storage::volumes(context.pool()).await {
+            Ok(value) => value,
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let record = if let Some(public) = requested_public {
+            volumes.iter().find(|volume| volume.public_id == public)
+        } else {
+            let name = requested_name.as_deref().unwrap_or_default();
+            let matches: Vec<_> = volumes
+                .iter()
+                .filter(|volume| volume.name == name)
+                .collect();
+            if matches.len() > 1 {
+                return HandlerOutcome::PermanentFailure("job.volume.ambiguous".to_owned());
+            }
+            matches.into_iter().next()
+        };
+        let Some(record) = record else {
+            // The volume was deregistered: nothing to scan.
+            return HandlerOutcome::Succeeded;
+        };
+        let volume_public = record.public_id;
+        if record.status != crate::storage::VolumeStatus::Active.as_str() {
+            let _ = context
+                .audit(
+                    "ingest.janitor",
+                    &volume_public.to_hyphenated(),
+                    &format!(
+                        "volume={} skipped=volume-{}",
+                        volume_public.to_hyphenated(),
+                        record.status
+                    ),
+                )
+                .await;
+            return HandlerOutcome::Succeeded;
+        }
+        let mount_path = record.mount_path.clone();
+        let volume_epoch = u64::try_from(record.owner_epoch).unwrap_or(0);
+        let volume_id = record.id;
+        let Ok(status) = crate::storage::VolumeStatus::parse(&record.status)
+            .ok_or_else(|| "job.volume.status".to_owned())
+        else {
+            return HandlerOutcome::PermanentFailure("job.volume.status".to_owned());
+        };
+        let Ok(Ok(volume)) = context
+            .run_blocking(move || {
+                crate::storage::Volume::open(&mount_path, volume_public, volume_epoch, status)
+            })
+            .await
+        else {
+            return HandlerOutcome::TransientFailure("job.volume.unavailable".to_owned());
+        };
+        let volume_root = volume.root().to_path_buf();
+        let drop_owned = drop_directory.to_owned();
+        let drop = match context
+            .run_blocking(move || resolve_janitor_drop(&volume_root, &drop_owned))
+            .await
+        {
+            Ok(Ok(Some(drop))) => drop,
+            Ok(Ok(None)) => {
+                let _ = context
+                    .audit(
+                        "ingest.janitor",
+                        &volume_public.to_hyphenated(),
+                        &format!(
+                            "volume={} dropDirectory={drop_directory} skipped=drop-missing enforce={enforce}",
+                            volume_public.to_hyphenated()
+                        ),
+                    )
+                    .await;
+                return HandlerOutcome::Succeeded;
+            }
+            Ok(Err(reason)) => return HandlerOutcome::TransientFailure(reason.to_owned()),
+            Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
+        };
+        let now = Timestamp::from_millis(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| {
+                    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+                }),
+        );
+        let now_ms = now.as_millis();
+        let volume_text = volume_public.to_hyphenated();
+        let previous = crate::store::janitor::latest_report(context.pool(), &volume_text)
+            .await
+            .ok()
+            .flatten();
+        let previous_cursor = previous
+            .as_ref()
+            .and_then(|report| report.next_cursor.clone());
+        let previous_signatures: std::collections::HashMap<String, String> =
+            previous.as_ref().map_or_default(|report| {
+                report
+                    .entries
+                    .iter()
+                    .map(|entry| (entry.path.clone(), entry.signature.clone()))
+                    .collect()
+            });
+        let policy = self.policy.clone();
+        let drop_for_walk = drop.clone();
+        let drop_relative = drop_directory.to_owned();
+        let walk = context
+            .run_blocking(move || {
+                crate::ingest::janitor::walk_drop(&drop_for_walk, &drop_relative, &policy)
+            })
+            .await;
+        let walk = match walk {
+            Ok(Ok(walk)) => walk,
+            Ok(Err(error)) => return HandlerOutcome::TransientFailure(error.reason.to_owned()),
+            Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
+        };
+        if let Some(reason) = walk.failure {
+            return HandlerOutcome::TransientFailure(reason.to_owned());
+        }
+        let mut work: Vec<crate::ingest::janitor::DirectoryFacts> = walk
+            .directories
+            .into_iter()
+            .filter(|facts| !facts.relative.is_empty() && facts.relative != drop_directory)
+            .collect();
+        if let Some(cursor) = &previous_cursor {
+            work.retain(|facts| facts.relative.as_str() > cursor.as_str());
+        }
+        let mut truncated = walk.truncated;
+        if work.len() > self.policy.max_directories {
+            work.truncate(self.policy.max_directories);
+            truncated = true;
+        }
+        let next_cursor = truncated
+            .then(|| work.last().map(|facts| facts.relative.clone()))
+            .flatten();
+        // Parents first so a verified release root removes its subtree in one
+        // guarded move instead of being invalidated by its own child reclaims.
+        work.sort_by(|left, right| {
+            left.depth()
+                .cmp(&right.depth())
+                .then(left.relative.cmp(&right.relative))
+        });
+        let open_sources = match crate::store::janitor::open_ingest_sources(context.pool()).await {
+            Ok(sources) => sources,
+            Err(error) => return HandlerOutcome::TransientFailure(error.reason_code().to_owned()),
+        };
+        let mut entries: Vec<crate::ingest::janitor::ReportEntry> = Vec::new();
+        let mut reclaimed_prefixes: Vec<String> = Vec::new();
+        let mut protected_prefixes: Vec<String> = Vec::new();
+        let mut hash_remaining = self.policy.max_hash_bytes;
+        let mut first_failure_reason: Option<String> = None;
+        let melodee_version = env!("CARGO_PKG_VERSION");
+        for facts in work {
+            if context.is_cancelled() {
+                return HandlerOutcome::Cancelled;
+            }
+            if reclaimed_prefixes
+                .iter()
+                .chain(protected_prefixes.iter())
+                .any(|prefix| {
+                    facts.relative == *prefix || facts.relative.starts_with(&format!("{prefix}/"))
+                })
+            {
+                continue;
+            }
+            let open_job = open_sources
+                .iter()
+                .any(|source| janitor_job_references(source, &facts.relative));
+            let age_ok = crate::ingest::janitor::age_settled(
+                facts.newest_mtime_ms,
+                now_ms,
+                self.policy.settle_ms,
+            );
+            let previous_match = previous_signatures
+                .get(&facts.relative)
+                .is_some_and(|signature| signature == &facts.direct_signature);
+            let quiescent = age_ok && previous_match;
+            let receipt_view: Result<
+                Option<&crate::ingest::receipt::ProcessingReceipt>,
+                crate::ingest::receipt::ReceiptError,
+            > = facts
+                .receipt
+                .as_ref()
+                .map(Option::as_ref)
+                .map_err(|error| *error);
+            let receipt_valid = matches!(
+                &receipt_view,
+                Ok(Some(receipt))
+                    if receipt.matches_signature(&facts.direct_signature)
+                        && receipt.subtree_signature == facts.subtree_signature
+            );
+            // The ledger fallback reads content only for directories that have no
+            // matching receipt and still look reclaimable; the per-cycle budget
+            // defers larger trees to the next cycle.
+            let needs_ledger =
+                !receipt_valid && facts.reclaimable_shape() && (facts.has_audio || facts.has_image);
+            let mut ledger_pairs: Vec<(String, String)> = Vec::new();
+            if needs_ledger {
+                let remaining = hash_remaining;
+                let facts_for_hash = facts.clone();
+                if let Ok(Some((pairs, bytes))) = context
+                    .run_blocking(move || {
+                        crate::ingest::janitor::hash_ledger_content(&facts_for_hash, remaining)
+                    })
+                    .await
+                {
+                    hash_remaining = hash_remaining.saturating_sub(bytes);
+                    ledger_pairs = pairs;
+                }
+            }
+            let ledger_digests: Vec<String> = ledger_pairs
+                .iter()
+                .filter(|(path, _)| {
+                    facts.files.iter().any(|file| {
+                        file.relative == *path
+                            && matches!(
+                                file.kind,
+                                crate::ingest::janitor::FileKind::Audio
+                                    | crate::ingest::janitor::FileKind::Image
+                            )
+                    })
+                })
+                .map(|(_, digest)| digest.clone())
+                .collect();
+            let mut to_resolve: Vec<String> = Vec::new();
+            if let Ok(Some(receipt)) = &receipt_view {
+                to_resolve.extend(receipt.catalog_digests());
+            }
+            to_resolve.extend(ledger_digests.iter().cloned());
+            let resolved = if to_resolve.is_empty() {
+                std::collections::HashSet::new()
+            } else {
+                match crate::store::janitor::resolve_digests(context.pool(), &to_resolve).await {
+                    Ok(resolved) => resolved,
+                    Err(error) => {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                }
+            };
+            let mut classification =
+                crate::ingest::janitor::classify(&crate::ingest::janitor::ClassifyInput {
+                    facts: &facts,
+                    receipt: receipt_view,
+                    resolved_digests: &resolved,
+                    open_job,
+                    quiescent,
+                    ledger_digests: (!ledger_digests.is_empty())
+                        .then_some(ledger_digests.as_slice()),
+                    harvested: false,
+                });
+            let mut harvest_count: u64 = 0;
+            if enforce
+                && facts.has_image
+                && matches!(
+                    classification.verdict,
+                    crate::ingest::janitor::Verdict::Reclaim
+                        | crate::ingest::janitor::Verdict::Backfill
+                )
+            {
+                let releases = match &receipt_view {
+                    Ok(Some(receipt)) => {
+                        let tracks = receipt_track_ids(receipt);
+                        if tracks.is_empty() {
+                            Ok(Vec::new())
+                        } else {
+                            crate::store::janitor::releases_for_tracks(context.pool(), &tracks)
+                                .await
+                        }
+                    }
+                    _ => {
+                        crate::store::janitor::releases_for_digests(context.pool(), &ledger_digests)
+                            .await
+                    }
+                };
+                match releases {
+                    Err(error) => {
+                        return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                    }
+                    Ok(releases) if releases.len() == 1 => {
+                        match janitor_harvest(
+                            context.pool(),
+                            &volume,
+                            volume_id,
+                            releases[0],
+                            &facts.absolute,
+                            now,
+                        )
+                        .await
+                        {
+                            Ok(count) => harvest_count = count,
+                            Err(reason) => {
+                                classification = crate::ingest::janitor::Classification {
+                                    verdict: crate::ingest::janitor::Verdict::FailClosed,
+                                    reason,
+                                    receipt_state: classification.receipt_state,
+                                    quiescent: false,
+                                };
+                            }
+                        }
+                        // Newly imported imagery is now catalog content; re-verify
+                        // a ledger directory before reclaiming it.
+                        if harvest_count > 0 && !ledger_pairs.is_empty() {
+                            let remaining = hash_remaining;
+                            let facts_for_hash = facts.clone();
+                            if let Ok(Some((pairs, bytes))) = context
+                                .run_blocking(move || {
+                                    crate::ingest::janitor::hash_ledger_content(
+                                        &facts_for_hash,
+                                        remaining,
+                                    )
+                                })
+                                .await
+                            {
+                                hash_remaining = hash_remaining.saturating_sub(bytes);
+                                ledger_pairs = pairs;
+                                let refreshed: Vec<String> = ledger_pairs
+                                    .iter()
+                                    .filter(|(path, _)| {
+                                        facts.files.iter().any(|file| {
+                                            file.relative == *path
+                                                && matches!(
+                                                    file.kind,
+                                                    crate::ingest::janitor::FileKind::Audio
+                                                        | crate::ingest::janitor::FileKind::Image
+                                                )
+                                        })
+                                    })
+                                    .map(|(_, digest)| digest.clone())
+                                    .collect();
+                                if !refreshed.is_empty()
+                                    && let Ok(resolved) = crate::store::janitor::resolve_digests(
+                                        context.pool(),
+                                        &refreshed,
+                                    )
+                                    .await
+                                {
+                                    classification = crate::ingest::janitor::classify(
+                                        &crate::ingest::janitor::ClassifyInput {
+                                            facts: &facts,
+                                            receipt: receipt_view,
+                                            resolved_digests: &resolved,
+                                            open_job,
+                                            quiescent,
+                                            ledger_digests: Some(refreshed.as_slice()),
+                                            harvested: true,
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    Ok(_) => {
+                        // No unambiguous Release to harvest into: an eligible
+                        // artist photograph could be lost, so fail closed.
+                        classification = crate::ingest::janitor::Classification {
+                            verdict: crate::ingest::janitor::Verdict::FailClosed,
+                            reason: "janitor.harvest.owner",
+                            receipt_state: classification.receipt_state,
+                            quiescent: false,
+                        };
+                    }
+                }
+            }
+            if facts.has_storage_marker {
+                protected_prefixes.push(facts.relative.clone());
+            }
+            let mut action = "none";
+            let mut reason = classification.reason;
+            let destructive = matches!(
+                classification.verdict,
+                crate::ingest::janitor::Verdict::Reclaim
+                    | crate::ingest::janitor::Verdict::Backfill
+                    | crate::ingest::janitor::Verdict::Empty
+            );
+            if destructive && !classification.quiescent {
+                reason = "janitor.quiescence";
+            } else if destructive && enforce {
+                if classification.verdict == crate::ingest::janitor::Verdict::Backfill {
+                    // Case 4 writes the retroactive receipt before consumption.
+                    let receipt = crate::ingest::janitor::build_backfilled_receipt(
+                        &facts,
+                        &ledger_pairs,
+                        &context.job.public_id().to_hyphenated(),
+                        drop_directory,
+                        now_ms,
+                        melodee_version,
+                    );
+                    let directory = facts.absolute.clone();
+                    if let Ok(Ok(())) = context
+                        .run_blocking(move || crate::ingest::receipt::write(&directory, &receipt))
+                        .await
+                    {
+                        let _ = context
+                            .audit(
+                                "ingest.janitor.backfill",
+                                &facts.relative,
+                                "receipt=written",
+                            )
+                            .await;
+                    } else {
+                        let _ = context
+                            .audit(
+                                "ingest.janitor.backfill",
+                                &facts.relative,
+                                "receipt=write_failed",
+                            )
+                            .await;
+                        first_failure_reason
+                            .get_or_insert_with(|| "janitor.receipt.backfill".to_owned());
+                    }
+                }
+                let drop_for_move = drop.clone();
+                let directory = facts.absolute.clone();
+                let tag = format!("janitor-{}", context.job.public_id().to_hyphenated());
+                match context
+                    .run_blocking(move || {
+                        move_directory_to_consumed(&drop_for_move, &directory, &tag)
+                    })
+                    .await
+                {
+                    Ok(Ok(DropConsumption::Removed)) => {
+                        action = if classification.verdict == crate::ingest::janitor::Verdict::Empty
+                        {
+                            "deleted"
+                        } else if harvest_count > 0 {
+                            "reclaimed_harvested"
+                        } else {
+                            "reclaimed"
+                        };
+                        reclaimed_prefixes.push(facts.relative.clone());
+                    }
+                    Ok(Ok(DropConsumption::Deferred)) => {
+                        action = "deferred_purge";
+                        reclaimed_prefixes.push(facts.relative.clone());
+                    }
+                    Ok(Err("job.source.missing")) => action = "already_gone",
+                    Ok(Err(reason_code)) => {
+                        action = "failed";
+                        reason = reason_code;
+                        first_failure_reason.get_or_insert_with(|| reason_code.to_owned());
+                    }
+                    Err(_) => {
+                        action = "failed";
+                        reason = "job.scan.panic";
+                        first_failure_reason.get_or_insert_with(|| "job.scan.panic".to_owned());
+                    }
+                }
+            } else if destructive {
+                action = if classification.verdict == crate::ingest::janitor::Verdict::Empty {
+                    "would_delete"
+                } else {
+                    "would_reclaim"
+                };
+            } else if classification.verdict == crate::ingest::janitor::Verdict::Invalidate {
+                if enforce {
+                    let directory = facts.absolute.clone();
+                    match context
+                        .run_blocking(move || crate::ingest::receipt::invalidate(&directory))
+                        .await
+                    {
+                        Ok(Ok(())) => action = "invalidated",
+                        Ok(Err(_)) => {
+                            action = "failed";
+                            reason = "janitor.receipt.invalidate";
+                            first_failure_reason
+                                .get_or_insert_with(|| "janitor.receipt.invalidate".to_owned());
+                        }
+                        Err(_) => {
+                            action = "failed";
+                            reason = "job.scan.panic";
+                            first_failure_reason.get_or_insert_with(|| "job.scan.panic".to_owned());
+                        }
+                    }
+                } else {
+                    action = "would_invalidate";
+                }
+            }
+            if matches!(
+                classification.verdict,
+                crate::ingest::janitor::Verdict::FailClosed
+                    | crate::ingest::janitor::Verdict::HeldIncomplete
+            ) {
+                first_failure_reason.get_or_insert_with(|| reason.to_owned());
+            }
+            // C10: every reclaim, invalidation, backfill and report-only
+            // classification is audited as `ingest.janitor`.
+            let audit_this = action != "none"
+                || !matches!(
+                    classification.verdict,
+                    crate::ingest::janitor::Verdict::Pending
+                        | crate::ingest::janitor::Verdict::Deferred
+                );
+            if audit_this {
+                let _ = context
+                    .audit(
+                        "ingest.janitor",
+                        &facts.relative,
+                        &format!(
+                            "classification={} action={} reason={} enforce={enforce}",
+                            classification.verdict.as_str(),
+                            action,
+                            reason
+                        ),
+                    )
+                    .await;
+            }
+            entries.push(crate::ingest::janitor::ReportEntry {
+                path: facts.relative.clone(),
+                classification: classification.verdict.as_str().to_owned(),
+                action: action.to_owned(),
+                reason: reason.to_owned(),
+                receipt: classification.receipt_state.to_owned(),
+                signature: facts.direct_signature.clone(),
+                files: facts.file_count(),
+                bytes: facts.total_bytes,
+                age_ms: facts
+                    .newest_mtime_ms
+                    .map(|modified| now_ms.saturating_sub(modified)),
+                quiescent: classification.quiescent,
+                has_audio: facts.has_audio,
+                has_video: facts.has_video,
+            });
+        }
+        let counts = crate::ingest::janitor::summarize(&entries);
+        let report = crate::ingest::janitor::JanitorReport {
+            schema_version: 1,
+            volume: volume_public.to_hyphenated(),
+            drop_directory: drop_directory.to_owned(),
+            enforce,
+            generated_at_ms: now_ms,
+            job_id: context.job.public_id().to_hyphenated(),
+            truncated,
+            next_cursor,
+            counts: counts.clone(),
+            first_failure_reason: first_failure_reason.clone(),
+            policy: crate::ingest::janitor::ReportPolicy::from_policy(&self.policy),
+            entries,
+        };
+        if let Err(error) =
+            crate::store::janitor::capture_report(context.pool(), &report, now).await
+        {
+            return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+        }
+        let counts_detail: String = counts
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let _ = context
+            .audit(
+                "ingest.janitor",
+                &volume_public.to_hyphenated(),
+                &format!(
+                    "volume={} dropDirectory={drop_directory} enforce={enforce} truncated={truncated} \
+                     firstFailureReason={} {}",
+                    volume_public.to_hyphenated(),
+                    first_failure_reason.as_deref().unwrap_or("none"),
+                    counts_detail
+                ),
+            )
+            .await;
+        let _ = context
+            .progress(
+                "drop_janitor",
+                Some(100),
+                u64::try_from(report.entries.len()).ok(),
+            )
+            .await;
+        if enforce {
+            tracing::info!(
+                job = %context.job.public_id().to_hyphenated(),
+                volume = %volume_public.to_hyphenated(),
+                drop_directory,
+                truncated,
+                firstFailureReason = first_failure_reason.as_deref().unwrap_or("none"),
+                counts = %counts_detail,
+                "drop janitor enforce run"
+            );
+        } else {
+            tracing::info!(
+                job = %context.job.public_id().to_hyphenated(),
+                volume = %volume_public.to_hyphenated(),
+                drop_directory,
+                truncated,
+                firstFailureReason = first_failure_reason.as_deref().unwrap_or("none"),
+                counts = %counts_detail,
+                "drop janitor dry run (report-only)"
+            );
+        }
+        HandlerOutcome::Succeeded
+    }
+}
+
 /// Composite handler registered by the API worker supervisor.
 ///
 /// One supervisor claims any admissible kind, so the bounded concurrency ceiling
@@ -3103,17 +4285,20 @@ async fn retire_watcher(
 /// per-resource limits still decide what may be admitted. A kind without a
 /// registered handler fails permanently and visibly instead of being silently
 /// requeued.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct LibraryHandlers {
     delete_videos: bool,
+    janitor: crate::ingest::janitor::JanitorPolicy,
 }
 
 impl LibraryHandlers {
-    /// Build the composite handler with the documented video-deletion default.
+    /// Build the composite handler with the documented video-deletion default
+    /// and a report-only drop-janitor policy.
     #[must_use]
     pub fn new() -> Self {
         Self {
             delete_videos: true,
+            janitor: crate::ingest::janitor::JanitorPolicy::report_only(),
         }
     }
 
@@ -3121,6 +4306,15 @@ impl LibraryHandlers {
     #[must_use]
     pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
         self.delete_videos = delete_videos;
+        self
+    }
+
+    /// Configure the drop-janitor policy. Enforce mode stays behind the owner's
+    /// server-side switch; this builder can only pass through what configuration
+    /// validated.
+    #[must_use]
+    pub fn with_janitor(mut self, janitor: crate::ingest::janitor::JanitorPolicy) -> Self {
+        self.janitor = janitor;
         self
     }
 }
@@ -3149,6 +4343,11 @@ impl JobHandler for LibraryHandlers {
             }
             JobKind::Normalize => NormalizeHandler::new().handle(context).await,
             JobKind::ImportState => ImportStateHandler::new().handle(context).await,
+            JobKind::DropJanitor => {
+                DropJanitorHandler::with_policy(self.janitor.clone())
+                    .handle(context)
+                    .await
+            }
         }
     }
 }
@@ -3351,6 +4550,78 @@ mod tests {
         fixture.write("drop/other.txt", b"notes");
         let third = auto_ingest_signature(&fixture.root.join("drop")).expect("signature");
         assert_ne!(second, third, "non-audio files are part of the release");
+    }
+
+    #[test]
+    fn processing_receipt_is_invisible_to_content_signatures() {
+        let fixture = WatcherFixture::create();
+        let album = fixture.root.join("drop/Album");
+        fixture.write("drop/Album/01.mp3", b"one");
+        fixture.write("drop/Album/cover.jpg", b"cover");
+        let direct_before = auto_ingest_signature(&album).expect("signature");
+        let mut visited = 0;
+        let subtree_before = crate::ingest::janitor::subtree_signature(
+            &album,
+            0,
+            crate::ingest::janitor::DEFAULT_MAX_DEPTH,
+            &mut visited,
+            10_000,
+        )
+        .expect("subtree");
+        let receipt = crate::ingest::receipt::ProcessingReceipt {
+            schema_version: crate::ingest::receipt::RECEIPT_SCHEMA_VERSION,
+            signature: direct_before.clone(),
+            subtree_signature: subtree_before.clone(),
+            job_id: "job".to_owned(),
+            source_path: "incoming/Album".to_owned(),
+            drop_directory: "incoming".to_owned(),
+            processed_at_ms: 1,
+            melodee_version: "1.7.0".to_owned(),
+            files: Vec::new(),
+        };
+        crate::ingest::receipt::write(&album, &receipt).expect("write receipt");
+        assert_eq!(
+            auto_ingest_signature(&album).expect("signature"),
+            direct_before,
+            "the hidden receipt must not change the ADR-0051 signature"
+        );
+        let mut visited = 0;
+        assert_eq!(
+            crate::ingest::janitor::subtree_signature(
+                &album,
+                0,
+                crate::ingest::janitor::DEFAULT_MAX_DEPTH,
+                &mut visited,
+                10_000,
+            )
+            .expect("subtree"),
+            subtree_before,
+            "the hidden receipt must not change the janitor subtree signature"
+        );
+        crate::ingest::receipt::invalidate(&album).expect("invalidate");
+        assert_eq!(
+            auto_ingest_signature(&album).expect("signature"),
+            direct_before,
+            "invalidating the receipt must not change quiescence state either"
+        );
+    }
+
+    #[test]
+    fn consumed_move_is_guarded_and_reports_already_gone() {
+        let fixture = WatcherFixture::create();
+        fixture.write("inbound/incoming/Album/01.mp3", b"one");
+        let drop = fixture.root.join("inbound/incoming");
+        let album = drop.join("Album");
+        assert_eq!(
+            move_directory_to_consumed(&drop, &album, "janitor").expect("first move"),
+            DropConsumption::Removed
+        );
+        assert!(!album.exists());
+        assert_eq!(
+            move_directory_to_consumed(&drop, &album, "janitor").unwrap_err(),
+            "job.source.missing",
+            "a second actor sees already-gone and treats it as a no-op"
+        );
     }
 
     #[cfg(unix)]

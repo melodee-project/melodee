@@ -209,6 +209,57 @@ because other pending releases may live directly inside it.
   means the service user cannot write the copied tree. Fix the copy workflow or
   permissions and the next scan retries.
 
+## Drop cleanup (drop janitor)
+
+Every automatic-ingest child writes a hidden `.melodee-processed.json` receipt
+into a directory it fully processed. The receipt records the directory content
+signature, the ingest job, a per-file digest and disposition, a timestamp and the
+API version; it is hidden, so it never changes the watcher signature or the
+quiescence state. The receipt is the janitor's authorization signal, confirmed by
+a catalog digest cross-check. A receipt is best-effort and never fails ingestion.
+
+Every active volume also has a `drop_janitor` schedule (an ordinary scheduled job,
+kind `drop_janitor`, default one hour, one running instance). Each bounded cycle
+classifies every directory in the inbound drop:
+
+- **reclaim** — a matching receipt plus resolved catalog digests, or ledger-verified
+  residue (every audio digest committed) from before receipts shipped;
+- **invalidate** — a receipt exists but the directory changed; the receipt is moved
+  aside and the directory is treated as an ordinary candidate;
+- **fail closed** — a corrupt receipt or an unresolved digest: reported, never deleted;
+- **empty** — a truly empty, quiescent directory;
+- **held incomplete** — downloader provenance, `source.incomplete`, or a
+  queued/running job references it; reported with age and reason;
+- **report only** — non-media that was never ingested (PDFs, documents, `.resume`), and
+  policies the janitor does not recognize.
+
+Reclamation reuses the same rename-into-`.consumed`-then-purge mechanism as the
+watcher; there is no second deletion path. Before reclaiming a residue directory
+the janitor runs the ADR-0066 artist-artwork harvest over its imagery, never
+replacing owner-set artwork. The drop root, storage-volume marker directories,
+visible symlinks, hidden content and video-only directories are never touched.
+
+**Rollout.** The janitor is report-only by default and deletes nothing. Review the
+dry-run report first:
+
+```sh
+melodee admin drop-janitor --volume <volume-id>      # trigger + print the report
+melodee admin drop-janitor --volume <volume-id> --latest
+```
+
+The first run observes and records signatures; a second run classifies them as
+quiescent and names exactly what enforce mode would do. Only the owner enables
+`MELODEE_DROP_JANITOR_ENFORCE=true` after reviewing that report. An `--enforce`
+CLI request is additionally confirmed with `--yes` and still requires the server
+switch. Every run writes an `ingest.janitor` operations-audit summary and
+per-directory entries; the bounded dry-run report is stored as a report snapshot
+(kind `drop_janitor`) and remains visible through the existing report-snapshot
+endpoints.
+
+A janitor cycle is bounded (directories, entries and content-hash bytes); a drop
+larger than one cycle drains fairly across successive cycles, and the dry-run
+report records `truncated` and `nextCursor`.
+
 ## Notifications and SMTP
 
 Provider settings live in `config/api.env` (mode 0600) and reach only the API

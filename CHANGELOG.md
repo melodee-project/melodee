@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Automatic ingestion now writes a hidden, signature-bound processing receipt
+  into each directory it fully processes, and a bounded per-volume drop janitor
+  reclaims verified processed residue, empty directories and sidecars through
+  the existing `.consumed` mechanism (ADR-0067). Report-only is the default and
+  deletes nothing; enforce mode is owner-gated after the dry-run report is
+  reviewed. `melodee admin drop-janitor` triggers a run and prints the report.
+
 ## [1.7.0] - 2026-12-11
 
 ### Added

@@ -22,6 +22,13 @@ use super::StoreError;
 /// Default watcher scan interval (one minute).
 pub const AUTO_INGEST_INTERVAL_MS: i64 = 60_000;
 
+/// Default drop-janitor cycle interval (one hour). The janitor is bounded per
+/// cycle, so a large drop drains across successive cycles (ADR-0067 §9).
+pub const DROP_JANITOR_INTERVAL_MS: i64 = 3_600_000;
+
+/// Advisory-lock key that serializes drop-janitor installation.
+const DROP_JANITOR_SEED_LOCK_KEY: i64 = 0x4D45_4C4F_444A_414E;
+
 /// Reserved inbound drop directory for auto-ingested releases.
 pub const DEFAULT_DROP_DIRECTORY: &str = "incoming";
 
@@ -344,4 +351,74 @@ async fn audit(
     .execute(executor)
     .await?;
     Ok(())
+}
+
+/// Install one drop-janitor schedule per active storage volume, exactly once.
+///
+/// The janitor is a job kind on the existing scheduler (ADR-0067 §4.2): one
+/// durable `drop_janitor` schedule per active volume, seeded like the watcher and
+/// controlled through the existing schedule endpoints. A retired janitor is a
+/// durable opt-out and is never recreated.
+///
+/// Returns the number of janitor schedules installed.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn ensure_volume_janitors(pool: &PgPool, now: Timestamp) -> Result<u64, StoreError> {
+    let mut transaction = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(DROP_JANITOR_SEED_LOCK_KEY)
+        .execute(&mut *transaction)
+        .await?;
+    let candidates: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT v.public_id FROM storage_volume v \
+         WHERE v.status = 'active' \
+           AND NOT EXISTS (SELECT 1 FROM job_schedule s \
+                           WHERE s.kind = 'drop_janitor' \
+                             AND position(concat('\"', v.public_id::text, '\"') \
+                                            in coalesce(s.payload_json, '')) > 0) \
+         ORDER BY v.created_at, v.public_id",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    if candidates.is_empty() {
+        transaction.rollback().await?;
+        return Ok(0);
+    }
+    let mut installed = 0_u64;
+    for volume in candidates {
+        let public_id = PublicId::<kind::Job>::generate();
+        let payload = serde_json::json!({
+            "action": "dropJanitor",
+            "volume": volume.to_string(),
+            "dropDirectory": DEFAULT_DROP_DIRECTORY,
+        })
+        .to_string();
+        sqlx::query(
+            "INSERT INTO job_schedule \
+             (public_id, kind, interval_ms, next_run_at, overlap_policy, payload_json, updated_by) \
+             VALUES ($1, 'drop_janitor', $2, \
+                     to_timestamp($3::bigint / 1000.0) + ($2 * interval '1 millisecond'), \
+                     'coalesce', $4, 'system')",
+        )
+        .bind(public_id.as_uuid())
+        .bind(DROP_JANITOR_INTERVAL_MS)
+        .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
+        .bind(&payload)
+        .execute(&mut *transaction)
+        .await?;
+        installed += 1;
+        audit(
+            &mut transaction,
+            "job_schedule.drop_janitor_seed",
+            &public_id.to_hyphenated(),
+            &format!(
+                "volume={} dropDirectory={DEFAULT_DROP_DIRECTORY} interval_ms={DROP_JANITOR_INTERVAL_MS} enforce=false",
+                volume.hyphenated()
+            ),
+        )
+        .await?;
+    }
+    transaction.commit().await?;
+    Ok(installed)
 }

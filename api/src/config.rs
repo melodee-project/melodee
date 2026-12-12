@@ -115,6 +115,26 @@ pub const ENV_AUTO_INGEST_DELETE_VIDEOS: &str = "MELODEE_AUTO_INGEST_DELETE_VIDE
 /// Default for [`ENV_AUTO_INGEST_DELETE_VIDEOS`]: delete videos in mixed folders.
 pub const DEFAULT_AUTO_INGEST_DELETE_VIDEOS: bool = true;
 
+/// Enable the drop janitor's destructive enforce phase (ADR-0067 §4.5).
+///
+/// Enforce mode is always off by default. The first enforce run is an owner
+/// decision after reviewing the dry-run report; this switch is the owner's
+/// master gate and a job argument can only narrow it (never widen it).
+pub const ENV_DROP_JANITOR_ENFORCE: &str = "MELODEE_DROP_JANITOR_ENFORCE";
+/// Default for [`ENV_DROP_JANITOR_ENFORCE`]: report-only, delete nothing.
+pub const DEFAULT_DROP_JANITOR_ENFORCE: bool = false;
+/// Comma-separated sidecar extensions the janitor classifies as residue.
+pub const ENV_DROP_JANITOR_SIDECAR_EXTENSIONS: &str = "MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS";
+/// Comma-separated image-residue extensions harvested before reclaim.
+pub const ENV_DROP_JANITOR_RESIDUE_EXTENSIONS: &str = "MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS";
+/// Comma-separated report-only extensions that are never auto-deleted.
+pub const ENV_DROP_JANITOR_REPORT_ONLY_EXTENSIONS: &str =
+    "MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS";
+/// Quiescence settle window in seconds before the janitor may reclaim a directory.
+pub const ENV_DROP_JANITOR_SETTLE_SECS: &str = "MELODEE_DROP_JANITOR_SETTLE_SECS";
+/// Default settling window for the janitor's inherited quiescence gate.
+pub const DEFAULT_DROP_JANITOR_SETTLE_SECS: u64 = 300;
+
 /// Default HTTP listen address: loopback only, never a public interface.
 pub const DEFAULT_HTTP_BIND: &str = "127.0.0.1:8080";
 /// Default tracing filter: informational and above.
@@ -137,6 +157,8 @@ pub struct Settings {
     pub job_max_slots: usize,
     /// Whether the watcher deletes video files from music-bearing drop folders.
     pub auto_ingest_delete_videos: bool,
+    /// Drop-janitor policy (report-only by default; enforce is owner-gated).
+    pub drop_janitor: crate::ingest::janitor::JanitorPolicy,
     /// Optional authentication mail configuration.
     pub smtp: Option<SmtpSettings>,
     /// Optional Google ID-token configuration.
@@ -185,6 +207,13 @@ impl Settings {
     #[must_use]
     pub fn auto_ingest_delete_videos(&self) -> bool {
         self.auto_ingest_delete_videos
+    }
+
+    /// The effective drop-janitor policy. Enforce mode is off unless the owner
+    /// explicitly enabled it through [`ENV_DROP_JANITOR_ENFORCE`].
+    #[must_use]
+    pub fn drop_janitor(&self) -> &crate::ingest::janitor::JanitorPolicy {
+        &self.drop_janitor
     }
 
     /// Optional authentication mail configuration.
@@ -294,6 +323,7 @@ impl Settings {
         let db_max_connections = parse_db_max_connections(&vars)?;
         let job_max_slots = parse_job_max_slots(&vars)?;
         let auto_ingest_delete_videos = parse_auto_ingest_delete_videos(&vars)?;
+        let drop_janitor = parse_drop_janitor(&vars)?;
         let smtp = parse_smtp(&vars)?;
         let google = parse_google(&vars)?;
         let webauthn = parse_webauthn(&vars)?;
@@ -387,6 +417,7 @@ impl Settings {
             db_max_connections,
             job_max_slots,
             auto_ingest_delete_videos,
+            drop_janitor,
             smtp,
             google,
             webauthn,
@@ -1250,6 +1281,108 @@ fn parse_auto_ingest_delete_videos(
     }
 }
 
+fn parse_drop_janitor(
+    vars: &std::collections::BTreeMap<String, String>,
+) -> Result<crate::ingest::janitor::JanitorPolicy, ConfigError> {
+    use crate::ingest::janitor::JanitorPolicy;
+
+    let mut policy = JanitorPolicy::report_only();
+    policy.enforce =
+        parse_optional_bool(vars, ENV_DROP_JANITOR_ENFORCE, DEFAULT_DROP_JANITOR_ENFORCE)?;
+    if let Some(raw) = vars.get(ENV_DROP_JANITOR_SETTLE_SECS) {
+        let value = raw.trim();
+        if value.is_empty() {
+            return Err(ConfigError::EmptyValue {
+                variable: ENV_DROP_JANITOR_SETTLE_SECS,
+            });
+        }
+        let seconds: u64 = value.parse().map_err(|_| ConfigError::InvalidCapacity {
+            variable: ENV_DROP_JANITOR_SETTLE_SECS,
+            reason: "must be an integer number of seconds".to_owned(),
+        })?;
+        if seconds > 86_400 {
+            return Err(ConfigError::InvalidCapacity {
+                variable: ENV_DROP_JANITOR_SETTLE_SECS,
+                reason: "must be at most 86400 seconds".to_owned(),
+            });
+        }
+        policy.settle_ms = seconds.saturating_mul(1_000);
+    }
+    if let Some(value) = vars.get(ENV_DROP_JANITOR_SIDECAR_EXTENSIONS) {
+        policy.sidecar_extensions =
+            parse_extension_list(ENV_DROP_JANITOR_SIDECAR_EXTENSIONS, value)?;
+    }
+    if let Some(value) = vars.get(ENV_DROP_JANITOR_RESIDUE_EXTENSIONS) {
+        policy.residue_extensions =
+            parse_extension_list(ENV_DROP_JANITOR_RESIDUE_EXTENSIONS, value)?;
+    }
+    if let Some(value) = vars.get(ENV_DROP_JANITOR_REPORT_ONLY_EXTENSIONS) {
+        policy.report_only_extensions =
+            parse_extension_list(ENV_DROP_JANITOR_REPORT_ONLY_EXTENSIONS, value)?;
+    }
+    // A type may not be both deletable residue and report-only: the ambiguity
+    // is a configuration defect, not something to silently resolve.
+    if let Some(overlap) = policy
+        .report_only_extensions
+        .intersection(&policy.sidecar_extensions)
+        .chain(
+            policy
+                .report_only_extensions
+                .intersection(&policy.residue_extensions),
+        )
+        .next()
+    {
+        return Err(ConfigError::InvalidCapacity {
+            variable: ENV_DROP_JANITOR_REPORT_ONLY_EXTENSIONS,
+            reason: format!("extension {overlap:?} is also a deletable sidecar/residue type"),
+        });
+    }
+    Ok(policy)
+}
+
+fn parse_optional_bool(
+    vars: &std::collections::BTreeMap<String, String>,
+    variable: &'static str,
+    default: bool,
+) -> Result<bool, ConfigError> {
+    let Some(raw) = vars.get(variable) else {
+        return Ok(default);
+    };
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err(ConfigError::EmptyValue { variable });
+    }
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "yes" | "on" | "1" => Ok(true),
+        "false" | "no" | "off" | "0" => Ok(false),
+        _ => Err(ConfigError::InvalidBoolean {
+            variable,
+            value: value.to_owned(),
+        }),
+    }
+}
+
+fn parse_extension_list(
+    variable: &'static str,
+    raw: &str,
+) -> Result<std::collections::BTreeSet<String>, ConfigError> {
+    let value = raw.trim();
+    if value.is_empty() {
+        return Err(ConfigError::EmptyValue { variable });
+    }
+    let mut extensions = std::collections::BTreeSet::new();
+    for part in value.split(',') {
+        let normalized = crate::ingest::janitor::normalize_extension(part).ok_or_else(|| {
+            ConfigError::InvalidCapacity {
+                variable,
+                reason: format!("{part:?} is not a valid file extension"),
+            }
+        })?;
+        extensions.insert(normalized);
+    }
+    Ok(extensions)
+}
+
 fn parse_job_max_slots(
     vars: &std::collections::BTreeMap<String, String>,
 ) -> Result<usize, ConfigError> {
@@ -1436,6 +1569,68 @@ mod tests {
         assert!(matches!(
             settings(&[(ENV_AUTO_INGEST_DELETE_VIDEOS, "")]),
             Err(ConfigError::EmptyValue { .. })
+        ));
+    }
+
+    #[test]
+    fn drop_janitor_defaults_to_report_only_and_parses_its_policy() {
+        let defaults = settings(&[]).expect("defaults");
+        assert!(!defaults.drop_janitor().enforce, "enforce must default off");
+        assert_eq!(
+            defaults.drop_janitor().settle_ms,
+            DEFAULT_DROP_JANITOR_SETTLE_SECS * 1_000
+        );
+        assert!(defaults.drop_janitor().sidecar_extensions.contains("nfo"));
+        assert!(defaults.drop_janitor().residue_extensions.contains("png"));
+        assert!(
+            defaults
+                .drop_janitor()
+                .report_only_extensions
+                .contains("pdf")
+        );
+        let configured = settings(&[
+            (ENV_DROP_JANITOR_ENFORCE, "true"),
+            (ENV_DROP_JANITOR_SETTLE_SECS, "60"),
+            (ENV_DROP_JANITOR_SIDECAR_EXTENSIONS, ".NFO, sfv"),
+            (ENV_DROP_JANITOR_RESIDUE_EXTENSIONS, "jpg, PNG"),
+            (ENV_DROP_JANITOR_REPORT_ONLY_EXTENSIONS, "pdf, docx"),
+        ])
+        .expect("configured policy");
+        assert!(configured.drop_janitor().enforce);
+        assert_eq!(configured.drop_janitor().settle_ms, 60_000);
+        assert_eq!(
+            configured.drop_janitor().sidecar_extensions,
+            ["nfo".to_owned(), "sfv".to_owned()].into_iter().collect()
+        );
+        assert!(configured.drop_janitor().residue_extensions.contains("png"));
+        assert!(
+            configured
+                .drop_janitor()
+                .report_only_extensions
+                .contains("docx")
+        );
+    }
+
+    #[test]
+    fn drop_janitor_rejects_invalid_or_ambiguous_configuration() {
+        assert!(matches!(
+            settings(&[(ENV_DROP_JANITOR_ENFORCE, "maybe")]),
+            Err(ConfigError::InvalidBoolean { .. })
+        ));
+        assert!(matches!(
+            settings(&[(ENV_DROP_JANITOR_SETTLE_SECS, "90000")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
+        assert!(matches!(
+            settings(&[(ENV_DROP_JANITOR_SIDECAR_EXTENSIONS, "a/b")]),
+            Err(ConfigError::InvalidCapacity { .. })
+        ));
+        assert!(matches!(
+            settings(&[
+                (ENV_DROP_JANITOR_SIDECAR_EXTENSIONS, "nfo, pdf"),
+                (ENV_DROP_JANITOR_REPORT_ONLY_EXTENSIONS, "pdf"),
+            ]),
+            Err(ConfigError::InvalidCapacity { .. })
         ));
     }
 

@@ -54,6 +54,27 @@ server URL; it passes the argument vector without shell interpolation. It does
 not mount the database, media, Docker socket, host keyring or home directory, and
 it is not a privilege boundary: Docker host operators are already trusted.
 
+## Inbound drop health
+
+`melodee admin drop-janitor` triggers the ADR-0067 drop janitor through the
+published admin job surface and prints its bounded dry-run report. It is
+report-only unless the server owner enabled enforce mode; the command never
+turns enforce on by itself.
+
+```sh
+# Trigger a run for the only active volume and print the report.
+./melodee admin drop-janitor
+
+# Choose a volume explicitly, or print the latest stored report without running.
+./melodee admin drop-janitor --volume <volume-id> --latest
+
+# Request enforce mode (requires the server switch and explicit --yes).
+./melodee admin drop-janitor --volume <volume-id> --enforce --yes
+```
+
+The first run records directory signatures; a second run classifies them as
+quiescent. See [Operations](operations.md#drop-cleanup-drop-janitor).
+
 ## Private certificate authority
 
 An installation whose HTTPS edge uses a private CA can give the CLI the CA bundle

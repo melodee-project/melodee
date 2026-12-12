@@ -56,6 +56,31 @@ pub enum Command {
         #[command(subcommand)]
         command: NotificationsCommand,
     },
+    /// Inspect inbound drop health and trigger the ADR-0067 drop janitor.
+    ///
+    /// The janitor is report-only unless the server owner enabled enforce mode;
+    /// this command never turns enforce on. The first enforce run is an owner
+    /// decision after reviewing the dry-run report.
+    DropJanitor {
+        /// Storage Volume public id; required when more than one volume is active.
+        #[arg(long)]
+        volume: Option<String>,
+        /// Inbound drop directory below the inbound root.
+        #[arg(long, default_value = "incoming")]
+        drop_directory: String,
+        /// Request enforce mode; the server's owner switch must also be enabled.
+        #[arg(long)]
+        enforce: bool,
+        /// Confirm an enforce-mode request.
+        #[arg(long, requires = "enforce")]
+        yes: bool,
+        /// Print the latest dry-run report without triggering a run.
+        #[arg(long, conflicts_with = "enforce")]
+        latest: bool,
+        /// Seconds to wait for a triggered run (default 300).
+        #[arg(long, default_value_t = 300)]
+        timeout_seconds: u64,
+    },
     /// Runtime metrics (Prometheus text exposition).
     Metrics,
     /// List likely-playing Tracks across accounts and devices.
@@ -1188,6 +1213,22 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
         Command::Providers { command } => run_providers(command, client),
         Command::Accounts { command } => run_accounts(command, client),
         Command::Notifications { command } => run_notifications(command, client),
+        Command::DropJanitor {
+            volume,
+            drop_directory,
+            enforce,
+            yes,
+            latest,
+            timeout_seconds,
+        } => run_drop_janitor(
+            client,
+            volume.as_deref(),
+            drop_directory,
+            *enforce,
+            *yes,
+            *latest,
+            *timeout_seconds,
+        ),
         Command::Metrics => run_metrics(client),
         Command::NowPlaying { limit } => {
             let mut query = Vec::new();
@@ -2809,6 +2850,305 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
             }))
         }
     }
+}
+
+/// Trigger and report the ADR-0067 inbound drop janitor.
+///
+/// The command is API-only. It queues the existing internal `drop_janitor` job
+/// through the published job-schedule surface as a transient one-off schedule,
+/// waits for the bounded run, prints the bounded dry-run report the janitor
+/// persisted as an existing report snapshot, and retires the schedule. It never
+/// enables enforce mode; an `--enforce` request only narrows the server policy
+/// and still requires the owner-controlled server switch.
+fn run_drop_janitor(
+    client: &ApiClient,
+    volume: Option<&str>,
+    drop_directory: &str,
+    enforce: bool,
+    yes: bool,
+    latest: bool,
+    timeout_seconds: u64,
+) -> Result<Outcome> {
+    let (volume_id, volume_name) = resolve_janitor_volume(client, volume)?;
+    if latest {
+        return latest_drop_janitor_report(client, &volume_id);
+    }
+    if relative_path(drop_directory).is_err() {
+        return Err(CliError::input(
+            "drop directory must be nonempty, relative and free of traversal components",
+        ));
+    }
+    if enforce {
+        confirm("request drop-janitor enforce mode", &volume_id, yes)?;
+    }
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| {
+            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+        });
+    // A transient, one-off schedule uses the published schedule surface. The
+    // payload names the volume instead of pinning its id so it never matches
+    // the per-volume janitor seeding query and cannot suppress the periodic
+    // janitor; the CLI retires it after the run.
+    let payload = json!({
+        "action": "dropJanitor",
+        "volumeName": volume_name,
+        "dropDirectory": drop_directory,
+        "enforce": enforce,
+    })
+    .to_string();
+    let schedule = call(
+        client,
+        "POST",
+        "api/v1/admin/job-schedules",
+        &[],
+        Some(&json!({
+            "kind": "drop_janitor",
+            "intervalMs": 31_536_000_000_i64,
+            "nextRunAtMillis": now_ms,
+            "overlapPolicy": "coalesce",
+            "payload": payload,
+        })),
+    )?;
+    let schedule_id = schedule
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| CliError::contract("the schedule response did not include id"))?;
+    let outcome = trigger_drop_janitor(client, schedule_id, &volume_id, timeout_seconds);
+    // Retire the transient schedule even when the wait failed, so an
+    // interrupted command cannot leave a recurring janitor behind.
+    if let Ok(schedule) = public_id(schedule_id) {
+        let _ = call(
+            client,
+            "DELETE",
+            &format!("api/v1/admin/job-schedules/{}", schedule),
+            &[],
+            None,
+        );
+    }
+    outcome
+}
+
+/// Run due schedules, wait for the transient janitor job, and fetch its report.
+fn trigger_drop_janitor(
+    client: &ApiClient,
+    schedule_id: &str,
+    volume_id: &str,
+    timeout_seconds: u64,
+) -> Result<Outcome> {
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_secs(timeout_seconds.clamp(1, 3_600));
+    call(
+        client,
+        "POST",
+        "api/v1/admin/job-schedules/run-due",
+        &[],
+        Some(&json!({})),
+    )?;
+    let mut delay = std::time::Duration::from_millis(250);
+    let job_id = loop {
+        let jobs = call(
+            client,
+            "GET",
+            "api/v1/admin/jobs",
+            &[
+                ("kind".to_owned(), "drop_janitor".to_owned()),
+                ("schedule".to_owned(), public_id(schedule_id)?.to_owned()),
+                ("limit".to_owned(), "10".to_owned()),
+            ],
+            None,
+        )?;
+        let found = jobs
+            .get("items")
+            .and_then(Value::as_array)
+            .and_then(|items| items.first())
+            .and_then(|job| job.get("id"))
+            .and_then(Value::as_str);
+        if let Some(job_id) = found {
+            break job_id.to_owned();
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(CliError::new(
+                "TIMEOUT",
+                6,
+                "the janitor run was not queued in time; the transient schedule was retired",
+            ));
+        }
+        std::thread::sleep(delay);
+        delay = (delay * 2).min(std::time::Duration::from_secs(2));
+    };
+    eprintln!(
+        "drop-janitor: queued job {} for volume {}",
+        output::safe_text(&job_id),
+        output::safe_text(volume_id)
+    );
+    let state = loop {
+        let snapshot = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/jobs/{}", public_id(&job_id)?),
+            &[],
+            None,
+        )?;
+        let state = snapshot
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_owned();
+        if matches!(state.as_str(), "succeeded" | "failed" | "cancelled") {
+            break state;
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(CliError::new(
+                "TIMEOUT",
+                6,
+                format!(
+                    "drop-janitor job {} did not finish within {timeout_seconds}s; it continues \
+                     on the server and its report will be available when it completes",
+                    output::safe_text(&job_id)
+                ),
+            ));
+        }
+        std::thread::sleep(delay);
+        delay = (delay * 2).min(std::time::Duration::from_secs(2));
+    };
+    let report = loop {
+        if let Some(report) = find_drop_janitor_report(client, Some(&job_id))? {
+            break report;
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(CliError::contract(format!(
+                "drop-janitor job {} finished ({state}) but its report was not found",
+                output::safe_text(&job_id)
+            )));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    };
+    if state != "succeeded" {
+        return Err(CliError::new(
+            "JOB_FAILED",
+            6,
+            format!(
+                "drop-janitor job {} finished {state}; its partial report was not printed",
+                output::safe_text(&job_id)
+            ),
+        ));
+    }
+    Ok(Outcome::Report(report))
+}
+
+/// Resolve the target Storage Volume to its public id and display name.
+fn resolve_janitor_volume(client: &ApiClient, requested: Option<&str>) -> Result<(String, String)> {
+    let volumes = call(client, "GET", "api/v1/admin/storage/volumes", &[], None)?;
+    let items = volumes
+        .as_array()
+        .ok_or_else(|| CliError::contract("the volumes response was not an array"))?;
+    let describe = |item: &Value| -> Option<(String, String)> {
+        let id = item.get("id").and_then(Value::as_str)?;
+        let name = item.get("name").and_then(Value::as_str)?;
+        Some((id.to_owned(), name.to_owned()))
+    };
+    if let Some(requested) = requested {
+        let requested = public_id(requested)?;
+        let item = items
+            .iter()
+            .find(|item| item.get("id").and_then(Value::as_str) == Some(requested))
+            .ok_or_else(|| CliError::input("the requested Storage Volume does not exist"))?;
+        if item.get("status").and_then(Value::as_str) != Some("active") {
+            return Err(CliError::input(
+                "the requested Storage Volume is not active",
+            ));
+        }
+        return describe(item)
+            .ok_or_else(|| CliError::contract("the volume response omitted id or name"));
+    }
+    let active: Vec<&Value> = items
+        .iter()
+        .filter(|item| item.get("status").and_then(Value::as_str) == Some("active"))
+        .collect();
+    match active.as_slice() {
+        [only] => describe(only)
+            .ok_or_else(|| CliError::contract("the volume response omitted id or name")),
+        [] => Err(CliError::input(
+            "no active Storage Volume is registered; register one before running the janitor",
+        )),
+        _ => Err(CliError::input(
+            "more than one active Storage Volume is registered; pass --volume <id>",
+        )),
+    }
+}
+
+/// Fetch the janitor report snapshot, newest first, optionally matching one job.
+fn find_drop_janitor_report(client: &ApiClient, job_id: Option<&str>) -> Result<Option<Value>> {
+    let snapshots = call(
+        client,
+        "GET",
+        "api/v1/admin/reports/snapshots",
+        &[("limit".to_owned(), "100".to_owned())],
+        None,
+    )?;
+    let items = match snapshots.as_array() {
+        Some(items) => items,
+        None => return Ok(None),
+    };
+    for item in items {
+        if item.get("kind").and_then(Value::as_str) != Some("drop_janitor") {
+            continue;
+        }
+        let Some(id) = item.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let payload = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reports/snapshots/{}", public_id(id)?),
+            &[],
+            None,
+        )?;
+        match job_id {
+            Some(wanted) if payload.get("jobId").and_then(Value::as_str) != Some(wanted) => {
+                continue;
+            }
+            _ => return Ok(Some(payload)),
+        }
+    }
+    Ok(None)
+}
+
+/// Print the latest dry-run report for a Volume without triggering a run.
+fn latest_drop_janitor_report(client: &ApiClient, volume: &str) -> Result<Outcome> {
+    let snapshots = call(
+        client,
+        "GET",
+        "api/v1/admin/reports/snapshots",
+        &[("limit".to_owned(), "100".to_owned())],
+        None,
+    )?;
+    let items = snapshots
+        .as_array()
+        .ok_or_else(|| CliError::contract("the snapshots response was not an array"))?;
+    for item in items {
+        if item.get("kind").and_then(Value::as_str) != Some("drop_janitor") {
+            continue;
+        }
+        let Some(id) = item.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let payload = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reports/snapshots/{}", public_id(id)?),
+            &[],
+            None,
+        )?;
+        if payload.get("volume").and_then(Value::as_str) == Some(volume) {
+            return Ok(Outcome::Report(payload));
+        }
+    }
+    Err(CliError::input(format!(
+        "no drop-janitor report exists for volume {}; run `melodee admin drop-janitor` first",
+        output::safe_text(volume)
+    )))
 }
 
 fn run_notifications(command: &NotificationsCommand, client: &ApiClient) -> Result<Outcome> {

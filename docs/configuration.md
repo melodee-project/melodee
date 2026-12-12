@@ -25,6 +25,11 @@ one IPv4 bind address and one host.
 | `MELODEE_CLI_PATH` | Private host workspace mounted at `/workspace` only for the CLI. |
 | `MELODEE_CA_FILE` / `MELODEE_CA_BUNDLE` | Optional host-only launcher input: absolute path to a read-only PEM certificate bundle for a private CA. Not stored in `.env`; see [CLI](cli.md). |
 | `MELODEE_AUTO_INGEST_DELETE_VIDEOS` | Automatic ingestion: delete video files from a watched drop folder that also contains music files. A folder with videos and no music anywhere beneath it is ignored. Default `true`; set `false` to leave videos in place. |
+| `MELODEE_DROP_JANITOR_ENFORCE` | Drop janitor (ADR-0067): enable the destructive enforce phase. Default `false` (report-only). Enforce is an owner decision after reviewing the dry-run report; the first enforce run is never automatic. A queued run can only narrow this setting, never widen it. |
+| `MELODEE_DROP_JANITOR_SETTLE_SECS` | Drop janitor quiescence settle window in seconds. A directory is eligible only after its files have been quiet for this long and a previous janitor report observed the same signature. Default `300`; bounded to `0`–`86400`. |
+| `MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS` | Comma-separated sidecar extensions the janitor classifies as residue (never authorization on their own). Defaults include `nfo`, `sfv`, `m3u`, `cue`, `log`. |
+| `MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS` | Comma-separated image-residue extensions harvested (ADR-0066) before a verified residue directory is reclaimed. Defaults include `jpg`, `jpeg`, `png`, `webp`. |
+| `MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS` | Comma-separated non-media extensions the janitor never auto-deletes. Defaults include `pdf`, documents and `.resume`. |
 | `MELODEE_*_IMAGE` | Six immutable references matching `versions.lock.json`. No `latest`. |
 
 `install` verifies the mounts before migrating: library and inbound must be

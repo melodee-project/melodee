@@ -26,6 +26,11 @@ x-dev-api-environment: &dev-api-environment
   MELODEE_DEVICE_CLIENT_IDS: melodee-cli,meloamp,melodee-android
   MELODEE_LOG_FORMAT: text
   MELODEE_LOG_FILTER: ${MELODEE_DEV_LOG_FILTER:-info}
+  MELODEE_DROP_JANITOR_ENFORCE: ${MELODEE_DROP_JANITOR_ENFORCE:-false}
+  MELODEE_DROP_JANITOR_SETTLE_SECS: ${MELODEE_DROP_JANITOR_SETTLE_SECS:-300}
+  MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS: ${MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS:-nfo,sfv,m3u,m3u8,cue,log,url,ffp,md5,sha1,sha256,accurip,toc}
+  MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS: ${MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS:-jpg,jpeg,png,webp,gif,bmp,tif,tiff,heic,avif}
+  MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS: ${MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS:-pdf,epub,mobi,azw3,djvu,doc,docx,odt,rtf,txt,html,htm,xml,csv,xls,xlsx,ppt,pptx,resume}
   # Development-only Mailpit relay. Plaintext is opt-in for exactly this host;
   # the API refuses any other plaintext relay.
   MELODEE_SMTP_HOST: mailpit

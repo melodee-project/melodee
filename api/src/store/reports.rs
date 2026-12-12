@@ -930,6 +930,27 @@ pub async fn capture_snapshot(
     dictionary_version: u16,
     now: Timestamp,
 ) -> Result<String, StoreError> {
+    capture_named_snapshot(pool, kind.as_str(), payload, dictionary_version, now).await
+}
+
+/// Store a bounded report snapshot under an explicit kind name.
+///
+/// This is the internal writer used by report producers whose kind is not part
+/// of the public snapshot-capture request (the drop-janitor dry-run report,
+/// ADR-0067). Reading uses the existing report-snapshot endpoints unchanged.
+///
+/// # Errors
+/// Returns [`StoreError`] for oversized payloads or database failure.
+pub async fn capture_named_snapshot(
+    pool: &PgPool,
+    kind: &str,
+    payload: &serde_json::Value,
+    dictionary_version: u16,
+    now: Timestamp,
+) -> Result<String, StoreError> {
+    if kind.trim().is_empty() || kind.len() > 64 || kind.contains('\0') {
+        return Err(StoreError::InvalidInput("invalid snapshot kind".to_owned()));
+    }
     let encoded = serde_json::to_string(payload)
         .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
     if encoded.len() > 2 * 1024 * 1024 {
@@ -944,7 +965,7 @@ pub async fn capture_snapshot(
          VALUES ($1, $2, to_timestamp($3::bigint / 1000.0), $4, $5::jsonb)",
     )
     .bind(public_id.as_uuid())
-    .bind(kind.as_str())
+    .bind(kind)
     .bind(i64::try_from(now.as_millis()).unwrap_or(i64::MAX))
     .bind(i32::from(dictionary_version))
     .bind(encoded)

@@ -37,7 +37,7 @@ related_adrs:
   - ADR-0064
   - ADR-0066
 legacy_ids: []
-qualification: "Accepted by the project owner 2026-12-11. No implementation, migration or verification has been performed yet. The janitor's harvest step builds on the ADR-0066 watcher attachment path and the ADR-0054 role model (see section 14), and its scan reuse assumes the ADR-0055 fair-truncation behavior shipped in API 1.4.8. Enforce-mode deletion remains gated behind owner review of the dry-run report (section 4.5)."
+qualification: "Accepted by the project owner 2026-12-11. Implementation and automated verification (sections 10 and 11) were completed on 2026-12-11 with synthetic/disposable resources; production qualification and the first enforce run remain outstanding. The janitor's harvest step builds on the ADR-0066 watcher attachment path and the ADR-0054 role model (see section 14), and its scan reuse assumes the ADR-0055 fair-truncation behavior shipped in API 1.4.8. Enforce-mode deletion remains gated behind owner review of the dry-run report (section 4.5)."
 ---
 
 # ADR 0067 — Drop janitor with signature-bound processing receipts
@@ -397,26 +397,36 @@ drop-health, CLI command) are follow-up work, not part of this record.
 
 ## 11. Verification and architectural fitness
 
-All verification is **planned**; nothing has been implemented or executed.
+Implementation and automated verification were completed on 2026-12-11. All
+tests are synthetic/disposable: `api/tests/drop_janitor.rs`,
+`api/tests/auto_ingest.rs`, and the unit tests in
+`api/src/ingest/receipt.rs`, `api/src/ingest/janitor.rs` and
+`api/src/job_handlers.rs`. Production qualification (real inbound volume and the
+owner-gated first enforce run) remains outstanding; see section 14.
 
 | Verification ID | Constraint(s) | Test/check or review method | Expected result | Evidence/status |
 |---|---|---|---|---|
-| V01 | ADR-0067-C01 | Unit/disposable-DB test: fully process a directory; assert receipt exists with signature, job id, per-file digests and dispositions; assert ingest outcome unchanged when receipt write fails | Receipt written; ingest unaffected | Planned |
-| V02 | ADR-0067-C02 | Unit test: `auto_ingest_signature` over a directory with and without a receipt is identical; quiescence state unchanged | Receipt invisible to signature | Planned |
-| V03 | ADR-0067-C03 | Disposable-DB janitor test: flagged directory with added/changed content; assert receipt invalidated, directory re-candidated, no deletion | Stale receipt never deletes | Planned |
-| V04 | ADR-0067-C04 | Janitor test: hard-delete a catalog release then run janitor on its residue directory; assert deletion blocked and reported | Unresolved digest blocks deletion | Planned |
-| V05 | ADR-0067-C05 | Janitor tests: pending-audio directory, video-only directory, provenance/`source.incomplete` directory, queued-job directory, non-quiescent directory | Each is left untouched and reported | Planned |
-| V06 | ADR-0067-C06 | Janitor tests: reclaim uses `.consumed` move-and-purge; symlink/escape refused; drop root and marker dirs never deleted; double-reclaim is idempotent | Guarded, confined, idempotent | Planned |
-| V07 | ADR-0067-C07 | Janitor test: PDF-only and resume-artifact directories | Reported, never deleted | Planned |
-| V08 | ADR-0067-C08 | Janitor test: sidecars in a processed directory deleted; sidecars in an incomplete directory kept | Scoped sidecar deletion | Planned |
-| V09 | ADR-0067-C09 | Disposable-DB test: residue directory with `Band 01.jpg` | Artist artwork harvested before reclaim; owner-set artwork untouched | Planned |
-| V10 | ADR-0067-C10 | Review + test: single running instance; per-cycle budget; `ingest.janitor` audit fields; corrupt receipt fails closed | Bounded, audited, fail-closed | Planned |
-| V11 | ADR-0067-C11 | `scripts/contracts.py check` (no contract drift); existing ADR-0064/0051/0050 suites unchanged | No contract or governed-behavior change | Planned |
-| V12 | ADR-0067-C12 | Report-only phase test: janitor deletes nothing and emits a dry-run report; enforce gated behind report | No deletion before enforce | Planned |
+| V01 | ADR-0067-C01 | `drop_janitor::automatic_ingest_writes_a_hidden_signature_bound_receipt` (disposable DB + real ingest); `drop_janitor::receipt_write_failure_does_not_fail_ingestion` (read-only source) | Receipt written with schema/signature/job id/digests/dispositions; ingest succeeds when the write fails | Passed 2026-12-11 |
+| V02 | ADR-0067-C02 | `job_handlers::tests::processing_receipt_is_invisible_to_content_signatures`; `ingest::receipt` unit tests | Direct and subtree signatures (and quiescence state) identical before/after receipt write and invalidation | Passed 2026-12-11 |
+| V03 | ADR-0067-C03 | `drop_janitor::report_only_classifies_and_deletes_nothing` (stale receipt); `drop_janitor::enforce_reclaims_only_verified_directories` | Stale receipt invalidated, directory re-candidated, never deleted | Passed 2026-12-11 |
+| V04 | ADR-0067-C04 | `drop_janitor::enforce_reclaims_only_verified_directories` (unresolved digest after hard deletion) | Deletion blocked and reported | Passed 2026-12-11 |
+| V05 | ADR-0067-C05 | `drop_janitor::pending_video_provenance_report_only_and_queued_are_never_touched`; first-run non-quiescent deferral in `report_only_classifies_and_deletes_nothing` | Pending audio, video-only, provenance/incomplete, queued-job and non-quiescent directories untouched | Passed 2026-12-11 |
+| V06 | ADR-0067-C06 | `drop_janitor::enforce_reclaims_only_verified_directories` (`.consumed`, marker/root protection, idempotent repeat); `job_handlers::tests::consumed_move_is_guarded_and_reports_already_gone`; existing symlinked-`.consumed` guard test | Guarded move-and-purge, confined, idempotent; no second deletion path | Passed 2026-12-11 |
+| V07 | ADR-0067-C07 | `drop_janitor::pending_video_provenance_report_only_and_queued_are_never_touched` (PDF and `.resume`) | Report-only; never auto-deleted | Passed 2026-12-11 |
+| V08 | ADR-0067-C08 | `drop_janitor::enforce_reclaims_only_verified_directories` (sidecar with processed release); `pending_video...` (sidecar with pending audio) | Sidecars deleted only with a verified processed directory; kept with pending media | Passed 2026-12-11 |
+| V09 | ADR-0067-C09 | `drop_janitor::harvest_attaches_artist_artwork_before_reclaim` (synthetic 400×400 `Band 01.jpg`, then a second residue directory after the artist has primary artwork) | Artist artwork harvested before reclaim; the owner-populated primary artwork is never replaced | Passed 2026-12-11 |
+| V10 | ADR-0067-C10 | `drop_janitor::per_cycle_budget_is_fair_and_audited`; `report_only_classifies_and_deletes_nothing` (corrupt receipt fail-closed); `auto_ingest::drop_janitors_are_seeded_once_per_active_volume_and_never_recreated`; migration 0099 control row (`max_running = 1`) | Bounded, single-instance, audited as `ingest.janitor`, fail-closed | Passed 2026-12-11 |
+| V11 | ADR-0067-C11 | `make contracts-check` / `python3 scripts/contracts.py check`; no OpenAPI change; existing ADR-0064/0051/0050 suites in the API gate | No contract or governed-behavior change | Passed 2026-12-11 |
+| V12 | ADR-0067-C12 | `drop_janitor::report_only_classifies_and_deletes_nothing` (two report-only runs; every directory retained; dry-run report persisted) | No deletion before enforce | Passed 2026-12-11 |
 
-Test gaps: none executed. Environmental blockers: production qualification
-requires the real inbound volume and owner enablement of enforce mode, both
-separate from implementation.
+Case-4 backfill is additionally covered by
+`drop_janitor::ledger_verified_directory_is_backfilled_then_reclaimed`: the dry
+run names the backfill candidate, enforce writes the retroactive receipt, audits
+`ingest.janitor.backfill`, and reclaims through the guarded mechanism.
+
+Test gaps: none in the automated scope above. Environmental blockers: production
+qualification requires the real inbound volume and owner enablement of enforce
+mode; neither is exercised automatically and neither is claimed here.
 
 ## 12. Related decisions and references
 

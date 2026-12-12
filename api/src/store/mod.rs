@@ -28,6 +28,7 @@ pub mod fingerprint;
 pub mod history;
 pub mod ingest;
 pub mod invitations;
+pub mod janitor;
 pub mod jobs;
 pub mod legacy;
 pub mod listener;
