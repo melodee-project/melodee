@@ -17573,6 +17573,347 @@ async fn random_tracks_returns_bounded_distinct_playable_eligible_tracks() {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn admin_track_editor_edits_all_metadata_and_writes_id3_tags() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("track-editor", 1, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let track_uri = format!("/api/v1/tracks/{track}");
+    let tags_uri = format!("/api/v1/admin/tracks/{track}/tags");
+    let write_uri = format!("/api/v1/admin/tracks/{track}/tags/write");
+
+    // Capability gating applies before any projection or write.
+    let (status, error) = harness
+        .json("GET", &tags_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    let (status, detail) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let membership_id = detail["memberships"][0]["id"]
+        .as_str()
+        .expect("membership id")
+        .to_owned();
+    let release_id = detail["memberships"][0]["releaseId"]
+        .as_str()
+        .expect("release id")
+        .to_owned();
+    assert_eq!(detail["memberships"][0]["releaseYear"], 2024);
+    assert_eq!(detail["memberships"][0]["releaseRevision"], 1);
+    assert_eq!(
+        detail["memberships"][0]["releaseMainArtistName"],
+        "Api Artist"
+    );
+
+    // A new field-lock scope protects the sort title.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/locks/sort_title"),
+            Some(&harness.token_a),
+            Some(json!({ "value": "Locked Sort", "reason": "editorial sort confirmed" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, locked) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "sortTitle": "Another Sort" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{locked}");
+    assert_eq!(locked["error"]["code"], "lock_conflict");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/tracks/{track}/locks/sort_title"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The projection before the edit is derived from canonical state.
+    let tags_uri_with_membership = format!("{tags_uri}?membershipId={membership_id}");
+    let (status, before) = harness
+        .json(
+            "GET",
+            &tags_uri_with_membership,
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    assert_eq!(before["tags"]["title"], "Api Song 1");
+    assert_eq!(before["tags"]["album"], "Api Album");
+    assert_eq!(before["tags"]["year"], 2024);
+    assert_eq!(before["tags"]["trackNumber"], 1);
+    assert_eq!(before["tags"]["discNumber"], 1);
+    assert_eq!(before["tags"]["artist"], "Api Artist");
+    assert_eq!(before["tags"]["albumArtist"], "Api Artist");
+    assert!(before["asset"]["id"].is_string(), "{before}");
+
+    // A stale Track revision writes nothing.
+    let (status, conflict) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 9, "title": "Stale" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+
+    // One aggregate save covers Track fields, Release context and placement.
+    let (status, edited) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({
+                "revision": 1,
+                "title": "Corrected Song",
+                "sortTitle": "Song, Corrected",
+                "comment": "Editorial note",
+                "bpm": 128,
+                "membership": {
+                    "id": membership_id,
+                    "discNumber": 2,
+                    "position": 3,
+                    "displayTitle": "Corrected Display",
+                    "isAddition": true
+                },
+                "release": {
+                    "id": release_id,
+                    "revision": 1,
+                    "title": "Corrected Album",
+                    "originalYear": 1999,
+                    "classification": "live"
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["revision"], 2);
+    assert_eq!(edited["releaseRevision"], 2);
+
+    let (status, detail) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["title"], "Corrected Song");
+    assert_eq!(detail["sortTitle"], "Song, Corrected");
+    assert_eq!(detail["comment"], "Editorial note");
+    assert_eq!(detail["bpm"], 128);
+    assert_eq!(detail["revision"], 2);
+    assert_eq!(detail["memberships"][0]["discNumber"], 2);
+    assert_eq!(detail["memberships"][0]["position"], 3);
+    assert_eq!(
+        detail["memberships"][0]["displayTitle"],
+        "Corrected Display"
+    );
+    assert_eq!(detail["memberships"][0]["isAddition"], true);
+    assert_eq!(detail["memberships"][0]["releaseYear"], 1999);
+    assert_eq!(detail["memberships"][0]["releaseRevision"], 2);
+    assert_eq!(detail["memberships"][0]["releaseTitle"], "Corrected Album");
+
+    // A stale Release revision aborts the whole aggregate save, including the
+    // Track fields in the same request.
+    let (status, conflict) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({
+                "revision": 2,
+                "title": "Must Not Persist",
+                "release": {
+                    "id": release_id,
+                    "revision": 1,
+                    "originalYear": 2001
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+    let (status, unchanged) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    assert_eq!(unchanged["title"], "Corrected Song");
+    assert_eq!(unchanged["revision"], 2);
+    assert_eq!(unchanged["memberships"][0]["releaseYear"], 1999);
+
+    // The projection now reflects every edited owner.
+    let (status, projected) = harness
+        .json(
+            "GET",
+            &tags_uri_with_membership,
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{projected}");
+    assert_eq!(projected["tags"]["title"], "Corrected Song");
+    assert_eq!(projected["tags"]["sortTitle"], "Song, Corrected");
+    assert_eq!(projected["tags"]["comment"], "Editorial note");
+    assert_eq!(projected["tags"]["bpm"], 128);
+    assert_eq!(projected["tags"]["album"], "Corrected Album");
+    assert_eq!(projected["tags"]["year"], 1999);
+    assert_eq!(projected["tags"]["trackNumber"], 3);
+    assert_eq!(projected["tags"]["discNumber"], 2);
+
+    // A stale revision cannot write tags.
+    let (status, conflict) = harness
+        .json(
+            "POST",
+            &write_uri,
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "membershipId": membership_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+
+    let before_assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("asset count");
+    let (status, written) = harness
+        .json(
+            "POST",
+            &write_uri,
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "membershipId": membership_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{written}");
+    assert_eq!(written["status"], "written");
+    assert_eq!(written["revision"], 2);
+    assert_eq!(written["tags"]["title"], "Corrected Song");
+    let previous_asset = written["previousAssetId"]
+        .as_str()
+        .expect("previous asset")
+        .to_owned();
+    let new_asset = written["assetId"].as_str().expect("asset").to_owned();
+    assert_ne!(previous_asset, new_asset);
+
+    // A new immutable asset exists and the previous asset is retained.
+    let after_assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("asset count");
+    assert_eq!(after_assets, before_assets + 1);
+    let previous_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_asset WHERE public_id = $1)")
+            .bind(previous_asset.parse::<sqlx::types::Uuid>().expect("uuid"))
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("previous asset");
+    assert!(previous_exists, "the previous asset must remain registered");
+
+    let (location, digest): (String, String) = sqlx::query_as(
+        "SELECT l.relative_path, a.content_digest FROM media_asset a \
+         JOIN asset_location l ON l.asset_id = a.id AND l.state IN ('published', 'verified') \
+         WHERE a.public_id = $1 ORDER BY l.generation DESC LIMIT 1",
+    )
+    .bind(new_asset.parse::<sqlx::types::Uuid>().expect("uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("new asset location");
+    assert!(
+        location.contains(&digest),
+        "the content-addressed object path must carry its digest"
+    );
+    let bytes = harness
+        .space
+        .volume
+        .read_object(&location)
+        .expect("read tagged object");
+
+    let temp = std::env::temp_dir().join(format!(
+        "melodee-track-editor-{}-{}.mp3",
+        std::process::id(),
+        new_asset
+    ));
+    std::fs::write(&temp, &bytes).expect("write tagged fixture");
+    let tags = melodee_api::media::tags::probe(&temp).expect("probe tagged media");
+    let _ = std::fs::remove_file(&temp);
+    assert_eq!(tags.title.as_deref(), Some("Corrected Song"));
+    assert_eq!(tags.sort_title.as_deref(), Some("Song, Corrected"));
+    assert_eq!(tags.comment.as_deref(), Some("Editorial note"));
+    assert_eq!(tags.bpm, Some(128));
+    assert_eq!(tags.album.as_deref(), Some("Corrected Album"));
+    assert_eq!(tags.album_artist.as_deref(), Some("Api Artist"));
+    assert_eq!(tags.artist.as_deref(), Some("Api Artist"));
+    assert_eq!(tags.year, Some(1999));
+    assert_eq!(tags.track_number, Some(3));
+    assert_eq!(tags.disc_number, Some(2));
+
+    // An active asset lock refuses a tag write that would change preferred media.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/asset-lock"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "accepted physical asset is protected" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, locked) = harness
+        .json(
+            "POST",
+            &write_uri,
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "membershipId": membership_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{locked}");
+    assert_eq!(locked["error"]["code"], "lock_conflict");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/tracks/{track}/asset-lock"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The database correction survived and is reflected in the public detail.
+    let (status, detail) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["title"], "Corrected Song");
+    assert_eq!(detail["revision"], 2);
+    assert_eq!(detail["favorite"], false);
+    assert_eq!(
+        detail["preferredAsset"]["id"].as_str(),
+        Some(new_asset.as_str())
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 async fn admin_catalog_deletion_of_a_track_removes_dependents_and_is_capability_gated() {
     use melodee_api::store::operations;
 

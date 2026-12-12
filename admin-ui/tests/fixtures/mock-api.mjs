@@ -537,6 +537,100 @@ const server = createServer(async (request, response) => {
       else respond(200, detail);
       return;
     }
+    if (method === "GET" && pathname === "/api/v1/admin/editing/vocabulary") {
+      respond(200, {
+        artistKinds: [
+          "person",
+          "group",
+          "ensemble",
+          "orchestra",
+          "choir",
+          "organization",
+          "system",
+        ],
+        releaseClassifications: [
+          "studio",
+          "live",
+          "compilation",
+          "soundtrack",
+          "original_cast",
+          "classical",
+          "spoken_word",
+          "other",
+        ],
+        creditRoles: [
+          "primary_artist",
+          "featured_artist",
+          "composer",
+          "lyricist",
+          "arranger",
+          "conductor",
+          "orchestra",
+          "ensemble",
+          "soloist",
+          "narrator",
+          "producer",
+          "remixer",
+          "other",
+        ],
+      });
+      return;
+    }
+    if (method === "GET" && /^\/api\/v1\/admin\/tracks\/[^/]+\/tags$/.test(pathname)) {
+      const trackId = pathname.split("/")[5];
+      const detail = data.trackDetails[trackId];
+      if (!detail) notFound();
+      else
+        respond(200, {
+          revision: detail.revision,
+          asset: detail.preferredAsset,
+          tags: {
+            title: detail.title,
+            sortTitle: detail.sortTitle ?? null,
+            artist: null,
+            albumArtist: null,
+            album: null,
+            year: null,
+            trackNumber: null,
+            discNumber: null,
+            genre: detail.genres?.[0] ?? null,
+            composer: null,
+            comment: detail.comment ?? null,
+            bpm: detail.bpm ?? null,
+          },
+        });
+      return;
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/tracks\/[^/]+\/tags\/write$/.test(pathname)
+    ) {
+      const trackId = pathname.split("/")[5];
+      const detail = data.trackDetails[trackId];
+      if (!detail) notFound();
+      else
+        respond(200, {
+          status: "written",
+          revision: detail.revision,
+          previousAssetId: detail.preferredAsset?.id ?? data.ids.assets[0],
+          assetId: detail.preferredAsset?.id ?? data.ids.assets[0],
+          tags: {
+            title: detail.title,
+            sortTitle: null,
+            artist: null,
+            albumArtist: null,
+            album: null,
+            year: null,
+            trackNumber: null,
+            discNumber: null,
+            genre: detail.genres?.[0] ?? null,
+            composer: null,
+            comment: null,
+            bpm: null,
+          },
+        });
+      return;
+    }
     if (method === "GET" && pathname === "/api/v1/artists") {
       respond(
         200,

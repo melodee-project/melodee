@@ -105,6 +105,8 @@ import type {
   StorageAsset,
   StorageVolume,
   TrackDetail,
+  TrackTags,
+  TrackTagWriteResult,
   ReleaseFavorite,
   ReleaseListenerState,
   TrackLocks,
@@ -1380,11 +1382,55 @@ export const updateRelease = (
 ): Promise<EditResult> =>
   putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);
 
+export type TrackEditInput = {
+  revision: number;
+  title?: string;
+  sortTitle?: string;
+  comment?: string;
+  bpm?: number | null;
+  membership?: {
+    id: string;
+    discNumber?: number;
+    position?: number;
+    displayTitle?: string;
+    isAddition?: boolean;
+  };
+  release?: {
+    id: string;
+    revision: number;
+    title?: string;
+    originalYear?: number;
+    mainArtistId?: string;
+    classification?: string;
+  };
+};
+
 export const updateTrack = (
   trackId: string,
-  body: { revision: number; title: string },
+  body: TrackEditInput,
 ): Promise<EditResult> =>
   putJson("adminUpdateTrack", `/api/v1/admin/tracks/${enc(trackId)}`, body);
+
+export const getTrackTags = (
+  trackId: string,
+  membershipId?: string,
+  signal?: AbortSignal,
+): Promise<TrackTags> =>
+  getJson(
+    "adminTrackTags",
+    `/api/v1/admin/tracks/${enc(trackId)}/tags${query({ membershipId })}`,
+    signal,
+  );
+
+export const writeTrackTags = (
+  trackId: string,
+  body: { revision: number; membershipId?: string },
+): Promise<TrackTagWriteResult> =>
+  postJson(
+    "adminWriteTrackTags",
+    `/api/v1/admin/tracks/${enc(trackId)}/tags/write`,
+    body,
+  );
 
 export const deleteAdminArtist = (
   artistId: string,

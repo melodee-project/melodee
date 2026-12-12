@@ -1,12 +1,12 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.7.0** by `scripts/admin_inventory.py`.
-Total: **114** administrative operations.
+Total: **116** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 19 |
-| `catalog.admin.write` | 40 |
+| `catalog.admin.read` | 20 |
+| `catalog.admin.write` | 41 |
 | `interactive-only` | 25 |
 | `operations.read` | 7 |
 | `operations.write` | 11 |
@@ -130,3 +130,5 @@ Total: **114** administrative operations.
 | `adminMergeTrack` | POST | `/api/v1/admin/tracks/{track_id}/merge` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetPreferredAsset` | POST | `/api/v1/admin/tracks/{track_id}/preferred` | `catalog.admin.write` | `admin_catalog` |
 | `adminTrackQuality` | GET | `/api/v1/admin/tracks/{track_id}/quality` | `catalog.admin.read` | `admin_catalog` |
+| `adminTrackTags` | GET | `/api/v1/admin/tracks/{track_id}/tags` | `catalog.admin.read` | `admin_catalog` |
+| `adminWriteTrackTags` | POST | `/api/v1/admin/tracks/{track_id}/tags/write` | `catalog.admin.write` | `admin_catalog` |

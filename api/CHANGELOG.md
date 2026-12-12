@@ -10,6 +10,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- Full Track metadata editing (ADR-0069, migration `0100`): `PUT
+  /api/v1/admin/tracks/{track_id}` now accepts optional Track fields (`title`,
+  `sortTitle`, `comment`, `bpm`), a Release Membership placement correction and
+  a Release-context correction in one revision-checked transaction. Track detail
+  responses expose the new Track fields and each membership's Release year,
+  revision and main Artist. `GET .../tags` returns the deterministic ID3-style
+  projection, and `POST .../tags/write` performs a verified `ffmpeg` stream copy,
+  publishes a new content-addressed media asset revision, makes it preferred and
+  retains the previous asset. Track field locks now include `sort_title`,
+  `comment` and `bpm`.
 - DSF (DSD) source conversion (ADR-0068): `.dsf` joins the bounded release
   audio extension list, so manual ingestion, automatic ingestion, the
   per-release audio count and the drop janitor all recognize it. The existing

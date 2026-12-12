@@ -284,9 +284,9 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 275);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 277);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 114);
+        assert_eq!(admin.len(), 116);
         // The API route policy scopes job, provider, catalog and reporting
         // reads. Account, storage, mail-diagnostics and report-store mutations
         // are deliberately interactive-only, so they must be unscoped here.
@@ -342,6 +342,6 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 275);
+        assert_eq!(ids.len(), 277);
     }
 }

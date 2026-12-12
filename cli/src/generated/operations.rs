@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.7.0";
 pub const CONTRACT_SHA256: &str =
-    "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c";
-pub const OPERATION_COUNT: usize = 275;
+    "f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067";
+pub const OPERATION_COUNT: usize = 277;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -1665,6 +1665,34 @@ pub const OPERATIONS: &[Operation] = &[
         request_schema: None,
         request_content: &[],
         response_schema: Some("Assessment"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminTrackTags",
+        method: "GET",
+        path: "/api/v1/admin/tracks/{track_id}/tags",
+        tag: "admin",
+        scope: Some("catalog.admin.read"),
+        path_params: &["track_id"],
+        query_params: &["membershipId"],
+        request_schema: None,
+        request_content: &[],
+        response_schema: Some("TrackTags"),
+        response_content: &["application/json"],
+        success_status: Some(200),
+    },
+    Operation {
+        id: "adminWriteTrackTags",
+        method: "POST",
+        path: "/api/v1/admin/tracks/{track_id}/tags/write",
+        tag: "admin",
+        scope: Some("catalog.admin.write"),
+        path_params: &["track_id"],
+        query_params: &[],
+        request_schema: Some("TrackTagWriteRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("TrackTagWriteResult"),
         response_content: &["application/json"],
         success_status: Some(200),
     },

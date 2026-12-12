@@ -21,10 +21,10 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
     assert_eq!(value["contract"], "1.7.0");
-    assert_eq!(value["operation_count"], 275);
-    assert_eq!(value["admin_operation_count"], 114);
+    assert_eq!(value["operation_count"], 277);
+    assert_eq!(value["admin_operation_count"], 116);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 114);
+    assert_eq!(rows.len(), 116);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -1388,4 +1388,124 @@ fn drop_janitor_reuses_schedule_and_report_surfaces() {
         request_text(&requests, 7)
             .starts_with(&format!("DELETE /api/v1/admin/job-schedules/{schedule}"))
     );
+}
+
+#[test]
+fn track_metadata_editor_commands_use_the_published_paths_and_fields() {
+    let membership = "66666666-6666-4666-8666-666666666666";
+    let mock = serve_one(Response::json(r#"{"revision":3,"releaseRevision":4}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "update",
+            TRACK,
+            "--revision",
+            "2",
+            "--title",
+            "Corrected Song",
+            "--sort-title",
+            "Song, Corrected",
+            "--comment",
+            "Editorial note",
+            "--bpm",
+            "128",
+            "--membership-id",
+            membership,
+            "--position",
+            "3",
+            "--release-id",
+            RELEASE,
+            "--release-revision",
+            "4",
+            "--release-year",
+            "1999",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["revision"], 3);
+    assert_eq!(value["releaseRevision"], 4);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("PUT /api/v1/admin/tracks/"));
+    assert!(request.contains(r#""title":"Corrected Song""#));
+    assert!(request.contains(r#""sortTitle":"Song, Corrected""#));
+    assert!(request.contains(r#""comment":"Editorial note""#));
+    assert!(request.contains(r#""bpm":128"#));
+    assert!(request.contains(r#""membership":{"id":"66666666-6666-4666-8666-666666666666""#));
+    assert!(request.contains(r#""position":3"#));
+    assert!(request.contains(r#""release":{"id":"44444444-4444-4444-8444-444444444444""#));
+    assert!(request.contains(r#""revision":4"#));
+    assert!(request.contains(r#""originalYear":1999"#));
+}
+
+#[test]
+fn track_tag_read_and_write_commands_use_the_published_paths() {
+    let membership = "66666666-6666-4666-8666-666666666666";
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"revision":3,"membershipId":"{membership}","tags":{{"title":"Corrected Song","year":1999}}}}"#
+    )));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "tags",
+            TRACK,
+            "--membership-id",
+            membership,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["tags"]["year"], 1999);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/tracks/"));
+    assert!(request.contains(&format!("/tags?membershipId={membership}")));
+
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"status":"written","revision":3,"previousAssetId":"{ASSET}","assetId":"{ASSET}","tags":{{"title":"Corrected Song"}}}}"#
+    )));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "write-tags",
+            TRACK,
+            "--revision",
+            "3",
+            "--membership-id",
+            membership,
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["status"], "written");
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("POST /api/v1/admin/tracks/"));
+    assert!(request.contains("/tags/write"));
+    assert!(request.contains(r#""revision":3"#));
+    assert!(request.contains(&format!(r#""membershipId":"{membership}""#)));
 }

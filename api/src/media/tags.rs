@@ -37,6 +37,12 @@ pub struct EmbeddedTags {
     pub year: Option<u16>,
     /// Composer credit claim.
     pub composer: Option<String>,
+    /// Sort-title claim.
+    pub sort_title: Option<String>,
+    /// Comment claim.
+    pub comment: Option<String>,
+    /// Beats-per-minute claim.
+    pub bpm: Option<u16>,
     /// Genre claim (retained as evidence, not an identity key).
     pub genre: Option<String>,
     /// Named fields whose value was present but unusable.
@@ -55,6 +61,9 @@ impl EmbeddedTags {
             && self.disc_number.is_none()
             && self.year.is_none()
             && self.composer.is_none()
+            && self.sort_title.is_none()
+            && self.comment.is_none()
+            && self.bpm.is_none()
             && self.genre.is_none()
             && self.invalid.is_empty()
     }
@@ -151,6 +160,14 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
             "album_artist" | "albumartist" => set(&mut tags.album_artist, value.to_owned()),
             "album" => set(&mut tags.album, value.to_owned()),
             "composer" => set(&mut tags.composer, value.to_owned()),
+            "sort_title" | "titlesort" | "title_sort" => {
+                set(&mut tags.sort_title, value.to_owned());
+            }
+            "comment" => set(&mut tags.comment, value.to_owned()),
+            "bpm" => match parse_leading_u16(value, 1_000) {
+                Some(number) => set(&mut tags.bpm, number),
+                None => tags.invalid.push("bpm"),
+            },
             "genre" => set(&mut tags.genre, value.to_owned()),
             "track" | "tracknumber" => match parse_leading_u16(value, 5_000) {
                 Some(number) => set(&mut tags.track_number, number),
@@ -214,7 +231,9 @@ mod tests {
                     "DATE": "2001-05-06",
                     "composer": "Composer",
                     "genre": "Rock",
-                    "comment": "ignored, not an accepted field"
+                    "sort_title": "Title, Sorted",
+                    "comment": "An editorial note",
+                    "bpm": "128"
                 }
             }
         });
@@ -225,6 +244,9 @@ mod tests {
         assert_eq!(tags.disc_number, Some(1));
         assert_eq!(tags.year, Some(2001));
         assert_eq!(tags.genre.as_deref(), Some("Rock"));
+        assert_eq!(tags.sort_title.as_deref(), Some("Title, Sorted"));
+        assert_eq!(tags.comment.as_deref(), Some("An editorial note"));
+        assert_eq!(tags.bpm, Some(128));
         assert_eq!(tags.invalid.len(), 0);
     }
 

@@ -166,6 +166,13 @@ melodee admin catalog legacy reconcile legacy.json
 melodee admin catalog quality calibration
 melodee admin catalog quality reassess --limit 100
 melodee admin catalog track genres <track-id> --genre Rock --yes
+melodee admin catalog track update <track-id> --revision 2 --title "Corrected" \
+  --sort-title "Corrected, The" --comment "vinyl master" --bpm 128 \
+  --membership-id <membership-id> --disc-number 1 --position 3 \
+  --release-id <release-id> --release-revision 4 --release-year 1999 --yes
+melodee admin catalog track tags <track-id> [--membership-id <membership-id>]
+melodee admin catalog track write-tags <track-id> --revision 2 \
+  [--membership-id <membership-id>] --yes
 melodee admin catalog match-decision --scope-namespace musicbrainz \
   --scope-value <id> --subject-kind track --subject-id <track-id> --decision accept --reason "evidence"
 ```

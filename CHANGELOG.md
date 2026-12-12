@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Admin UI now provides a full Track metadata editor (ADR-0069). Editors can
+  change Track title, sort title, comment and BPM; the selected Release
+  membership's disc, position, display title and addition flag; and the
+  Release-wide album title, original year and main Artist under optimistic
+  revisions and editorial locks. Saving can write the resulting ID3-style tags
+  to the preferred media file through a verified stream copy; the API publishes
+  a new immutable media asset revision, makes it preferred and retains the
+  previous asset. A tag-write failure is reported separately and is retryable.
 - DSF (Direct Stream Digital) sources are now accepted release audio and
   converted like FLAC and WAV: discovery, the automatic-ingest watcher and the
   drop janitor recognize `.dsf`, the existing verified probe/decode path

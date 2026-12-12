@@ -488,6 +488,11 @@ const MIGRATIONS: &[Migration] = &[
         description: "drop_janitor",
         sql: include_str!("../../migrations/0099_drop_janitor.sql"),
     },
+    Migration {
+        version: 100,
+        description: "track_metadata_editor",
+        sql: include_str!("../../migrations/0100_track_metadata_editor.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

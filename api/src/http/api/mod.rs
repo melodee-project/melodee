@@ -1081,6 +1081,14 @@ pub fn router() -> Router<AppState> {
             put(editing::replace_track_credits),
         )
         .route(
+            "/api/v1/admin/tracks/{track_id}/tags",
+            get(editing::track_tags),
+        )
+        .route(
+            "/api/v1/admin/tracks/{track_id}/tags/write",
+            post(editing::write_track_tags),
+        )
+        .route(
             "/api/v1/admin/tracks/{track_id}/locks",
             get(admin_catalog::track_locks),
         )
@@ -2190,6 +2198,18 @@ impl ApiError {
     pub fn unprocessable(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            message: message.into(),
+            fields: Vec::new(),
+            retry_after_seconds: None,
+        }
+    }
+
+    /// 503 unavailable dependency with a stable machine code.
+    #[must_use]
+    pub fn unavailable_code(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
             code,
             message: message.into(),
             fields: Vec::new(),

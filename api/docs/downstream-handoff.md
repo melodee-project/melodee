@@ -4,15 +4,18 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.7.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c
-- **Artifact bytes:** 741,898
-- **Surface:** 222 paths / 275 operations / 114 administrative operations /
-  331 schemas
+- **SHA-256:** f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067
+- **Artifact bytes:** 754,759
+- **Surface:** 224 paths / 277 operations / 116 administrative operations /
+  338 schemas
 - **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
-- **Status:** minor release over 1.6.0 with **no wire-contract surface change**:
-  automatic-ingestion behavior (legacy artwork capture, fully-ingested directory
-  cleanup, fair bounded scans) and one additive storage-schema migration
-  (0098). Owner-authorized for production deployment 2026-12-11.
+- **Status:** 1.7.0 minor release baseline plus the unpublished working-tree
+  Track editor candidate. The candidate adds `GET
+  /api/v1/admin/tracks/{track_id}/tags`, `POST
+  /api/v1/admin/tracks/{track_id}/tags/write` and optional Track, Release
+  context and membership fields on the existing administrator Track PUT
+  (ADR-0069). All are additive under `/api/v1`; the 1.7.0 image remains the
+  published baseline.
 
 `1.4.0` adds `DELETE /api/v1/admin/artists/{artist_id}` (optional
 `deleteReleases`), `DELETE /api/v1/admin/releases/{release_id}` (optional
@@ -96,7 +99,7 @@ pin from the release baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
+| Source development revision | `03629db4186d9f3060b39dd8d5059db1ab30c442` |
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.4.0` |
 | URL major | `1` |

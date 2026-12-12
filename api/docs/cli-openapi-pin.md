@@ -2,21 +2,22 @@
 
 The authoritative native contract is **OpenAPI 3.1, contract `1.7.0`**, URL major
 `1`. Minor 1.7.0 captures legacy drop artwork during automatic ingestion, cleans up
-fully ingested release directories and runs fair bounded auto-ingest scans; there is
-no wire-contract surface change over 1.6.0. The policy is in
+fully ingested release directories and runs fair bounded auto-ingest scans. The
+unpublished working-tree candidate adds the additive Track editor and media tag
+write-back operations (ADR-0069). The policy is in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c |
-| Artifact bytes | 741,898 |
-| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
+| SHA-256 | f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067 |
+| Artifact bytes | 754,759 |
+| Source development revision | `03629db4186d9f3060b39dd8d5059db1ab30c442` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.7.0` |
 | ETag | `"openapi-1.7.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 222 / 275 (114 administrative) |
+| Paths / operations | 224 / 277 (116 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |
 
 The candidate also publishes `randomTracks` (`GET /api/v1/tracks/random`), an

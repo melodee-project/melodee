@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — Track metadata editor CLI parity (ADR-0069)
+
+- Re-pinned the vendored contract to SHA-256
+  `f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067` (224 paths,
+  277 operations, 116 administrative operations, 338 schemas) and regenerated the
+  operation catalog.
+- Extended `admin catalog track update` with optional sort title, comment, BPM,
+  membership placement and Release-context fields.
+- Added `admin catalog track tags` and `admin catalog track write-tags` for the
+  additive Track tag projection and media write-back operations.
+
 ## 2026.12.2 — ADR-0063 contract 1.6.0 re-pin (2026-12-10)
 
 - Re-pinned the vendored OpenAPI contract (SHA-256

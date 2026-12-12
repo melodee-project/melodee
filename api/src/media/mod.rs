@@ -15,6 +15,7 @@
 //! audio, never real music.
 
 pub mod fingerprint;
+pub mod tag_write;
 pub mod tags;
 
 use crate::cancel::CancellationToken;

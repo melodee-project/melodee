@@ -172,7 +172,16 @@ pub async fn lock_track_field(
     actor: &str,
     reason: &str,
 ) -> Result<RecordOutcome<i64>, StoreError> {
-    validate_field(field, &["title", "track_artist_credits"])?;
+    validate_field(
+        field,
+        &[
+            "title",
+            "track_artist_credits",
+            "sort_title",
+            "comment",
+            "bpm",
+        ],
+    )?;
     lock_field(
         pool,
         "track_field_lock",
@@ -309,7 +318,16 @@ pub async fn release_track_field_lock(
     track: PublicId<kind::Track>,
     field: &str,
 ) -> Result<(), StoreError> {
-    validate_field(field, &["title", "track_artist_credits"])?;
+    validate_field(
+        field,
+        &[
+            "title",
+            "track_artist_credits",
+            "sort_title",
+            "comment",
+            "bpm",
+        ],
+    )?;
     release_field_lock(
         pool,
         "track_field_lock",

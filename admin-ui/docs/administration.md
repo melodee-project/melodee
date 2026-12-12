@@ -35,7 +35,8 @@ read; it never invents a value or retries a failed read on its own.
 `/library/tracks` is a cursor-paged canonical Track list. The API accepts
 `limit`, `cursor`, `q`, `artist`, `release`, `genre`, `year`, `sort` and
 `direction`; filters apply to the whole catalog and reset the cursor. Selecting
-a row reads its detail. No generic metadata PATCH or Track delete is offered.
+a row reads its detail. Administrative deletion is a separate capability-gated
+workflow.
 
 `/library/tracks/:trackId` shows identity, Release memberships, preferred media,
 storage assets, quality coverage and locks in tabbed sections. An editor can
@@ -45,6 +46,24 @@ and never enables an asset the server reports as unplayable. Genres are replaced
 only from the canonical genre registry. Preferred media is an explicit editorial
 acceptance; existing media is not deleted. Merge, locks, artwork and quality are
 separate guarded workflows.
+
+The **Curation** tab provides the full Track metadata editor (ADR-0069). It edits
+Track title, sort title, comment and BPM; the selected Release membership's disc
+number, position, display title and accepted-addition flag; and the Release's
+album title, original year and main Artist. Album, year and main Artist are
+Release-wide, and the form states that changing them affects every Track on the
+Release. Structured credits and canonical genres keep their dedicated panels.
+The editor is revision-checked for both the Track and the Release; a stale
+revision or an active field lock returns `409` and nothing is overwritten.
+
+The **Media tags (ID3)** panel previews the deterministic tag projection
+(title, sort title, artist, album artist, album, year, track/disc number, genre,
+composer, comment and BPM). Saving metadata can write the projection to the
+preferred media file automatically, and the panel can retry the write. The API
+rewrites through a verified stream copy, publishes a new immutable media asset
+revision, makes it preferred and retains the previous asset. A tag-write failure
+does not roll back the saved catalog correction; the UI reports it separately and
+offers a retry.
 
 ### Artists
 
@@ -77,9 +96,9 @@ coverage limit and offers pagination.
   arrays as returned, prior decisions and only the server-published available
   actions. Resolution requires a note and is never applied in bulk.
 - `/corrections/locks/:kind/:id` supports only the committed field vocabulary:
-  Track `title`, `track_artist_credits`; Release `title`, `original_year`,
-  `main_artist`, `classification`; Artist `display_name`, `kind`. A Track asset
-  lock is separate.
+  Track `title`, `track_artist_credits`, `sort_title`, `comment`, `bpm`; Release
+  `title`, `original_year`, `main_artist`, `classification`; Artist
+  `display_name`, `kind`. A Track asset lock is separate.
 - `/corrections/merge?source=…` requires a verified distinct target, a reason and
   a typed phrase. The server returns the merge journal id and affected counts.
   There is no dry run or blind batch merge.

@@ -50,6 +50,7 @@ pub mod reports;
 pub mod review;
 pub mod shares;
 pub mod storage;
+pub mod tags;
 
 use sqlx::PgPool;
 

@@ -98,6 +98,12 @@ pub struct TrackDetailRow {
     pub playable: bool,
     /// Optimistic revision for conditional editorial updates.
     pub revision: i64,
+    /// Optional editorial sort title.
+    pub sort_title: Option<String>,
+    /// Optional editorial comment.
+    pub comment: Option<String>,
+    /// Optional editorial BPM.
+    pub bpm: Option<i16>,
 }
 
 /// A playable preferred asset location.
@@ -134,10 +140,26 @@ type RawTrackDetail = (
     Option<String>,
     bool,
     i64,
+    Option<String>,
+    Option<String>,
+    Option<i16>,
 );
 type RawLocation = (Uuid, String, String, i64, Option<i64>, i64, String, String);
 type RawArtistDetail = (Uuid, String, String, Option<String>, i64, i64, i64);
-type RawTrackMembership = (Uuid, Uuid, String, String, i16, i16, bool, Option<String>);
+type RawTrackMembership = (
+    Uuid,
+    Uuid,
+    String,
+    String,
+    i16,
+    i16,
+    bool,
+    Option<String>,
+    i16,
+    i64,
+    Uuid,
+    String,
+);
 
 /// Search rows for all three Catalog types.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -353,7 +375,7 @@ pub async fn track_detail(
                 EXISTS (SELECT 1 FROM asset_location l \
                         WHERE l.asset_id = a.id AND l.state IN ('published', 'verified') \
                           AND a.lifecycle_state = 'available'), \
-                t.revision \
+                t.revision, t.sort_title, t.comment, t.bpm \
          FROM track t \
          LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
          WHERE t.public_id = $1 AND t.retired_at IS NULL",
@@ -363,7 +385,20 @@ pub async fn track_detail(
     .fetch_optional(pool)
     .await?;
     Ok(row.map(
-        |(public_id, title, duration_ms, favorite, asset, format, digest, playable, revision)| {
+        |(
+            public_id,
+            title,
+            duration_ms,
+            favorite,
+            asset,
+            format,
+            digest,
+            playable,
+            revision,
+            sort_title,
+            comment,
+            bpm,
+        )| {
             TrackDetailRow {
                 track: TrackRow {
                     public_id: PublicId::from_uuid(public_id),
@@ -376,6 +411,9 @@ pub async fn track_detail(
                 preferred_digest: digest,
                 playable,
                 revision,
+                sort_title,
+                comment,
+                bpm,
             }
         },
     ))
@@ -977,6 +1015,14 @@ pub struct TrackMembershipRow {
     pub is_addition: bool,
     /// Contextual display-title override.
     pub display_title: Option<String>,
+    /// Owning Release canonical original year.
+    pub release_year: i16,
+    /// Owning Release optimistic revision.
+    pub release_revision: i64,
+    /// Owning Release main Artist public id.
+    pub release_main_artist_id: PublicId<kind::Artist>,
+    /// Owning Release main Artist display name.
+    pub release_main_artist_name: String,
 }
 
 /// Credits for one Track, ordered by role then position.
@@ -1024,8 +1070,10 @@ pub async fn track_memberships(
 ) -> Result<Vec<TrackMembershipRow>, StoreError> {
     let rows: Vec<RawTrackMembership> = sqlx::query_as(
         "SELECT m.public_id, r.public_id, r.title, r.release_kind, m.disc_number, m.position, \
-                m.is_addition, m.display_title \
+                m.is_addition, m.display_title, r.original_year, r.revision, \
+                ar.public_id, ar.display_name \
          FROM release_membership m JOIN release r ON r.id = m.release_id \
+         JOIN artist ar ON ar.id = r.main_artist_id \
          JOIN track t ON t.id = m.track_id \
          WHERE t.public_id = $1 AND t.retired_at IS NULL AND r.retired_at IS NULL \
          ORDER BY r.id, m.disc_number, m.position, m.id LIMIT $2",
@@ -1046,6 +1094,10 @@ pub async fn track_memberships(
                 position,
                 is_addition,
                 display_title,
+                release_year,
+                release_revision,
+                release_main_artist_id,
+                release_main_artist_name,
             )| TrackMembershipRow {
                 public_id: PublicId::from_uuid(public_id),
                 release_id: PublicId::from_uuid(release_id),
@@ -1055,6 +1107,10 @@ pub async fn track_memberships(
                 position,
                 is_addition,
                 display_title,
+                release_year,
+                release_revision,
+                release_main_artist_id: PublicId::from_uuid(release_main_artist_id),
+                release_main_artist_name,
             },
         )
         .collect())

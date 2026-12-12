@@ -13,7 +13,7 @@ import { humanizeToken } from "../../shared/format";
 export type LockEntityKind = "track" | "release" | "artist";
 
 export const LOCK_FIELDS: Record<LockEntityKind, readonly string[]> = {
-  track: ["title", "track_artist_credits"],
+  track: ["title", "track_artist_credits", "sort_title", "comment", "bpm"],
   release: ["title", "original_year", "main_artist", "classification"],
   artist: ["display_name", "kind"],
 };

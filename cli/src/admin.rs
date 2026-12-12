@@ -658,13 +658,57 @@ pub enum TrackCommand {
         #[arg(long)]
         yes: bool,
     },
-    /// Edit Track title with an expected revision.
+    /// Edit Track metadata with an expected revision.
     Update {
         id: String,
         #[arg(long)]
         revision: i64,
         #[arg(long)]
-        title: String,
+        title: Option<String>,
+        #[arg(long)]
+        sort_title: Option<String>,
+        #[arg(long)]
+        comment: Option<String>,
+        #[arg(long)]
+        bpm: Option<i16>,
+        #[arg(long)]
+        membership_id: Option<String>,
+        #[arg(long)]
+        disc_number: Option<i16>,
+        #[arg(long)]
+        position: Option<i16>,
+        #[arg(long)]
+        display_title: Option<String>,
+        #[arg(long)]
+        addition: bool,
+        #[arg(long)]
+        no_addition: bool,
+        #[arg(long)]
+        release_id: Option<String>,
+        #[arg(long)]
+        release_revision: Option<i64>,
+        #[arg(long)]
+        release_title: Option<String>,
+        #[arg(long)]
+        release_year: Option<i16>,
+        #[arg(long)]
+        release_main_artist: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Read the deterministic ID3-style tag projection.
+    Tags {
+        id: String,
+        #[arg(long)]
+        membership_id: Option<String>,
+    },
+    /// Write the tag projection into the preferred media file.
+    WriteTags {
+        id: String,
+        #[arg(long)]
+        revision: i64,
+        #[arg(long)]
+        membership_id: Option<String>,
         #[arg(long)]
         yes: bool,
     },
@@ -2214,15 +2258,132 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 id: track,
                 revision,
                 title,
+                sort_title,
+                comment,
+                bpm,
+                membership_id,
+                disc_number,
+                position,
+                display_title,
+                addition,
+                no_addition,
+                release_id,
+                release_revision,
+                release_title,
+                release_year,
+                release_main_artist,
                 yes,
             } => {
                 confirm("edit Track", track, *yes)?;
+                let mut body = serde_json::Map::new();
+                body.insert("revision".to_owned(), json!(revision));
+                if let Some(title) = title {
+                    body.insert("title".to_owned(), json!(title));
+                }
+                if let Some(sort_title) = sort_title {
+                    body.insert("sortTitle".to_owned(), json!(sort_title));
+                }
+                if let Some(comment) = comment {
+                    body.insert("comment".to_owned(), json!(comment));
+                }
+                if let Some(bpm) = bpm {
+                    body.insert("bpm".to_owned(), json!(bpm));
+                }
+                if let Some(membership_id) = membership_id {
+                    let mut membership = serde_json::Map::new();
+                    membership.insert("id".to_owned(), json!(membership_id));
+                    if let Some(disc_number) = disc_number {
+                        membership.insert("discNumber".to_owned(), json!(disc_number));
+                    }
+                    if let Some(position) = position {
+                        membership.insert("position".to_owned(), json!(position));
+                    }
+                    if let Some(display_title) = display_title {
+                        membership.insert("displayTitle".to_owned(), json!(display_title));
+                    }
+                    if *addition {
+                        membership.insert("isAddition".to_owned(), json!(true));
+                    } else if *no_addition {
+                        membership.insert("isAddition".to_owned(), json!(false));
+                    }
+                    body.insert("membership".to_owned(), Value::Object(membership));
+                } else if disc_number.is_some()
+                    || position.is_some()
+                    || display_title.is_some()
+                    || *addition
+                    || *no_addition
+                {
+                    return Err(CliError::input("membership fields require --membership-id"));
+                }
+                if let Some(release_revision) = release_revision {
+                    let Some(release_id) = release_id else {
+                        return Err(CliError::input("Release context requires --release-id"));
+                    };
+                    let mut release = serde_json::Map::new();
+                    release.insert("id".to_owned(), json!(release_id));
+                    release.insert("revision".to_owned(), json!(release_revision));
+                    if let Some(release_title) = release_title {
+                        release.insert("title".to_owned(), json!(release_title));
+                    }
+                    if let Some(release_year) = release_year {
+                        release.insert("originalYear".to_owned(), json!(release_year));
+                    }
+                    if let Some(release_main_artist) = release_main_artist {
+                        release.insert("mainArtistId".to_owned(), json!(release_main_artist));
+                    }
+                    body.insert("release".to_owned(), Value::Object(release));
+                } else if release_id.is_some()
+                    || release_title.is_some()
+                    || release_year.is_some()
+                    || release_main_artist.is_some()
+                {
+                    return Err(CliError::input(
+                        "Release context fields require --release-revision",
+                    ));
+                }
                 Ok(Outcome::Report(call(
                     client,
                     "PUT",
                     &format!("api/v1/admin/tracks/{}", public_id(track)?),
                     &[],
-                    Some(&json!({"revision": revision, "title": title})),
+                    Some(&Value::Object(body)),
+                )?))
+            }
+            TrackCommand::Tags {
+                id: track,
+                membership_id,
+            } => {
+                let query = membership_id
+                    .as_ref()
+                    .map(|value| format!("?membershipId={value}"))
+                    .unwrap_or_default();
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    &format!("api/v1/admin/tracks/{}/tags{query}", public_id(track)?),
+                    &[],
+                    None,
+                )?))
+            }
+            TrackCommand::WriteTags {
+                id: track,
+                revision,
+                membership_id,
+                yes,
+            } => {
+                confirm("write Track media tags", track, *yes)?;
+                let body = match membership_id {
+                    Some(membership_id) => {
+                        json!({"revision": revision, "membershipId": membership_id})
+                    }
+                    None => json!({"revision": revision}),
+                };
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/tracks/{}/tags/write", public_id(track)?),
+                    &[],
+                    Some(&body),
                 )?))
             }
             TrackCommand::Credits {
@@ -3337,7 +3498,11 @@ fn coverage_command(id: &str) -> &'static str {
         "adminFetchProviderArtwork" => "admin artwork fetch KIND ID --url ... --yes",
         "adminUpdateArtist" => "admin catalog artist update ID --revision N ... --yes",
         "adminUpdateRelease" => "admin catalog release update ID --revision N ... --yes",
-        "adminUpdateTrack" => "admin catalog track update ID --revision N --title ... --yes",
+        "adminUpdateTrack" => "admin catalog track update ID --revision N [--title ...] --yes",
+        "adminTrackTags" => "admin catalog track tags ID [--membership-id ID]",
+        "adminWriteTrackTags" => {
+            "admin catalog track write-tags ID --revision N [--membership-id ID] --yes"
+        }
         "adminReplaceTrackCredits" => {
             "admin catalog track credits ID --revision N --credits-file FILE --yes"
         }

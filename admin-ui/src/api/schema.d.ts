@@ -3999,6 +3999,46 @@ export interface paths {
         patch: operations["adminUpdateArtistRelationship"];
         trace?: never;
     };
+    "/api/v1/admin/tracks/{track_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the id3-style tag projection for a Track
+         * @description Returns the deterministic tag projection that the tag writer would apply to the Track's preferred media asset.
+         */
+        get: operations["adminTrackTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tracks/{track_id}/tags/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Track metadata tags into the preferred media file
+         * @description Projects canonical Track, Release, membership, credit and genre metadata into ID3-style tags, writes them via a verified stream copy, publishes a new immutable media asset revision and makes it preferred. The previous asset is retained.
+         */
+        post: operations["adminWriteTrackTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4186,6 +4226,9 @@ export interface components {
             membershipTotal: number;
             membershipsTruncated: boolean;
             listenerState?: components["schemas"]["ListenerState"];
+            sortTitle?: string | null;
+            comment?: string | null;
+            bpm?: number | null;
         };
         Membership: {
             /** Format: uuid */
@@ -5912,6 +5955,12 @@ export interface components {
             position: number;
             isAddition: boolean;
             displayTitle?: string | null;
+            releaseYear: number;
+            /** Format: int64 */
+            releaseRevision: number;
+            /** Format: uuid */
+            releaseMainArtistId: string;
+            releaseMainArtistName: string;
         };
         SearchCursors: {
             artists?: string | null;
@@ -5960,7 +6009,12 @@ export interface components {
         TrackEditRequest: {
             /** Format: int64 */
             revision: number;
-            title: string;
+            title?: string;
+            sortTitle?: string;
+            comment?: string;
+            bpm?: number | null;
+            membership?: components["schemas"]["TrackMembershipEditRequest"];
+            release?: components["schemas"]["TrackReleaseEditRequest"];
         };
         TrackCreditInput: {
             /** Format: uuid */
@@ -5978,6 +6032,8 @@ export interface components {
         EditResult: {
             /** Format: int64 */
             revision: number;
+            /** Format: int64 */
+            releaseRevision?: number;
         };
         AdminEditingVocabulary: {
             artistKinds: string[];
@@ -6828,6 +6884,73 @@ export interface components {
             appendEvidenceSummary?: string;
             appendEvidenceSourceKind?: string;
             appendEvidenceSourceRef?: string;
+        };
+        TrackMembershipEditRequest: {
+            /** Format: uuid */
+            id: string;
+            discNumber?: number;
+            position?: number;
+            displayTitle?: string;
+            isAddition?: boolean;
+        };
+        TrackReleaseEditRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            title?: string;
+            originalYear?: number;
+            /** Format: uuid */
+            mainArtistId?: string;
+            /** @enum {string} */
+            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+        };
+        TagProjection: {
+            title?: string | null;
+            sortTitle?: string | null;
+            artist?: string | null;
+            albumArtist?: string | null;
+            album?: string | null;
+            year?: number | null;
+            trackNumber?: number | null;
+            discNumber?: number | null;
+            genre?: string | null;
+            composer?: string | null;
+            comment?: string | null;
+            bpm?: number | null;
+        };
+        TagAsset: {
+            /** Format: uuid */
+            id: string;
+            format: string;
+            digest: string;
+            /** Format: int64 */
+            byteSize: number;
+        };
+        TrackTags: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            membershipId?: string;
+            asset?: components["schemas"]["TagAsset"];
+            tags: components["schemas"]["TagProjection"];
+        };
+        TrackTagWriteRequest: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            membershipId?: string;
+        };
+        TrackTagWriteResult: {
+            /** @enum {string} */
+            status: "written" | "unchanged";
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            previousAssetId: string;
+            /** Format: uuid */
+            assetId: string;
+            tags: components["schemas"]["TagProjection"];
         };
     };
     responses: never;
@@ -21514,6 +21637,155 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    adminTrackTags: {
+        parameters: {
+            query?: {
+                membershipId?: string;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tag projection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTags"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminWriteTrackTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackTagWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Tag write result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTagWriteResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Revision conflict or no preferred asset */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The media tag rewrite failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Storage or media tooling is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

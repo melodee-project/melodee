@@ -713,6 +713,26 @@
               },
               "listenerState": {
                 "$ref": "#/components/schemas/ListenerState"
+              },
+              "sortTitle": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "comment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bpm": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 1000
               }
             },
             "required": [
@@ -7197,7 +7217,11 @@
           "releaseKind",
           "discNumber",
           "position",
-          "isAddition"
+          "isAddition",
+          "releaseYear",
+          "releaseRevision",
+          "releaseMainArtistId",
+          "releaseMainArtistName"
         ],
         "properties": {
           "id": {
@@ -7228,6 +7252,20 @@
               "string",
               "null"
             ]
+          },
+          "releaseYear": {
+            "type": "integer"
+          },
+          "releaseRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseMainArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseMainArtistName": {
+            "type": "string"
           }
         }
       },
@@ -7410,8 +7448,7 @@
       "TrackEditRequest": {
         "type": "object",
         "required": [
-          "revision",
-          "title"
+          "revision"
         ],
         "properties": {
           "revision": {
@@ -7423,6 +7460,28 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1000
+          },
+          "sortTitle": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "bpm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "membership": {
+            "$ref": "#/components/schemas/TrackMembershipEditRequest"
+          },
+          "release": {
+            "$ref": "#/components/schemas/TrackReleaseEditRequest"
           }
         }
       },
@@ -7496,6 +7555,10 @@
         ],
         "properties": {
           "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseRevision": {
             "type": "integer",
             "format": "int64"
           }
@@ -10610,6 +10673,256 @@
           },
           "appendEvidenceSourceRef": {
             "type": "string"
+          }
+        }
+      },
+      "TrackMembershipEditRequest": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "discNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "position": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "displayTitle": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "isAddition": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TrackReleaseEditRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "originalYear": {
+            "type": "integer",
+            "minimum": 1877,
+            "maximum": 2200
+          },
+          "mainArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "classification": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "live",
+              "compilation",
+              "soundtrack",
+              "original_cast",
+              "classical",
+              "spoken_word",
+              "other"
+            ]
+          }
+        }
+      },
+      "TagProjection": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sortTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "albumArtist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "year": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "trackNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "discNumber": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "genre": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "composer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bpm": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "TagAsset": {
+        "type": "object",
+        "required": [
+          "id",
+          "format",
+          "digest",
+          "byteSize"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "format": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "byteSize": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "TrackTags": {
+        "type": "object",
+        "required": [
+          "revision",
+          "tags"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asset": {
+            "$ref": "#/components/schemas/TagAsset"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/TagProjection"
+          }
+        }
+      },
+      "TrackTagWriteRequest": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "TrackTagWriteResult": {
+        "type": "object",
+        "required": [
+          "status",
+          "revision",
+          "previousAssetId",
+          "assetId",
+          "tags"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "written",
+              "unchanged"
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "previousAssetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tags": {
+            "$ref": "#/components/schemas/TagProjection"
           }
         }
       }
@@ -30064,6 +30377,217 @@
           },
           "404": {
             "description": "Not found"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tracks/{track_id}/tags": {
+      "get": {
+        "operationId": "adminTrackTags",
+        "summary": "Read the id3-style tag projection for a Track",
+        "description": "Returns the deterministic tag projection that the tag writer would apply to the Track's preferred media asset.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "membershipId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tag projection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackTags"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/tracks/{track_id}/tags/write": {
+      "post": {
+        "operationId": "adminWriteTrackTags",
+        "summary": "Write Track metadata tags into the preferred media file",
+        "description": "Projects canonical Track, Release, membership, credit and genre metadata into ID3-style tags, writes them via a verified stream copy, publishes a new immutable media asset revision and makes it preferred. The previous asset is retained.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "track_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackTagWriteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Tag write result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackTagWriteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision conflict or no preferred asset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The media tag rewrite failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Storage or media tooling is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }

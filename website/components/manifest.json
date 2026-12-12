@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "cef29182eb2a57470d3442ec6a216fe4c68496c54661e089b3af98dd4ad40c5a",
-          "outputSha256": "3056b3c2783a22f85d44240f8d3a52f5071600ec97ab3c5eee6ca327ad28e2ca",
+          "sourceSha256": "2520a48015057ccb43c73302d122cb639cbd23a63ea38ff73b31c9a2074d6635",
+          "outputSha256": "e50af66658a9e8c05ad7969812b5ef8d2e14cc39569b342b69cb13d333250c5f",
           "assets": []
         },
         {
@@ -266,8 +266,8 @@
           "slug": "administration",
           "title": "Administration guide",
           "sidebarLabel": "Administration",
-          "sourceSha256": "2b40623ad7a8ae6470c3adf605b02a08772f59ba1f7512e9088e5e1ca756cbdd",
-          "outputSha256": "884f5f21f7e37cb82812cd68a878906f1b149c21f227a566aef85ce822784161",
+          "sourceSha256": "3b5c9482e847fc43b89987367e055c2fbe92c629f6c97e226d4fe9a1adfd799b",
+          "outputSha256": "63cfe3399fa3a269cf2c0c30d83b819e5b0c604df655dd08bf4187973f93a8d0",
           "assets": []
         },
         {
