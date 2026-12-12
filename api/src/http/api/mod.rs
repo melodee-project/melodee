@@ -1011,6 +1011,10 @@ pub fn router() -> Router<AppState> {
             "/api/v1/admin/accounts/invitations/{invitation_id}",
             axum::routing::delete(provisioning::cancel_invitation),
         )
+        .route(
+            "/api/v1/admin/accounts/{account_id}/invitations",
+            post(provisioning::reissue_invitation),
+        )
         .route("/api/v1/admin/editing/vocabulary", get(editing::vocabulary))
         .route("/api/v1/admin/job-controls", get(operations::list_controls))
         .route(

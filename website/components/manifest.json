@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "2520a48015057ccb43c73302d122cb639cbd23a63ea38ff73b31c9a2074d6635",
-          "outputSha256": "e50af66658a9e8c05ad7969812b5ef8d2e14cc39569b342b69cb13d333250c5f",
+          "sourceSha256": "bc169a8a070b3b7c552ecea3245cc88b6956840f811c3282e3e1d446070e5343",
+          "outputSha256": "5016ffd4d8d6f1698d5b1932ac04a988c15011820bec9c6c8a7f41ab9a7f02eb",
           "assets": []
         },
         {
@@ -193,8 +193,8 @@
           "slug": "commands",
           "title": "Commands",
           "sidebarLabel": "Commands",
-          "sourceSha256": "6e3ce1562a3655932ada3382d8d30c50bdc8b7671cf719b7de08c8bfeb869471",
-          "outputSha256": "9b2d5726525f7a6fd492354e19191cad7522fcbefe5c5accee3e9f07233ca0aa",
+          "sourceSha256": "4dbdc82309e56e1b85419c9877e0af2391e87406f9a351fade800ca436085721",
+          "outputSha256": "fd7dfdbd6262e40995132eb3ad00b6908f5580402e802dffb557b06b4879d576",
           "assets": []
         },
         {
@@ -203,8 +203,8 @@
           "slug": "administration",
           "title": "Administration and reporting",
           "sidebarLabel": "Administration",
-          "sourceSha256": "a5410d96e5f3a280b8c1761ef713b469dd5ee811815692c8906dfda61b0a41a9",
-          "outputSha256": "3d611ca1111aa2b9fae5f9541a1b8e78d6d0119a2bded49c90da15fea618c4df",
+          "sourceSha256": "57649496f082d6f9a106cc287bc4621002f48b65b118f0e432e96ab753413a32",
+          "outputSha256": "9d44f279d46239aaf854ba583a536c5d5920dfdbbbf4845452e2fcd1e316d3d5",
           "assets": []
         },
         {
@@ -266,8 +266,8 @@
           "slug": "administration",
           "title": "Administration guide",
           "sidebarLabel": "Administration",
-          "sourceSha256": "3b5c9482e847fc43b89987367e055c2fbe92c629f6c97e226d4fe9a1adfd799b",
-          "outputSha256": "63cfe3399fa3a269cf2c0c30d83b819e5b0c604df655dd08bf4187973f93a8d0",
+          "sourceSha256": "0c45dcc16f1aafcb139cc00e0e373fd0569e2073e2419c0cbcbe790264c38645",
+          "outputSha256": "5d214dcd183bbc31c6d9de9092207f56572b731bb23fcedb8621874837029787",
           "assets": []
         },
         {

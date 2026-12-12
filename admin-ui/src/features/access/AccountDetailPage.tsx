@@ -35,6 +35,7 @@ import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { formatCount, formatDateTime } from "../../shared/format";
 import { AccountAvatarPanel, AccountProfilePanel } from "./AccountProfilePanel";
+import { SignInInvitationPanel } from "./SignInInvitationPanel";
 import {
   accountStatus,
   CAPABILITY_LABELS,
@@ -310,6 +311,16 @@ export function AccountDetailPage() {
                     </Button>
                   </div>
                 </Panel>
+
+                <SignInInvitationPanel
+                  account={account.data}
+                  disabledReason={
+                    accountsDenied
+                      ? "The server reports that this account lacks admin_accounts."
+                      : undefined
+                  }
+                  onChanged={account.reload}
+                />
 
                 <AccountProfilePanel
                   account={account.data}

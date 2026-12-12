@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Administrators can now re-issue a one-time enrollment invitation for an
+  account that was provisioned but never enrolled a sign-in method, keeping the
+  same account, display name, imported listener state and capability grants.
+  The account-detail screen offers **Send sign-in invitation** when the server
+  reports no verified contact and no passkey; issuing supersedes any pending or
+  lost token and returns the replacement token once. An account that already
+  holds a verified contact, passkey or linked identity is refused with a
+  conflict, so an invitation can never become an administrative way into an
+  enrolled account (ADR-0070).
 - The Admin UI now provides a full Track metadata editor (ADR-0069). Editors can
   change Track title, sort title, comment and BPM; the selected Release
   membership's disc, position, display title and addition flag; and the

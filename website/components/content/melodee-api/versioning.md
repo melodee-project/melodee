@@ -32,11 +32,11 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.7.0` |
 | URL major | `1` |
-| SHA-256 | f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067 |
-| Artifact bytes | 754,759 |
-| Paths / operations | 224 / 277 |
-| Administrative operations | 116 |
-| Schemas | 338 |
+| SHA-256 | 047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5 |
+| Artifact bytes | 758,145 |
+| Paths / operations | 225 / 278 |
+| Administrative operations | 117 |
+| Schemas | 339 |
 | Source development revision | `03629db4186d9f3060b39dd8d5059db1ab30c442` |
 
 1.0.0 is preserved as the first prepared release baseline and was never

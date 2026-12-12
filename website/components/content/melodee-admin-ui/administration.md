@@ -199,7 +199,13 @@ editor exists.
   automatically. The same step-up action is offered for account status, session
   revocation and capability changes.
 - `/access/accounts/:accountId` grants/revokes the six registered capabilities,
-  enables/disables the account and revokes all sessions. Self status changes and
+  enables/disables the account, revokes all sessions and re-issues a sign-in
+  invitation. **Send sign-in invitation** is offered only when the server reports
+  an active account with no verified contact and no passkey; it keeps the same
+  account, profile and grants, supersedes any pending or lost token and shows the
+  replacement one-time token once. An account with a verified contact, passkey or
+  linked identity is refused with a conflict — use the Auth UI recovery flow
+  instead — and a disabled account must be enabled first. Self status changes and
   last-administrator revocation are rejected by the server. `admin_providers` has
   no enforcing operation in 1.0.0.
 - `/access/devices` manages only the caller’s sessions. The current session signs

@@ -1299,6 +1299,48 @@ const server = createServer(async (request, response) => {
       }
       return;
     }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/accounts\/[^/]+\/invitations$/.test(pathname)
+    ) {
+      const accountId = pathname.split("/")[5];
+      const account = state.accounts.find((item) => item.id === accountId);
+      if (!account) {
+        notFound();
+        return;
+      }
+      if (account.status !== "active") {
+        respond(409, errorBody("account_not_active", "the account is not active"));
+        return;
+      }
+      if (account.verifiedContacts > 0 || account.passkeys > 0) {
+        respond(
+          409,
+          errorBody(
+            "sign_in_path_exists",
+            "the account already has a verified contact, passkey or linked identity",
+          ),
+        );
+        return;
+      }
+      const created = {
+        id: "6d0f0af0-0000-4000-8000-000000001020",
+        accountId: account.id,
+        displayName: account.displayName,
+        accountStatus: account.status,
+        capabilities: [...account.capabilities],
+        invitedBy: "Library administrator",
+        createdAtMillis: Date.now(),
+        expiresAtMillis: Date.now() + (body.expiresInHours ?? 168) * 3_600_000,
+        status: "pending",
+        signInReady: false,
+        enrollmentToken: "fixture-reissued-enrollment-token",
+        enrollmentPath: "/auth/invite?token=fixture-reissued-enrollment-token",
+      };
+      state.invitations.unshift(created);
+      respond(201, created);
+      return;
+    }
     if (method === "GET" && pathname === "/api/v1/admin/accounts") {
       const q = (url.searchParams.get("q") ?? "").toLowerCase();
       let items = state.accounts;

@@ -21,8 +21,8 @@ pub struct Operation {
 
 pub const CONTRACT_VERSION: &str = "1.7.0";
 pub const CONTRACT_SHA256: &str =
-    "f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067";
-pub const OPERATION_COUNT: usize = 277;
+    "047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5";
+pub const OPERATION_COUNT: usize = 278;
 
 /// Published automation/device scope vocabulary.
 pub const AUTOMATION_SCOPES: &[&str] = &[
@@ -194,6 +194,20 @@ pub const OPERATIONS: &[Operation] = &[
         response_schema: None,
         response_content: &[],
         success_status: Some(204),
+    },
+    Operation {
+        id: "reissueAdminAccountInvitation",
+        method: "POST",
+        path: "/api/v1/admin/accounts/{account_id}/invitations",
+        tag: "admin",
+        scope: None,
+        path_params: &["account_id"],
+        query_params: &[],
+        request_schema: Some("AdminInvitationReissueRequest"),
+        request_content: &["application/json"],
+        response_schema: Some("AdminInvitationCreated"),
+        response_content: &["application/json"],
+        success_status: Some(201),
     },
     Operation {
         id: "adminGetAccountProfile",

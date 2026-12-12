@@ -289,6 +289,187 @@ pub async fn create(
     })
 }
 
+/// Why an existing account cannot receive a replacement enrollment invitation.
+#[derive(Debug)]
+pub enum ReissueError {
+    /// No account has that public id.
+    UnknownAccount,
+    /// The account already has a verified sign-in path.
+    AlreadyEnrolled,
+    /// The account is not active.
+    NotActive,
+    /// Database failure.
+    Store(StoreError),
+}
+
+impl From<StoreError> for ReissueError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<sqlx::Error> for ReissueError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Store(StoreError::from(error))
+    }
+}
+
+impl core::fmt::Display for ReissueError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::UnknownAccount => formatter.write_str("unknown account"),
+            Self::AlreadyEnrolled => {
+                formatter.write_str("the account already has a verified sign-in path")
+            }
+            Self::NotActive => formatter.write_str("the account is not active"),
+            Self::Store(error) => write!(formatter, "store failure: {error:?}"),
+        }
+    }
+}
+
+/// Issue a replacement one-time enrollment invitation for an existing account.
+///
+/// The supported case is an account provisioned earlier whose recipient never
+/// completed enrollment: the account exists, holds its imported listener state
+/// and capability grants, and has no verified contact, passkey or linked
+/// identity. Re-issuing keeps the same account row, applies no capability
+/// change and supersedes any still-pending invitation, so exactly one live
+/// token exists at a time.
+///
+/// An account that already has a verified sign-in path is refused. An
+/// invitation is a way into an account that has never had one; it must never
+/// become an administrative credential for an account whose owner already
+/// controls a sign-in method.
+///
+/// # Errors
+/// Returns [`ReissueError::UnknownAccount`], [`ReissueError::AlreadyEnrolled`],
+/// [`ReissueError::NotActive`] or [`ReissueError::Store`] for database failure.
+pub async fn reissue(
+    pool: &PgPool,
+    account: PublicId<kind::Account>,
+    invited_by: &str,
+    now: Timestamp,
+    ttl_ms: u64,
+) -> Result<CreatedInvitation, ReissueError> {
+    if invited_by.trim().is_empty() {
+        return Err(ReissueError::Store(StoreError::InvalidInput(
+            "the inviting actor is required".to_owned(),
+        )));
+    }
+    let token = crate::auth::SessionToken::generate()
+        .map_err(|_| StoreError::InvalidInput("entropy is unavailable".to_owned()))?;
+    let digest = token.digest().to_hex();
+    let now_ms = now.as_millis();
+    let expires_at_ms = now_ms.saturating_add(ttl_ms);
+
+    let mut tx = pool.begin().await?;
+    let row: Option<(i64, String, String)> = sqlx::query_as(
+        "SELECT id, display_name, status FROM account WHERE public_id = $1 FOR UPDATE",
+    )
+    .bind(account.as_uuid())
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some((account_key, display_name, status)) = row else {
+        return Err(ReissueError::UnknownAccount);
+    };
+    if status != "active" {
+        return Err(ReissueError::NotActive);
+    }
+    if account_has_sign_in_path(&mut tx, account_key).await? {
+        return Err(ReissueError::AlreadyEnrolled);
+    }
+    let superseded: i64 = sqlx::query_scalar(
+        "WITH superseded AS ( \
+             UPDATE account_invitation SET cancelled_at = now() \
+             WHERE account_id = $1 AND consumed_at IS NULL AND cancelled_at IS NULL \
+             RETURNING 1) \
+         SELECT count(*)::bigint FROM superseded",
+    )
+    .bind(account_key)
+    .fetch_one(&mut *tx)
+    .await?;
+    let capabilities: Vec<String> = sqlx::query_scalar(
+        "SELECT capability FROM account_capability WHERE account_id = $1 ORDER BY capability",
+    )
+    .bind(account_key)
+    .fetch_all(&mut *tx)
+    .await?;
+    let invitation_public = PublicId::<kind::Account>::generate();
+    let (invitation_key,): (i64,) = sqlx::query_as(
+        "INSERT INTO account_invitation \
+         (public_id, account_id, token_digest, invited_by, expires_at) \
+         VALUES ($1, $2, $3, $4, to_timestamp($5::bigint / 1000.0)) RETURNING id",
+    )
+    .bind(invitation_public.as_uuid())
+    .bind(account_key)
+    .bind(&digest)
+    .bind(invited_by.trim())
+    .bind(i64::try_from(expires_at_ms).unwrap_or(i64::MAX))
+    .fetch_one(&mut *tx)
+    .await?;
+    for capability in &capabilities {
+        sqlx::query(
+            "INSERT INTO account_invitation_capability (invitation_id, capability) \
+             VALUES ($1, $2)",
+        )
+        .bind(invitation_key)
+        .bind(capability)
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query(
+        "INSERT INTO operations_audit (actor, action, target, detail) VALUES ($1, $2, $3, $4)",
+    )
+    .bind(invited_by.trim())
+    .bind("account.invitation_reissue")
+    .bind(account.to_hyphenated())
+    .bind(format!(
+        "invitation={} superseded_pending={superseded} capabilities={}",
+        invitation_public.to_hyphenated(),
+        capabilities.join(",")
+    ))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    Ok(CreatedInvitation {
+        invitation: InvitationRow {
+            public_id: invitation_public,
+            account_id: account,
+            display_name,
+            account_status: "active".to_owned(),
+            capabilities,
+            invited_by: invited_by.trim().to_owned(),
+            created_at_ms: i64::try_from(now_ms).unwrap_or(i64::MAX),
+            expires_at_ms: i64::try_from(expires_at_ms).unwrap_or(i64::MAX),
+            status: "pending",
+            sign_in_ready: false,
+        },
+        token: token.expose().to_owned(),
+    })
+}
+
+/// Whether one account already holds a verified contact, an unrevoked passkey
+/// or a linked external identity.
+async fn account_has_sign_in_path(
+    tx: &mut Transaction<'_, Postgres>,
+    account_key: i64,
+) -> Result<bool, sqlx::Error> {
+    let (enrolled,): (bool,) = sqlx::query_as(
+        "SELECT EXISTS (SELECT 1 FROM auth_contact \
+                          WHERE account_id = $1 AND verified_at IS NOT NULL \
+                            AND retired_at IS NULL) \
+             OR EXISTS (SELECT 1 FROM auth_passkey_credential \
+                          WHERE account_id = $1 AND revoked_at IS NULL) \
+             OR EXISTS (SELECT 1 FROM auth_external_identity \
+                          WHERE account_id = $1 AND unlinked_at IS NULL)",
+    )
+    .bind(account_key)
+    .fetch_one(&mut **tx)
+    .await?;
+    Ok(enrolled)
+}
+
 /// List invitations in reverse creation order.
 ///
 /// # Errors

@@ -1,11 +1,11 @@
 {
   "contractVersion": "1.7.0",
-  "artifactSha256": "f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067",
-  "totalAdminOperations": 116,
+  "artifactSha256": "047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5",
+  "totalAdminOperations": 117,
   "byScope": {
     "catalog.admin.read": 20,
     "catalog.admin.write": 41,
-    "interactive-only": 25,
+    "interactive-only": 26,
     "operations.read": 7,
     "operations.write": 11,
     "providers.read": 1,
@@ -117,6 +117,16 @@
       "operationId": "grantAdminAccountCapability",
       "method": "PUT",
       "path": "/api/v1/admin/accounts/{account_id}/capabilities/{capability}",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "reissueAdminAccountInvitation",
+      "method": "POST",
+      "path": "/api/v1/admin/accounts/{account_id}/invitations",
       "scope": "interactive-only",
       "capability": "admin_accounts",
       "tags": [

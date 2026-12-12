@@ -4039,6 +4039,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounts/{account_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-issue a one-time enrollment invitation for an existing account
+         * @description Issues a replacement enrollment token for an account that was provisioned but never enrolled a verified contact, passkey or linked identity. The account, its display name and its capability grants are unchanged; any still-pending invitation is superseded, so exactly one live token exists. An account that already has a verified sign-in path is refused with 409 so an invitation can never act as an administrative credential for an enrolled account.
+         */
+        post: operations["reissueAdminAccountInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6951,6 +6971,10 @@ export interface components {
             /** Format: uuid */
             assetId: string;
             tags: components["schemas"]["TagProjection"];
+        };
+        AdminInvitationReissueRequest: {
+            /** @default 168 */
+            expiresInHours: number;
         };
     };
     responses: never;
@@ -21780,6 +21804,77 @@ export interface operations {
             };
             /** @description Storage or media tooling is unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reissueAdminAccountInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationReissueRequest"];
+            };
+        };
+        responses: {
+            /** @description Replacement invitation with the one-time enrollment token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationCreated"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

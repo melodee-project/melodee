@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067"
+    "sha256": "047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 116
+      "count": 117
     },
     {
       "name": "favorites",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 224,
-  "operationCount": 277,
+  "pathCount": 225,
+  "operationCount": 278,
   "operations": [
     {
       "method": "GET",
@@ -616,6 +616,85 @@
         {
           "status": "404",
           "description": "Unknown account",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/accounts/{account_id}/invitations",
+      "operationId": "reissueAdminAccountInvitation",
+      "anchor": "operation-reissueadminaccountinvitation",
+      "tag": "admin",
+      "summary": "Re-issue a one-time enrollment invitation for an existing account",
+      "description": "Issues a replacement enrollment token for an account that was provisioned but never enrolled a verified contact, passkey or linked identity. The account, its display name and its capability grants are unchanged; any still-pending invitation is superseded, so exactly one live token exists. An account that already has a verified sign-in path is refused with 409 so an invitation can never act as an administrative credential for an enrolled account.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "account_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "AdminInvitationReissueRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "201",
+          "description": "Replacement invitation with the one-time enrollment token",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Conflict",
           "contentTypes": [
             "application/json"
           ]

@@ -10,6 +10,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- `POST /api/v1/admin/accounts/{account_id}/invitations` re-issues a one-time
+  enrollment invitation for an existing account that was provisioned but never
+  enrolled (ADR-0070). The account row, display name and capability grants are
+  unchanged; the operation supersedes any still-pending invitation so exactly
+  one live token exists, copies the account's current capabilities onto the new
+  invitation projection, and records `account.invitation_reissue` in the
+  operations audit. It requires `admin_accounts` plus a recent interactive
+  authentication and answers `409 sign_in_path_exists` for an account with a
+  verified contact, passkey or linked identity, and `409 account_not_active`
+  for a disabled account. Additive under `/api/v1`; no stored-schema change.
 - Full Track metadata editing (ADR-0069, migration `0100`): `PUT
   /api/v1/admin/tracks/{track_id}` now accepts optional Track fields (`title`,
   `sortTitle`, `comment`, `bpm`), a Release Membership placement correction and

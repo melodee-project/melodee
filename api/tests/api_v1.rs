@@ -15338,6 +15338,231 @@ async fn account_invitations_provision_one_time_enrollment_and_are_capability_ga
 }
 
 // ------------------------------------------------------------------------- //
+// PROD-01 — a provisioned-but-never-enrolled account receives a new invite
+// ------------------------------------------------------------------------- //
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn invitation_reissue_targets_the_existing_never_enrolled_account() {
+    let harness = Harness::create("reinvite", 1, 1).await;
+    let token = harness.token_a.as_str();
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    // Provision an account the recipient has never signed in to, with listener
+    // state already imported into it and one non-administrative grant.
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/accounts/invitations",
+            Some(token),
+            Some(json!({
+                "displayName": "Angie Imported",
+                "capabilities": ["admin_reports"]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let account_id = created["accountId"]
+        .as_str()
+        .expect("account id")
+        .to_owned();
+    let account_uuid = sqlx::types::Uuid::parse_str(&account_id).expect("account uuid");
+    let first_token = created["enrollmentToken"]
+        .as_str()
+        .expect("first token")
+        .to_owned();
+    let first_invitation = created["id"].as_str().expect("invitation id").to_owned();
+
+    // An unknown account is a not-found, not a silent provision.
+    let (status, unknown) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/accounts/{}/invitations",
+                PublicId::<kind::Account>::generate().as_uuid()
+            ),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+
+    // An out-of-range lifetime is refused before any token is minted.
+    let (status, invalid) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({ "expiresInHours": 721 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid}");
+
+    // Re-issuing keeps the same account and supersedes the pending invitation.
+    let (status, reissued) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({ "expiresInHours": 24 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reissued}");
+    assert_eq!(reissued["accountId"], account_id);
+    assert_eq!(reissued["displayName"], "Angie Imported");
+    assert_eq!(reissued["status"], "pending");
+    assert_eq!(reissued["signInReady"], false);
+    assert_eq!(reissued["capabilities"], json!(["admin_reports"]));
+    let second_token = reissued["enrollmentToken"]
+        .as_str()
+        .expect("second token")
+        .to_owned();
+    assert_ne!(second_token, first_token, "a replacement secret is issued");
+    assert_eq!(
+        reissued["enrollmentPath"],
+        format!("/auth/invite?token={second_token}")
+    );
+
+    // Exactly one live token exists for the account; the superseded one is dead.
+    let (live,): (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM account_invitation i JOIN account a ON a.id = i.account_id \
+         WHERE a.public_id = $1 AND i.consumed_at IS NULL AND i.cancelled_at IS NULL",
+    )
+    .bind(account_uuid)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("live invitations");
+    assert_eq!(live, 1, "one live invitation at a time");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/invitations/accept",
+            None,
+            Some(json!({ "token": first_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "superseded token is dead");
+    let (status, superseded_row) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/accounts/invitations",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{superseded_row}");
+    let rows = superseded_row["items"].as_array().expect("items");
+    let old = rows
+        .iter()
+        .find(|row| row["id"] == first_invitation.as_str())
+        .expect("superseded invitation row");
+    assert_eq!(old["status"], "cancelled");
+    // The listing never re-exposes a secret, including the replacement one.
+    assert!(!superseded_row.to_string().contains(&second_token));
+
+    // The replacement token signs the same account in and keeps its grants.
+    let (status, accepted) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/invitations/accept",
+            None,
+            Some(json!({ "token": second_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["accountId"], account_id);
+    let listener = accepted["token"].as_str().expect("native token").to_owned();
+    let (status, principal) = harness
+        .json("GET", "/api/v1/auth/principal", Some(&listener), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(principal["accountId"], account_id);
+    assert_eq!(principal["capabilities"], json!(["admin_reports"]));
+
+    // Accepting an invitation is not enrollment: a recipient who loses the
+    // session before adding a passkey or verified contact can still be reissued.
+    let (status, again) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{again}");
+    let third_token = again["enrollmentToken"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/invitations/accept",
+            None,
+            Some(json!({ "token": third_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A verified sign-in path makes the account ineligible: an invitation must
+    // never act as an administrative way into an enrolled account.
+    sqlx::query(
+        "INSERT INTO auth_contact (public_id, account_id, kind, address, verified_at, created_at) \
+         SELECT $1, a.id, 'email', 'angie@example.test', now(), now() \
+         FROM account a WHERE a.public_id = $2",
+    )
+    .bind(PublicId::<kind::Account>::generate().as_uuid())
+    .bind(account_uuid)
+    .execute(&harness.db.pool)
+    .await
+    .expect("verified contact");
+    let (status, enrolled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{enrolled}");
+    assert_eq!(enrolled["error"]["code"], "sign_in_path_exists");
+
+    // A disabled account is refused as well.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(account_uuid)
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable account");
+    let (status, disabled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{disabled}");
+    assert_eq!(disabled["error"]["code"], "account_not_active");
+
+    // Every reissue is audit-recorded against the existing account.
+    let (audited,): (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM operations_audit \
+         WHERE action = 'account.invitation_reissue' AND target = $1",
+    )
+    .bind(&account_id)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("audit count");
+    assert_eq!(audited, 2, "each successful reissue is audited once");
+
+    harness.cleanup().await;
+}
+
+// ------------------------------------------------------------------------- //
 // PROD-02/PROD-03 — canonical edits, cold Artist detail, Track relationships
 // ------------------------------------------------------------------------- //
 
@@ -16172,6 +16397,25 @@ async fn prod_administration_responses_validate_against_published_schemas() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     validate("/api/v1/admin/accounts/invitations", "post", 201, &body);
+    let invited_account = body["accountId"]
+        .as_str()
+        .expect("invited account id")
+        .to_owned();
+    let (status, body) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{invited_account}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    validate(
+        "/api/v1/admin/accounts/{account_id}/invitations",
+        "post",
+        201,
+        &body,
+    );
     let (status, body) = harness
         .json(
             "GET",

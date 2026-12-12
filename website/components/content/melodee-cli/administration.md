@@ -143,12 +143,17 @@ track credits` replaces the structured credit array from a validated JSON file.
 recoverable detail. All mutations require `--yes` and the appropriate
 `catalog.admin.write` scope plus `admin_catalog` capability.
 
-Account invitations use `admin accounts invitations`, `invite` and
-`cancel-invitation`. The create response contains a one-time enrollment token:
-the CLI writes the complete response to the private `--out` file (mode 0600) and
-prints only redacted metadata, never the token. The invitee completes the flow
-with the non-administrative `auth accept-invitation --invitation-token-file`,
-which stores a rotating native session in the OS credential store.
+Account invitations use `admin accounts invitations`, `invite`,
+`cancel-invitation` and `reinvite`. The create and re-issue responses contain a
+one-time enrollment token: the CLI writes the complete response to the private
+`--out` file (mode 0600) and prints only redacted metadata, never the token.
+`reinvite` targets an existing account that was provisioned but never enrolled a
+verified contact, passkey or linked identity; it keeps the account and its
+grants, supersedes any pending or lost token and returns the replacement one.
+The server refuses an enrolled account with a conflict. The invitee completes the
+flow with the non-administrative `auth accept-invitation
+--invitation-token-file`, which stores a rotating native session in the OS
+credential store.
 
 ## Catalog administration
 
@@ -175,6 +180,13 @@ melodee admin catalog legacy reconcile legacy.json
 melodee admin catalog quality calibration
 melodee admin catalog quality reassess --limit 100
 melodee admin catalog track genres <track-id> --genre Rock --yes
+melodee admin catalog track update <track-id> --revision 2 --title "Corrected" \
+  --sort-title "Corrected, The" --comment "vinyl master" --bpm 128 \
+  --membership-id <membership-id> --disc-number 1 --position 3 \
+  --release-id <release-id> --release-revision 4 --release-year 1999 --yes
+melodee admin catalog track tags <track-id> [--membership-id <membership-id>]
+melodee admin catalog track write-tags <track-id> --revision 2 \
+  [--membership-id <membership-id>] --yes
 melodee admin catalog match-decision --scope-namespace musicbrainz \
   --scope-value <id> --subject-kind track --subject-id <track-id> --decision accept --reason "evidence"
 ```

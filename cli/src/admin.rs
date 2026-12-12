@@ -809,6 +809,17 @@ pub enum AccountsCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// Re-issue an enrollment invitation for an existing never-enrolled account.
+    Reinvite {
+        id: String,
+        #[arg(long)]
+        expires_in_hours: Option<u32>,
+        /// Private file that receives the one-time enrollment response.
+        #[arg(long)]
+        out: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Edit an account display name.
     Update {
         id: String,
@@ -3010,6 +3021,44 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                 value
             }))
         }
+        AccountsCommand::Reinvite {
+            id,
+            expires_in_hours,
+            out,
+            yes,
+        } => {
+            if let Some(hours) = expires_in_hours
+                && !(1..=720).contains(hours)
+            {
+                return Err(CliError::input(
+                    "invitation expiry must be between 1 and 720 hours",
+                ));
+            }
+            confirm("re-issue account invitation", id, *yes)?;
+            let mut body = serde_json::Map::new();
+            if let Some(hours) = expires_in_hours {
+                body.insert("expiresInHours".to_owned(), json!(hours));
+            }
+            let mut value = call(
+                client,
+                "POST",
+                &format!("api/v1/admin/accounts/{}/invitations", public_id(id)?),
+                &[],
+                Some(&Value::Object(body)),
+            )?;
+            // The replacement token is a one-time credential: it goes to a
+            // private file, never to stdout or an argument.
+            write_value_file(out, &value, Output::Json)?;
+            if let Some(object) = value.as_object_mut() {
+                object.remove("enrollmentToken");
+                object.remove("enrollmentPath");
+                object.insert(
+                    "enrollment_token_file".to_owned(),
+                    json!(out.display().to_string()),
+                );
+            }
+            Ok(Outcome::Report(value))
+        }
     }
 }
 
@@ -3528,6 +3577,9 @@ fn coverage_command(id: &str) -> &'static str {
             "admin accounts invite --display-name NAME --out FILE --yes"
         }
         "cancelAdminAccountInvitation" => "admin accounts cancel-invitation ID --yes",
+        "reissueAdminAccountInvitation" => {
+            "admin accounts reinvite ID --out FILE [--expires-in-hours N] --yes"
+        }
         "adminListDynamicPlaylists" => "playlist list --scope catalog ...",
         "adminCreateDynamicPlaylist" => "playlist create --scope catalog ...",
         "adminPreviewDynamicPlaylistImport" => {

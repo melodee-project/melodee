@@ -278,6 +278,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0067](0067-drop-janitor-signature-bound-processing-receipts.md) | Drop janitor with signature-bound processing receipts | Accepted | component; api; accepted 2026-12-11; owner-directed drop janitor with signature-bound processing receipts, a layered fail-closed safety model and a report-only rollout reclaims processed drop residue, empty directories and sidecars without blanket deletion |
 | [ADR-0068](0068-dsf-dsd-source-conversion.md) | DSF (DSD) source support for ingestion conversion | Accepted | component; api; owner-directed 2026-12-11; DSF is accepted release audio, verified like FLAC/WAV, normalized to the MP3 320/48k profile and classified as verified lossless |
 | [ADR-0069](0069-track-metadata-editor-and-tag-write-back.md) | Full Track metadata editing with media tag write-back | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-12; one canonical Track/Release/membership editor and an immutable media-asset revision carrying the projected ID3 tags |
+| [ADR-0070](0070-existing-account-invitation-reissue.md) | Replacement enrollment invitation for an existing never-enrolled account | Accepted | cross-component; api, admin-ui; owner-directed 2026-12-12; re-issue a one-time enrollment token for the same account, restricted to accounts with no verified sign-in path |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

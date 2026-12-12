@@ -4,18 +4,19 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.7.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067
-- **Artifact bytes:** 754,759
-- **Surface:** 224 paths / 277 operations / 116 administrative operations /
-  338 schemas
+- **SHA-256:** 047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5
+- **Artifact bytes:** 758,145
+- **Surface:** 225 paths / 278 operations / 117 administrative operations /
+  339 schemas
 - **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
 - **Status:** 1.7.0 minor release baseline plus the unpublished working-tree
-  Track editor candidate. The candidate adds `GET
-  /api/v1/admin/tracks/{track_id}/tags`, `POST
-  /api/v1/admin/tracks/{track_id}/tags/write` and optional Track, Release
-  context and membership fields on the existing administrator Track PUT
-  (ADR-0069). All are additive under `/api/v1`; the 1.7.0 image remains the
-  published baseline.
+  Track editor candidate and the ADR-0070 replacement-invitation operation. The
+  candidate adds `GET /api/v1/admin/tracks/{track_id}/tags`, `POST
+  /api/v1/admin/tracks/{track_id}/tags/write`, optional Track, Release context
+  and membership fields on the existing administrator Track PUT (ADR-0069), and
+  `POST /api/v1/admin/accounts/{account_id}/invitations`
+  (ADR-0070). All are additive under `/api/v1`; the 1.7.0 image remains the
+  published baseline, so the next release must be a MINOR.
 
 `1.4.0` adds `DELETE /api/v1/admin/artists/{artist_id}` (optional
 `deleteReleases`), `DELETE /api/v1/admin/releases/{release_id}` (optional

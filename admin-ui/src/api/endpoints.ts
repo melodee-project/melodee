@@ -1350,6 +1350,22 @@ export const createAccountInvitation = (body: {
 export const cancelAccountInvitation = (invitationId: string): Promise<void> =>
   deleteNoContent(`/api/v1/admin/accounts/invitations/${enc(invitationId)}`);
 
+/**
+ * Issue a replacement enrollment invitation for an account that was provisioned
+ * but never enrolled a verified contact, passkey or linked identity. The account
+ * keeps its id, profile and capability grants; the server refuses an account
+ * that already has a verified sign-in path with `409 sign_in_path_exists`.
+ */
+export const reissueAccountInvitation = (
+  accountId: string,
+  body: { expiresInHours?: number } = {},
+): Promise<AdminInvitationCreated> =>
+  postJson(
+    "reissueAdminAccountInvitation",
+    `/api/v1/admin/accounts/${enc(accountId)}/invitations`,
+    body,
+  );
+
 // ---------------------------------------------------------------------------
 // PROD-02 — canonical metadata corrections
 // ---------------------------------------------------------------------------

@@ -21,10 +21,10 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
     assert_eq!(value["contract"], "1.7.0");
-    assert_eq!(value["operation_count"], 277);
-    assert_eq!(value["admin_operation_count"], 116);
+    assert_eq!(value["operation_count"], 278);
+    assert_eq!(value["admin_operation_count"], 117);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 116);
+    assert_eq!(rows.len(), 117);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -1284,6 +1284,49 @@ fn account_invitation_commands_cover_the_lifecycle_without_leaking_the_token() {
     assert!(request_text(&mock.requests(), 0).starts_with(&format!(
         "DELETE /api/v1/admin/accounts/invitations/{INVITATION} HTTP/1.1"
     )));
+
+    // Re-issuing targets the existing account and keeps the replacement token
+    // out of stdout, stderr and the process arguments.
+    let replacement = "b".repeat(64);
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"id":"{INVITATION}","accountId":"{ARTIST}","displayName":"Invitee","accountStatus":"active","capabilities":["admin_reports"],"invitedBy":"{ARTIST}","createdAtMillis":1,"expiresAtMillis":2,"status":"pending","signInReady":false,"enrollmentToken":"{replacement}","enrollmentPath":"/auth/invitations"}}"#
+    )));
+    let out_path = dir.path().join("reissued.json");
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "accounts",
+            "reinvite",
+            ARTIST,
+            "--expires-in-hours",
+            "12",
+            "--out",
+            out_path.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["accountId"], ARTIST);
+    assert_eq!(value["enrollment_token_file"], out_path.to_str().unwrap());
+    assert!(!stdout(&out).contains(&replacement));
+    assert!(!stderr(&out).contains(&replacement));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/accounts/{ARTIST}/invitations HTTP/1.1"
+    )));
+    assert!(request.contains(r#""expiresInHours":12"#));
+    assert!(
+        std::fs::read_to_string(&out_path)
+            .unwrap()
+            .contains(&replacement),
+        "the replacement token is in the private file"
+    );
 }
 
 #[test]

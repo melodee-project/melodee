@@ -176,7 +176,7 @@ applies the owner's real archive.
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
 | `admin accounts list\|show\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials |
 | `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB |
-| `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes` | Account invitation lifecycle; the one-time enrollment token is written only to a private `--out` file |
+| `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes\|reinvite ID --out FILE --yes` | Account invitation lifecycle, including a replacement invitation for an existing never-enrolled account; the one-time enrollment token is written only to a private `--out` file |
 | `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test |
 | `admin metrics` | Prometheus text exposition |
 | `admin api OPERATION_ID [--param K=V] [--query K=V] [--data JSON] [--yes]` | Low-level typed operation dispatch by published operation id |

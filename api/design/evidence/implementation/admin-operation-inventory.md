@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.7.0** by `scripts/admin_inventory.py`.
-Total: **116** administrative operations.
+Total: **117** administrative operations.
 
 | Scope | Count |
 |---|---:|
 | `catalog.admin.read` | 20 |
 | `catalog.admin.write` | 41 |
-| `interactive-only` | 25 |
+| `interactive-only` | 26 |
 | `operations.read` | 7 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
@@ -27,6 +27,7 @@ Total: **116** administrative operations.
 | `uploadAdminAccountAvatar` | POST | `/api/v1/admin/accounts/{account_id}/avatar` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `interactive-only` | `admin_accounts` |
+| `reissueAdminAccountInvitation` | POST | `/api/v1/admin/accounts/{account_id}/invitations` | `interactive-only` | `admin_accounts` |
 | `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `interactive-only` | `admin_accounts` |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `interactive-only` | `admin_accounts` |
