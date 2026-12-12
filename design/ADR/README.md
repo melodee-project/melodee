@@ -276,6 +276,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0065](0065-automatic-cover-detection-release-root.md) | Automatic cover detection searches the release root of nested watcher candidates | Accepted | component; api; accepted 2026-12-11; owner-directed coverRoots payload plus direct-children cover search so multi-disc drops pick up release-root artwork; amended by ADR-0066 |
 | [ADR-0066](0066-automatic-ingest-attaches-numbered-band-photographs-as-artist-artwork.md) | Automatic ingestion attaches numbered band photographs as artist artwork | Accepted | component; api; accepted 2026-12-11; owner-directed watcher-path artist-artwork attachment with numbered band photograph naming, primary promotion and cover-root direct-children search; amends ADR-0065 |
 | [ADR-0067](0067-drop-janitor-signature-bound-processing-receipts.md) | Drop janitor with signature-bound processing receipts | Accepted | component; api; accepted 2026-12-11; owner-directed drop janitor with signature-bound processing receipts, a layered fail-closed safety model and a report-only rollout reclaims processed drop residue, empty directories and sidecars without blanket deletion |
+| [ADR-0068](0068-dsf-dsd-source-conversion.md) | DSF (DSD) source support for ingestion conversion | Accepted | component; api; owner-directed 2026-12-11; DSF is accepted release audio, verified like FLAC/WAV, normalized to the MP3 320/48k profile and classified as verified lossless |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

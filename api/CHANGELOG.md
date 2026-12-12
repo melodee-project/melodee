@@ -10,6 +10,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Added
 
+- DSF (DSD) source conversion (ADR-0068): `.dsf` joins the bounded release
+  audio extension list, so manual ingestion, automatic ingestion, the
+  per-release audio count and the drop janitor all recognize it. The existing
+  `ffprobe` plus bounded-decode inspection verifies it and normalizes it to the
+  stored MP3 320 kbps CBR/48 kHz profile; the four DSD codecs are classified as
+  verified lossless for preferred-audio comparison. No schema, OpenAPI or
+  stored-format change; existing MP3/FLAC/WAV/M4A/OGG/Opus behavior is
+  unchanged.
 - Drop janitor (ADR-0067, migration `0099`): an automatic-ingest child writes a
   hidden `.melodee-processed.json` receipt recording the directory signature,
   job, per-file digest and disposition; a per-volume `drop_janitor` job

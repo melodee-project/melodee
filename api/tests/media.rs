@@ -71,6 +71,53 @@ impl Fixtures {
         ]);
         path
     }
+
+    /// Write a minimal valid DSF (DSD64, stereo, block-aligned) fixture.
+    ///
+    /// `FFmpeg` decodes DSF but the installed build is not guaranteed to contain
+    /// a DSD encoder or the DSF muxer, so the fixture is assembled from the
+    /// documented DSF header and 4096-byte-per-channel block layout instead of
+    /// transcoded from another format.
+    fn dsf(&self, name: &str, blocks: usize) -> PathBuf {
+        const SAMPLING_RATE_HZ: u32 = 2_822_400;
+        const CHANNELS: u32 = 2;
+        const BLOCK_BYTES: u32 = 4_096;
+        let block_bytes = BLOCK_BYTES as usize;
+        let mut data = Vec::with_capacity(blocks * block_bytes * CHANNELS as usize);
+        for _ in 0..blocks {
+            // Alternating LSB-first bits on one channel and silence on the other
+            // decode to valid stereo PCM after `FFmpeg`'s DSD filter.
+            data.extend(std::iter::repeat_n(0xAA_u8, block_bytes));
+            data.extend(std::iter::repeat_n(0x00_u8, block_bytes));
+        }
+        let data_chunk_size = 12 + u64::try_from(data.len()).expect("data size");
+        let total_size = 28 + 52 + data_chunk_size;
+        let sample_count = u64::try_from(blocks * block_bytes * 8).expect("sample count");
+
+        let mut bytes = Vec::with_capacity(usize::try_from(total_size).expect("total size"));
+        bytes.extend_from_slice(b"DSD ");
+        bytes.extend_from_slice(&28_u64.to_le_bytes());
+        bytes.extend_from_slice(&total_size.to_le_bytes());
+        bytes.extend_from_slice(&0_u64.to_le_bytes());
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&52_u64.to_le_bytes());
+        bytes.extend_from_slice(&1_u32.to_le_bytes()); // format version
+        bytes.extend_from_slice(&0_u32.to_le_bytes()); // raw DSD
+        bytes.extend_from_slice(&2_u32.to_le_bytes()); // stereo channel type
+        bytes.extend_from_slice(&CHANNELS.to_le_bytes());
+        bytes.extend_from_slice(&SAMPLING_RATE_HZ.to_le_bytes());
+        bytes.extend_from_slice(&1_u32.to_le_bytes()); // one bit per sample
+        bytes.extend_from_slice(&sample_count.to_le_bytes());
+        bytes.extend_from_slice(&BLOCK_BYTES.to_le_bytes());
+        bytes.extend_from_slice(&0_u32.to_le_bytes()); // reserved
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&data_chunk_size.to_le_bytes());
+        bytes.extend_from_slice(&data);
+
+        let path = self.path(name);
+        fs::write(&path, bytes).expect("write dsf fixture");
+        path
+    }
 }
 
 impl Drop for Fixtures {
@@ -123,6 +170,53 @@ fn generated_wav_is_inspected_normalized_verified_and_published() {
         .expect("republish");
     assert!(again.reused);
     assert_eq!(again.relative_path, published.relative_path);
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn generated_dsf_is_inspected_normalized_verified_and_published() {
+    let fixtures = Fixtures::create("dsf");
+    let source = fixtures.dsf("tone.dsf", 87);
+    let facts = inspect(&source).expect("inspect dsf");
+    assert!(facts.decode_verified, "a block-aligned DSF decodes");
+    assert_eq!(facts.container, "dsf");
+    assert_eq!(facts.codec, "dsd_lsbf_planar");
+    assert!(
+        facts.duration_ms.abs_diff(1_010) <= 300,
+        "duration ~1.01s, got {}",
+        facts.duration_ms
+    );
+    assert_eq!(
+        plan(&facts),
+        Preparation::Normalize,
+        "DSD is converted, never preserved as-is"
+    );
+
+    let workspace = WorkDir::create("dsf").expect("workspace");
+    let (root, store) = volume("dsf");
+    let step = prepare_and_publish(&store, store.owner_epoch(), &source, &workspace)
+        .expect("prepare and publish dsf");
+    assert!(
+        step.normalized,
+        "DSD is normalized to the stored MP3 profile"
+    );
+    assert!(
+        step.published_facts.matches_target_profile(),
+        "{:?}",
+        step.published_facts
+    );
+    assert!(
+        step.source
+            .duration_ms
+            .abs_diff(step.published_facts.duration_ms)
+            <= 750,
+        "the converted MP3 keeps the DSD duration"
+    );
+    let object = store
+        .object_path(&step.published.relative_path)
+        .expect("path");
+    assert!(object.exists());
 
     let _ = fs::remove_dir_all(root);
 }

@@ -13,6 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- DSF (Direct Stream Digital) sources are now accepted release audio and
+  converted like FLAC and WAV: discovery, the automatic-ingest watcher and the
+  drop janitor recognize `.dsf`, the existing verified probe/decode path
+  normalizes it to the MP3 320 kbps/48 kHz profile, and DSD is classified as
+  verified lossless for preferred-audio comparison (ADR-0068).
 - Automatic ingestion now writes a hidden, signature-bound processing receipt
   into each directory it fully processes, and a bounded per-volume drop janitor
   reclaims verified processed residue, empty directories and sidecars through

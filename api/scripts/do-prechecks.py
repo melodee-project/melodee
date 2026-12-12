@@ -125,6 +125,11 @@ EXPECTED_SUITES: tuple[tuple[str, str, str], ...] = (
         "configured",
         "auto-ingest watcher seeding and per-directory scan state",
     ),
+    (
+        "drop_janitor",
+        "configured",
+        "drop-janitor classification, receipts and guarded reclaim (ADR-0067)",
+    ),
 )
 
 # Non-root workspace member suites: path that must exist and the cargo selection
@@ -150,6 +155,7 @@ SUITE_REQUIRED_ENV: dict[str, str] = {
     "object_ownership": "MELODEE_TEST_DATABASE_URL",
     "soak": "MELODEE_TEST_DATABASE_URL",
     "auto_ingest": "MELODEE_TEST_DATABASE_URL",
+    "drop_janitor": "MELODEE_TEST_DATABASE_URL",
 }
 
 # Domain crates must stay free of transport, runtime and database dependencies.

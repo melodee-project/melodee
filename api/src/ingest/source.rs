@@ -53,7 +53,7 @@ pub const MAX_PLAYLIST_ENTRIES: usize = 2_000;
 /// Largest single parsed line.
 pub const MAX_LINE_CHARS: usize = 4_096;
 
-const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "flac", "m4a", "ogg", "opus", "wav"];
+const AUDIO_EXTENSIONS: [&str; 7] = ["mp3", "flac", "m4a", "ogg", "opus", "wav", "dsf"];
 
 /// Extensions accepted as release audio, shared with the auto-ingest watcher.
 #[must_use]
@@ -1518,7 +1518,7 @@ FILE "album.flac" WAVE
                 .map_or(0, |duration| duration.as_nanos())
         ));
         std::fs::create_dir_all(&root).expect("root");
-        for name in ["01 - First.mp3", "02 - Second.mp3"] {
+        for name in ["01 - First.mp3", "02 - Second.mp3", "03 - Third.dsf"] {
             std::fs::write(root.join(name), b"fixture").expect("audio fixture");
         }
         let calls = std::cell::Cell::new(0_usize);
@@ -1537,8 +1537,15 @@ FILE "album.flac" WAVE
                 })
             };
         let source = describe_with_probe(&root, &probe).expect("describe");
-        assert_eq!(calls.get(), 2, "one probe per eligible source file");
-        assert_eq!(source.tracks.len(), 2);
+        assert_eq!(calls.get(), 3, "one probe per eligible source file");
+        assert_eq!(source.tracks.len(), 3);
+        assert!(
+            source
+                .tracks
+                .iter()
+                .any(|track| track.relative_path == "03 - Third.dsf"),
+            "DSF is discovered as release audio"
+        );
         assert_eq!(source.title.as_deref(), Some("Tagged Album"));
         assert_eq!(source.main_artist.as_deref(), Some("Tagged Artist"));
         let _ = std::fs::remove_dir_all(root);

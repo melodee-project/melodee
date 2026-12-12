@@ -159,6 +159,12 @@ its own disposable tree automatically). Nothing else is different: the same
 validation, exact-duplicate merging and job diagnostics apply, and manual
 ingestion stays available.
 
+Accepted source audio is recognized by extension: `mp3`, `flac`, `m4a`, `ogg`,
+`opus`, `wav` and `dsf` (DSD Stream File). An existing MP3 is preserved;
+every other source, including FLAC, WAV and DSF, is converted to MP3 320 kbps
+CBR at 48 kHz before publication, so DSD material is playable without keeping a
+second copy in its original encoding.
+
 Video handling is enabled by default. A watched folder that contains video files
 but no music anywhere beneath it is ignored entirely: it is not queued and its
 files are not deleted. A folder that is a release candidate (it contains music)

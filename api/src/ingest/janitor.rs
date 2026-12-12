@@ -1262,4 +1262,13 @@ mod tests {
         assert_eq!(normalize_extension(""), None);
         assert_eq!(normalize_extension("a".repeat(64).as_str()), None);
     }
+
+    #[test]
+    fn dsf_is_classified_as_release_audio() {
+        // A DSF source must be seen as audio, not unknown residue, so the drop
+        // policy never reports or reclaims an unprocessed DSD release.
+        let policy = JanitorPolicy::report_only();
+        assert_eq!(classify_file("03 - Third.dsf", &policy), FileKind::Audio);
+        assert_eq!(classify_file("03 - Third.DSF", &policy), FileKind::Audio);
+    }
 }
