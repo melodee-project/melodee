@@ -5962,6 +5962,102 @@ async fn dsf_source_is_normalized_published_and_recorded_as_lossless() {
 }
 
 #[tokio::test]
+async fn aiff_source_is_normalized_published_and_recorded_as_lossless() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "aiff-source").await;
+    let workspace = WorkDir::create("aiff-source").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let aiff = space.tone("aiff-source.aiff", 440, 1);
+
+    let input = release(
+        OperationId::generate(),
+        "AIFF Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&aiff, "AIFF Song", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("AIFF ingest");
+    assert_eq!(report.effects.tracks_created, 1);
+    assert_eq!(report.effects.assets_created, 1);
+
+    let (format, lineage, bitrate_kbps, sample_rate_hz, content_digest): (
+        String,
+        Option<String>,
+        Option<i32>,
+        Option<i32>,
+        String,
+    ) = sqlx::query_as(
+        "SELECT a.media_format, a.source_lineage, a.bitrate_kbps, a.sample_rate_hz, \
+                a.content_digest \
+         FROM media_asset a JOIN track t ON t.preferred_asset_id = a.id \
+         WHERE t.title = 'AIFF Song' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("published AIFF asset");
+    assert_eq!(format, "mp3", "AIFF is published as the stored MP3 profile");
+    assert_eq!(
+        lineage.as_deref(),
+        Some("verified_lossless"),
+        "uncompressed AIFF PCM records lossless lineage"
+    );
+    assert_eq!(bitrate_kbps, Some(320));
+    assert_eq!(sample_rate_hz, Some(48_000));
+    assert_eq!(content_digest.len(), 64);
+
+    let source_digest: String = sqlx::query_scalar(
+        "SELECT d.source_digest FROM media_asset_source_digest d \
+         JOIN media_asset a ON a.id = d.media_asset_id \
+         JOIN track t ON t.preferred_asset_id = a.id \
+         WHERE t.title = 'AIFF Song' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("AIFF source digest recorded");
+    assert_ne!(
+        source_digest, content_digest,
+        "the source AIFF digest differs from the published MP3 digest"
+    );
+
+    let relative_path: String = sqlx::query_scalar(
+        "SELECT l.relative_path FROM asset_location l \
+         JOIN track t ON t.preferred_asset_id = l.asset_id \
+         WHERE t.title = 'AIFF Song' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("published location");
+    let object = space
+        .volume
+        .object_path(&relative_path)
+        .expect("safe published path");
+    assert!(object.exists(), "the converted MP3 is published");
+    assert!(
+        Path::new(&relative_path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3")),
+        "stored object is MP3"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)] // one end-to-end scenario
 async fn adr_0060_identical_non_mp3_source_reuses_the_committed_asset() {
     let db = TestDb::create().await;

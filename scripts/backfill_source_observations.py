@@ -20,7 +20,27 @@ import os
 import re
 import sys
 
-AUDIO = (".mp3", ".flac", ".ogg", ".m4a", ".wav", ".opus", ".aac", ".dsf")
+AUDIO = (
+    ".aac",
+    ".aif",
+    ".aifc",
+    ".aiff",
+    ".alac",
+    ".ape",
+    ".dff",
+    ".dsf",
+    ".flac",
+    ".m4a",
+    ".m4b",
+    ".mka",
+    ".mp3",
+    ".oga",
+    ".ogg",
+    ".opus",
+    ".wav",
+    ".wma",
+    ".wv",
+)
 
 
 def count_audio(root: str) -> int:

@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile like FLAC, WAV and DSF (ADR-0076). A release delivered only as WavPack
   is discovered by automatic ingestion instead of being skipped, and it counts as
   a lossless source for preferred-audio comparison.
+- AAC, AIFF/AIFF-C, ALAC, APE, DSDIFF (`.dff`), M4B, MKA, OGA and WMA are now
+  accepted source audio beside the existing formats and converted to the stored
+  MP3 320 kbps CBR / 48 kHz profile (ADR-0077). Existing MP3s are preserved.
+  DFF/DST joins DSF, multichannel sources are downmixed to stereo, WMA Voice is
+  excluded as non-music content, and VOB/video containers are not accepted as
+  audio. WavPack behavior is unchanged and was verified against ADR-0076.
 
 ### Fixed
 
@@ -28,6 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conversion was already correct, but the duration check rejected it because the
   DSD decoder filter and MP3 encoder padding move the reported duration by about a
   second. DSD sources now use a wider duration window (ADR-0076).
+- ALAC and APE now record `verified_lossless` source lineage, and uncompressed
+  AIFF/PCM and WMA Lossless classify as lossless. Previously a repeated ALAC or
+  APE import could look like an upgrade because the stored MP3's lineage said
+  otherwise (ADR-0077).
+- Long-form M4B/MKA audiobooks and large DSD converts no longer always hit the
+  fixed five-minute normalization bound. Decode and normalize timeouts now scale
+  with the probed duration under hard caps (ADR-0077).
 
 ## [1.8.0] - 2026-12-13
 

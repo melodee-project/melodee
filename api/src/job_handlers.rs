@@ -5098,6 +5098,10 @@ mod tests {
         let fixture = WatcherFixture::create();
         fixture.write("inbound/release/01.mp3", b"one");
         fixture.write("inbound/release/Disc 1/02.flac", b"two");
+        fixture.write("inbound/release/03.dff", b"three");
+        fixture.write("inbound/release/04.aiff", b"four");
+        fixture.write("inbound/release/05.m4b", b"five");
+        fixture.write("inbound/release/06.wma", b"six");
         fixture.write("inbound/release/notes.txt", b"not audio");
         fixture.write("inbound/release/.hidden.mp3", b"hidden");
         fixture.write("inbound/release/Disc 1/.hidden.flac", b"hidden");
@@ -5109,8 +5113,8 @@ mod tests {
         .expect("symlink");
         assert_eq!(
             auto_ingest_audio_count(&fixture.root.join("inbound/release")),
-            Some(2),
-            "hidden and symlinked audio never counts, nested audio does"
+            Some(6),
+            "hidden and symlinked audio never counts, nested and new audio does"
         );
         assert_eq!(
             auto_ingest_audio_count(&fixture.root.join("inbound/release/Disc 1")),
@@ -5120,6 +5124,24 @@ mod tests {
             auto_ingest_audio_count(&fixture.root.join("inbound/release/notes.txt")),
             None,
             "a non-directory root cannot be counted"
+        );
+    }
+
+    #[test]
+    fn audio_and_video_extension_sets_are_disjoint() {
+        // VOB and the other video extensions must never be accepted as audio.
+        // The two lists share the watcher and the janitor, so an accidental
+        // overlap would turn a video-only drop into a release candidate.
+        let audio = auto_ingest_audio_extensions();
+        for video in auto_ingest_video_extensions() {
+            assert!(
+                !audio.contains(video),
+                "{video} is a video extension and must not be accepted as audio"
+            );
+        }
+        assert!(
+            !audio.contains(&"vob"),
+            "VOB is a video container, not source audio"
         );
     }
 

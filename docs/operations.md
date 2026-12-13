@@ -191,13 +191,21 @@ its own disposable tree automatically). Nothing else is different: the same
 validation, exact-duplicate merging and job diagnostics apply, and manual
 ingestion stays available.
 
-Accepted source audio is recognized by extension: `mp3`, `flac`, `m4a`, `ogg`,
-`opus`, `wav`, `dsf` (DSD Stream File) and `wv` (WavPack). An existing MP3 is
-preserved; every other source, including FLAC, WAV, DSF and WavPack, is converted
-to MP3 320 kbps CBR at 48 kHz before publication, so DSD and WavPack material is
-playable without keeping a second copy in its original encoding. Formats outside
-this list are skipped without an ingest attempt; convert them (for example
-`.ape` or `.tta` to FLAC) or re-rip them if the release must be catalogued.
+Accepted source audio is recognized by extension: `aac`, `aif`/`aifc`/`aiff`,
+`alac`, `ape`, `dff`, `dsf`, `flac`, `m4a`, `m4b`, `mka`, `mp3`, `oga`, `ogg`,
+`opus`, `wav`, `wma` and `wv`. An existing MP3 is preserved; every other accepted
+source is verified and converted to MP3 320 kbps CBR at 48 kHz before publication,
+so AIFF PCM, ALAC, APE, DSD (DSF/DFF), WavPack, WMA and the other sources are
+playable without keeping a second copy in their original encoding. AIFF PCM,
+ALAC, APE, WMA Lossless, DSD and WavPack are treated as lossless sources for
+preferred-audio comparison; WMA v1/v2/Pro, AAC, Vorbis and Opus are lossy.
+Multichannel sources are downmixed to stereo. M4B and MKA are treated as one
+audio track: the first audio stream is converted and audiobook chapters are not
+preserved. `.alac` means ALAC inside an MP4/M4A container; WMA Voice is not
+accepted as music. `.tta` and formats outside this list are skipped without an
+ingest attempt; convert or re-rip them if the release must be catalogued.
+Video containers, including VOB, are not source audio and are never converted;
+they follow the video policy below.
 
 Video handling is enabled by default. A watched folder that contains video files
 but no music anywhere beneath it is ignored entirely: it is not queued and its

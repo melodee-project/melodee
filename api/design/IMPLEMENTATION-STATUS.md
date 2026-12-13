@@ -598,3 +598,20 @@ the existing `/api/v1/admin/accounts` family. The Admin UI self view is
 `/access/accounts/{account_id}/profile`. The Admin UI access boundary still
 requires at least one administrative capability, so a non-administrator can use
 the self API through another client but cannot enter the administration shell.
+
+## Source-format coverage (2026-12-13)
+
+ADR-0077 adds `aac`, `aif`/`aifc`/`aiff`, `alac`, `ape`, `dff`, `m4b`, `mka`,
+`oga` and `wma` to the shared accepted-source list and normalizes every accepted
+non-MP3 source to the stored MP3 320 kbps CBR / 48 kHz profile. DFF/DST is
+treated as DSD, ALAC/APE/AIFF PCM/WMA Lossless lineage is corrected, more than
+two channels are downmixed to stereo, WMA Voice is rejected as non-music content,
+long-form subprocess bounds scale with duration under hard caps, and VOB/video
+remains outside the audio list with a disjointness test. WavPack (ADR-0076) is
+verified only; no WavPack implementation was rewritten.
+
+Status: **VERIFIED implementation + automated tests** against synthetic disposable
+media/database resources; the full gate result is recorded with the change.
+APE, DST-compressed DFF, WMA Lossless and long-form M4B timing remain manual
+qualification items. Evidence:
+[source-format-coverage.md](evidence/implementation/source-format-coverage.md).

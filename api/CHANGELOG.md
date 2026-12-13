@@ -15,6 +15,13 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   normalized to the stored MP3 320 kbps / 48 kHz profile like FLAC and WAV, and
   the `wavpack` probe codec classifies as verified lossless so a WavPack arrival
   upgrades a lossy incumbent and ties another lossless rip.
+- ADR-0077 source-format coverage: `aac`, `aif`/`aifc`/`aiff`, `alac`, `ape`,
+  `dff`, `m4b`, `mka`, `oga` and `wma` join the shared accepted-source list.
+  Each decodable source is verified and normalized to the stored MP3 320 kbps /
+  48 kHz profile; DFF/DST is DSD, multichannel is downmixed to stereo, WMA Voice
+  is rejected as non-music content, and VOB/video remains outside the audio list.
+  No `media_format`, OpenAPI or migration change. WavPack is unchanged and was
+  verified against ADR-0076 rather than re-implemented.
 
 ### Fixed
 
@@ -23,6 +30,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   moved further than the 750 ms window (measured 1214 ms on a 4-minute track) due
   to the DSD-to-PCM filter and MP3 encoder padding. DSD sources now use a 3000 ms
   window (ADR-0076); every other source keeps the strict 750 ms guard.
+- ADR-0077 lossless lineage: ALAC and APE now record `verified_lossless`, and
+  uncompressed AIFF/PCM and WMA Lossless classify as lossless. Previously ALAC
+  was tier 2 but recorded `verified_encoded`, and APE recorded `unknown`, so a
+  repeated lossless import could look like an upgrade against the stored MP3.
+- ADR-0077 long-form bounds: decode and normalize subprocess timeouts now scale
+  with the probed duration under hard caps, so a legitimate long M4B/MKA
+  audiobook or large DSD transfer is not rejected solely by the fixed 120 s /
+  300 s wall-clock bounds. Short tracks keep the previous tight bounds.
 
 ## 1.8.0 — Artist merge, Track metadata editor, drop janitor, DSF ingest and the administrative surface (2026-12-13)
 

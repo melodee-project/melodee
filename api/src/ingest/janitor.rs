@@ -1271,4 +1271,27 @@ mod tests {
         assert_eq!(classify_file("03 - Third.dsf", &policy), FileKind::Audio);
         assert_eq!(classify_file("03 - Third.DSF", &policy), FileKind::Audio);
     }
+
+    #[test]
+    fn new_source_extensions_are_classified_as_release_audio_and_vob_is_video() {
+        let policy = JanitorPolicy::report_only();
+        for name in [
+            "03 - Third.aac",
+            "03 - Third.aiff",
+            "03 - Third.ALAC",
+            "03 - Third.ape",
+            "03 - Third.dff",
+            "03 - Third.m4b",
+            "03 - Third.mka",
+            "03 - Third.oga",
+            "03 - Third.wma",
+        ] {
+            assert_eq!(classify_file(name, &policy), FileKind::Audio, "{name}");
+        }
+        assert_eq!(
+            classify_file("movie.vob", &policy),
+            FileKind::Video,
+            "VOB remains video, not source audio"
+        );
+    }
 }

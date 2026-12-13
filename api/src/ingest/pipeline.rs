@@ -2341,17 +2341,60 @@ fn quality_format(facts: &MediaFacts) -> QualityFormat {
     }
 }
 
+/// Whether a probed source codec carries lossless musical information.
+///
+/// `WavPack` is included because ADR-0076 already accepted it as lossless; this
+/// helper preserves that behavior. `pcm_*` is lossless except for companding
+/// (µ-law/A-law), which is lossy even though `FFmpeg` names it with the PCM prefix.
+fn is_lossless_source(codec: &str) -> bool {
+    if crate::media::is_dsd_codec(codec) {
+        return true;
+    }
+    if codec.starts_with("pcm_") {
+        return !matches!(
+            codec,
+            "pcm_mulaw" | "pcm_alaw" | "pcm_mulaw_planar" | "pcm_alaw_planar"
+        );
+    }
+    matches!(
+        codec,
+        "flac" | "wav" | "wavpack" | "wv" | "alac" | "ape" | "wmalossless" | "tta" | "pcm"
+    )
+}
+
+/// Whether a probed source codec is a verified lossy encoding.
+///
+/// WMA Voice is deliberately absent: it is speech/voice-over content and is
+/// rejected in `media::plan` before it can enter the music conversion path.
+fn is_lossy_source(codec: &str) -> bool {
+    matches!(
+        codec,
+        "mp3"
+            | "aac"
+            | "aac_latm"
+            | "m4a"
+            | "ogg"
+            | "opus"
+            | "vorbis"
+            | "wma"
+            | "wmav1"
+            | "wmav2"
+            | "wmapro"
+            | "pcm_mulaw"
+            | "pcm_alaw"
+            | "pcm_mulaw_planar"
+            | "pcm_alaw_planar"
+    )
+}
+
 fn quality_lineage(step: &MediaStep) -> SourceLineage {
     let codec = step.source.codec.as_str();
-    if crate::media::is_dsd_codec(codec) {
-        return SourceLineage::VerifiedLossless;
-    }
-    match codec {
-        "flac" | "wavpack" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" => {
-            SourceLineage::VerifiedLossless
-        }
-        "mp3" | "aac" | "alac" | "vorbis" | "opus" => SourceLineage::VerifiedEncoded,
-        _ => SourceLineage::Unknown,
+    if is_lossless_source(codec) {
+        SourceLineage::VerifiedLossless
+    } else if is_lossy_source(codec) {
+        SourceLineage::VerifiedEncoded
+    } else {
+        SourceLineage::Unknown
     }
 }
 
@@ -2385,14 +2428,10 @@ const LOSSLESS_TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
 
 /// ADR-0056: lossless > lossy > unknown tier for audio quality comparison.
 fn quality_tier(token: &str) -> u8 {
-    if crate::media::is_dsd_codec(token) {
-        return 2;
-    }
-    match token {
-        "flac" | "wav" | "alac" | "pcm" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "ape"
-        | "wv" | "wavpack" | "tta" => 2,
-        "mp3" | "aac" | "m4a" | "ogg" | "opus" | "vorbis" | "wma" => 1,
-        _ => 0,
+    if is_lossless_source(token) {
+        2
+    } else {
+        u8::from(is_lossy_source(token))
     }
 }
 
@@ -2685,5 +2724,69 @@ mod quality_comparison_tests {
         );
         assert_eq!(super::quality_tier("wv"), 2);
         assert_eq!(super::quality_tier("wavpack"), 2);
+    }
+
+    #[test]
+    fn alac_and_ape_are_lossless_and_tie_other_lossless_sources() {
+        for codec in ["alac", "ape"] {
+            let incoming = quality_of(&incoming(codec, Some(900), Some(44_100)));
+            assert_eq!(
+                incoming,
+                incumbent_quality(&incumbent("mp3", Some("verified_lossless"), 320, 48_000)),
+                "{codec} must compare as lossless and tie the incumbent"
+            );
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedLossless,
+                "{codec} must record lossless lineage"
+            );
+            assert_eq!(super::quality_tier(codec), 2);
+        }
+    }
+
+    #[test]
+    fn aiff_pcm_is_lossless_but_companded_pcm_is_encoded() {
+        for codec in ["pcm_s16be", "pcm_s24be", "pcm_s32be", "pcm_f32be"] {
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedLossless
+            );
+            assert_eq!(super::quality_tier(codec), 2);
+        }
+        for codec in ["pcm_mulaw", "pcm_alaw"] {
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedEncoded
+            );
+            assert_eq!(super::quality_tier(codec), 1);
+        }
+    }
+
+    #[test]
+    fn wma_lossless_is_lossless_and_wma_lossy_is_encoded() {
+        assert_eq!(
+            quality_lineage(&step_with_source_codec("wmalossless")),
+            SourceLineage::VerifiedLossless
+        );
+        assert_eq!(super::quality_tier("wmalossless"), 2);
+        for codec in ["wmav1", "wmav2", "wmapro"] {
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedEncoded
+            );
+            assert_eq!(super::quality_tier(codec), 1);
+        }
+        assert_eq!(super::quality_tier("wma"), 1);
+    }
+
+    #[test]
+    fn dst_is_dsd_lossless() {
+        let incoming = quality_of(&incoming("dst", Some(5_645), Some(352_800)));
+        assert_eq!(incoming, (2, 320, 48_000));
+        assert_eq!(
+            quality_lineage(&step_with_source_codec("dst")),
+            SourceLineage::VerifiedLossless
+        );
+        assert_eq!(super::quality_tier("dst"), 2);
     }
 }
