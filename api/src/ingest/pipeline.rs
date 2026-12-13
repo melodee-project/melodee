@@ -2485,11 +2485,45 @@ fn genre_is_spoken_word(genre: &str) -> bool {
     SPOKEN_WORD_GENRES.contains(&lowered.as_str())
 }
 
+/// Whether text uses serialized chapter naming (`CD1 - Kapitel 12`,
+/// `Chapter 4 - The Long Night`).
+///
+/// Anchored deliberately: a bare substring match on "chapter" would also swallow
+/// music tracks that happen to use the word, while a numbered chapter title is
+/// the signature of an audiobook or radio play.
+fn text_is_chapter_naming(text: &str) -> bool {
+    let mut rest = text.trim().to_lowercase();
+    // Strip an optional disc prefix such as "cd1 - " or "disc 2: ".
+    for prefix in ["cd", "disc"] {
+        if let Some(tail) = rest.strip_prefix(prefix) {
+            let tail = tail.trim_start();
+            let digits = tail.chars().take_while(char::is_ascii_digit).count();
+            if digits > 0 {
+                let after = tail[digits..].trim_start();
+                if let Some(after) = after.strip_prefix('-').or_else(|| after.strip_prefix(':')) {
+                    rest = after.trim_start().to_owned();
+                }
+            }
+        }
+    }
+    for word in ["kapitel", "chapter"] {
+        if let Some(tail) = rest.strip_prefix(word) {
+            let tail = tail.trim_start();
+            if tail.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Whether this track belongs to an excluded spoken-word release (ADR-0079).
 fn is_spoken_word_media(genre: Option<&str>, release_title: &str, track_title: &str) -> bool {
     genre.is_some_and(genre_is_spoken_word)
         || text_is_spoken_word(release_title)
         || text_is_spoken_word(track_title)
+        || text_is_chapter_naming(release_title)
+        || text_is_chapter_naming(track_title)
 }
 
 /// Reason codes that mean the *source file* is junk rather than a catalog or
@@ -2891,6 +2925,28 @@ mod quality_comparison_tests {
             assert!(
                 super::text_is_spoken_word(title),
                 "{title} must be recognized as spoken word"
+            );
+        }
+        for title in [
+            "CD1 - Kapitel 12",
+            "Kapitel 3",
+            "Chapter 4 - The Long Night",
+            "cd2: chapter 9",
+        ] {
+            assert!(
+                super::text_is_chapter_naming(title),
+                "{title} is chapter naming"
+            );
+        }
+        for title in [
+            "Chapter",
+            "The Chapter House",
+            "Kapitel",
+            "Chapterhouse Lane",
+        ] {
+            assert!(
+                !super::text_is_chapter_naming(title),
+                "{title} is a title, not numbered chapter naming"
             );
         }
         // Music titles must never be caught by the markers.

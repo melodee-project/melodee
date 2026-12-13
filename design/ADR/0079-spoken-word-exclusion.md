@@ -96,7 +96,12 @@ as one Track repeated hundreds of times.
      case-insensitively; or
    - the observed genre tag is a spoken-word genre (`Speech`, `Audiobook`,
      `Audio Book`, `Spoken Word`, `Radio Drama`, `Radio Play`, `Hörspiel`,
-     `Hörbuch`, `Hoerspiel`, `Podcast`).
+     `Hörbuch`, `Hoerspiel`, `Podcast`); or
+   - the title uses serialized chapter naming — an optional `CD<n>`/`disc <n>`
+     prefix followed by `Kapitel`/`Chapter` and a number (`CD1 - Kapitel 12`,
+     `Chapter 4 - The Long Night`). This is anchored deliberately: a bare
+     substring match on "chapter" would also swallow music titles that use the
+     word, which is why `The Chapter House` stays ingestible.
 3. **Exclusion is not junk.** An excluded source is skipped: no Track, no
    `media_asset`, no review case, and **the operator's file is never deleted**.
    The skip is audited (`ingest.spoken_word_skipped`) and reported with
@@ -140,7 +145,7 @@ have locally, which is a separate decision.
 | ADR-0079-C03 | An excluded source MUST NOT be deleted; exclusion is a catalog policy, not a junk judgement. | V02 |
 | ADR-0079-C04 | Duration MUST NOT be used to classify content class. | V03 |
 | ADR-0079-C05 | Every skip MUST write one `ingest.spoken_word_skipped` audit row and report `content_excluded`. | V02 |
-| ADR-0079-C06 | Music titles MUST NOT match the markers (`Master Of Puppets`, `69 Love Songs`, `Long Ambients Two`, `The Iliad`, `Technobase.Fm Vol. 25`, `Buffalo Springfield`). | V03 |
+| ADR-0079-C06 | Music titles MUST NOT match the markers, and chapter detection MUST require numbered chapter naming (`Chapter` and `The Chapter House` are titles, not chapters). | V03 |
 
 ## 7. Consequences and trade-offs
 
@@ -185,8 +190,9 @@ decoding and re-encoding hundreds of chapters per audiobook.
 - `api/src/ingest/source.rs`: `m4b` removed from `AUDIO_EXTENSIONS`, which the
   watcher, discovery and janitor share.
 - `api/src/ingest/pipeline.rs`: `SPOKEN_WORD_MARKERS`, `SPOKEN_WORD_GENRES`,
-  `text_is_spoken_word`, `genre_is_spoken_word`, `is_spoken_word_media`; the check
-  runs immediately after verified facts are known and before admission.
+  `text_is_spoken_word`, `genre_is_spoken_word`, `text_is_chapter_naming`,
+  `is_spoken_word_media`; the check runs immediately after verified facts are
+  known and before admission.
 - `melodee-domain` `ReasonCode::ContentExcluded` (`content_excluded`) for reports.
 - No migration. Existing rows are untouched; recovery for a false positive is
   renaming the source (or removing the marker), not editing the database.
@@ -197,7 +203,7 @@ decoding and re-encoding hundreds of chapters per audiobook.
 |---|---|---|---|---|
 | V01 | C01 | `ingest::janitor::tests::new_source_extensions_are_classified_as_release_audio_and_vob_is_video` | `.m4b` classifies as `Unknown`; every other ADR-0077 extension stays audio | Passed |
 | V02 | C02, C03, C05 | `api/tests/ingest.rs::spoken_word_releases_are_skipped_without_catalog_rows_or_reviews` | no Release, no asset, no review, exactly one audit row, source file still present | Passed |
-| V03 | C04, C06 | `pipeline::quality_comparison_tests::spoken_word_content_is_excluded_but_music_is_not` | markers match audiobook/radio-play titles incl. German forms; no music title matches; genres classified correctly | Passed |
+| V03 | C04, C06 | `pipeline::quality_comparison_tests::spoken_word_content_is_excluded_but_music_is_not` | markers match audiobook/radio-play titles incl. German forms; numbered chapter naming matches; bare `Chapter`/`The Chapter House` do not; no music title matches; genres classified correctly | Passed |
 | V04 | C01 | `job_handlers::tests::audio_count_mirrors_pipeline_discovery_rules` | `.m4b` is not counted as release audio | Passed |
 | V05 | all | `make -C api test-ingest` (57 tests) and `cargo test --lib` (265 tests) | suites pass | Passed |
 
