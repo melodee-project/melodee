@@ -142,6 +142,15 @@ Component gates can be run directly: `make -C api prechecks`,
 
 - Inspect real source, tests, contracts and status before changing anything. Do
   not assume a documented state matches the tree.
+- **Back up the production database before any production database change.**
+  Every operation that modifies the production database — row changes, bulk
+  deletes, schema changes, migrations, or running any tool that will do so — MUST
+  be preceded, in the same session, by a full production database backup that has
+  been verified as a readable archive. Use the sanctioned helper
+  (`python3 scripts/system.py db-backup`) and confirm the dump with
+  `pg_restore -l` before touching data. Never rely on an older backup taken for a
+  different operation, and never batch several undisclosed changes behind one
+  dump. Record the dump path in the work report.
 - Before implementing any change, read the authoritative ADR policy
   [design/ADR/README.md](design/ADR/README.md), the complete index, the applicable
   records and `api/design/DECISIONS.md`. Never implement against a decision an

@@ -1504,7 +1504,7 @@ async fn completeness_report_lists_releases_short_of_observed_source() {
 }
 
 #[tokio::test]
-async fn corrupt_empty_and_missing_sources_are_reviewed_without_partial_release() {
+async fn corrupt_and_empty_sources_are_deleted_as_junk_without_partial_release() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "resilience").await;
     let workspace = WorkDir::create("resilience").expect("workspace");
@@ -1561,6 +1561,177 @@ async fn corrupt_empty_and_missing_sources_are_reviewed_without_partial_release(
         .await
         .expect("assets");
     assert_eq!(assets, 0);
+
+    // ADR-0078: undecodable and empty sources are junk. They are removed from the
+    // drop and never become review cases nobody can resolve.
+    assert!(!empty.exists(), "an empty source is junk and is removed");
+    assert!(
+        !corrupt.exists(),
+        "an undecodable source is junk and is removed"
+    );
+    assert!(
+        !missing.exists(),
+        "a missing source cannot be deleted and must not be recreated"
+    );
+    let junk_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.junk_source_removed'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audits");
+    assert_eq!(junk_audits, 2, "one audit row per removed junk source");
+    let junk_reviews: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ingestion_review WHERE reason_code IN \
+         ('audio_invalid', 'media.unsupported', 'media.tool_failed')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("reviews");
+    assert_eq!(junk_reviews, 0, "junk never opens a review case");
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn spoken_word_releases_are_skipped_without_catalog_rows_or_reviews() {
+    // ADR-0079: audiobooks and radio plays never enter the music catalog. The
+    // audio is decodable, so this exercises the content-class exclusion rather
+    // than the decode failure path.
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "spoken-word").await;
+    let workspace = WorkDir::create("spoken-word").expect("workspace");
+    let chapter = space.volume.root().join("chapter-01.mp3");
+    // A real decodable MP3: exclusion must happen on content class, after probe.
+    let chapter_target = chapter.to_string_lossy().to_string();
+    let encoded = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2:sample_rate=44100",
+            "-ac",
+            "2",
+            &chapter_target,
+        ])
+        .status()
+        .expect("ffmpeg must be installed for the ingest suite");
+    assert!(
+        encoded.success(),
+        "ffmpeg failed generating the spoken-word fixture"
+    );
+    let input = release(
+        OperationId::generate(),
+        "Atomic Habits (Unabridged)",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "James Clear".to_owned(),
+            kind: ArtistKind::Person,
+        },
+        2018,
+        vec![track(&chapter, "Chapter One", 1, &["James Clear"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("pipeline survives an excluded release");
+    assert!(report.release.is_none(), "no Release for excluded content");
+    assert!(
+        report
+            .tracks
+            .iter()
+            .all(|track| track.action != TrackAction::Published),
+        "spoken word is never published"
+    );
+    let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("assets");
+    assert_eq!(assets, 0, "no asset is published for spoken word");
+    let reviews: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_review")
+        .fetch_one(&db.pool)
+        .await
+        .expect("reviews");
+    assert_eq!(reviews, 0, "exclusion is not a review case");
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.spoken_word_skipped'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audits");
+    assert_eq!(audits, 1, "the skip is audited");
+    assert!(
+        chapter.exists(),
+        "excluded content is skipped, never deleted: the operator keeps the file"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_track_is_placed_in_a_release_at_most_once() {
+    // ADR-0080: the duplicate workflow is keyed on an occupied slot, so a source
+    // file resolving to a Track already placed in this Release used to add a
+    // second membership at a free position. One membership per (release, Track)
+    // now holds regardless of the declared position.
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "one-placement").await;
+    let workspace = WorkDir::create("one-placement").expect("workspace");
+    let first = space.tone("01 - Same Song.mp3", 440, 2);
+    let second = space.tone("02 - Same Song.mp3", 660, 2);
+    let input = release(
+        OperationId::generate(),
+        "One Placement Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Placement Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![
+            track(&first, "Same Song", 1, &["Placement Artist"], false),
+            track(&second, "Same Song", 2, &["Placement Artist"], false),
+        ],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("pipeline completes");
+    let release_ref = report.release.clone().expect("release created");
+    let memberships: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release_membership WHERE release_id = $1")
+            .bind(release_ref.id.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("memberships");
+    assert_eq!(memberships, 1, "one placement for one canonical Track");
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(tracks, 1, "both files resolve to the same canonical Track");
+    assert_eq!(
+        report.effects.memberships_added, 1,
+        "the duplicate placement is not counted as added"
+    );
 
     db.cleanup().await;
 }
@@ -5953,6 +6124,102 @@ async fn dsf_source_is_normalized_published_and_recorded_as_lossless() {
     assert!(object.exists(), "the converted MP3 is published");
     assert!(
         std::path::Path::new(&relative_path)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3")),
+        "stored object is MP3"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn aiff_source_is_normalized_published_and_recorded_as_lossless() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "aiff-source").await;
+    let workspace = WorkDir::create("aiff-source").expect("workspace");
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let aiff = space.tone("aiff-source.aiff", 440, 1);
+
+    let input = release(
+        OperationId::generate(),
+        "AIFF Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Artist One".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2002,
+        vec![track(&aiff, "AIFF Song", 1, &["Artist One"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        now,
+    )
+    .await
+    .expect("AIFF ingest");
+    assert_eq!(report.effects.tracks_created, 1);
+    assert_eq!(report.effects.assets_created, 1);
+
+    let (format, lineage, bitrate_kbps, sample_rate_hz, content_digest): (
+        String,
+        Option<String>,
+        Option<i32>,
+        Option<i32>,
+        String,
+    ) = sqlx::query_as(
+        "SELECT a.media_format, a.source_lineage, a.bitrate_kbps, a.sample_rate_hz, \
+                a.content_digest \
+         FROM media_asset a JOIN track t ON t.preferred_asset_id = a.id \
+         WHERE t.title = 'AIFF Song' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("published AIFF asset");
+    assert_eq!(format, "mp3", "AIFF is published as the stored MP3 profile");
+    assert_eq!(
+        lineage.as_deref(),
+        Some("verified_lossless"),
+        "uncompressed AIFF PCM records lossless lineage"
+    );
+    assert_eq!(bitrate_kbps, Some(320));
+    assert_eq!(sample_rate_hz, Some(48_000));
+    assert_eq!(content_digest.len(), 64);
+
+    let source_digest: String = sqlx::query_scalar(
+        "SELECT d.source_digest FROM media_asset_source_digest d \
+         JOIN media_asset a ON a.id = d.media_asset_id \
+         JOIN track t ON t.preferred_asset_id = a.id \
+         WHERE t.title = 'AIFF Song' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("AIFF source digest recorded");
+    assert_ne!(
+        source_digest, content_digest,
+        "the source AIFF digest differs from the published MP3 digest"
+    );
+
+    let relative_path: String = sqlx::query_scalar(
+        "SELECT l.relative_path FROM asset_location l \
+         JOIN track t ON t.preferred_asset_id = l.asset_id \
+         WHERE t.title = 'AIFF Song' AND t.retired_at IS NULL",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("published location");
+    let object = space
+        .volume
+        .object_path(&relative_path)
+        .expect("safe published path");
+    assert!(object.exists(), "the converted MP3 is published");
+    assert!(
+        Path::new(&relative_path)
             .extension()
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3")),
         "stored object is MP3"

@@ -60,12 +60,22 @@ pub const MAX_PLAYLIST_ENTRIES: usize = 2_000;
 /// Largest single parsed line.
 pub const MAX_LINE_CHARS: usize = 4_096;
 
-const AUDIO_EXTENSIONS: [&str; 8] = ["mp3", "flac", "m4a", "ogg", "opus", "wav", "dsf", "wv"];
+/// Extensions accepted as release audio, shared with the auto-ingest watcher,
+/// the audio-count check and the drop janitor.
+///
+/// MP3 is the stored target and is preserved rather than re-encoded; every other
+/// accepted source is normalized to the stored MP3 profile. Video containers
+/// (including VOB) never belong here: video is a separate policy and the two
+/// extension sets must stay disjoint.
+const AUDIO_EXTENSIONS: &[&str] = &[
+    "aac", "aif", "aifc", "aiff", "alac", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "oga",
+    "ogg", "opus", "wav", "wma", "wv",
+];
 
 /// Extensions accepted as release audio, shared with the auto-ingest watcher.
 #[must_use]
 pub const fn audio_extensions() -> &'static [&'static str] {
-    &AUDIO_EXTENSIONS
+    AUDIO_EXTENSIONS
 }
 
 /// Source discovery/parse failure.
@@ -1589,6 +1599,64 @@ FILE "album.flac" WAVE
         assert_eq!(source.title.as_deref(), Some("Tagged Album"));
         assert_eq!(source.main_artist.as_deref(), Some("Tagged Artist"));
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn all_accepted_extensions_are_discovered_as_release_audio() {
+        let root = temporary_root("source-extensions");
+        std::fs::create_dir_all(&root).expect("root");
+        for (index, extension) in audio_extensions().iter().enumerate() {
+            std::fs::write(
+                root.join(format!("{index:02} - Track.{extension}")),
+                b"fixture",
+            )
+            .expect("audio fixture");
+        }
+        // Discovery lowercases the extension; a real DSDIFF file may arrive with
+        // an uppercase spelling.
+        std::fs::write(root.join("uppercase.DFF"), b"fixture").expect("uppercase fixture");
+
+        let probe = |_: &Path| Ok(crate::media::tags::EmbeddedTags::default());
+        let source = describe_with_probe(&root, &probe).expect("describe");
+        assert_eq!(
+            source.tracks.len(),
+            audio_extensions().len() + 1,
+            "every accepted extension plus the uppercase alias is a track"
+        );
+        for extension in audio_extensions() {
+            assert!(
+                source.tracks.iter().any(|track| track
+                    .relative_path
+                    .to_ascii_lowercase()
+                    .ends_with(&format!(".{extension}"))),
+                "{extension} must be discovered as release audio"
+            );
+        }
+        assert!(
+            source
+                .tracks
+                .iter()
+                .any(|track| track.relative_path == "uppercase.DFF"),
+            "extension matching is case-insensitive"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn audio_extensions_are_lowercase_sorted_and_unique() {
+        let extensions = audio_extensions();
+        for extension in extensions {
+            assert!(!extension.is_empty(), "an empty extension is not accepted");
+            assert_eq!(
+                *extension,
+                extension.to_ascii_lowercase(),
+                "extensions are stored lowercase"
+            );
+        }
+        assert!(
+            extensions.windows(2).all(|pair| pair[0] < pair[1]),
+            "the shared list must stay sorted and duplicate-free: {extensions:?}"
+        );
     }
 
     fn tagged(year: Option<u16>) -> tags::EmbeddedTags {

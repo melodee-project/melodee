@@ -44,10 +44,56 @@ pub const DURATION_TOLERANCE_MS: u64 = 750;
 /// 1214 ms on a 4-minute DSD64 track). The stored audio is unchanged; this only
 /// stops a correct conversion being rejected as `media.output_invalid`.
 pub const DSD_DURATION_TOLERANCE_MS: u64 = 3_000;
-/// Bound for probe/decode subprocesses.
-const INSPECT_TIMEOUT: Duration = Duration::from_secs(120);
-/// Bound for a normalization subprocess.
-const NORMALIZE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Base bound for probe/decode subprocesses.
+const INSPECT_TIMEOUT: Duration = Duration::from_mins(2);
+/// Extra decode time granted per started hour of probed source duration.
+const DECODE_TIMEOUT_PER_HOUR: Duration = Duration::from_mins(1);
+/// Hard cap for a decode subprocess, even for a very long source.
+const MAX_DECODE_TIMEOUT: Duration = Duration::from_mins(30);
+/// Base bound for a normalization subprocess.
+const NORMALIZE_TIMEOUT: Duration = Duration::from_mins(5);
+/// Extra normalization time granted per started hour of source duration.
+const NORMALIZE_TIMEOUT_PER_HOUR: Duration = Duration::from_mins(2);
+/// Hard cap for a normalization subprocess, even for a very long audiobook.
+const MAX_NORMALIZE_TIMEOUT: Duration = Duration::from_hours(1);
+
+/// A codec whose content is speech/voice-over rather than music.
+///
+/// WMA Voice arrives in `.wma` files but is not a music source, so it is kept out
+/// of the conversion path instead of publishing a speech track as music.
+const VOICE_ONLY_CODEC: &str = "wmavoice";
+
+/// Scale a subprocess bound by the probed duration, with a hard cap.
+fn scaled_timeout(
+    base: Duration,
+    per_hour: Duration,
+    maximum: Duration,
+    duration_ms: u64,
+) -> Duration {
+    let hours = duration_ms.div_ceil(3_600_000);
+    let extra = per_hour.saturating_mul(u32::try_from(hours).unwrap_or(u32::MAX));
+    base.saturating_add(extra).min(maximum)
+}
+
+/// Decode bound for a source of the given probed duration.
+fn decode_timeout(duration_ms: u64) -> Duration {
+    scaled_timeout(
+        INSPECT_TIMEOUT,
+        DECODE_TIMEOUT_PER_HOUR,
+        MAX_DECODE_TIMEOUT,
+        duration_ms,
+    )
+}
+
+/// Normalization bound for a source of the given probed duration.
+fn normalization_timeout(duration_ms: u64) -> Duration {
+    scaled_timeout(
+        NORMALIZE_TIMEOUT,
+        NORMALIZE_TIMEOUT_PER_HOUR,
+        MAX_NORMALIZE_TIMEOUT,
+        duration_ms,
+    )
+}
 /// Failure reasons for media work.
 #[derive(Debug)]
 pub enum MediaError {
@@ -201,6 +247,12 @@ pub fn plan(facts: &MediaFacts) -> Preparation {
     if !facts.decode_verified || facts.duration_ms == 0 {
         return Preparation::Reject;
     }
+    // WMA Voice is speech/voice-over content, not a music source. It is
+    // discovered and probed through `.wma`, then rejected here rather than
+    // published as a music track.
+    if facts.codec == VOICE_ONLY_CODEC {
+        return Preparation::Reject;
+    }
     if facts.is_mp3() {
         Preparation::Preserve
     } else {
@@ -346,6 +398,10 @@ where
     let byte_size = std::fs::metadata(path)
         .map_err(|error| MediaError::io("stat media source", Some(path), &error))?
         .len();
+    // The probe itself stays on the fixed short bound; only the full decode
+    // scales with the content duration so long books and large DSD transfers are
+    // not rejected solely by a wall-clock limit.
+    let decode_bound = decode_timeout(duration_ms);
     let tags = &format["tags"];
     let genre = ["genre", "GENRE", "Genre"]
         .iter()
@@ -369,7 +425,7 @@ where
             .and_then(|value| u8::try_from(value).ok()),
         byte_size,
         decode_verified: if run_decode {
-            verify_decode(path, cancelled)?
+            verify_decode(path, cancelled, decode_bound)?
         } else {
             true
         },
@@ -378,16 +434,19 @@ where
     Ok(facts)
 }
 
-fn verify_decode<F>(path: &Path, cancelled: &F) -> Result<bool, MediaError>
+fn verify_decode<F>(path: &Path, cancelled: &F, timeout: Duration) -> Result<bool, MediaError>
 where
     F: Fn() -> bool,
 {
     let mut command = Command::new("ffmpeg");
+    // Audio streams only. An attached cover picture is not audio, and a damaged
+    // `mjpeg` attachment must never mark a perfectly decodable track as
+    // `audio_invalid` (ADR-0078 V02).
     command
         .args(["-nostdin", "-v", "error", "-xerror", "-i"])
         .arg(path)
-        .args(["-f", "null", "-"]);
-    let output = run_tool_with_cancel(command, "ffmpeg", "decode", INSPECT_TIMEOUT, cancelled)?;
+        .args(["-map", "0:a:0", "-f", "null", "-"]);
+    let output = run_tool_with_cancel(command, "ffmpeg", "decode", timeout, cancelled)?;
     Ok(output.status.success())
 }
 
@@ -447,10 +506,18 @@ where
             "320k",
             "-ar",
             "48000",
-        ])
-        .arg(destination);
-    let output =
-        run_tool_with_cancel(command, "ffmpeg", "normalize", NORMALIZE_TIMEOUT, cancelled)?;
+        ]);
+    // MP3 carries at most two channels. Downmix a multichannel source instead of
+    // failing the conversion; mono and stereo keep their layout.
+    if source_facts
+        .channel_count
+        .is_some_and(|channels| channels > 2)
+    {
+        command.args(["-ac", "2"]);
+    }
+    command.arg(destination);
+    let normalize_bound = normalization_timeout(source_facts.duration_ms);
+    let output = run_tool_with_cancel(command, "ffmpeg", "normalize", normalize_bound, cancelled)?;
     if !output.status.success() {
         return Err(MediaError::ToolFailed {
             operation: "normalize",
@@ -490,11 +557,15 @@ pub fn duration_tolerance_ms(source_facts: &MediaFacts) -> u64 {
 }
 
 /// Whether an `ffprobe` codec name is Direct Stream Digital.
+///
+/// `dst` is DST-compressed DSD inside a DSDIFF container; `FFmpeg` decodes it to
+/// PCM through the same DSD path, so it gets the DSD duration window and
+/// lossless lineage.
 #[must_use]
 pub fn is_dsd_codec(codec: &str) -> bool {
     matches!(
         codec,
-        "dsd_lsbf" | "dsd_msbf" | "dsd_lsbf_planar" | "dsd_msbf_planar"
+        "dsd_lsbf" | "dsd_msbf" | "dsd_lsbf_planar" | "dsd_msbf_planar" | "dst"
     )
 }
 
@@ -910,7 +981,13 @@ mod tests {
         // on a 4-minute track, which the strict 750 ms window rejected as
         // media.output_invalid. DSD keeps a wider window; everything else keeps
         // the strict one so truncated output is still caught.
-        for codec in ["dsd_lsbf", "dsd_msbf", "dsd_lsbf_planar", "dsd_msbf_planar"] {
+        for codec in [
+            "dsd_lsbf",
+            "dsd_msbf",
+            "dsd_lsbf_planar",
+            "dsd_msbf_planar",
+            "dst",
+        ] {
             assert!(is_dsd_codec(codec), "{codec} must be recognized as DSD");
             assert_eq!(
                 duration_tolerance_ms(&facts(codec, 5_645, 352_800, true)),
@@ -924,6 +1001,34 @@ mod tests {
                 DURATION_TOLERANCE_MS
             );
         }
+    }
+
+    #[test]
+    fn wma_voice_is_not_a_music_source() {
+        // WMA Voice is speech/voice-over content, not music. It is discovered in
+        // a `.wma` file but must be rejected instead of published as a music
+        // track; ordinary WMA v1/v2/Pro remains convertible.
+        assert_eq!(
+            plan(&facts("wmavoice", 32, 8_000, true)),
+            Preparation::Reject
+        );
+        assert_eq!(
+            plan(&facts("wmav2", 192, 44_100, true)),
+            Preparation::Normalize
+        );
+    }
+
+    #[test]
+    fn subprocess_bounds_scale_with_duration_and_are_capped() {
+        assert_eq!(decode_timeout(0), Duration::from_mins(2));
+        assert_eq!(decode_timeout(3_600_000), Duration::from_mins(3));
+        assert_eq!(decode_timeout(36_000_000), Duration::from_mins(12));
+        assert_eq!(decode_timeout(3_600_000_000), MAX_DECODE_TIMEOUT);
+
+        assert_eq!(normalization_timeout(0), Duration::from_mins(5));
+        assert_eq!(normalization_timeout(3_600_000), Duration::from_mins(7));
+        assert_eq!(normalization_timeout(36_000_000), Duration::from_mins(25));
+        assert_eq!(normalization_timeout(3_600_000_000), MAX_NORMALIZE_TIMEOUT);
     }
 }
 

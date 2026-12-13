@@ -191,13 +191,45 @@ its own disposable tree automatically). Nothing else is different: the same
 validation, exact-duplicate merging and job diagnostics apply, and manual
 ingestion stays available.
 
-Accepted source audio is recognized by extension: `mp3`, `flac`, `m4a`, `ogg`,
-`opus`, `wav`, `dsf` (DSD Stream File) and `wv` (WavPack). An existing MP3 is
-preserved; every other source, including FLAC, WAV, DSF and WavPack, is converted
-to MP3 320 kbps CBR at 48 kHz before publication, so DSD and WavPack material is
-playable without keeping a second copy in its original encoding. Formats outside
-this list are skipped without an ingest attempt; convert them (for example
-`.ape` or `.tta` to FLAC) or re-rip them if the release must be catalogued.
+Accepted source audio is recognized by extension: `aac`, `aif`/`aifc`/`aiff`,
+`alac`, `ape`, `dff`, `dsf`, `flac`, `m4a`, `m4b`, `mka`, `mp3`, `oga`, `ogg`,
+`opus`, `wav`, `wma` and `wv`. An existing MP3 is preserved; every other accepted
+source is verified and converted to MP3 320 kbps CBR at 48 kHz before publication,
+so AIFF PCM, ALAC, APE, DSD (DSF/DFF), WavPack, WMA and the other sources are
+playable without keeping a second copy in their original encoding. AIFF PCM,
+ALAC, APE, WMA Lossless, DSD and WavPack are treated as lossless sources for
+preferred-audio comparison; WMA v1/v2/Pro, AAC, Vorbis and Opus are lossy.
+Multichannel sources are downmixed to stereo. M4B and MKA are treated as one
+audio track: the first audio stream is converted and audiobook chapters are not
+preserved. `.alac` means ALAC inside an MP4/M4A container; WMA Voice is not
+accepted as music. `.tta` and formats outside this list are skipped without an
+ingest attempt; convert or re-rip them if the release must be catalogued.
+Video containers, including VOB, are not source audio and are never converted;
+they follow the video policy below.
+
+A canonical Track is placed in a Release at most once (ADR-0080). When a source
+file resolves to a Track the Release already contains — at any position — the
+existing duplicate decision runs: better audio replaces the preferred asset, and
+otherwise the incumbent is kept and the losing file is quarantined. The duplicate
+placement itself is not created.
+
+Audiobooks and radio plays are not music and never enter the catalog
+(ADR-0079). The `m4b` container is not an accepted source, and a release is
+skipped when its release title, track title or genre tag marks spoken word
+(`Unabridged`, `Abook`, `Hörspiel`, `Hörbuch`, `Radio Play`, `Radio Drama`,
+`Spoken Word`, genre `Speech`/`Audiobook`/`Podcast`). A skip is audited as
+`ingest.spoken_word_skipped`, opens no review, and **leaves the files in place** —
+they are valid media, just not catalog content. Duration is never used to decide
+this, so long-form music (DJ mixes, ambient albums) is unaffected.
+
+A source track that cannot be used at all is removed rather than queued for
+review (ADR-0078): audio that does not decode, a format outside the accepted
+list, a converter that failed terminally, and a zero-byte file are deleted from
+the drop, and each removal writes an `ingest.junk_source_removed` audit row with
+the reason and path. Decode verification inspects the audio stream only, so
+damaged embedded cover art does not condemn a playable track. Everything else —
+missing metadata, identity conflicts, title rules — still opens a review case for
+an operator decision.
 
 Video handling is enabled by default. A watched folder that contains video files
 but no music anywhere beneath it is ignored entirely: it is not queued and its
@@ -272,6 +304,14 @@ classifies every directory in the inbound drop:
   queued/running job references it; reported with age and reason;
 - **report only** — non-media that was never ingested (PDFs, documents, `.resume`), and
   policies the janitor does not recognize.
+
+**Which directory is scanned.** The janitor follows the volume's auto-ingest
+watcher: it scans the `dropDirectory` the watcher payload names, or `incoming`
+when the watcher omits it (ADR-0081). It never assumes a hardcoded default. A
+janitor schedule that pins a directory which no longer exists is repointed once
+to the watcher's directory and audited as `ingest.janitor.repoint`; a configured
+directory that exists is never overwritten. Omitting `--drop-directory` on the
+CLI leaves the choice to the server, so it always matches the watcher.
 
 Reclamation reuses the same rename-into-`.consumed`-then-purge mechanism as the
 watcher; there is no second deletion path. Before reclaiming a residue directory

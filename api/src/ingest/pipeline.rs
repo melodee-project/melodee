@@ -550,6 +550,22 @@ pub async fn ingest_release_fenced(
             _ => {
                 inspect_timer.finish(StageOutcome::Rejected);
                 any_rejected = true;
+                // ADR-0078: a zero-byte (or otherwise unreadable) regular file is
+                // junk, so it is removed instead of lingering in the drop. A
+                // missing path has nothing to remove and is reported unchanged.
+                // Delete the discovered path, not the `/proc/<pid>/fd` handle the
+                // verified source exposes; `discard_junk_source` refuses symlinks,
+                // so the handle can never be followed into an unrelated file.
+                if discard_junk_source(&track.source) {
+                    crate::store::operations::record_audit(
+                        pool,
+                        "system",
+                        "ingest.junk_source_removed",
+                        &track_public_id,
+                        &format!("reason=source.empty source={}", track.source.display()),
+                    )
+                    .await?;
+                }
                 reports.push(TrackReport {
                     position: track.position,
                     title: track.title.clone(),
@@ -655,12 +671,39 @@ pub async fn ingest_release_fenced(
             Err(error) => {
                 inspect_timer.finish(StageOutcome::Rejected);
                 any_rejected = true;
+                let reason = error.reason_code();
+                // ADR-0078: junk source bytes are removed from the drop instead of
+                // opening a review case an operator can never resolve.
+                if is_junk_source_reason(reason) {
+                    let removed = discard_junk_source(&track.source);
+                    crate::store::operations::record_audit(
+                        pool,
+                        "system",
+                        "ingest.junk_source_removed",
+                        &track_public_id,
+                        &format!(
+                            "reason={reason} source={} removed={removed}",
+                            track.source.display()
+                        ),
+                    )
+                    .await?;
+                    reports.push(TrackReport {
+                        position: track.position,
+                        title: track.title.clone(),
+                        action: TrackAction::Rejected,
+                        track: None,
+                        asset_id: None,
+                        digest: None,
+                        reason: Some(ReasonCode::AudioInvalid),
+                    });
+                    continue;
+                }
                 let review = record_review(
                     pool,
                     input,
                     &track_public_id,
                     Some(&track.source),
-                    error.reason_code(),
+                    reason,
                     &[FieldName::Audio.as_str()],
                 )
                 .await?;
@@ -677,6 +720,38 @@ pub async fn ingest_release_fenced(
                 continue;
             }
         };
+        // ADR-0079: spoken-word releases (audiobooks and radio plays) are outside
+        // the music catalog. They are skipped without a review case, and the
+        // operator's files are left alone: exclusion is a catalog policy, not a
+        // judgement that the bytes are junk.
+        if is_spoken_word_media(facts.genre.as_deref(), &input.title, &track.title) {
+            inspect_timer.finish(StageOutcome::Rejected);
+            any_rejected = true;
+            crate::store::operations::record_audit(
+                pool,
+                "system",
+                "ingest.spoken_word_skipped",
+                &track_public_id,
+                &format!(
+                    "release={} track={} genre={} source={}",
+                    input.title,
+                    track.title,
+                    facts.genre.as_deref().unwrap_or("-"),
+                    track.source.display()
+                ),
+            )
+            .await?;
+            reports.push(TrackReport {
+                position: track.position,
+                title: track.title.clone(),
+                action: TrackAction::Rejected,
+                track: None,
+                asset_id: None,
+                digest: None,
+                reason: Some(ReasonCode::ContentExcluded),
+            });
+            continue;
+        }
         any_inspected = true;
         mark(pool, input, Milestone::Inspected, now, fence).await?;
         inspect_timer.finish(StageOutcome::Succeeded);
@@ -737,6 +812,32 @@ pub async fn ingest_release_fenced(
                 .map_or("ingest.required_field_missing", |blocker| {
                     blocker.reason.as_str()
                 });
+            // ADR-0078: an `audio_invalid` admission blocker means the bytes
+            // cannot be decoded; delete the source rather than queue it forever.
+            if is_junk_source_reason(reason) {
+                let removed = discard_junk_source(&track.source);
+                crate::store::operations::record_audit(
+                    pool,
+                    "system",
+                    "ingest.junk_source_removed",
+                    &track_public_id,
+                    &format!(
+                        "reason={reason} source={} removed={removed}",
+                        track.source.display()
+                    ),
+                )
+                .await?;
+                reports.push(TrackReport {
+                    position: track.position,
+                    title: track.title.clone(),
+                    action: TrackAction::Rejected,
+                    track: None,
+                    asset_id: None,
+                    digest: Some(source_digest),
+                    reason: Some(ReasonCode::AudioInvalid),
+                });
+                continue;
+            }
             let review = record_review(
                 pool,
                 input,
@@ -2330,6 +2431,126 @@ fn metadata_score_inputs(metadata: &CandidateMetadata) -> Vec<FieldScoreInput> {
     inputs
 }
 
+/// Markers that identify spoken-word content (audiobooks, radio plays) rather
+/// than music (ADR-0079). Matched case-insensitively against the release title,
+/// the track title and the observed genre tag.
+///
+/// These are deliberately explicit words a publisher or ripper puts in the name.
+/// Duration is never used: an ambient or DJ-mix track can legitimately run an
+/// hour, while a spoken chapter is usually much shorter.
+const SPOKEN_WORD_MARKERS: &[&str] = &[
+    "unabridged",
+    "abridged",
+    "audiobook",
+    "audio book",
+    "(abook)",
+    "h\u{f6}rspiel",
+    "horspiel",
+    "h\u{f6}rbuch",
+    "horbuch",
+    "radio play",
+    "radio drama",
+    "radio theatre",
+    "spoken word",
+    "hoerspiel",
+    "dramatization",
+    "dramatisation",
+];
+
+/// Genre tag values that mean spoken word rather than music.
+const SPOKEN_WORD_GENRES: &[&str] = &[
+    "speech",
+    "audiobook",
+    "audio book",
+    "spoken word",
+    "radio drama",
+    "radio play",
+    "h\u{f6}rspiel",
+    "h\u{f6}rbuch",
+    "hoerspiel",
+    "podcast",
+];
+
+/// Whether text names spoken-word content.
+fn text_is_spoken_word(text: &str) -> bool {
+    let lowered = text.to_lowercase();
+    SPOKEN_WORD_MARKERS
+        .iter()
+        .any(|marker| lowered.contains(marker))
+}
+
+/// Whether an observed genre tag is a spoken-word genre.
+fn genre_is_spoken_word(genre: &str) -> bool {
+    let lowered = genre.trim().to_lowercase();
+    SPOKEN_WORD_GENRES.contains(&lowered.as_str())
+}
+
+/// Whether text uses serialized chapter naming (`CD1 - Kapitel 12`,
+/// `Chapter 4 - The Long Night`).
+///
+/// Anchored deliberately: a bare substring match on "chapter" would also swallow
+/// music tracks that happen to use the word, while a numbered chapter title is
+/// the signature of an audiobook or radio play.
+fn text_is_chapter_naming(text: &str) -> bool {
+    let mut rest = text.trim().to_lowercase();
+    // Strip an optional disc prefix such as "cd1 - " or "disc 2: ".
+    for prefix in ["cd", "disc"] {
+        if let Some(tail) = rest.strip_prefix(prefix) {
+            let tail = tail.trim_start();
+            let digits = tail.chars().take_while(char::is_ascii_digit).count();
+            if digits > 0 {
+                let after = tail[digits..].trim_start();
+                if let Some(after) = after.strip_prefix('-').or_else(|| after.strip_prefix(':')) {
+                    rest = after.trim_start().to_owned();
+                }
+            }
+        }
+    }
+    for word in ["kapitel", "chapter"] {
+        if let Some(tail) = rest.strip_prefix(word) {
+            let tail = tail.trim_start();
+            if tail.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether this track belongs to an excluded spoken-word release (ADR-0079).
+fn is_spoken_word_media(genre: Option<&str>, release_title: &str, track_title: &str) -> bool {
+    genre.is_some_and(genre_is_spoken_word)
+        || text_is_spoken_word(release_title)
+        || text_is_spoken_word(track_title)
+        || text_is_chapter_naming(release_title)
+        || text_is_chapter_naming(track_title)
+}
+
+/// Reason codes that mean the *source file* is junk rather than a catalog or
+/// metadata decision (ADR-0078).
+///
+/// These are the three outcomes where no amount of operator review can make the
+/// file usable: the audio does not decode, the format is outside the accepted
+/// source set, or the converter failed terminally. They are deleted from the drop
+/// instead of opening a review case.
+const JUNK_SOURCE_REASONS: [&str; 3] = ["audio_invalid", "media.unsupported", "media.tool_failed"];
+
+/// Whether a reason code identifies junk source bytes.
+fn is_junk_source_reason(reason: &str) -> bool {
+    JUNK_SOURCE_REASONS.contains(&reason)
+}
+
+/// Delete a junk source file, refusing anything that is not a regular file.
+///
+/// A symlink is never followed and never removed: deleting through it could
+/// destroy unrelated bytes as the service user.
+fn discard_junk_source(path: &std::path::Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_file() => std::fs::remove_file(path).is_ok(),
+        _ => false,
+    }
+}
+
 fn quality_format(facts: &MediaFacts) -> QualityFormat {
     match facts.codec.as_str() {
         "flac" => QualityFormat::Flac,
@@ -2341,17 +2562,60 @@ fn quality_format(facts: &MediaFacts) -> QualityFormat {
     }
 }
 
+/// Whether a probed source codec carries lossless musical information.
+///
+/// `WavPack` is included because ADR-0076 already accepted it as lossless; this
+/// helper preserves that behavior. `pcm_*` is lossless except for companding
+/// (µ-law/A-law), which is lossy even though `FFmpeg` names it with the PCM prefix.
+fn is_lossless_source(codec: &str) -> bool {
+    if crate::media::is_dsd_codec(codec) {
+        return true;
+    }
+    if codec.starts_with("pcm_") {
+        return !matches!(
+            codec,
+            "pcm_mulaw" | "pcm_alaw" | "pcm_mulaw_planar" | "pcm_alaw_planar"
+        );
+    }
+    matches!(
+        codec,
+        "flac" | "wav" | "wavpack" | "wv" | "alac" | "ape" | "wmalossless" | "tta" | "pcm"
+    )
+}
+
+/// Whether a probed source codec is a verified lossy encoding.
+///
+/// WMA Voice is deliberately absent: it is speech/voice-over content and is
+/// rejected in `media::plan` before it can enter the music conversion path.
+fn is_lossy_source(codec: &str) -> bool {
+    matches!(
+        codec,
+        "mp3"
+            | "aac"
+            | "aac_latm"
+            | "m4a"
+            | "ogg"
+            | "opus"
+            | "vorbis"
+            | "wma"
+            | "wmav1"
+            | "wmav2"
+            | "wmapro"
+            | "pcm_mulaw"
+            | "pcm_alaw"
+            | "pcm_mulaw_planar"
+            | "pcm_alaw_planar"
+    )
+}
+
 fn quality_lineage(step: &MediaStep) -> SourceLineage {
     let codec = step.source.codec.as_str();
-    if crate::media::is_dsd_codec(codec) {
-        return SourceLineage::VerifiedLossless;
-    }
-    match codec {
-        "flac" | "wavpack" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" => {
-            SourceLineage::VerifiedLossless
-        }
-        "mp3" | "aac" | "alac" | "vorbis" | "opus" => SourceLineage::VerifiedEncoded,
-        _ => SourceLineage::Unknown,
+    if is_lossless_source(codec) {
+        SourceLineage::VerifiedLossless
+    } else if is_lossy_source(codec) {
+        SourceLineage::VerifiedEncoded
+    } else {
+        SourceLineage::Unknown
     }
 }
 
@@ -2385,14 +2649,10 @@ const LOSSLESS_TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
 
 /// ADR-0056: lossless > lossy > unknown tier for audio quality comparison.
 fn quality_tier(token: &str) -> u8 {
-    if crate::media::is_dsd_codec(token) {
-        return 2;
-    }
-    match token {
-        "flac" | "wav" | "alac" | "pcm" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "ape"
-        | "wv" | "wavpack" | "tta" => 2,
-        "mp3" | "aac" | "m4a" | "ogg" | "opus" | "vorbis" | "wma" => 1,
-        _ => 0,
+    if is_lossless_source(token) {
+        2
+    } else {
+        u8::from(is_lossy_source(token))
     }
 }
 
@@ -2647,6 +2907,153 @@ mod quality_comparison_tests {
     }
 
     #[test]
+    fn spoken_word_content_is_excluded_but_music_is_not() {
+        // ADR-0079: audiobooks and radio plays never enter the music catalog.
+        // Markers are explicit words, matched case-insensitively, including the
+        // German and punctuation forms the production library actually uses.
+        for title in [
+            "Atomic Habits (Unabridged)",
+            "Fry's English Delight (Abook)",
+            "Hörspiel: Die drei Fragezeichen",
+            "Hoerspiel Klassiker",
+            "Der Hörbuch Adventskalender",
+            "BBC Radio Play: The Hobbit",
+            "Radio Drama Collection",
+            "Spoken Word Anthology",
+            "A Dramatization of the Novel",
+        ] {
+            assert!(
+                super::text_is_spoken_word(title),
+                "{title} must be recognized as spoken word"
+            );
+        }
+        for title in [
+            "CD1 - Kapitel 12",
+            "Kapitel 3",
+            "Chapter 4 - The Long Night",
+            "cd2: chapter 9",
+        ] {
+            assert!(
+                super::text_is_chapter_naming(title),
+                "{title} is chapter naming"
+            );
+        }
+        for title in [
+            "Chapter",
+            "The Chapter House",
+            "Kapitel",
+            "Chapterhouse Lane",
+        ] {
+            assert!(
+                !super::text_is_chapter_naming(title),
+                "{title} is a title, not numbered chapter naming"
+            );
+        }
+        // Music titles must never be caught by the markers.
+        for title in [
+            "Master Of Puppets",
+            "69 Love Songs",
+            "Long Ambients Two",
+            "The Iliad",
+            "Technobase.Fm Vol. 25",
+            "Buffalo Springfield",
+        ] {
+            assert!(
+                !super::text_is_spoken_word(title),
+                "{title} is music and must not be excluded"
+            );
+        }
+        for genre in ["Speech", "Audiobook", "Hörspiel", "Spoken Word", "Podcast"] {
+            assert!(
+                super::genre_is_spoken_word(genre),
+                "{genre} genre is spoken word"
+            );
+        }
+        for genre in ["Rock", "Techno", "Ambient", "Classical", "Electronic"] {
+            assert!(!super::genre_is_spoken_word(genre), "{genre} is music");
+        }
+        assert!(super::is_spoken_word_media(
+            Some("Speech"),
+            "Some Release",
+            "Chapter 1"
+        ));
+        assert!(super::is_spoken_word_media(
+            None,
+            "Atomic Habits (Unabridged)",
+            "One"
+        ));
+        assert!(!super::is_spoken_word_media(
+            None,
+            "Master Of Puppets",
+            "Battery"
+        ));
+    }
+
+    #[test]
+    fn junk_source_reasons_are_exactly_the_unusable_media_codes() {
+        // ADR-0078: only these three codes identify junk bytes. Metadata and
+        // identity outcomes must never delete a file.
+        for reason in ["audio_invalid", "media.unsupported", "media.tool_failed"] {
+            assert!(super::is_junk_source_reason(reason), "{reason} is junk");
+        }
+        for reason in [
+            "source.incomplete",
+            "ingest.identity_conflict",
+            "ingest.identity_ambiguous",
+            "ingest.membership_variant_conflict",
+            "ingest.track_title_invalid",
+            "ingest.release_title_invalid",
+            "ingest.required_field_missing",
+            "job.source.missing",
+            "media.output_invalid",
+        ] {
+            assert!(
+                !super::is_junk_source_reason(reason),
+                "{reason} must never delete the source"
+            );
+        }
+    }
+
+    #[test]
+    fn discard_junk_source_removes_only_regular_files() {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-junk-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        std::fs::create_dir_all(&root).expect("root");
+
+        let junk = root.join("corrupt.mp3");
+        std::fs::write(&junk, b"not audio").expect("junk file");
+        assert!(super::discard_junk_source(&junk), "regular junk is removed");
+        assert!(!junk.exists());
+
+        // A directory is never removed as a junk source.
+        let directory = root.join("a-directory");
+        std::fs::create_dir(&directory).expect("directory");
+        assert!(!super::discard_junk_source(&directory));
+        assert!(directory.exists(), "directories are never deleted");
+
+        // A symlink is never followed, so its target survives.
+        let target = root.join("real.mp3");
+        std::fs::write(&target, b"real bytes").expect("target");
+        #[cfg(unix)]
+        {
+            let link = root.join("link.mp3");
+            std::os::unix::fs::symlink(&target, &link).expect("symlink");
+            assert!(!super::discard_junk_source(&link));
+            assert!(link.exists(), "the symlink itself is not removed");
+            assert!(target.exists(), "the symlink target survives");
+        }
+
+        // A path that does not exist reports no removal instead of panicking.
+        assert!(!super::discard_junk_source(&root.join("absent.mp3")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn dsd_source_is_lossless_and_ties_other_lossless_sources() {
         // DSF probes as a DSD codec at the DSD64 PCM-equivalent rate; it must
         // compare in the lossless tier after normalization, like FLAC.
@@ -2685,5 +3092,69 @@ mod quality_comparison_tests {
         );
         assert_eq!(super::quality_tier("wv"), 2);
         assert_eq!(super::quality_tier("wavpack"), 2);
+    }
+
+    #[test]
+    fn alac_and_ape_are_lossless_and_tie_other_lossless_sources() {
+        for codec in ["alac", "ape"] {
+            let incoming = quality_of(&incoming(codec, Some(900), Some(44_100)));
+            assert_eq!(
+                incoming,
+                incumbent_quality(&incumbent("mp3", Some("verified_lossless"), 320, 48_000)),
+                "{codec} must compare as lossless and tie the incumbent"
+            );
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedLossless,
+                "{codec} must record lossless lineage"
+            );
+            assert_eq!(super::quality_tier(codec), 2);
+        }
+    }
+
+    #[test]
+    fn aiff_pcm_is_lossless_but_companded_pcm_is_encoded() {
+        for codec in ["pcm_s16be", "pcm_s24be", "pcm_s32be", "pcm_f32be"] {
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedLossless
+            );
+            assert_eq!(super::quality_tier(codec), 2);
+        }
+        for codec in ["pcm_mulaw", "pcm_alaw"] {
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedEncoded
+            );
+            assert_eq!(super::quality_tier(codec), 1);
+        }
+    }
+
+    #[test]
+    fn wma_lossless_is_lossless_and_wma_lossy_is_encoded() {
+        assert_eq!(
+            quality_lineage(&step_with_source_codec("wmalossless")),
+            SourceLineage::VerifiedLossless
+        );
+        assert_eq!(super::quality_tier("wmalossless"), 2);
+        for codec in ["wmav1", "wmav2", "wmapro"] {
+            assert_eq!(
+                quality_lineage(&step_with_source_codec(codec)),
+                SourceLineage::VerifiedEncoded
+            );
+            assert_eq!(super::quality_tier(codec), 1);
+        }
+        assert_eq!(super::quality_tier("wma"), 1);
+    }
+
+    #[test]
+    fn dst_is_dsd_lossless() {
+        let incoming = quality_of(&incoming("dst", Some(5_645), Some(352_800)));
+        assert_eq!(incoming, (2, 320, 48_000));
+        assert_eq!(
+            quality_lineage(&step_with_source_codec("dst")),
+            SourceLineage::VerifiedLossless
+        );
+        assert_eq!(super::quality_tier("dst"), 2);
     }
 }

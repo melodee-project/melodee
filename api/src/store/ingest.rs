@@ -519,6 +519,42 @@ pub async fn commit_track(
     let (disc, position) = resolve_membership_slot(&mut transaction, &input.membership).await?;
     let is_addition = input.membership.is_addition || input.membership.append_as_addition;
     let membership_public_id = PublicId::<kind::Membership>::generate();
+    // ADR-0080: a Track belongs to a Release at most once. A source file that
+    // resolves to a Track already placed in this Release is a duplicate of that
+    // placement, whatever position it declares; the audio decision above has
+    // already run, so the placement itself is simply not created again. Without
+    // this check a soundtrack reprise, a discography drop or a folded edition
+    // silently adds the same Track at a second position, which inflates the
+    // release tracklist and never triggers the duplicate workflow (that workflow
+    // is keyed on an occupied slot, and this slot is free).
+    {
+        let already_placed: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM release_membership WHERE release_id = $1 AND track_id = $2 LIMIT 1",
+        )
+        .bind(input.membership.release_id.raw())
+        .bind(track_id.raw())
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if let Some((id,)) = already_placed {
+            if let Some(fence) = input.attempt {
+                super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch)
+                    .await?;
+            }
+            transaction.commit().await?;
+            let track = Track::new(track_id, track_public_id, track_title.as_str())
+                .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+            return Ok(CommittedTrack {
+                track,
+                asset_id,
+                location_id,
+                membership_id: MembershipId::new(id)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                created_track,
+                created_asset,
+                membership_added: false,
+            });
+        }
+    }
     let inserted_membership: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO release_membership \
          (public_id, release_id, track_id, disc_number, position, is_addition, \
@@ -617,6 +653,30 @@ pub async fn ensure_membership(
     let mut transaction = pool.begin().await?;
     let (disc, position) = resolve_membership_slot(&mut transaction, membership).await?;
     let is_addition = membership.is_addition || membership.append_as_addition;
+    // ADR-0080: one placement per (Release, Track). See `commit_track` for the
+    // rationale; this is the path the duplicate-workflow "keep incumbent" branch
+    // uses, so the invariant has to hold here too.
+    {
+        let already_placed: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM release_membership WHERE release_id = $1 AND track_id = $2 LIMIT 1",
+        )
+        .bind(membership.release_id.raw())
+        .bind(track_id.raw())
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if let Some((id,)) = already_placed {
+            if let Some(fence) = attempt {
+                super::jobs::verify_attempt_in_tx(&mut transaction, fence.job, fence.owner_epoch)
+                    .await?;
+            }
+            transaction.commit().await?;
+            return Ok((
+                MembershipId::new(id)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?,
+                false,
+            ));
+        }
+    }
     let inserted: Option<(i64,)> = sqlx::query_as(
         "INSERT INTO release_membership \
          (public_id, release_id, track_id, disc_number, position, is_addition, \

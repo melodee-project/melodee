@@ -399,6 +399,9 @@ pub enum ReasonCode {
     OutputValidationFailed,
     /// Input audio is invalid or not decodable under policy.
     AudioInvalid,
+    /// The content class is deliberately excluded from the music catalog
+    /// (spoken word: audiobooks and radio plays, ADR-0079).
+    ContentExcluded,
     /// Evidence contradicted an accepted value.
     ContradictoryField,
     /// The assessment predates the current policy or input revision.
@@ -428,6 +431,7 @@ impl ReasonCode {
             Self::SourceLineageUnknown => "source_lineage_unknown",
             Self::OutputValidationFailed => "output_validation_failed",
             Self::AudioInvalid => "audio_invalid",
+            Self::ContentExcluded => "content_excluded",
             Self::ContradictoryField => "contradictory_field",
             Self::AssessmentStale => "assessment_stale",
             Self::PolicyNotCalibrated => "policy_not_calibrated",

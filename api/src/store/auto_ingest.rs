@@ -353,12 +353,96 @@ async fn audit(
     Ok(())
 }
 
+/// The inbound-relative drop directory a watcher payload scans.
+///
+/// A watcher that omits `dropDirectory` uses [`DEFAULT_DROP_DIRECTORY`]. The
+/// value is used verbatim; the janitor handler re-validates it before touching
+/// the filesystem.
+fn watcher_drop_from_payload(payload: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(payload)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("dropDirectory")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .filter(|value| {
+            !value.trim().is_empty()
+                && !value.starts_with('/')
+                && !value.contains("..")
+                && !value.contains('\0')
+        })
+        .unwrap_or_else(|| DEFAULT_DROP_DIRECTORY.to_owned())
+}
+
+/// The inbound drop directory the auto-ingest watcher for one volume scans.
+///
+/// The watcher is the authoritative configuration for a volume's drop, so the
+/// janitor resolves the same directory instead of assuming the default. Returns
+/// `Ok(None)` when the volume has no live watcher.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn watcher_drop_directory(
+    pool: &PgPool,
+    volume: PublicId<kind::StorageVolume>,
+) -> Result<Option<String>, StoreError> {
+    let payload: Option<(String,)> = sqlx::query_as(
+        "SELECT payload_json FROM job_schedule \
+         WHERE kind = 'auto_ingest' AND retired_at IS NULL \
+           AND position(concat('\"', $1::text, '\"') in coalesce(payload_json, '')) > 0 \
+         ORDER BY created_at, public_id LIMIT 1",
+    )
+    .bind(volume.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    Ok(payload.map(|(payload,)| watcher_drop_from_payload(&payload)))
+}
+
+/// Repoint one existing drop-janitor schedule at a different drop directory.
+///
+/// Used only by the audited reconciliation path: the caller has already proven
+/// that the schedule's configured drop is missing and that the watcher's drop
+/// exists. Returns `true` when a live schedule row was updated.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn repoint_janitor_drop(
+    pool: &PgPool,
+    schedule_id: i64,
+    drop_directory: &str,
+    actor: &str,
+) -> Result<bool, StoreError> {
+    let updated: Option<(i64,)> = sqlx::query_as(
+        "UPDATE job_schedule \
+         SET payload_json = jsonb_set(payload_json::jsonb, '{dropDirectory}', \
+                                      to_jsonb($2::text), true)::text, \
+             revision = revision + 1, updated_by = $3, updated_at = now() \
+         WHERE id = $1 AND kind = 'drop_janitor' AND retired_at IS NULL \
+           AND payload_json IS NOT NULL \
+           AND payload_json::jsonb ->> 'dropDirectory' IS DISTINCT FROM $2 \
+         RETURNING id",
+    )
+    .bind(schedule_id)
+    .bind(drop_directory)
+    .bind(actor)
+    .fetch_optional(pool)
+    .await?;
+    Ok(updated.is_some())
+}
+
 /// Install one drop-janitor schedule per active storage volume, exactly once.
 ///
 /// The janitor is a job kind on the existing scheduler (ADR-0067 §4.2): one
 /// durable `drop_janitor` schedule per active volume, seeded like the watcher and
 /// controlled through the existing schedule endpoints. A retired janitor is a
 /// durable opt-out and is never recreated.
+///
+/// The seeded payload pins the drop directory the volume's watcher actually
+/// scans. Seeding the hardcoded default instead made every janitor cycle audit
+/// `drop-missing` on installations whose watcher uses another drop such as
+/// `complete` (ADR-0067 §4.2 requires the janitor to scan the resolved drop).
 ///
 /// Returns the number of janitor schedules installed.
 ///
@@ -385,13 +469,43 @@ pub async fn ensure_volume_janitors(pool: &PgPool, now: Timestamp) -> Result<u64
         transaction.rollback().await?;
         return Ok(0);
     }
+    // Resolve each active watcher's drop in the same transaction so the janitor
+    // is seeded with the directory the watcher for that volume actually scans.
+    let watcher_payloads: Vec<(String,)> = sqlx::query_as(
+        "SELECT payload_json FROM job_schedule \
+         WHERE kind = 'auto_ingest' AND retired_at IS NULL \
+         ORDER BY created_at, public_id",
+    )
+    .fetch_all(&mut *transaction)
+    .await?;
+    let mut watcher_drops: std::collections::BTreeMap<Uuid, String> =
+        std::collections::BTreeMap::new();
+    for (payload,) in watcher_payloads {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&payload) else {
+            continue;
+        };
+        let Some(volume) = value
+            .get("volume")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|text| Uuid::parse_str(text).ok())
+        else {
+            continue;
+        };
+        watcher_drops
+            .entry(volume)
+            .or_insert_with(|| watcher_drop_from_payload(&payload));
+    }
     let mut installed = 0_u64;
     for volume in candidates {
         let public_id = PublicId::<kind::Job>::generate();
+        let drop_directory = watcher_drops
+            .get(&volume)
+            .cloned()
+            .unwrap_or_else(|| DEFAULT_DROP_DIRECTORY.to_owned());
         let payload = serde_json::json!({
             "action": "dropJanitor",
             "volume": volume.to_string(),
-            "dropDirectory": DEFAULT_DROP_DIRECTORY,
+            "dropDirectory": drop_directory.clone(),
         })
         .to_string();
         sqlx::query(
@@ -413,7 +527,7 @@ pub async fn ensure_volume_janitors(pool: &PgPool, now: Timestamp) -> Result<u64
             "job_schedule.drop_janitor_seed",
             &public_id.to_hyphenated(),
             &format!(
-                "volume={} dropDirectory={DEFAULT_DROP_DIRECTORY} interval_ms={DROP_JANITOR_INTERVAL_MS} enforce=false",
+                "volume={} dropDirectory={drop_directory} interval_ms={DROP_JANITOR_INTERVAL_MS} enforce=false",
                 volume.hyphenated()
             ),
         )

@@ -3658,10 +3658,14 @@ impl JobHandler for DropJanitorHandler {
         if requested_public.is_none() && requested_name.is_none() {
             return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
         }
-        let drop_directory = payload["dropDirectory"]
-            .as_str()
-            .unwrap_or(crate::store::auto_ingest::DEFAULT_DROP_DIRECTORY);
-        if safe_inbound_relative(drop_directory).is_err() {
+        let requested_drop = payload
+            .get("dropDirectory")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned);
+        if requested_drop
+            .as_deref()
+            .is_some_and(|drop| safe_inbound_relative(drop).is_err())
+        {
             return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
         }
         // A retired per-volume schedule is a durable opt-out and is never
@@ -3669,15 +3673,21 @@ impl JobHandler for DropJanitorHandler {
         // was requested explicitly and still runs, so retiring its transient
         // schedule can never turn the requested run into a silent no-op.
         let seeded_schedule = payload.get("volume").is_some();
-        match crate::store::auto_ingest::watcher_for_job(context.pool(), context.internal_id).await
+        let seeded_watcher =
+            match crate::store::auto_ingest::watcher_for_job(context.pool(), context.internal_id)
+                .await
+            {
+                Ok(watcher) => watcher,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+        if seeded_watcher
+            .as_ref()
+            .is_some_and(|watcher| watcher.retired)
+            && seeded_schedule
         {
-            Ok(Some(watcher)) if watcher.retired && seeded_schedule => {
-                return HandlerOutcome::Succeeded;
-            }
-            Ok(_) => {}
-            Err(error) => {
-                return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
-            }
+            return HandlerOutcome::Succeeded;
         }
         if context.is_cancelled() {
             return HandlerOutcome::Cancelled;
@@ -3742,13 +3752,90 @@ impl JobHandler for DropJanitorHandler {
             return HandlerOutcome::TransientFailure("job.volume.unavailable".to_owned());
         };
         let volume_root = volume.root().to_path_buf();
-        let drop_owned = drop_directory.to_owned();
-        let drop = match context
-            .run_blocking(move || resolve_janitor_drop(&volume_root, &drop_owned))
-            .await
+        // Resolve the drop directory the same way the watcher for this volume
+        // does: an explicit payload value wins, otherwise the watcher's drop,
+        // otherwise the documented default. A janitor must never scan a
+        // different directory than the watcher that feeds it.
+        let watcher_drop =
+            match crate::store::auto_ingest::watcher_drop_directory(context.pool(), volume_public)
+                .await
+            {
+                Ok(drop) => drop,
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            };
+        let mut drop_directory = requested_drop
+            .clone()
+            .or_else(|| watcher_drop.clone())
+            .unwrap_or_else(|| crate::store::auto_ingest::DEFAULT_DROP_DIRECTORY.to_owned());
+        if safe_inbound_relative(&drop_directory).is_err() {
+            return HandlerOutcome::PermanentFailure("job.argument.invalid".to_owned());
+        }
+        let mut resolved_drop = {
+            let root = volume_root.clone();
+            let directory = drop_directory.clone();
+            match context
+                .run_blocking(move || resolve_janitor_drop(&root, &directory))
+                .await
+            {
+                Ok(Ok(Some(drop))) => Ok(drop),
+                Ok(Ok(None)) => Err("janitor.drop.missing"),
+                Ok(Err(reason)) => Err(reason),
+                Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
+            }
+        };
+        // An existing schedule can pin a drop that no longer exists while the
+        // volume's watcher scans a different one (for example the historical
+        // seed of `incoming` beside a watcher on `complete`). Repoint it once,
+        // ever audited, and only when the watcher's drop actually exists; a
+        // configured drop that exists is never overwritten.
+        if resolved_drop == Err("janitor.drop.missing")
+            && seeded_schedule
+            && let (Some(schedule_id), Some(watcher_drop)) = (
+                seeded_watcher.as_ref().map(|watcher| watcher.schedule_id),
+                watcher_drop.as_deref(),
+            )
+            && watcher_drop != drop_directory
+            && let Ok(Ok(Some(candidate))) = {
+                let root = volume_root.clone();
+                let directory = watcher_drop.to_owned();
+                context
+                    .run_blocking(move || resolve_janitor_drop(&root, &directory))
+                    .await
+            }
         {
-            Ok(Ok(Some(drop))) => drop,
-            Ok(Ok(None)) => {
+            match crate::store::auto_ingest::repoint_janitor_drop(
+                context.pool(),
+                schedule_id,
+                watcher_drop,
+                "system:drop_janitor",
+            )
+            .await
+            {
+                Ok(true) => {
+                    let _ = context
+                        .audit(
+                            "ingest.janitor.repoint",
+                            &volume_public.to_hyphenated(),
+                            &format!(
+                                "schedule={schedule_id} from={drop_directory} to={watcher_drop} \
+                                 reason=drop-missing"
+                            ),
+                        )
+                        .await;
+                    drop_directory = watcher_drop.to_owned();
+                    resolved_drop = Ok(candidate);
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
+                }
+            }
+        }
+        let drop = match resolved_drop {
+            Ok(drop) => drop,
+            Err("janitor.drop.missing") => {
                 let _ = context
                     .audit(
                         "ingest.janitor",
@@ -3761,8 +3848,7 @@ impl JobHandler for DropJanitorHandler {
                     .await;
                 return HandlerOutcome::Succeeded;
             }
-            Ok(Err(reason)) => return HandlerOutcome::TransientFailure(reason.to_owned()),
-            Err(_) => return HandlerOutcome::TransientFailure("job.scan.panic".to_owned()),
+            Err(reason) => return HandlerOutcome::TransientFailure(reason.to_owned()),
         };
         let now = Timestamp::from_millis(
             std::time::SystemTime::now()
@@ -3790,7 +3876,7 @@ impl JobHandler for DropJanitorHandler {
             });
         let policy = self.policy.clone();
         let drop_for_walk = drop.clone();
-        let drop_relative = drop_directory.to_owned();
+        let drop_relative = drop_directory.clone();
         let walk = context
             .run_blocking(move || {
                 crate::ingest::janitor::walk_drop(&drop_for_walk, &drop_relative, &policy)
@@ -4068,7 +4154,7 @@ impl JobHandler for DropJanitorHandler {
                         &facts,
                         &ledger_pairs,
                         &context.job.public_id().to_hyphenated(),
-                        drop_directory,
+                        &drop_directory,
                         now_ms,
                         melodee_version,
                     );
@@ -4212,7 +4298,7 @@ impl JobHandler for DropJanitorHandler {
         let report = crate::ingest::janitor::JanitorReport {
             schema_version: 1,
             volume: volume_public.to_hyphenated(),
-            drop_directory: drop_directory.to_owned(),
+            drop_directory: drop_directory.clone(),
             enforce,
             generated_at_ms: now_ms,
             job_id: context.job.public_id().to_hyphenated(),
@@ -5098,6 +5184,11 @@ mod tests {
         let fixture = WatcherFixture::create();
         fixture.write("inbound/release/01.mp3", b"one");
         fixture.write("inbound/release/Disc 1/02.flac", b"two");
+        fixture.write("inbound/release/03.dff", b"three");
+        fixture.write("inbound/release/04.aiff", b"four");
+        // ADR-0079: M4B is audiobook content and is not counted as release audio.
+        fixture.write("inbound/release/05.m4b", b"five");
+        fixture.write("inbound/release/06.wma", b"six");
         fixture.write("inbound/release/notes.txt", b"not audio");
         fixture.write("inbound/release/.hidden.mp3", b"hidden");
         fixture.write("inbound/release/Disc 1/.hidden.flac", b"hidden");
@@ -5109,8 +5200,8 @@ mod tests {
         .expect("symlink");
         assert_eq!(
             auto_ingest_audio_count(&fixture.root.join("inbound/release")),
-            Some(2),
-            "hidden and symlinked audio never counts, nested audio does"
+            Some(5),
+            "hidden, symlinked and audiobook (.m4b) files never count as release audio"
         );
         assert_eq!(
             auto_ingest_audio_count(&fixture.root.join("inbound/release/Disc 1")),
@@ -5120,6 +5211,24 @@ mod tests {
             auto_ingest_audio_count(&fixture.root.join("inbound/release/notes.txt")),
             None,
             "a non-directory root cannot be counted"
+        );
+    }
+
+    #[test]
+    fn audio_and_video_extension_sets_are_disjoint() {
+        // VOB and the other video extensions must never be accepted as audio.
+        // The two lists share the watcher and the janitor, so an accidental
+        // overlap would turn a video-only drop into a release candidate.
+        let audio = auto_ingest_audio_extensions();
+        for video in auto_ingest_video_extensions() {
+            assert!(
+                !audio.contains(video),
+                "{video} is a video extension and must not be accepted as audio"
+            );
+        }
+        assert!(
+            !audio.contains(&"vob"),
+            "VOB is a video container, not source audio"
         );
     }
 

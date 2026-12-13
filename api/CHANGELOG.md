@@ -15,14 +15,75 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   normalized to the stored MP3 320 kbps / 48 kHz profile like FLAC and WAV, and
   the `wavpack` probe codec classifies as verified lossless so a WavPack arrival
   upgrades a lossy incumbent and ties another lossless rip.
+- ADR-0077 source-format coverage: `aac`, `aif`/`aifc`/`aiff`, `alac`, `ape`,
+  `dff`, `m4b`, `mka`, `oga` and `wma` join the shared accepted-source list.
+  Each decodable source is verified and normalized to the stored MP3 320 kbps /
+  48 kHz profile; DFF/DST is DSD, multichannel is downmixed to stereo, WMA Voice
+  is rejected as non-music content, and VOB/video remains outside the audio list.
+  No `media_format`, OpenAPI or migration change. WavPack is unchanged and was
+  verified against ADR-0076 rather than re-implemented.
+
+### Changed
+
+- ADR-0080 duplicate placements: a canonical Track can now be placed in a Release
+  at most once. Previously the duplicate workflow only ran when two files claimed
+  the same `(disc, position)`; a file resolving to a Track already present in the
+  Release at a *different* position silently added a second placement, inflating
+  the tracklist. Both membership write paths now return the existing placement and
+  report the duplicate as reused, while the existing quality decision still runs
+  first so better audio still replaces the preferred asset.
 
 ### Fixed
 
+- ADR-0079 spoken-word exclusion: audiobooks and radio plays no longer enter the
+  music catalog. `m4b` is removed from the accepted source extensions, and a
+  release whose release title, track title or genre tag identifies spoken word
+  (for example `Unabridged`, `(Abook)`, `Hörspiel`, `Hörbuch`, `Radio Play`,
+  `Spoken Word`, genre `Speech`) is skipped with an `ingest.spoken_word_skipped`
+  audit row and reported as `content_excluded`. The operator's files are not
+  deleted and no review case is opened. Duration is never used, so long-form
+  music such as ambient albums and DJ mixes is unaffected.
+- ADR-0078 junk source deletion: a source track whose audio does not decode
+  (`audio_invalid`), whose format is outside the accepted set
+  (`media.unsupported`), whose conversion failed terminally
+  (`media.tool_failed`) or that is zero bytes is now deleted from the drop
+  instead of opening a review case that no operator action can resolve. Each
+  removal writes an `ingest.junk_source_removed` audit row carrying the reason and
+  path, and the track is reported as `Rejected`. Every other outcome (missing
+  metadata, identity conflicts, title rules, a changed or missing source) still
+  behaves exactly as before.
+
+### Fixed
+
+- ADR-0067 drop janitor drop resolution: the per-volume `drop_janitor` schedule
+  is now seeded with the `dropDirectory` the volume's `auto_ingest` watcher
+  actually scans, and a janitor payload that omits `dropDirectory` defaults to
+  that watcher drop at run time (ADR-0081, correcting the ADR-0067
+  implementation). Previously the schedule was seeded with the hardcoded
+  `incoming` default, so a watcher on `complete` left the janitor auditing
+  `skipped=drop-missing` forever and classifying nothing. An existing schedule
+  whose pinned directory no longer exists is repointed once to the watcher's
+  directory and audited as `ingest.janitor.repoint`; a configured directory that
+  exists is never overwritten. No schema or contract change.
+- ADR-0080 duplicate placements no longer inflate release tracklists; the existing
+  duplicate workflow now applies to them.
+- ADR-0078 decode verification now maps the audio stream only. A damaged embedded
+  cover picture previously failed the decode check and marked a perfectly
+  decodable track as `audio_invalid`; ten such files were found on the production
+  installation (audio decoded cleanly with the picture stream excluded).
 - ADR-0068 DSF/DSD ingestion failed on real DSD64 files with
   `media.output_invalid`: the conversion was correct but the reported duration
   moved further than the 750 ms window (measured 1214 ms on a 4-minute track) due
   to the DSD-to-PCM filter and MP3 encoder padding. DSD sources now use a 3000 ms
   window (ADR-0076); every other source keeps the strict 750 ms guard.
+- ADR-0077 lossless lineage: ALAC and APE now record `verified_lossless`, and
+  uncompressed AIFF/PCM and WMA Lossless classify as lossless. Previously ALAC
+  was tier 2 but recorded `verified_encoded`, and APE recorded `unknown`, so a
+  repeated lossless import could look like an upgrade against the stored MP3.
+- ADR-0077 long-form bounds: decode and normalize subprocess timeouts now scale
+  with the probed duration under hard caps, so a legitimate long M4B/MKA
+  audiobook or large DSD transfer is not rejected solely by the fixed 120 s /
+  300 s wall-clock bounds. Short tracks keep the previous tight bounds.
 
 ## 1.8.0 — Artist merge, Track metadata editor, drop janitor, DSF ingest and the administrative surface (2026-12-13)
 

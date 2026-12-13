@@ -65,9 +65,10 @@ pub enum Command {
         /// Storage Volume public id; required when more than one volume is active.
         #[arg(long)]
         volume: Option<String>,
-        /// Inbound drop directory below the inbound root.
-        #[arg(long, default_value = "incoming")]
-        drop_directory: String,
+        /// Inbound drop directory below the inbound root. Omit it to scan the
+        /// directory the volume's auto-ingest watcher uses.
+        #[arg(long)]
+        drop_directory: Option<String>,
         /// Request enforce mode; the server's owner switch must also be enabled.
         #[arg(long)]
         enforce: bool,
@@ -1370,7 +1371,7 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
         } => run_drop_janitor(
             client,
             volume.as_deref(),
-            drop_directory,
+            drop_directory.as_deref(),
             *enforce,
             *yes,
             *latest,
@@ -3262,7 +3263,7 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
 fn run_drop_janitor(
     client: &ApiClient,
     volume: Option<&str>,
-    drop_directory: &str,
+    drop_directory: Option<&str>,
     enforce: bool,
     yes: bool,
     latest: bool,
@@ -3272,7 +3273,9 @@ fn run_drop_janitor(
     if latest {
         return latest_drop_janitor_report(client, &volume_id);
     }
-    if relative_path(drop_directory).is_err() {
+    if let Some(drop_directory) = drop_directory
+        && relative_path(drop_directory).is_err()
+    {
         return Err(CliError::input(
             "drop directory must be nonempty, relative and free of traversal components",
         ));
@@ -3288,13 +3291,22 @@ fn run_drop_janitor(
     // A transient, one-off schedule uses the published schedule surface. The
     // payload names the volume instead of pinning its id so it never matches
     // the per-volume janitor seeding query and cannot suppress the periodic
-    // janitor; the CLI retires it after the run.
-    let payload = json!({
-        "action": "dropJanitor",
-        "volumeName": volume_name,
-        "dropDirectory": drop_directory,
-        "enforce": enforce,
-    })
+    // janitor; the CLI retires it after the run. When the operator does not
+    // name a drop, the payload omits `dropDirectory` so the API resolves the
+    // volume's watcher drop (ADR-0067 §4.2) instead of assuming `incoming`.
+    let payload = match drop_directory {
+        Some(drop_directory) => json!({
+            "action": "dropJanitor",
+            "volumeName": volume_name,
+            "dropDirectory": drop_directory,
+            "enforce": enforce,
+        }),
+        None => json!({
+            "action": "dropJanitor",
+            "volumeName": volume_name,
+            "enforce": enforce,
+        }),
+    }
     .to_string();
     let schedule = call(
         client,

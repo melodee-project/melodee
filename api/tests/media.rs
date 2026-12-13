@@ -118,6 +118,92 @@ impl Fixtures {
         fs::write(&path, bytes).expect("write dsf fixture");
         path
     }
+
+    /// Encode a one-second sine into the requested container/codec.
+    fn encode(&self, name: &str, args: &[&str]) -> PathBuf {
+        let source = self.wav_seconds("encode-source.wav", 1);
+        let path = self.path(name);
+        let target = path.to_string_lossy().to_string();
+        let source_text = source.to_string_lossy().to_string();
+        let mut ffmpeg_args = vec!["-i", source_text.as_str()];
+        ffmpeg_args.extend_from_slice(args);
+        ffmpeg_args.push(target.as_str());
+        Self::ffmpeg(&ffmpeg_args);
+        path
+    }
+
+    /// Write a minimal uncompressed DSDIFF (`.dff`) fixture.
+    ///
+    /// `FFmpeg` decodes DSDIFF through its `iff` demuxer but has no DST muxer, so
+    /// the container is assembled from the documented 64-bit chunk layout rather
+    /// than transcoded from another format.
+    fn dff(&self, name: &str, seconds: f64) -> PathBuf {
+        const SAMPLING_RATE_HZ: u32 = 2_822_400;
+
+        fn chunk(id: [u8; 4], payload: &[u8]) -> Vec<u8> {
+            let mut out = Vec::with_capacity(12 + payload.len() + (payload.len() & 1));
+            out.extend_from_slice(&id);
+            out.extend_from_slice(
+                &u64::try_from(payload.len())
+                    .expect("chunk size")
+                    .to_be_bytes(),
+            );
+            out.extend_from_slice(payload);
+            if payload.len() % 2 == 1 {
+                out.push(0);
+            }
+            out
+        }
+
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the test duration is a small positive constant"
+        )]
+        let per_channel = (f64::from(SAMPLING_RATE_HZ) / 8.0 * seconds) as usize;
+        let per_channel = per_channel - (per_channel % 2);
+        let mut data = Vec::with_capacity(per_channel * 2);
+        for _ in 0..per_channel {
+            // Alternating MSB-first bits on one channel and silence on the other
+            // decode to valid stereo PCM after `FFmpeg`'s DSD filter.
+            data.push(0xAA);
+            data.push(0x00);
+        }
+
+        let fver = chunk(*b"FVER", &0x0105_0000_u32.to_be_bytes());
+        let fs_chunk = chunk(*b"FS  ", &SAMPLING_RATE_HZ.to_be_bytes());
+        let mut channel_payload = Vec::new();
+        channel_payload.extend_from_slice(&2_u16.to_be_bytes());
+        channel_payload.extend_from_slice(b"SLFTSRGT");
+        let channel_chunk = chunk(*b"CHNL", &channel_payload);
+        let compression_name = b"not compressed";
+        let mut compression_payload = Vec::new();
+        compression_payload.extend_from_slice(b"DSD ");
+        compression_payload.push(u8::try_from(compression_name.len()).expect("name length"));
+        compression_payload.extend_from_slice(compression_name);
+        let compression_chunk = chunk(*b"CMPR", &compression_payload);
+        let mut property_payload = Vec::new();
+        property_payload.extend_from_slice(b"SND ");
+        property_payload.extend_from_slice(&fs_chunk);
+        property_payload.extend_from_slice(&channel_chunk);
+        property_payload.extend_from_slice(&compression_chunk);
+        let property_chunk = chunk(*b"PROP", &property_payload);
+        let data_chunk = chunk(*b"DSD ", &data);
+
+        let mut body = Vec::new();
+        body.extend_from_slice(b"DSD ");
+        body.extend_from_slice(&fver);
+        body.extend_from_slice(&property_chunk);
+        body.extend_from_slice(&data_chunk);
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"FRM8");
+        bytes.extend_from_slice(&u64::try_from(body.len()).expect("body size").to_be_bytes());
+        bytes.extend_from_slice(&body);
+
+        let path = self.path(name);
+        fs::write(&path, bytes).expect("write dff fixture");
+        path
+    }
 }
 
 impl Drop for Fixtures {
@@ -409,6 +495,125 @@ fn audio_fingerprint_is_captured_and_published_as_file_evidence() {
     let again = fingerprint::capture(&source).expect("repeat capture");
     assert_eq!(again.payload_digest, evidence.payload_digest);
     assert_eq!(again.duration_ms, evidence.duration_ms);
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn new_source_formats_are_normalized_to_the_standard_mp3_profile() {
+    let fixtures = Fixtures::create("formats");
+    let (root, store) = volume("formats");
+    let workspace = WorkDir::create("formats").expect("workspace");
+    let cases: &[(&str, &[&str])] = &[
+        ("tone.aac", &["-c:a", "aac", "-f", "adts"]),
+        ("tone.aiff", &["-c:a", "pcm_s16be", "-f", "aiff"]),
+        ("tone-alac.m4a", &["-c:a", "alac", "-f", "ipod"]),
+        ("tone.m4b", &["-c:a", "aac", "-f", "ipod"]),
+        ("tone.mka", &["-c:a", "flac", "-f", "matroska"]),
+        ("tone.oga", &["-c:a", "libvorbis", "-f", "oga"]),
+        ("tone.wma", &["-c:a", "wmav2", "-f", "asf"]),
+    ];
+    for (name, args) in cases {
+        let source = fixtures.encode(name, args);
+        let facts = inspect(&source).unwrap_or_else(|error| panic!("inspect {name}: {error}"));
+        assert!(facts.decode_verified, "{name} must decode");
+        assert_eq!(plan(&facts), Preparation::Normalize, "{name}");
+        let step = prepare_and_publish(&store, store.owner_epoch(), &source, &workspace)
+            .unwrap_or_else(|error| panic!("convert {name}: {error}"));
+        assert!(step.normalized, "{name} is normalized");
+        assert!(
+            step.published_facts.matches_target_profile(),
+            "{name}: {:?}",
+            step.published_facts
+        );
+        assert!(
+            step.source
+                .duration_ms
+                .abs_diff(step.published_facts.duration_ms)
+                <= 750,
+            "{name} keeps its duration"
+        );
+        let object = store
+            .object_path(&step.published.relative_path)
+            .expect("published path");
+        assert!(object.exists(), "{name} is published");
+    }
+
+    // `.alac` is the requested extension for an ALAC-in-MP4 file. The bytes are
+    // the same MOV/MP4 probe path; only the extension name differs.
+    let alac = fixtures.path("tone-alac.m4a");
+    let alias = fixtures.path("tone.alac");
+    fs::copy(&alac, &alias).expect("copy alac alias");
+    let facts = inspect(&alias).expect("inspect .alac alias");
+    assert_eq!(facts.codec, "alac");
+    assert_eq!(plan(&facts), Preparation::Normalize);
+    let step = prepare_and_publish(&store, store.owner_epoch(), &alias, &workspace)
+        .expect("convert .alac alias");
+    assert!(step.published_facts.matches_target_profile());
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn dsdiff_source_is_inspected_normalized_and_published() {
+    let fixtures = Fixtures::create("dff");
+    let source = fixtures.dff("tone.dff", 1.0);
+    let facts = inspect(&source).expect("inspect dff");
+    assert!(facts.decode_verified, "a DSDIFF fixture decodes");
+    assert_eq!(facts.container, "iff");
+    assert_eq!(facts.codec, "dsd_msbf");
+    assert!(
+        facts.duration_ms.abs_diff(1_000) <= 300,
+        "duration ~1s, got {}",
+        facts.duration_ms
+    );
+    assert_eq!(plan(&facts), Preparation::Normalize);
+
+    let (root, store) = volume("dff");
+    let workspace = WorkDir::create("dff").expect("workspace");
+    let step = prepare_and_publish(&store, store.owner_epoch(), &source, &workspace)
+        .expect("prepare and publish dff");
+    assert!(step.normalized, "DSDIFF is normalized to MP3");
+    assert!(
+        step.published_facts.matches_target_profile(),
+        "{:?}",
+        step.published_facts
+    );
+    assert!(
+        step.source
+            .duration_ms
+            .abs_diff(step.published_facts.duration_ms)
+            <= 3_000,
+        "DSD keeps the wider duration window"
+    );
+    let object = store
+        .object_path(&step.published.relative_path)
+        .expect("published path");
+    assert!(object.exists());
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn multichannel_source_is_downmixed_to_stereo() {
+    let fixtures = Fixtures::create("surround");
+    let source = fixtures.encode(
+        "surround.mka",
+        &["-ac", "6", "-c:a", "flac", "-f", "matroska"],
+    );
+    let facts = inspect(&source).expect("inspect surround");
+    assert_eq!(facts.channel_count, Some(6));
+
+    let (root, store) = volume("surround");
+    let workspace = WorkDir::create("surround").expect("workspace");
+    let step = prepare_and_publish(&store, store.owner_epoch(), &source, &workspace)
+        .expect("convert surround");
+    assert_eq!(
+        step.published_facts.channel_count,
+        Some(2),
+        "MP3 carries stereo"
+    );
+    assert!(step.published_facts.matches_target_profile());
 
     let _ = fs::remove_dir_all(root);
 }

@@ -17,9 +17,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile like FLAC, WAV and DSF (ADR-0076). A release delivered only as WavPack
   is discovered by automatic ingestion instead of being skipped, and it counts as
   a lossless source for preferred-audio comparison.
+- AAC, AIFF/AIFF-C, ALAC, APE, DSDIFF (`.dff`), M4B, MKA, OGA and WMA are now
+  accepted source audio beside the existing formats and converted to the stored
+  MP3 320 kbps CBR / 48 kHz profile (ADR-0077). Existing MP3s are preserved.
+  DFF/DST joins DSF, multichannel sources are downmixed to stereo, WMA Voice is
+  excluded as non-music content, and VOB/video containers are not accepted as
+  audio. WavPack behavior is unchanged and was verified against ADR-0076.
+
+### Changed
+
+- A Track can now appear in a Release only once (ADR-0080). Duplicate placements
+  from soundtracks, discography drops and folded editions no longer inflate the
+  tracklist; the duplicate decision picks the better audio instead of storing the
+  same song twice.
+- Audiobooks and radio plays are excluded from the catalog (ADR-0079). The M4B
+  container is no longer accepted, and releases identified as spoken word by
+  title or genre tag are skipped instead of being catalogued; the source files are
+  left in place, and long-form music such as DJ mixes and ambient albums is
+  unaffected.
+- Undecodable, unsupported or terminally unreadable source tracks (and zero-byte
+  files) are now deleted during ingestion instead of appearing as unfixable
+  review cases; each removal is audited (ADR-0078). Damaged embedded cover art no
+  longer marks a decodable track as invalid.
 
 ### Fixed
 
+- The drop janitor now scans the same drop directory as the volume's
+  automatic-ingest watcher instead of assuming `incoming` (ADR-0081, correcting
+  the ADR-0067 implementation). On an installation whose watcher uses `complete`,
+  every janitor cycle previously audited
+  `dropDirectory=incoming skipped=drop-missing` and classified nothing. An
+  existing janitor schedule pinned to a missing directory is repointed once to
+  the watcher's directory with an `ingest.janitor.repoint` audit row; a configured
+  directory that exists is never overwritten. `melodee admin drop-janitor` omits
+  `--drop-directory` by default so the API resolves the watcher drop.
 - The Admin UI header now renders a custom account avatar inside the 36px
   account-menu control instead of at the image's full intrinsic resolution. A
   full-resolution photo previously expanded to hundreds of pixels and covered
@@ -28,6 +59,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   conversion was already correct, but the duration check rejected it because the
   DSD decoder filter and MP3 encoder padding move the reported duration by about a
   second. DSD sources now use a wider duration window (ADR-0076).
+- ALAC and APE now record `verified_lossless` source lineage, and uncompressed
+  AIFF/PCM and WMA Lossless classify as lossless. Previously a repeated ALAC or
+  APE import could look like an upgrade because the stored MP3's lineage said
+  otherwise (ADR-0077).
+- Long-form M4B/MKA audiobooks and large DSD converts no longer always hit the
+  fixed five-minute normalization bound. Decode and normalize timeouts now scale
+  with the probed duration under hard caps (ADR-0077).
 
 ## [1.8.0] - 2026-12-13
 
