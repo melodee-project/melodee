@@ -2,14 +2,14 @@
   "schema": "melodee-cli-release-metadata/1",
   "application": "melodee-cli",
   "binary": "melodee",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "versioning": "CalVer YYYY.M.PATCH",
   "releaseChannel": "patch-release",
   "published": false,
   "supportedApiContract": ">=1.0.0 <2.0.0",
   "apiUrlMajor": 1,
-  "pinnedApiContract": "1.8.0",
-  "pinnedApiContractSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+  "pinnedApiContract": "1.9.0",
+  "pinnedApiContractSha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c",
   "requiredCapabilities": {
     "base": [
       "catalog.read",

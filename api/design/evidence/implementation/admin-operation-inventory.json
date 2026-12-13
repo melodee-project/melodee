@@ -1,6 +1,6 @@
 {
-  "contractVersion": "1.8.0",
-  "artifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+  "contractVersion": "1.9.0",
+  "artifactSha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c",
   "totalAdminOperations": 126,
   "byScope": {
     "catalog.admin.read": 22,
