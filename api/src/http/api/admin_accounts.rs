@@ -224,6 +224,7 @@ pub async fn grant_capability(
             crate::store::StoreError::NotFound => ApiError::not_found("account"),
             other => ApiError::from_store(other),
         })?;
+    notify_capability_change(api.pool(), "granted", &account, &capability).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -248,7 +249,30 @@ pub async fn revoke_capability(
     if !revoked {
         return Err(ApiError::not_found("capability"));
     }
+    notify_capability_change(api.pool(), "revoked", &account, &capability).await;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Best-effort administrative notification for a capability change.
+async fn notify_capability_change(
+    pool: &sqlx::PgPool,
+    action: &str,
+    account: &melodee_domain::public_id::PublicId<kind::Account>,
+    capability: &str,
+) {
+    let summary = format!(
+        "Capability {capability} {action} for account {}",
+        account.to_hyphenated()
+    );
+    let dedupe = format!("security:capability:{account}:{capability}:{action}");
+    let _ = crate::notify::emit_security(
+        pool,
+        "security.capability_changed",
+        "warning",
+        &summary,
+        &dedupe,
+    )
+    .await;
 }
 
 /// `DELETE /api/v1/admin/accounts/{account_id}/sessions`
@@ -267,6 +291,21 @@ pub async fn revoke_sessions(
     )
     .await
     .map_err(ApiError::from_store)?;
+    if revoked > 0 {
+        let summary = format!(
+            "All sessions revoked for account {} (administrator action)",
+            account.to_hyphenated()
+        );
+        let dedupe = format!("security:sessions-revoked:{account}");
+        let _ = crate::notify::emit_security(
+            api.pool(),
+            "security.auth_event",
+            "critical",
+            &summary,
+            &dedupe,
+        )
+        .await;
+    }
     Ok(Json(RevokedSessionsDto { revoked }))
 }
 

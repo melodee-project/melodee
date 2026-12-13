@@ -10,19 +10,18 @@ a substitute for the artifact.
 | Item | Value |
 |---|---|
 | Upstream repository | `melodee-project/melodee` |
-| Contract status | remediation candidate; not published, not production-qualified |
-| Upstream release tag | none yet for `1.0.1`; previous baseline `v1.0.0` (annotated tag `ab66dfc2…`) |
-| Upstream commit | none; current consolidated working-tree candidate (no release tag) |
-| Source development revision | `f77dba9ea1b85bece26cb72b19088f3f41087371` |
+| Contract status | feature candidate; not published, not production-qualified |
+| Upstream release tag | none for `1.7.0`; previous baseline `v1.0.0` (annotated tag `ab66dfc2…`) |
+| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` (provenance; working-tree based) |
 | Artifact path | `openapi/v1/openapi.json` |
 | Vendored path | `contracts/openapi/v1/openapi.json` |
 | OpenAPI | 3.1.0 |
-| Contract version | `1.0.1` |
+| Contract version | `1.7.0` |
 | URL major | `1` |
-| SHA-256 | `ac886a264ca030062ed611ebb6aa88ae04eeb70ac8fcb2f64b6ca1df9abf9a8b` |
-| Artifact bytes | 505,260 |
-| Surface | 174 paths / 199 operations / 89 administrative operations / 245 schemas |
-| Served at | `GET /api/v1/openapi.json` (public, `X-Melodee-API-Version: 1.0.1`, `ETag: "openapi-1.0.1"`) |
+| SHA-256 | `c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9` |
+| Artifact bytes | 798,988 |
+| Surface | 234 paths / 287 operations / 126 administrative operations / 363 schemas |
+| Served at | `GET /api/v1/openapi.json` (public, `X-Melodee-API-Version: 1.7.0`, `ETag: "openapi-1.7.0"`) |
 
 `scripts/check-openapi.py` validates the digest, version, major, bearer scheme,
 namespace, unique operation ids, responses, exact surface counts and the
@@ -34,9 +33,10 @@ ETag.
 
 Catalog, system, artwork, search, favorites, playlists, MQL, listener
 preferences, history/statistics, user-state portability, shares, notifications,
-account security and all 89 administrative operations are exposed through the
-generated operation catalog and reviewed command hierarchy. The CLI never calls
-a route absent from the pinned artifact and never invents a server route.
+account security, Artist/Track merge journalling and all 126 administrative
+operations are exposed through the generated operation catalog and reviewed
+command hierarchy. The CLI never calls a route absent from the pinned artifact
+and never invents a server route.
 
 `admin coverage` prints the operation-to-command matrix, required scope and
 implementation/live evidence for every administrative operation.
@@ -47,10 +47,11 @@ Two credential families exist:
 
 1. **Automation credential** — issued by the device grant
    (`POST /auth/device/code`, `POST /auth/device/token`) for 30 days, scoped, and
-   **not refreshable**. The scope vocabulary is `catalog.read`,
+   **not refreshable**. The scope vocabulary has 12 values: `catalog.read`,
    `catalog.favorite.write`, `playback.report`, `reporting.read`,
-   `operations.read`, `operations.write`, `catalog.admin.read` and
-   `catalog.admin.write`. Administrative routes also require the matching account
+   `operations.read`, `operations.write`, `catalog.admin.read`,
+   `catalog.admin.write`, `providers.read`, `providers.write`, `listener.read` and
+   `listener.write`. Administrative routes also require the matching account
    capability.
 2. **Interactive native session** — issued by `POST /auth/magic-links/confirm` (or
    bootstrap) to requests without browser headers. It carries the account's
@@ -58,13 +59,15 @@ Two credential families exist:
    through `POST /auth/logout`. The CLI stores it in the OS credential store and
    performs one refresh plus one bounded retry after a 401.
 
-The 1.0.1 transport permits automation credentials only on the catalog,
-favorite, play-back reporting and administrative routes. MQL, playlists,
-listener preferences/ratings/dislikes, user-state portability, history,
-statistics, shares, notifications, account security, automation-token management
-and compatibility-credential management require an interactive session. The CLI
-surfaces that as `INTERACTIVE_SESSION_REQUIRED` rather than retrying or inventing
-a second authentication mechanism.
+The 1.7.0 transport permits automation credentials on catalog, favorite,
+play-back reporting, reporting, operations, provider, catalog-administration and
+listener routes; listener scopes cover the owning account's MQL, playlists,
+preferences/ratings/dislikes, user-state portability, history, statistics, shares
+and personal notifications. Account, storage, report-snapshot creation, review
+bulk-delete, authentication-mail, automation-token and compatibility-credential
+management require an interactive session. The CLI surfaces that as
+`INTERACTIVE_SESSION_REQUIRED` rather than retrying or inventing a second
+authentication mechanism.
 
 `DELETE /auth/automation-tokens/self` revokes the presenting automation
 credential. `POST /auth/logout` ends the presenting interactive session.

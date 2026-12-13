@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5"
+    "sha256": "c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 117
+      "count": 126
     },
     {
       "name": "favorites",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 225,
-  "operationCount": 278,
+  "pathCount": 234,
+  "operationCount": 287,
   "operations": [
     {
       "method": "GET",
@@ -1090,6 +1090,114 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/artist-merges",
+      "operationId": "adminListArtistMerges",
+      "anchor": "operation-adminlistartistmerges",
+      "tag": "admin",
+      "summary": "List saved Artist merge reports",
+      "description": "Newest-first saved ADR-0074 merge reports. Source identities are scalar snapshots because the source Artist row is deleted.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Report page",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/artist-merges/{merge_id}",
+      "operationId": "adminGetArtistMerge",
+      "anchor": "operation-admingetartistmerge",
+      "tag": "admin",
+      "summary": "Read a saved Artist merge report",
+      "description": "Returns the persisted Release mapping, Track consolidation/addition counts and aggregate counts for one ADR-0074 merge.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "merge_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Saved merge report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Artist or Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/admin/artist-relationships/{relationship_id}",
       "operationId": "adminDeleteArtistRelationship",
@@ -1618,6 +1726,164 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/merge",
+      "operationId": "adminMergeArtist",
+      "anchor": "operation-adminmergeartist",
+      "tag": "admin",
+      "summary": "Merge one Artist into another",
+      "description": "ADR-0074 one-way audited Artist merge. The source Artist and mapped source Releases are hard-deleted with no redirect. Target Releases survive; target metadata/artwork win. Same-title/same-position Tracks are resolved by preferred-audio quality and the loser is merged and retired; different-title position conflicts are appended as additions. All source-Artist references move to the target, target values win conflicts, and a saved mapping report is returned. Requires admin_catalog and recent interactive authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtistMergeRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Saved merge report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid merge request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Artist or Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Merge is not eligible",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/merge/preview",
+      "operationId": "adminPreviewArtistMerge",
+      "anchor": "operation-adminpreviewartistmerge",
+      "tag": "admin",
+      "summary": "Preview an Artist merge and Release mapping",
+      "description": "Read-only preview for ADR-0074. Returns both Artist summaries, every live Release with track count, and a suggested source-to-target Release pairing by canonical title key and original year. Suggestions are advisory; the administrator maps every source Release explicitly.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "artist_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ArtistMergePreviewRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Merge preview",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid merge request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Artist or Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Merge is not eligible",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },
@@ -2213,6 +2479,42 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/configuration",
+      "operationId": "adminGetConfiguration",
+      "anchor": "operation-admingetconfiguration",
+      "tag": "admin",
+      "summary": "Effective administrative configuration",
+      "description": "Read-only view of the effective process configuration: environment values that are not secret, and whether each secret is configured. Configuration is validated at startup; a change requires a restart. Secret values, connection strings and tokens are never returned. Requires the admin_jobs capability or an operations.read automation credential.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Effective configuration",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/corrections/export",
       "operationId": "adminExportCorrections",
       "anchor": "operation-adminexportcorrections",
@@ -2318,6 +2620,42 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/doctor",
+      "operationId": "adminGetDoctor",
+      "anchor": "operation-admingetdoctor",
+      "tag": "admin",
+      "summary": "System Doctor checks",
+      "description": "Bounded, read-only system checks: database connectivity and pool, migration ledger, clock skew, per-volume storage reachability, job backlog, live SMTP handshake, provider circuits, compatibility-credential readiness and configuration warnings. Returns one status per check with an actionable remediation. Never mutates configuration, restarts a service or exposes a secret. Requires the admin_jobs capability or an operations.read automation credential.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Doctor report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },
@@ -5263,6 +5601,79 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/reports/artists/missing-artwork",
+      "operationId": "adminReportMissingArtistArtwork",
+      "anchor": "operation-adminreportmissingartistartwork",
+      "tag": "admin",
+      "summary": "adminReportMissingArtistArtwork",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": "int64",
+          "description": null
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "ReportMissingArtistArtwork",
+          "contentTypes": [
+            "application/json",
+            "text/csv"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/reports/catalog",
       "operationId": "adminReportCatalog",
       "anchor": "operation-adminreportcatalog",
@@ -5645,6 +6056,79 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/reports/releases/missing-artwork",
+      "operationId": "adminReportMissingReleaseArtwork",
+      "anchor": "operation-adminreportmissingreleaseartwork",
+      "tag": "admin",
+      "summary": "adminReportMissingReleaseArtwork",
+      "description": null,
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": "int64",
+          "description": null
+        },
+        {
+          "name": "format",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "ReportMissingReleaseArtwork",
+          "contentTypes": [
+            "application/json",
+            "text/csv"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Forbidden",
+          "contentTypes": []
+        },
+        {
+          "status": "404",
+          "description": "Not found",
+          "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/reports/snapshots",
       "operationId": "adminListReportSnapshots",
       "anchor": "operation-adminlistreportsnapshots",
@@ -5867,7 +6351,26 @@
       "description": null,
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
-      "parameters": [],
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": null
+        }
+      ],
       "requestBody": null,
       "responses": [
         {
@@ -5991,8 +6494,8 @@
       },
       "responses": [
         {
-          "status": "200",
-          "description": "Success",
+          "status": "204",
+          "description": "No content",
           "contentTypes": []
         },
         {
@@ -6016,6 +6519,61 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/reviews/bulk-delete",
+      "operationId": "adminBulkDeleteReviews",
+      "anchor": "operation-adminbulkdeletereviews",
+      "tag": "admin",
+      "summary": "Remove review cases and their linked Tracks",
+      "description": "Removes selected open review cases from the queue. When a case is linked to a committed Track and deleteTracks is true (the default), the Track is deleted with the same explicit cascade as DELETE /api/v1/admin/tracks/{track_id}; its Release memberships are removed and affected Releases that have a persisted source observation are reported as incomplete. Every removed case is retained as rejected evidence with an operations audit entry. Requires admin_catalog and recent interactive authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ReviewBulkDeleteRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Bulk deletion result",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

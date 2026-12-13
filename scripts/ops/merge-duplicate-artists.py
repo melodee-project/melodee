@@ -51,6 +51,7 @@ from artist_dedup_lib import (  # noqa: E402
 KNOWN_ARTIST_FKS: frozenset[tuple[str, str]] = frozenset(
     {
         ("artist_alias", "artist_id"),
+        ("artist_merge", "target_artist_id"),
         ("artist_dislike", "artist_id"),
         ("artist_external_identifier", "artist_id"),
         ("artist_favorite", "artist_id"),

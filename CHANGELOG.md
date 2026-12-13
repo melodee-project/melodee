@@ -13,6 +13,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The Admin UI header now shows the signed-in account's custom avatar from the
+  existing account-avatar route, with accessible initials as the fallback. The
+  header never breaks when the avatar is missing or unreadable (ADR-0049).
+- The review queue now shows a queue-wide breakdown by reason code and open-case
+  total, independent of the current page and page filter (ADR-0016 additive
+  response fields). The queue supports multi-select and a confirmed **Delete
+  selected** action that removes the queue items, deletes a linked canonical
+  Track through the ADR-0048 cascade and reports any Release whose persisted
+  observation now makes it incomplete (ADR-0072).
+- Artists can now be merged from the Artist page (ADR-0074). The dialog searches
+  for the target Artist and maps every source Release to a target Release or a
+  plain Artist move, with title/year suggestions. Same-title/same-position Tracks
+  are consolidated by preferred-audio quality and the loser retired; different
+  titles at the same position are appended as additions. All credits, aliases,
+  external IDs, artwork, listener state and relationships move with target
+  precedence, the source Artist and absorbed Releases are hard-deleted without a
+  redirect, and a saved mapping report is available under Library → Artist merges.
+- Reports now include **Releases without artwork** and **Artists without an
+  artist image**, both paginated and CSV-capable, using the current primary
+  artwork role so the report agrees with what clients are served (ADR-0054,
+  ADR-0066).
+- **System → Doctor** shows bounded checks for database connectivity and pool,
+  migrations, clock skew, per-volume storage reachability, jobs, a live SMTP
+  handshake, provider circuits, compatibility credentials and configuration
+  warnings. **System → Configuration** shows the effective environment values
+  with every secret redacted. Configuration remains environment-only and a
+  change requires a restart (ADR-0073).
+- Administrator accounts now receive an in-app warning notification by default.
+  Security-relevant authentication events (replay, revocation, recovery,
+  identity link/unlink, contact retirement and non-success outcomes) and
+  capability/session changes reach the inbox; the header bell shows the unread
+  count (ADR-0073).
+- The Jellyfin-compatible surface now answers `/Users/Public` and `/System/Info`,
+  accepts the `MediaBrowser` authorization header, and records now-playing
+  presence without requiring a verified duration.
 - Administrators can now re-issue a one-time enrollment invitation for an
   account that was provisioned but never enrolled a sign-in method, keeping the
   same account, display name, imported listener state and capability grants.
@@ -41,6 +76,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the existing `.consumed` mechanism (ADR-0067). Report-only is the default and
   deletes nothing; enforce mode is owner-gated after the dry-run report is
   reviewed. `melodee admin drop-janitor` triggers a run and prints the report.
+
+### Changed
+
+- "Unknown duration" on Tracks and the catalog report now states exactly what it
+  measures: live Tracks whose preferred asset has no verified duration. A new
+  "no preferred asset" count makes Tracks outside that population visible
+  instead of silently reporting a reassuring zero.
+- Now Playing is now populated for native clients from authenticated stream
+  activity, tolerates common OpenSubsonic `submission` spellings and form-encoded
+  POST bodies, and shows a Track without a verified duration for the grace
+  window instead of hiding the session (ADR-0071).
+
+### Fixed
+
+- A stopped Jellyfin session now clears presence even when the Track has no
+  verified duration, and the Now Playing duration is labelled unavailable rather
+  than rendered as `0:00`.
 
 ## [1.7.0] - 2026-12-11
 

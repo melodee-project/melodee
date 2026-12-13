@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use sqlx::types::Uuid;
 
 /// Supported operational event categories.
-pub const EVENT_KINDS: [&str; 13] = [
+pub const EVENT_KINDS: [&str; 15] = [
     "test",
     "job.failure",
     "ingestion.completed",
@@ -25,6 +25,8 @@ pub const EVENT_KINDS: [&str; 13] = [
     "provider.recovered",
     "backup.failed",
     "notifications.recovered",
+    "security.auth_event",
+    "security.capability_changed",
 ];
 
 /// Telegram delivery configuration.
@@ -246,6 +248,65 @@ pub fn severity_rank(value: &str) -> u8 {
 pub fn telegram_configured() -> bool {
     std::env::var("MELODEE_TELEGRAM_BOT_TOKEN").is_ok()
         && std::env::var("MELODEE_TELEGRAM_CHAT_ID").is_ok()
+}
+
+/// Map an `auth_event` kind/outcome to an administrative security notification.
+///
+/// Routine successful sign-ins are deliberately not notified; credential,
+/// session, recovery and identity changes are. Every non-success outcome is
+/// notified at warning severity so a failed authentication path is visible.
+#[must_use]
+pub fn security_event_for(kind: &str, outcome: &str) -> Option<(&'static str, &'static str)> {
+    let event = match kind {
+        "auth.replay_detected" | "auth.recovery" => ("security.auth_event", "critical"),
+        "auth.revoked"
+        | "auth.session.revoke"
+        | "auth.session.revoke_others"
+        | "auth.identity.link"
+        | "auth.identity.unlink"
+        | "auth.contact.retire" => ("security.auth_event", "warning"),
+        _ if outcome != "success" => ("security.auth_event", "warning"),
+        _ => return None,
+    };
+    Some(event)
+}
+
+/// Emit one security notification from a durable authentication event.
+///
+/// This is deliberately best-effort: an audit event must never fail because the
+/// notification fan-out failed. No token, contact address or credential value is
+/// included in the summary.
+///
+/// # Errors
+/// Returns a database error from the notification queue.
+pub async fn emit_security(
+    pool: &PgPool,
+    event_kind: &str,
+    severity: &str,
+    summary: &str,
+    dedupe_key: &str,
+) -> Result<u64, sqlx::Error> {
+    publish(
+        pool,
+        event_kind,
+        severity,
+        summary,
+        Some(dedupe_key),
+        telegram_configured(),
+        smtp_configured_from_env(),
+    )
+    .await
+}
+
+/// Whether SMTP looks configured from the process environment.
+///
+/// Configuration is validated at startup, so a host and sender mean the delivery
+/// loop was configured. This avoids threading the transport through the auth
+/// store while still recording an explicit failure class instead of a false
+/// `channel_unconfigured` for a working relay.
+fn smtp_configured_from_env() -> bool {
+    let present = |name: &str| std::env::var(name).is_ok_and(|value| !value.trim().is_empty());
+    present(crate::config::ENV_SMTP_HOST) && present(crate::config::ENV_SMTP_FROM)
 }
 
 /// Publish one operational event to subscriptions and the configured Telegram chat.

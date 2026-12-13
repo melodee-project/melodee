@@ -169,10 +169,13 @@ function emptyReports() {
       memberships: 0,
       playableTracks: 0,
       unknownDurationTracks: 0,
+      tracksWithoutPreferredAsset: 0,
       totalDurationMs: 0,
       dictionaryVersion: 1,
       generatedAt: "2026-11-30T15:00:00Z",
     },
+    missingReleaseArtwork: { items: [], count: 0 },
+    missingArtistArtwork: { items: [], count: 0 },
     storage: {
       volumes: {},
       assetsByLifecycle: {},
@@ -878,18 +881,78 @@ const server = createServer(async (request, response) => {
       return;
     }
 
+    // --------------------------------------------------------------- system
+    if (method === "GET" && pathname === "/api/v1/admin/configuration") {
+      return respond(200, data.configurationReport);
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/doctor") {
+      return respond(200, data.doctorReport);
+    }
+
+    // --------------------------------------------------------------- artist merge
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/merge\/preview$/.test(pathname)
+    ) {
+      return respond(200, data.artistMergePreview);
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/merge$/.test(pathname)
+    ) {
+      return respond(200, data.artistMergeReport);
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/artist-merges") {
+      return respond(200, { items: data.artistMergeHistory });
+    }
+    if (method === "GET" && /^\/api\/v1\/admin\/artist-merges\/[^/]+$/.test(pathname)) {
+      return respond(200, data.artistMergeReport);
+    }
+
     // --------------------------------------------------------------- reviews
     if (method === "GET" && pathname === "/api/v1/admin/reviews") {
+      const open = state.reviews.filter((review) => review.state === "open");
+      const counts = new Map();
+      for (const review of open) {
+        counts.set(review.reasonCode, (counts.get(review.reasonCode) ?? 0) + 1);
+      }
+      const reasonCounts = [...counts.entries()]
+        .map(([reasonCode, count]) => ({ reasonCode, count }))
+        .sort(
+          (left, right) =>
+            right.count - left.count || left.reasonCode.localeCompare(right.reasonCode),
+        );
       respond(
         200,
         empty
-          ? { items: [] }
-          : pageOf(
-              state.reviews,
-              url.searchParams.get("limit"),
-              url.searchParams.get("cursor"),
-            ),
+          ? { items: [], reasonCounts: [], openTotal: 0 }
+          : {
+              ...pageOf(
+                state.reviews,
+                url.searchParams.get("limit"),
+                url.searchParams.get("cursor"),
+              ),
+              reasonCounts,
+              openTotal: open.length,
+            },
       );
+      return;
+    }
+    if (method === "POST" && pathname === "/api/v1/admin/reviews/bulk-delete") {
+      let queueItemsRemoved = 0;
+      let tracksDeleted = 0;
+      for (const id of body.reviewIds ?? []) {
+        const review = state.reviews.find((item) => item.id === id);
+        if (!review || review.state !== "open") continue;
+        review.state = "rejected";
+        queueItemsRemoved += 1;
+        if (review.trackId) tracksDeleted += 1;
+      }
+      respond(200, {
+        queueItemsRemoved,
+        tracksDeleted,
+        releasesMarkedIncomplete: [],
+      });
       return;
     }
     if (method === "GET" && /^\/api\/v1\/admin\/reviews\/[^/]+$/.test(pathname)) {
@@ -1236,6 +1299,16 @@ const server = createServer(async (request, response) => {
       const reports = empty ? emptyReports() : null;
       if (pathname === "/api/v1/admin/reports/catalog")
         return respond(200, reports?.catalog ?? data.reportCatalog);
+      if (pathname === "/api/v1/admin/reports/releases/missing-artwork")
+        return respond(
+          200,
+          reports?.missingReleaseArtwork ?? data.reportMissingReleaseArtwork,
+        );
+      if (pathname === "/api/v1/admin/reports/artists/missing-artwork")
+        return respond(
+          200,
+          reports?.missingArtistArtwork ?? data.reportMissingArtistArtwork,
+        );
       if (pathname === "/api/v1/admin/reports/storage")
         return respond(200, reports?.storage ?? data.reportStorage);
       if (pathname === "/api/v1/admin/reports/providers")

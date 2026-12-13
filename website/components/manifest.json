@@ -30,8 +30,8 @@
           "slug": "versioning",
           "title": "Native API versioning and OpenAPI contract",
           "sidebarLabel": "Versioning",
-          "sourceSha256": "bc169a8a070b3b7c552ecea3245cc88b6956840f811c3282e3e1d446070e5343",
-          "outputSha256": "5016ffd4d8d6f1698d5b1932ac04a988c15011820bec9c6c8a7f41ab9a7f02eb",
+          "sourceSha256": "88d0038fb2d81e72268cd465ea17ac5d934b5d7634e70daf7e2278ee38310246",
+          "outputSha256": "823c29b430d26034b24115de6747c1a56c640d3ee09280ab2256472d4915e46e",
           "assets": []
         },
         {
@@ -163,8 +163,8 @@
           "slug": "overview",
           "title": "Melodee CLI",
           "sidebarLabel": "Overview",
-          "sourceSha256": "a26efff832e22804e4b6fa0eb73d563a6752bf7c409088e0352c645249d59583",
-          "outputSha256": "79550e82256cadac396fbc236e65d88f73c27737432bb848918a1c4de1eed1b1",
+          "sourceSha256": "d35c7593e4f129155c80d4c1732f3e763043dc5f5b11b5948cb71cd91c553504",
+          "outputSha256": "55a9662666ff842d1a4cb790ad9c0028549b32a781b3c6efe9fbf3f71f3aca75",
           "assets": []
         },
         {
@@ -173,8 +173,8 @@
           "slug": "installation",
           "title": "Installation",
           "sidebarLabel": "Installation",
-          "sourceSha256": "541dcbf81786d25e9db6b0bc2943a39cd81dee4b46053eeaf8f1cce61f7058a1",
-          "outputSha256": "aba78d008ea03da419ec3f918bd42857cfb5a6396a432439567102a8296f08c6",
+          "sourceSha256": "b3b98ba668b66a3d56ffc71a8d92200f946b10806dc11c6850c4ae5e8e2faffb",
+          "outputSha256": "0b43adb922a3347d96e0d07e0825c585ab03748de690452bbcc7015fec1acc67",
           "assets": []
         },
         {
@@ -183,8 +183,8 @@
           "slug": "configuration",
           "title": "Configuration",
           "sidebarLabel": "Configuration",
-          "sourceSha256": "e6219fe37d90d1423ab9f20a768ebd69d34420bf80ed3308690dce6a528a488c",
-          "outputSha256": "76e7b6bb55735427b61d4f7bad6795b8a15782e6d42a2cfe5cceae18ff00cbf3",
+          "sourceSha256": "5d45807af9c677b8136bdf35b66bcea7f46cbe5b9abf8ca4857a9f91145c32c9",
+          "outputSha256": "881eb84c73ec1cbb081af8cfa89fb7491ac38ab98801069c2e747780dc2c3a9a",
           "assets": []
         },
         {
@@ -193,8 +193,8 @@
           "slug": "commands",
           "title": "Commands",
           "sidebarLabel": "Commands",
-          "sourceSha256": "4dbdc82309e56e1b85419c9877e0af2391e87406f9a351fade800ca436085721",
-          "outputSha256": "fd7dfdbd6262e40995132eb3ad00b6908f5580402e802dffb557b06b4879d576",
+          "sourceSha256": "869ef0fb7a7b746991b392f1655b6e7461aaab8cc640519cf28c2be9a351160e",
+          "outputSha256": "dd3a3d663c3a9b89fd7084effcd18ccd44bc546c8908ea8e2b3de782bd48e8a5",
           "assets": []
         },
         {
@@ -203,8 +203,8 @@
           "slug": "administration",
           "title": "Administration and reporting",
           "sidebarLabel": "Administration",
-          "sourceSha256": "57649496f082d6f9a106cc287bc4621002f48b65b118f0e432e96ab753413a32",
-          "outputSha256": "9d44f279d46239aaf854ba583a536c5d5920dfdbbbf4845452e2fcd1e316d3d5",
+          "sourceSha256": "25503047c2d142d4106a5ef39ae0fe22a57470933d90bf367610c3bda8855d8f",
+          "outputSha256": "73e5bc22090d0c67c51cf41f16965f6e1e88a6649bb1f78dc81f07762ec01ebf",
           "assets": []
         },
         {
@@ -266,8 +266,8 @@
           "slug": "administration",
           "title": "Administration guide",
           "sidebarLabel": "Administration",
-          "sourceSha256": "0c45dcc16f1aafcb139cc00e0e373fd0569e2073e2419c0cbcbe790264c38645",
-          "outputSha256": "5d214dcd183bbc31c6d9de9092207f56572b731bb23fcedb8621874837029787",
+          "sourceSha256": "b373041af12d835b223f0ffaa28ab9a2a7651c7ae8a63d5d40f1f9320075d101",
+          "outputSha256": "9dbb053815727638d23ca35ee3e6e8822daa7b976e478b1fac05f0afc300a2f8",
           "assets": []
         },
         {

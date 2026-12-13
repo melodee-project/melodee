@@ -110,6 +110,10 @@ pub enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Read-only effective configuration (secrets redacted).
+    Configuration,
+    /// Run bounded System Doctor checks and print the report.
+    Doctor,
     /// Print the generated operation/CLI coverage matrix.
     Coverage,
 }
@@ -125,6 +129,10 @@ pub enum ReportsCommand {
     /// Release completeness gaps between observed source counts and committed
     /// catalog memberships (ADR-0053).
     Completeness(CompletenessArgs),
+    /// Releases with no current primary artwork.
+    MissingReleaseArtwork(ReportArgs),
+    /// Artists with no current artist image.
+    MissingArtistArtwork(ReportArgs),
     /// List retained report snapshots.
     Snapshots,
     /// Show one retained report snapshot.
@@ -441,6 +449,41 @@ pub enum CatalogCommand {
     },
     /// List open reviews.
     Reviews,
+    /// Remove review cases and any linked canonical Track.
+    ReviewsDelete {
+        /// Review public ids (1-100).
+        ids: Vec<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Preview an Artist merge and its suggested Release mapping.
+    ArtistMergePreview {
+        source: String,
+        #[arg(long)]
+        target: String,
+    },
+    /// Merge one Artist into another (ADR-0074).
+    ArtistMerge {
+        source: String,
+        #[arg(long)]
+        target: String,
+        #[arg(long)]
+        reason: String,
+        /// JSON file with the explicit [{sourceReleaseId,targetReleaseId|null}] mapping.
+        #[arg(long)]
+        mappings: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List saved Artist merge reports.
+    ArtistMerges {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one saved Artist merge report.
+    ArtistMergeShow { id: String },
     /// Show one review with evidence and candidate actions.
     ReviewShow { id: String },
     /// Resolve or reject a review.
@@ -548,6 +591,34 @@ pub enum ArtistCommand {
         id: String,
         #[arg(long)]
         delete_releases: bool,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List the Artist merge journal.
+    Merges {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one Artist merge journal entry.
+    MergeShow { id: String },
+    /// Preview an Artist merge against a target Artist; no write occurs.
+    MergePreview {
+        id: String,
+        #[arg(long)]
+        target_artist_id: String,
+    },
+    /// Merge a source Artist into a target Artist with reviewed Release mappings.
+    Merge {
+        id: String,
+        #[arg(long)]
+        target_artist_id: String,
+        #[arg(long)]
+        reason: String,
+        /// JSON array of {"sourceReleaseId": UUID, "targetReleaseId": UUID|null}.
+        #[arg(long)]
+        mappings_file: PathBuf,
         #[arg(long)]
         yes: bool,
     },
@@ -1090,6 +1161,55 @@ fn public_id(value: &str) -> Result<&str> {
     Ok(value)
 }
 
+/// Load and validate the explicit Release mapping list for an Artist merge.
+///
+/// The server requires one mapping per live source Release; `null` moves that
+/// Release under the target Artist. Values are validated locally so a malformed
+/// document never reaches a destructive request.
+fn artist_merge_mappings(path: &Path) -> Result<Vec<Value>> {
+    let value = read_json_file(path, 1024 * 1024)?;
+    let items = value.as_array().ok_or_else(|| {
+        CliError::input(
+            "mappings file must be a JSON array of sourceReleaseId/targetReleaseId objects",
+        )
+    })?;
+    if items.len() > 2_000 {
+        return Err(CliError::input(
+            "at most 2,000 Release mappings are accepted",
+        ));
+    }
+    let mut mappings = Vec::with_capacity(items.len());
+    for item in items {
+        let object = item
+            .as_object()
+            .ok_or_else(|| CliError::input("each mapping must be a JSON object"))?;
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "sourceReleaseId" | "targetReleaseId"))
+        {
+            return Err(CliError::input("mapping contains an unknown field"));
+        }
+        let source = object
+            .get("sourceReleaseId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| CliError::input("each mapping requires sourceReleaseId"))?;
+        let target = match object.get("targetReleaseId") {
+            None | Some(Value::Null) => Value::Null,
+            Some(Value::String(target)) => Value::String(public_id(target)?.to_owned()),
+            Some(_) => {
+                return Err(CliError::input(
+                    "targetReleaseId must be a Release UUID or null",
+                ));
+            }
+        };
+        mappings.push(json!({
+            "sourceReleaseId": public_id(source)?,
+            "targetReleaseId": target
+        }));
+    }
+    Ok(mappings)
+}
+
 fn relative_path(value: &str) -> Result<&str> {
     let path = Path::new(value);
     if value.trim().is_empty()
@@ -1284,6 +1404,20 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
             *latest,
             *timeout_seconds,
         ),
+        Command::Configuration => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/configuration",
+            &[],
+            None,
+        )?)),
+        Command::Doctor => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/doctor",
+            &[],
+            None,
+        )?)),
         Command::Metrics => run_metrics(client),
         Command::NowPlaying { limit } => {
             let mut query = Vec::new();
@@ -1339,6 +1473,18 @@ fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> 
             report(client, "api/v1/admin/reports/quality", args, output)
         }
         ReportsCommand::Completeness(args) => completeness(client, args, output),
+        ReportsCommand::MissingReleaseArtwork(args) => report(
+            client,
+            "api/v1/admin/reports/releases/missing-artwork",
+            args,
+            output,
+        ),
+        ReportsCommand::MissingArtistArtwork(args) => report(
+            client,
+            "api/v1/admin/reports/artists/missing-artwork",
+            args,
+            output,
+        ),
         ReportsCommand::Snapshots => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2018,6 +2164,57 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     None,
                 )?))
             }
+            ArtistCommand::Merges { limit, cursor } => {
+                let query = page_query(*limit, cursor.as_deref())?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    "api/v1/admin/artist-merges",
+                    &query,
+                    None,
+                )?))
+            }
+            ArtistCommand::MergeShow { id } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/artist-merges/{}", public_id(id)?),
+                &[],
+                None,
+            )?)),
+            ArtistCommand::MergePreview {
+                id: artist,
+                target_artist_id,
+            } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/artists/{}/merge/preview", public_id(artist)?),
+                &[],
+                Some(&json!({"targetArtistId": public_id(target_artist_id)?})),
+            )?)),
+            ArtistCommand::Merge {
+                id: artist,
+                target_artist_id,
+                reason,
+                mappings_file,
+                yes,
+            } => {
+                if !(3..=500).contains(&reason.chars().count()) {
+                    return Err(CliError::input("merge reason must be 3–500 characters"));
+                }
+                let mappings = artist_merge_mappings(mappings_file)?;
+                confirm("merge Artist", artist, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/artists/{}/merge", public_id(artist)?),
+                    &[],
+                    Some(&json!({
+                        "targetArtistId": public_id(target_artist_id)?,
+                        "reason": reason,
+                        "mappings": mappings
+                    })),
+                )?))
+            }
         },
         CatalogCommand::Release { command } => match command {
             ReleaseCommand::Classify {
@@ -2436,6 +2633,89 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
             &[],
             None,
         )?)),
+        CatalogCommand::ReviewsDelete { ids, yes } => {
+            if ids.is_empty() || ids.len() > 100 {
+                return Err(CliError::input("pass between 1 and 100 review ids"));
+            }
+            for id in ids {
+                public_id(id)?;
+            }
+            confirm(
+                "delete review cases and linked tracks",
+                &ids.join(","),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/reviews/bulk-delete",
+                &[],
+                Some(&json!({"reviewIds": ids, "deleteTracks": true})),
+            )?))
+        }
+        CatalogCommand::ArtistMergePreview { source, target } => {
+            public_id(source)?;
+            public_id(target)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/artists/{source}/merge/preview"),
+                &[],
+                Some(&json!({"targetArtistId": target})),
+            )?))
+        }
+        CatalogCommand::ArtistMerge {
+            source,
+            target,
+            reason,
+            mappings,
+            yes,
+        } => {
+            public_id(source)?;
+            public_id(target)?;
+            if reason.trim().len() < 3 {
+                return Err(CliError::input("reason must be at least 3 characters"));
+            }
+            let mappings = read_json_file(mappings, 4 * 1024 * 1024)?;
+            confirm("merge artists and delete the source", source, *yes)?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/artists/{source}/merge"),
+                &[],
+                Some(&json!({
+                    "targetArtistId": target,
+                    "reason": reason,
+                    "mappings": mappings
+                })),
+            )?))
+        }
+        CatalogCommand::ArtistMerges { limit, cursor } => {
+            let mut query = Vec::new();
+            if let Some(limit) = limit {
+                query.push(("limit".to_owned(), limit.to_string()));
+            }
+            if let Some(cursor) = cursor {
+                query.push(("cursor".to_owned(), cursor.clone()));
+            }
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                "api/v1/admin/artist-merges",
+                &query,
+                None,
+            )?))
+        }
+        CatalogCommand::ArtistMergeShow { id } => {
+            public_id(id)?;
+            Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/artist-merges/{id}"),
+                &[],
+                None,
+            )?))
+        }
         CatalogCommand::ReviewShow { id } => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -3496,6 +3776,17 @@ fn coverage_command(id: &str) -> &'static str {
         "listAdminAccounts" => "admin accounts list ...",
         "adminGetAccountProfile" => "admin accounts profile ID ...",
         "adminNowPlaying" => "admin now-playing ...",
+        "adminGetConfiguration" => "admin configuration",
+        "adminGetDoctor" => "admin doctor",
+        "adminReportMissingReleaseArtwork" => "admin reports missing-release-artwork ...",
+        "adminReportMissingArtistArtwork" => "admin reports missing-artist-artwork ...",
+        "adminBulkDeleteReviews" => "admin catalog reviews-delete ID ... --yes",
+        "adminPreviewArtistMerge" => "admin catalog artist-merge-preview SOURCE --target ID",
+        "adminMergeArtist" => {
+            "admin catalog artist-merge SOURCE --target ID --reason ... --mappings FILE --yes"
+        }
+        "adminListArtistMerges" => "admin catalog artist-merges ...",
+        "adminGetArtistMerge" => "admin catalog artist-merge-show ID",
         "getAdminAccount" => "admin accounts show ID",
         "setAdminAccountStatus" => "admin accounts status ID ... --yes",
         "grantAdminAccountCapability" => "admin accounts grant ID ... --yes",
@@ -3677,7 +3968,16 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "revokeAdminAccountSessions"
         | "getMetrics"
         | "adminListNotifications"
-        | "adminTestNotification" => "verified (C6 live)",
+        | "adminTestNotification"
+        | "adminGetConfiguration"
+        | "adminGetDoctor"
+        | "adminReportMissingReleaseArtwork"
+        | "adminReportMissingArtistArtwork"
+        | "adminBulkDeleteReviews"
+        | "adminPreviewArtistMerge"
+        | "adminMergeArtist"
+        | "adminListArtistMerges"
+        | "adminGetArtistMerge" => "verified (C6 live)",
         _ => "not exercised",
     }
 }
@@ -3718,6 +4018,9 @@ fn coverage_limitation(id: &str) -> &'static str {
         }
         "deleteAdminArtist" | "deleteAdminRelease" | "deleteAdminTrack" => {
             "permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted"
+        }
+        "adminPreviewArtistMerge" | "adminMergeArtist" => {
+            "one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled"
         }
         "updateAdminAccount"
         | "uploadAdminAccountAvatar"

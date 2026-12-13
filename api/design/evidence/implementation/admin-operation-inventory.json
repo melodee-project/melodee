@@ -1,16 +1,16 @@
 {
   "contractVersion": "1.7.0",
-  "artifactSha256": "047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5",
-  "totalAdminOperations": 117,
+  "artifactSha256": "c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9",
+  "totalAdminOperations": 126,
   "byScope": {
-    "catalog.admin.read": 20,
-    "catalog.admin.write": 41,
-    "interactive-only": 26,
-    "operations.read": 7,
+    "catalog.admin.read": 22,
+    "catalog.admin.write": 43,
+    "interactive-only": 27,
+    "operations.read": 9,
     "operations.write": 11,
     "providers.read": 1,
     "providers.write": 1,
-    "reporting.read": 10
+    "reporting.read": 12
   },
   "operations": [
     {
@@ -164,6 +164,26 @@
       ]
     },
     {
+      "operationId": "adminListArtistMerges",
+      "method": "GET",
+      "path": "/api/v1/admin/artist-merges",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetArtistMerge",
+      "method": "GET",
+      "path": "/api/v1/admin/artist-merges/{merge_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminDeleteArtistRelationship",
       "method": "DELETE",
       "path": "/api/v1/admin/artist-relationships/{relationship_id}",
@@ -237,6 +257,26 @@
       "operationId": "adminSetArtistLock",
       "method": "PUT",
       "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMergeArtist",
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/merge",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewArtistMerge",
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/merge/preview",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
@@ -334,6 +374,16 @@
       ]
     },
     {
+      "operationId": "adminGetConfiguration",
+      "method": "GET",
+      "path": "/api/v1/admin/configuration",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminExportCorrections",
       "method": "GET",
       "path": "/api/v1/admin/corrections/export",
@@ -349,6 +399,16 @@
       "path": "/api/v1/admin/corrections/import",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetDoctor",
+      "method": "GET",
+      "path": "/api/v1/admin/doctor",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
       "tags": [
         "admin"
       ]
@@ -824,6 +884,16 @@
       ]
     },
     {
+      "operationId": "adminReportMissingArtistArtwork",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/artists/missing-artwork",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminReportCatalog",
       "method": "GET",
       "path": "/api/v1/admin/reports/catalog",
@@ -884,6 +954,16 @@
       ]
     },
     {
+      "operationId": "adminReportMissingReleaseArtwork",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/releases/missing-artwork",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminListReportSnapshots",
       "method": "GET",
       "path": "/api/v1/admin/reports/snapshots",
@@ -928,6 +1008,16 @@
       "method": "GET",
       "path": "/api/v1/admin/reviews",
       "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminBulkDeleteReviews",
+      "method": "POST",
+      "path": "/api/v1/admin/reviews/bulk-delete",
+      "scope": "interactive-only",
       "capability": "admin_catalog",
       "tags": [
         "admin"

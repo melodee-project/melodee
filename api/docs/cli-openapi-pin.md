@@ -10,14 +10,14 @@ write-back operations (ADR-0069). The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5 |
-| Artifact bytes | 758,145 |
-| Source development revision | `03629db4186d9f3060b39dd8d5059db1ab30c442` |
+| SHA-256 | c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9 |
+| Artifact bytes | 798,988 |
+| Source development revision | `8a07257` |
 | Served | `GET /api/v1/openapi.json` |
 | Version header | `X-Melodee-API-Version: 1.7.0` |
 | ETag | `"openapi-1.7.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 225 / 278 (117 administrative) |
+| Paths / operations | 234 / 287 (117 administrative) |
 | Comparison | [1.8.0 → 1.0.0](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md) |
 
 The candidate also publishes `randomTracks` (`GET /api/v1/tracks/random`), an

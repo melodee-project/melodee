@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from "react";
 
 export type Column<T> = {
   key: string;
@@ -21,6 +21,14 @@ export type DataTableProps<T> = {
   minWidth?: number;
   footer?: ReactNode;
   rowLabel?: (row: T) => string;
+  /** Render a leading checkbox column for multi-row actions. */
+  selectable?: boolean;
+  /** Currently checked row keys. */
+  selectedKeys?: ReadonlySet<string>;
+  /** Toggle one row. */
+  onToggleRow?: (row: T, checked: boolean) => void;
+  /** Toggle every rendered row. */
+  onToggleAll?: (checked: boolean) => void;
 };
 
 /**
@@ -41,8 +49,27 @@ export function DataTable<T>({
   minWidth = 720,
   footer,
   rowLabel,
+  selectable = false,
+  selectedKeys,
+  onToggleRow,
+  onToggleAll,
 }: DataTableProps<T>) {
   const captionId = useId();
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const checkedKeys = selectedKeys ?? new Set<string>();
+  const allSelected =
+    selectable && rows.length > 0 && rows.every((row) => checkedKeys.has(rowKey(row)));
+  const someSelected = selectable && rows.some((row) => checkedKeys.has(rowKey(row)));
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected && !allSelected;
+    }
+  }, [someSelected, allSelected]);
+
+  const selectedCount = selectable
+    ? rows.filter((row) => checkedKeys.has(rowKey(row))).length
+    : 0;
   return (
     <div className="data-table">
       <div
@@ -57,9 +84,21 @@ export function DataTable<T>({
           <caption id={captionId}>
             {caption}
             {selectedKey ? " · one row selected" : ""}
+            {selectable && selectedCount > 0 ? ` · ${selectedCount} selected` : ""}
           </caption>
           <thead>
             <tr>
+              {selectable ? (
+                <th scope="col" className="selection-cell">
+                  <input
+                    ref={selectAllRef}
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={(event) => onToggleAll?.(event.target.checked)}
+                    aria-label="Select every row on this page"
+                  />
+                </th>
+              ) : null}
               {columns.map((column) => (
                 <th
                   key={column.key}
@@ -79,20 +118,32 @@ export function DataTable<T>({
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} style={{ height: "auto", padding: 0 }}>
+                <td
+                  colSpan={columns.length + (selectable ? 1 : 0)}
+                  style={{ height: "auto", padding: 0 }}
+                >
                   {empty}
                 </td>
               </tr>
             ) : (
               rows.map((row) => {
                 const key = rowKey(row);
-                const selected = selectedKey === key;
+                const selected = selectable
+                  ? checkedKeys.has(key)
+                  : selectedKey === key;
                 const interactive = Boolean(onSelect || onOpen);
                 return (
                   <tr
                     key={key}
-                    className={interactive ? "selectable" : undefined}
-                    aria-selected={onSelect ? selected : undefined}
+                    className={
+                      [
+                        interactive ? "selectable" : "",
+                        selected && selectable ? "checked-row" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    aria-selected={selectable || onSelect ? selected : undefined}
                     tabIndex={interactive ? 0 : undefined}
                     onClick={
                       onSelect
@@ -116,6 +167,19 @@ export function DataTable<T>({
                     }}
                     aria-label={rowLabel ? rowLabel(row) : undefined}
                   >
+                    {selectable ? (
+                      <td
+                        className="selection-cell"
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          onChange={(event) => onToggleRow?.(row, event.target.checked)}
+                          aria-label={`Select ${rowLabel ? rowLabel(row) : caption} row`}
+                        />
+                      </td>
+                    ) : null}
                     {columns.map((column) => (
                       <td
                         key={column.key}

@@ -18,6 +18,7 @@ export const ROUTES = [
   ["track-detail", `/library/tracks/${T}`],
   ["track-quality", `/library/tracks/${T}/quality`],
   ["artists", "/library/artists"],
+  ["artist-merges", "/library/artist-merges"],
   ["artist-detail", `/library/artists/${A}`],
   ["releases", "/library/releases"],
   ["virtual-releases", "/library/releases/virtual"],
@@ -48,6 +49,8 @@ export const ROUTES = [
   ["move-asset", `/storage/assets/${AS}?action=move`],
   ["quarantine-asset", `/storage/assets/${AS}?action=quarantine`],
   ["report-catalog", "/reports/catalog"],
+  ["report-releases-missing-artwork", "/reports/releases/missing-artwork"],
+  ["report-artists-missing-artwork", "/reports/artists/missing-artwork"],
   ["report-ingestion", "/reports/ingestion"],
   ["report-storage", "/reports/storage"],
   ["report-quality", "/reports/quality"],
@@ -71,6 +74,8 @@ export const ROUTES = [
   ["legacy", "/system/legacy"],
   ["legacy-reconcile", "/system/legacy/reconcile"],
   ["system", "/system/status"],
+  ["system-configuration", "/system/configuration"],
+  ["system-doctor", "/system/doctor"],
   ["appearance", "/settings/appearance"],
 ];
 

@@ -614,6 +614,37 @@ async fn delete_artist_in_tx(
     Ok(())
 }
 
+/// Delete one Release inside an existing transaction, leaving its Tracks.
+///
+/// Used by the ADR-0074 Artist merge after memberships and release-level state
+/// have been moved to the surviving Release.
+pub(crate) async fn delete_release_empty_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    release_id: i64,
+    release_public: Uuid,
+) -> Result<DeletionOutcome, StoreError> {
+    let mut cleanup = Cleanup::default();
+    delete_release_in_tx(tx, release_id, release_public, false, &mut cleanup).await?;
+    Ok(finish(cleanup))
+}
+
+/// Delete one Artist inside an existing transaction after its references moved.
+///
+/// The ADR-0074 merge has already moved every Release and every transferable
+/// reference to the target Artist; this deletes the remaining source row and any
+/// intentional leftovers (conflicting locks/artwork/redirects). It refuses while
+/// a Release still names the Artist, so a missed mapping cannot silently delete a
+/// Release.
+pub(crate) async fn delete_artist_leftovers_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    artist_id: i64,
+    artist_public: Uuid,
+) -> Result<DeletionOutcome, StoreError> {
+    let mut cleanup = Cleanup::default();
+    delete_artist_in_tx(tx, artist_id, artist_public, false, &mut cleanup).await?;
+    Ok(finish(cleanup))
+}
+
 fn finish(mut cleanup: Cleanup) -> DeletionOutcome {
     cleanup.report.storage_cleanup_pending = 0;
     DeletionOutcome {

@@ -181,8 +181,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        93,
-        "ninety-three embedded forward migrations expected (through 0100 track metadata editor)"
+        97,
+        "ninety-seven embedded forward migrations expected (through 0104 artist merge report)"
     );
     assert_eq!(applied[85].1, "quality_score_lineage");
     assert_eq!(applied[86].1, "media_asset_source_digest");
@@ -192,6 +192,10 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[90].1, "artwork_current_owner_primary_index");
     assert_eq!(applied[91].1, "drop_janitor");
     assert_eq!(applied[92].1, "track_metadata_editor");
+    assert_eq!(applied[93].1, "review_queue_indexes");
+    assert_eq!(applied[94].1, "notification_defaults");
+    assert_eq!(applied[95].1, "review_linked_track");
+    assert_eq!(applied[96].1, "artist_merge_report");
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
     assert_eq!(applied[2].1, "storage_publication");

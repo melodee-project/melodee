@@ -493,6 +493,26 @@ const MIGRATIONS: &[Migration] = &[
         description: "track_metadata_editor",
         sql: include_str!("../../migrations/0100_track_metadata_editor.sql"),
     },
+    Migration {
+        version: 101,
+        description: "review_queue_indexes",
+        sql: include_str!("../../migrations/0101_review_queue_indexes.sql"),
+    },
+    Migration {
+        version: 102,
+        description: "notification_defaults",
+        sql: include_str!("../../migrations/0102_notification_defaults.sql"),
+    },
+    Migration {
+        version: 103,
+        description: "review_linked_track",
+        sql: include_str!("../../migrations/0103_review_linked_track.sql"),
+    },
+    Migration {
+        version: 104,
+        description: "artist_merge_report",
+        sql: include_str!("../../migrations/0104_artist_merge_report.sql"),
+    },
 ];
 
 /// Bootstrap DDL for the ledger itself.

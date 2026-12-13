@@ -32,12 +32,12 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.7.0` |
 | URL major | `1` |
-| SHA-256 | 047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5 |
-| Artifact bytes | 758,145 |
-| Paths / operations | 225 / 278 |
-| Administrative operations | 117 |
-| Schemas | 339 |
-| Source development revision | `03629db4186d9f3060b39dd8d5059db1ab30c442` |
+| SHA-256 | b925271d2622a74f709955d1113ee213eacd57964b173d071df7217eb640359a |
+| Artifact bytes | 777,222 |
+| Paths / operations | 230 / 283 |
+| Administrative operations | 122 |
+| Schemas | 351 |
+| Source development revision | `8a07257` |
 
 1.0.0 is preserved as the first prepared release baseline and was never
 published. 1.3.0 is the additive catalog-detail listener-state feature candidate

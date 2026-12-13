@@ -2,7 +2,7 @@
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
     "contractVersion": "1.7.0",
-    "artifactSha256": "047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5",
+    "artifactSha256": "c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -226,6 +226,10 @@
                     "unknownDurationTracks": {
                       "type": "integer"
                     },
+                    "tracksWithoutPreferredAsset": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "totalDurationMs": {
                       "type": "integer"
                     },
@@ -244,6 +248,7 @@
                     "memberships",
                     "playableTracks",
                     "unknownDurationTracks",
+                    "tracksWithoutPreferredAsset",
                     "totalDurationMs",
                     "dictionaryVersion",
                     "generatedAt"
@@ -1771,6 +1776,10 @@
                     "unknownDurationTracks": {
                       "type": "integer"
                     },
+                    "tracksWithoutPreferredAsset": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "totalDurationMs": {
                       "type": "integer"
                     },
@@ -1789,6 +1798,7 @@
                     "memberships",
                     "playableTracks",
                     "unknownDurationTracks",
+                    "tracksWithoutPreferredAsset",
                     "totalDurationMs",
                     "dictionaryVersion",
                     "generatedAt"
@@ -2864,6 +2874,10 @@
                     "unknownDurationTracks": {
                       "type": "integer"
                     },
+                    "tracksWithoutPreferredAsset": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "totalDurationMs": {
                       "type": "integer"
                     },
@@ -2882,6 +2896,7 @@
                     "memberships",
                     "playableTracks",
                     "unknownDurationTracks",
+                    "tracksWithoutPreferredAsset",
                     "totalDurationMs",
                     "dictionaryVersion",
                     "generatedAt"
@@ -3766,6 +3781,10 @@
                     "unknownDurationTracks": {
                       "type": "integer"
                     },
+                    "tracksWithoutPreferredAsset": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "totalDurationMs": {
                       "type": "integer"
                     },
@@ -3784,6 +3803,7 @@
                     "memberships",
                     "playableTracks",
                     "unknownDurationTracks",
+                    "tracksWithoutPreferredAsset",
                     "totalDurationMs",
                     "dictionaryVersion",
                     "generatedAt"
@@ -4545,7 +4565,24 @@
               "cookieAuth": []
             }
           ],
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "integer"
+              }
+            },
+            {
+              "name": "cursor",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
           "requestBody": null,
           "responses": [
             {
@@ -4566,6 +4603,16 @@
                         "string",
                         "null"
                       ]
+                    },
+                    "reasonCounts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "ReviewReasonCount"
+                      }
+                    },
+                    "openTotal": {
+                      "type": "integer",
+                      "format": "int64"
                     }
                   },
                   "required": [
@@ -5195,7 +5242,7 @@
           },
           "responses": [
             {
-              "code": "200",
+              "code": "204",
               "content": {}
             }
           ],
@@ -12406,6 +12453,10 @@
                     "unknownDurationTracks": {
                       "type": "integer"
                     },
+                    "tracksWithoutPreferredAsset": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
                     "totalDurationMs": {
                       "type": "integer"
                     },
@@ -12424,6 +12475,7 @@
                     "memberships",
                     "playableTracks",
                     "unknownDurationTracks",
+                    "tracksWithoutPreferredAsset",
                     "totalDurationMs",
                     "dictionaryVersion",
                     "generatedAt"

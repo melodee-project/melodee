@@ -1241,6 +1241,7 @@
           "memberships",
           "playableTracks",
           "unknownDurationTracks",
+          "tracksWithoutPreferredAsset",
           "totalDurationMs",
           "dictionaryVersion",
           "generatedAt"
@@ -1266,6 +1267,10 @@
           },
           "unknownDurationTracks": {
             "type": "integer"
+          },
+          "tracksWithoutPreferredAsset": {
+            "type": "integer",
+            "format": "int64"
           },
           "totalDurationMs": {
             "type": "integer"
@@ -2050,6 +2055,14 @@
           },
           "state": {
             "type": "string"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -2070,6 +2083,32 @@
               "string",
               "null"
             ]
+          },
+          "reasonCounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReviewReasonCount"
+            }
+          },
+          "openTotal": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReviewReasonCount": {
+        "type": "object",
+        "required": [
+          "reasonCode",
+          "count"
+        ],
+        "properties": {
+          "reasonCode": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -9728,6 +9767,116 @@
           }
         }
       },
+      "MissingReleaseArtworkItem": {
+        "type": "object",
+        "required": [
+          "publicId",
+          "title",
+          "artist",
+          "artistId",
+          "year",
+          "releaseKind",
+          "trackCount",
+          "hasAdditionalArtwork"
+        ],
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "artist": {
+            "type": "string"
+          },
+          "artistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "year": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "releaseKind": {
+            "type": "string"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasAdditionalArtwork": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MissingArtistArtworkItem": {
+        "type": "object",
+        "required": [
+          "publicId",
+          "displayName",
+          "kind",
+          "releaseCount",
+          "hasAdditionalArtwork"
+        ],
+        "properties": {
+          "publicId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "releaseCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "hasAdditionalArtwork": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ReportMissingReleaseArtwork": {
+        "type": "object",
+        "required": [
+          "items",
+          "count"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingReleaseArtworkItem"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReportMissingArtistArtwork": {
+        "type": "object",
+        "required": [
+          "items",
+          "count"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MissingArtistArtworkItem"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "NowPlayingItem": {
         "type": "object",
         "required": [
@@ -10934,6 +11083,693 @@
             "minimum": 1,
             "maximum": 720,
             "default": 168
+          }
+        }
+      },
+      "ConfigurationValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "configured",
+          "secret"
+        ],
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Effective value; null for a secret."
+          },
+          "secret": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfigurationSection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "values"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationValue"
+            }
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "ConfigurationReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generatedAtMillis",
+          "source",
+          "restartRequired",
+          "sections"
+        ],
+        "properties": {
+          "generatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "source": {
+            "type": "string"
+          },
+          "restartRequired": {
+            "type": "boolean"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationSection"
+            }
+          }
+        }
+      },
+      "DoctorCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "title",
+          "status",
+          "summary"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "fail",
+              "not_configured"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remediation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latencyMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "DoctorReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "generatedAtMillis",
+          "overall",
+          "checks"
+        ],
+        "properties": {
+          "generatedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overall": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "degraded",
+              "failed"
+            ]
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoctorCheck"
+            }
+          }
+        }
+      },
+      "ReviewBulkDeleteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reviewIds"
+        ],
+        "properties": {
+          "reviewIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "deleteTracks": {
+            "type": "boolean",
+            "default": true
+          }
+        }
+      },
+      "ReviewBulkDeleteResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "queueItemsRemoved",
+          "tracksDeleted",
+          "releasesMarkedIncomplete"
+        ],
+        "properties": {
+          "queueItemsRemoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeleted": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releasesMarkedIncomplete": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "ArtistMergeArtist": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "releaseCount",
+          "trackCreditCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "releaseCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trackCreditCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtistMergeRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "year",
+          "releaseKind",
+          "classification",
+          "trackCount"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer"
+          },
+          "releaseKind": {
+            "type": "string"
+          },
+          "classification": {
+            "type": "string"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtistMergeSuggestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceReleaseId"
+        ],
+        "properties": {
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetReleaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "ArtistMergePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "target",
+          "sourceReleases",
+          "targetReleases",
+          "suggestions"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ArtistMergeArtist"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ArtistMergeArtist"
+          },
+          "sourceReleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistMergeRelease"
+            }
+          },
+          "targetReleases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistMergeRelease"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistMergeSuggestion"
+            }
+          }
+        }
+      },
+      "ArtistMergePreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetArtistId"
+        ],
+        "properties": {
+          "targetArtistId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ArtistMergeMapping": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceReleaseId"
+        ],
+        "properties": {
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetReleaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Omit or null to move the source Release under the target Artist."
+          }
+        }
+      },
+      "ArtistMergeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetArtistId",
+          "reason",
+          "mappings"
+        ],
+        "properties": {
+          "targetArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "mappings": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/ArtistMergeMapping"
+            }
+          }
+        }
+      },
+      "ArtistMergeCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "releasesMerged",
+          "releasesMoved",
+          "tracksMoved",
+          "tracksMerged",
+          "tracksAppended",
+          "tracksDeduplicated",
+          "releaseCreditsMoved",
+          "trackCreditsRewritten",
+          "aliasesMoved",
+          "externalIdsMoved",
+          "favoritesMoved",
+          "ratingsMoved",
+          "dislikesMoved",
+          "pinsMoved",
+          "relationshipsMoved",
+          "relationshipsDeduplicated",
+          "artworkMoved",
+          "sharesMoved",
+          "fieldLocksMoved",
+          "playlistConcertsMoved",
+          "userStateReferencesMoved"
+        ],
+        "properties": {
+          "releasesMerged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releasesMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMerged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksAppended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeduplicated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "releaseCreditsMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trackCreditsRewritten": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "aliasesMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "externalIdsMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "favoritesMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ratingsMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "dislikesMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pinsMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "relationshipsMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "relationshipsDeduplicated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artworkMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sharesMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fieldLocksMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "playlistConcertsMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "userStateReferencesMoved": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReleaseMergeReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceReleaseId",
+          "sourceTitle",
+          "mode",
+          "tracksMoved",
+          "tracksMerged",
+          "tracksAppended",
+          "tracksDeduplicated"
+        ],
+        "properties": {
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "targetReleaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "targetTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "merge",
+              "move"
+            ]
+          },
+          "tracksMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMerged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksAppended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeduplicated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ArtistMergeReportMeta": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sourceArtistId",
+          "sourceArtistName",
+          "targetArtistId",
+          "targetArtistName",
+          "actor",
+          "reason",
+          "mergedAtMillis",
+          "counts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceArtistName": {
+            "type": "string"
+          },
+          "targetArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetArtistName": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mergedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ArtistMergeCounts"
+          }
+        }
+      },
+      "ArtistMergeReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sourceArtistId",
+          "sourceArtistName",
+          "targetArtistId",
+          "targetArtistName",
+          "actor",
+          "reason",
+          "mergedAtMillis",
+          "counts",
+          "releaseMappings"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceArtistName": {
+            "type": "string"
+          },
+          "targetArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetArtistName": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mergedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ArtistMergeCounts"
+          },
+          "releaseMappings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseMergeReport"
+            }
+          }
+        }
+      },
+      "ArtistMergeReportPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtistMergeReportMeta"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           }
         }
       }
@@ -13521,7 +14357,29 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Opaque cursor from the previous page."
+            }
+          }
+        ]
       }
     },
     "/api/v1/admin/reviews/{review_id}/resolve": {
@@ -13540,8 +14398,8 @@
           }
         ],
         "responses": {
-          "200": {
-            "description": "Success"
+          "204": {
+            "description": "No content"
           },
           "400": {
             "description": "Invalid request"
@@ -30094,6 +30952,182 @@
         ]
       }
     },
+    "/api/v1/admin/reports/releases/missing-artwork": {
+      "get": {
+        "operationId": "adminReportMissingReleaseArtwork",
+        "summary": "adminReportMissingReleaseArtwork",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReportMissingReleaseArtwork",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportMissingReleaseArtwork"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "release_public_id,title,artist,artist_id,year,release_kind,track_count,has_additional_artwork\n"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Opaque public-id cursor from the previous page."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/reports/artists/missing-artwork": {
+      "get": {
+        "operationId": "adminReportMissingArtistArtwork",
+        "summary": "adminReportMissingArtistArtwork",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "ReportMissingArtistArtwork",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportMissingArtistArtwork"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "artist_public_id,display_name,kind,release_count,has_additional_artwork\n"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not found"
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Opaque public-id cursor from the previous page."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "default": 100
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ],
+              "default": "json"
+            }
+          }
+        ]
+      }
+    },
     "/api/v1/artists/{artist_id}/relationships": {
       "get": {
         "operationId": "listArtistRelationships",
@@ -30693,6 +31727,521 @@
           },
           "409": {
             "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/configuration": {
+      "get": {
+        "operationId": "adminGetConfiguration",
+        "summary": "Effective administrative configuration",
+        "description": "Read-only view of the effective process configuration: environment values that are not secret, and whether each secret is configured. Configuration is validated at startup; a change requires a restart. Secret values, connection strings and tokens are never returned. Requires the admin_jobs capability or an operations.read automation credential.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Effective configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/doctor": {
+      "get": {
+        "operationId": "adminGetDoctor",
+        "summary": "System Doctor checks",
+        "description": "Bounded, read-only system checks: database connectivity and pool, migration ledger, clock skew, per-volume storage reachability, job backlog, live SMTP handshake, provider circuits, compatibility-credential readiness and configuration warnings. Returns one status per check with an actionable remediation. Never mutates configuration, restarts a service or exposes a secret. Requires the admin_jobs capability or an operations.read automation credential.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Doctor report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoctorReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/reviews/bulk-delete": {
+      "post": {
+        "operationId": "adminBulkDeleteReviews",
+        "summary": "Remove review cases and their linked Tracks",
+        "description": "Removes selected open review cases from the queue. When a case is linked to a committed Track and deleteTracks is true (the default), the Track is deleted with the same explicit cascade as DELETE /api/v1/admin/tracks/{track_id}; its Release memberships are removed and affected Releases that have a persisted source observation are reported as incomplete. Every removed case is retained as rejected evidence with an operations audit entry. Requires admin_catalog and recent interactive authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewBulkDeleteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bulk deletion result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewBulkDeleteResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artists/{artist_id}/merge/preview": {
+      "post": {
+        "operationId": "adminPreviewArtistMerge",
+        "summary": "Preview an Artist merge and Release mapping",
+        "description": "Read-only preview for ADR-0074. Returns both Artist summaries, every live Release with track count, and a suggested source-to-target Release pairing by canonical title key and original year. Suggestions are advisory; the administrator maps every source Release explicitly.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistMergePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Merge preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistMergePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid merge request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist or Release not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Merge is not eligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artists/{artist_id}/merge": {
+      "post": {
+        "operationId": "adminMergeArtist",
+        "summary": "Merge one Artist into another",
+        "description": "ADR-0074 one-way audited Artist merge. The source Artist and mapped source Releases are hard-deleted with no redirect. Target Releases survive; target metadata/artwork win. Same-title/same-position Tracks are resolved by preferred-audio quality and the loser is merged and retired; different-title position conflicts are appended as additions. All source-Artist references move to the target, target values win conflicts, and a saved mapping report is returned. Requires admin_catalog and recent interactive authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "artist_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtistMergeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved merge report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistMergeReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid merge request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist or Release not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Merge is not eligible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artist-merges": {
+      "get": {
+        "operationId": "adminListArtistMerges",
+        "summary": "List saved Artist merge reports",
+        "description": "Newest-first saved ADR-0074 merge reports. Source identities are scalar snapshots because the source Artist row is deleted.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistMergeReportPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/artist-merges/{merge_id}": {
+      "get": {
+        "operationId": "adminGetArtistMerge",
+        "summary": "Read a saved Artist merge report",
+        "description": "Returns the persisted Release mapping, Track consolidation/addition counts and aggregate counts for one ADR-0074 merge.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "merge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved merge report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtistMergeReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Artist or Release not found",
             "content": {
               "application/json": {
                 "schema": {

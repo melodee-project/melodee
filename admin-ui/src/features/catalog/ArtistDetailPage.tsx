@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Select, TextInput } from "@mantine/core";
 import {
+  IconArrowsExchange,
   IconCheck,
   IconDisc,
   IconPhoto,
@@ -43,6 +44,7 @@ import { Button, LinkButton } from "../../design-system/Button";
 import { OwnerArtworkPanel } from "./OwnerArtworkPanel";
 import { ArtistRelationshipsPanel } from "./ArtistRelationshipsPanel";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
+import { ArtistMergeDialog } from "./ArtistMergeDialog";
 import { humanizeToken } from "../../shared/format";
 
 function AliasForm({ artistId, onSaved }: { artistId: string; onSaved: () => void }) {
@@ -397,6 +399,8 @@ export function ArtistDetailPage() {
   const navigate = useNavigate();
   const [cursor, setCursor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [merging, setMerging] = useState(false);
+  const { notify } = useToast();
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
   const artist = useApiResource(
@@ -421,6 +425,14 @@ export function ArtistDetailPage() {
             <LinkButton to={`/library/artwork/artist/${artistId}`}>Artwork</LinkButton>
             <LinkButton to={`/corrections/locks/artist/${artistId}`}>Locks</LinkButton>
             <Button
+              variant="primary"
+              icon={<IconArrowsExchange size={15} />}
+              disabled={catalogDenied || !artist.data}
+              onClick={() => setMerging(true)}
+            >
+              Merge artist
+            </Button>
+            <Button
               variant="danger"
               icon={<IconTrash size={15} />}
               disabled={catalogDenied}
@@ -432,6 +444,22 @@ export function ArtistDetailPage() {
         }
       />
 
+      {artist.data ? (
+        <ArtistMergeDialog
+          opened={merging}
+          source={artist.data}
+          onClose={() => setMerging(false)}
+          onMerged={(report) => {
+            setMerging(false);
+            notify({
+              tone: "success",
+              title: "Artist merged",
+              message: `${report.sourceArtistName} → ${report.targetArtistName}`,
+            });
+            navigate(`/library/artists/${report.targetArtistId}`);
+          }}
+        />
+      ) : null}
       <CatalogDeleteDialog
         kind="artist"
         id={artistId}

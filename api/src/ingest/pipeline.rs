@@ -1738,6 +1738,21 @@ pub async fn ingest_release_fenced(
             },
         )
         .await?;
+        // Evidence link for the administrative queue: an open review for this
+        // exact source now names the Track (and Release) it concerns. A linking
+        // failure is observational and never fails the committed ingest.
+        if let Err(error) = review::link_open_to_track(
+            pool,
+            input.operation,
+            input.generation,
+            &track.source.to_string_lossy(),
+            committed.track.id().raw(),
+            release_ref.id.raw(),
+        )
+        .await
+        {
+            tracing::warn!(%error, "review evidence link was not recorded");
+        }
         // Post-commit catalog effects must not be produced by an attempt whose
         // lease has been superseded. Each effect is fenced in its own transaction
         // at the write boundary, so a check cannot pass and then race a retry.
@@ -2422,7 +2437,7 @@ fn quality_of(facts: &MediaFacts) -> (u8, u32, u32) {
 ///
 /// `source_lineage = verified_lossless` is authoritative over the stored
 /// `media_format` because a normalized lossless source is published as `mp3`.
-fn incumbent_quality(asset: &ingest_store::TrackAssetQuality) -> (u8, u32, u32) {
+pub(crate) fn incumbent_quality(asset: &ingest_store::TrackAssetQuality) -> (u8, u32, u32) {
     let tier = if asset.source_lineage.as_deref() == Some("verified_lossless") {
         2
     } else {

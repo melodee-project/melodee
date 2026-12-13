@@ -148,7 +148,13 @@ describe("administration authority", () => {
     const nav = await screen.findByRole("navigation", { name: "Administration" });
     expect(within(nav).getByRole("link", { name: "Storage" })).toBeInTheDocument();
     expect(api.principalCalls()).toBe(1);
-    expect(api.calls.filter((url) => url.startsWith("/api/v1/admin/"))).toEqual([]);
+    // The header reads the signed-in account's own avatar after authorization;
+    // that is a protected account read, not a capability probe.
+    expect(
+      api.calls.filter(
+        (url) => url.startsWith("/api/v1/admin/") && !url.endsWith("/avatar"),
+      ),
+    ).toEqual([]);
   });
 
   it("renders reports-only navigation and denies a storage URL without a shell or read", async () => {

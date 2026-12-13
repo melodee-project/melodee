@@ -1,6 +1,6 @@
 # Product requirements — Melodee CLI
 
-Version 2026.11.0-rc.1 · 2026-11-30 · native API contract 1.0.1 · upstream CMA baseline 0.2.0
+Version 2026.12.2 · 2026-12-12 · native API contract 1.7.0 · upstream CMA baseline 0.2.0
 
 ## Goal and scope
 

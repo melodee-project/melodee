@@ -21,11 +21,11 @@ Each release archive contains `bin/melodee`, documentation, the release metadata
 `SHA256SUMS`, and shell completions for bash, zsh, fish, elvish and PowerShell.
 
 ```bash
-archive=melodee-cli-2026.11.0-rc.1-linux-x86_64.tar.gz
+archive=melodee-cli-2026.12.2-linux-x86_64.tar.gz
 # Acquire the archive and its .sha256 from the release channel you trust.
 sha256sum -c "${archive}.sha256"
 tar -xzf "$archive"
-install -D -m 0755 "melodee-cli-2026.11.0-rc.1/bin/melodee" ~/.local/bin/melodee
+install -D -m 0755 "melodee-cli-2026.12.2/bin/melodee" ~/.local/bin/melodee
 melodee --version
 melodee version -o json
 ```

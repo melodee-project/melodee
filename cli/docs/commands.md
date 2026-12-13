@@ -1,13 +1,18 @@
 # Commands
 
-Implemented against the pinned native API contract **1.4.0** candidate. The
-recorded live verification used the never-published `1.0.0` baseline; `1.4.0`
-live re-qualification is pending. Run `melodee --help` for the exact current
-surface. There are no placeholder commands for unavailable contracts.
+Implemented against the pinned native API contract **1.7.0** candidate (234 paths
+/ 287 operations / 126 administrative operations). The recorded live verification
+used the `v1.0.0` baseline; 1.7.0 live re-qualification is pending. Run
+`melodee --help` for the exact current surface. There are no placeholder commands
+for unavailable contracts.
 
 The CLI is an API client: it never opens PostgreSQL, reads a Storage Volume
 directly, resolves canonical identity itself, evaluates MQL or invents a server
 route. Administrative and listener-state commands use only published operations.
+
+Tables abbreviate additional options with `...`; `melodee <command> --help` is the
+authoritative flag list, including defaults and value bounds. Global flags listed
+at the end apply to every command.
 
 ## Foundation and catalog
 
@@ -15,12 +20,13 @@ route. Administrative and listener-state commands use only published operations.
 |---|---|
 | `profile add NAME --url URL` | Add profile; no duplicate overwrite |
 | `profile list` / `use NAME` / `show [NAME]` | Manage/select a non-secret profile |
-| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned artifact publishes no readiness operation (the server's `/readyz` is not in the 1.3.0 contract, and the CLI does not call unpublished routes) |
+| `status` / `server health` | Unauthenticated liveness only; `readiness_verified` stays false because the pinned 1.7.0 artifact publishes no readiness operation, and the CLI does not call unpublished routes |
 | `server status` | Liveness + pinned-contract negotiation; authenticated capabilities when a token is present |
 | `server capabilities` | Authenticated server capability discovery |
 | `doctor` | Config/liveness; with a token or stored login, contract + capability + auth negotiation |
 | `version` | CLI CalVer version, release channel, pinned/supported API contract |
-| `search QUERY [--limit N]` | Global Artist/Release/Track search |
+| `capabilities` | Locally implemented and deferred capability inventory; no server request |
+| `search QUERY [--type all\|artists\|releases\|tracks] [--limit N] [--cursor C]` | Global Artist/Release/Track search; `--cursor` requires an explicit type |
 | `artist list [--limit N] [--cursor C]` | Bounded Artist page |
 | `artist show ID [--limit N] [--cursor C]` | Artist detail with aliases and a bounded Release page |
 | `release list [...]` / `release show ID` | Release page / Release with ordered memberships |
@@ -29,6 +35,7 @@ route. Administrative and listener-state commands use only published operations.
 | `favorite show TRACK_ID` / `add` / `remove` | Explicit, idempotent favorite fact |
 | `artwork show ID --revision N --size 100\|250\|500 --out FILE [--if-none-match ETAG]` | Immutable public JPEG variant; streams to a private file; 304 leaves the file untouched |
 | `completion SHELL` | Raw shell completion script |
+| `concert validate FILE` | Local concert set-list structure only; no Track resolution |
 
 ## Authentication and credentials
 
@@ -45,7 +52,7 @@ route. Administrative and listener-state commands use only published operations.
 | `auth sessions list` / `revoke ID --yes` / `revoke-others --yes` | Interactive session inventory and revocation |
 | `auth identities list` / `unlink ID --yes` | Linked external identities |
 | `auth passkeys list` / `revoke ID --yes` / `label ID --label TEXT` | Passkey metadata and revocation; registration/assertion ceremonies remain browser-owned |
-| `auth automation list` / `issue ... --out FILE --yes` / `revoke ID --yes` | Scoped automation credentials; one-time token only in a private file |
+| `auth automation list` / `issue --name NAME --purpose TEXT [--scope S] [--expires-in-days N] --out FILE --yes` / `revoke ID --yes` / `revoke-self` | Scoped automation credentials; one-time token only in a private file. `revoke-self` revokes the credential in use, for an automation session retiring itself |
 | `auth compatibility list [--protocol]` / `create --protocol ... --label ... --out FILE --yes` / `revoke ID --yes` | One-time OpenSubsonic/Jellyfin secrets only in a private file |
 
 The device grant is **not** a refreshable interactive session; the CLI never
@@ -155,54 +162,86 @@ applies the owner's real archive.
 | `share view --token-file FILE [--limit] [--cursor]` | Unauthenticated recipient view |
 | `share stream --token-file FILE --track TRACK --out FILE` | Unauthenticated shared Track stream |
 | `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
-| `notification subscriptions` / `set-subscriptions FILE` / `subscribe ...` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
+| `notification subscriptions` / `set-subscriptions FILE` / `subscribe --channel CHANNEL [--event-kind KIND ...] [--minimum-severity LEVEL] [--disabled]` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
-## Administration (all 100 published admin operations)
+## Administration (all 126 published admin operations)
 
 | Command | Behavior |
 |---|---|
 | `admin reports catalog\|ingestion\|storage\|jobs\|providers\|quality [--from-millis] [--to-millis] [--timezone] [--out FILE]` | JSON/table or streamed server CSV |
-| `admin reports snapshots` / `snapshot ID` / `capture --kind` | Immutable report snapshots |
+| `admin reports completeness [--after CURSOR] [--limit N] [--out FILE]` | Release completeness gaps between observed source counts and committed memberships (ADR-0053); JSON/table or streamed CSV |
+| `admin reports missing-release-artwork\|missing-artist-artwork [...]` | Owners with no current primary artwork (ADR-0054, ADR-0066) |
+| `admin reports snapshots` / `snapshot ID` / `capture --kind` | Immutable report snapshots; `capture` creates one and is interactive-session-only |
 | `admin jobs list [--state] [--kind] [--from-millis] ...` | Bounded job inventory |
 | `admin jobs controls\|control\|schedules\|schedule-create\|schedule-update\|schedule-delete\|run-due` | Job controls and schedules; delete retires and retains history |
 | `admin jobs show\|cancel\|retry\|progress\|events\|watch ID` | Job inspection, controls and SSE |
 | `admin jobs enqueue-ingest\|enqueue-normalize VOLUME ...` | Native ingest/normalize enqueue for an active volume and safe inbound path |
-| `admin storage volumes\|assets\|asset\|inbound\|volume-update` | Volume, asset inventory/detail and inbound policy |
-| `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle |
-| `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary, and permanent deletion (`delete ID [--delete-releases\|--delete-tracks] --yes`) |
+| `admin storage volumes\|assets\|asset\|inbound\|volume-update` | Volume, asset inventory/detail and inbound policy (interactive session only) |
+| `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle (interactive session only) |
+| `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits/tags/write-back, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary, and permanent deletion (`delete ID [--delete-releases\|--delete-tracks] --yes`) |
+| `admin catalog artist merges\|merge-show ID` | Artist merge journal and its recoverable entry detail (ADR-0074) |
+| `admin catalog artist merge-preview ID --target-artist-id ID` | Read-only Artist merge preview: source/target, Releases and mapping suggestions; no write occurs |
+| `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist |
 | `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail |
-| `admin catalog reviews\|review-show\|review-resolve\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows |
+| `admin catalog reviews\|review-show\|review-resolve\|reviews-delete\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows; `reviews-delete` removes queue items and linked Tracks (interactive session only) |
+| `admin catalog artist-merge-preview\|artist-merge\|artist-merges\|artist-merge-show` | Explicit one-way Artist merge, its Release mapping preview and saved reports (ADR-0074) |
 | `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG (1 byte–10 MiB) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
-| `admin accounts list\|show\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials |
-| `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB |
-| `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes\|reinvite ID --out FILE --yes` | Account invitation lifecycle, including a replacement invitation for an existing never-enrolled account; the one-time enrollment token is written only to a private `--out` file |
-| `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test |
-| `admin metrics` | Prometheus text exposition |
-| `admin api OPERATION_ID [--param K=V] [--query K=V] [--data JSON] [--yes]` | Low-level typed operation dispatch by published operation id |
+| `admin accounts list\|show\|profile\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, profile/activity detail, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials (interactive session only) |
+| `admin accounts avatar-upload ID --file ... --yes\|avatar-show ID --out FILE\|avatar-delete ID --yes` | Custom account avatar upload, download and removal; JPEG/PNG up to 10 MiB (interactive session only) |
+| `admin accounts invitations\|invite ... --out FILE --yes\|cancel-invitation ID --yes\|reinvite ID --out FILE --yes` | Account invitation lifecycle, including a replacement invitation for an existing never-enrolled account; the one-time enrollment token is written only to a private `--out` file (interactive session only) |
+| `admin notifications list\|test --yes` | Sanitized delivery rows and a controlled test (`operations.read`/`operations.write` plus `admin_jobs`) |
+| `admin now-playing [--limit N]` | Likely-playing Tracks across accounts and devices (`reporting.read` plus `admin_reports`) |
+| `admin mail-diagnostics` | Redacted authentication mail delivery diagnostics (interactive session only) |
+| `admin drop-janitor [--volume V] [--drop-directory DIR] [--latest] [--enforce --yes] [--timeout-seconds N]` | Report-only ADR-0067 inbound drop janitor through a transient job schedule (`operations.read|write` plus `admin_jobs`); `--enforce` is an explicit owner-gated request, never enabled by the CLI |
+| `admin configuration` | Effective read-only environment configuration with secrets redacted (`operations.read` plus `admin_jobs`) |
+| `admin doctor` | Bounded database, schema, clock, storage, job, SMTP, provider, compatibility and configuration checks (`operations.read` plus `admin_jobs`) |
+| `admin metrics` | Prometheus text exposition (`operations.read` plus `admin_jobs`) |
+| `admin api OPERATION_ID [--param K=V] [--query K=V] [--data JSON\|--data-file FILE] [--yes]` | Low-level typed operation dispatch by published operation id |
 | `admin coverage` | Offline API-to-CLI coverage matrix with scope, response schema and live status |
 
 Administrative commands require the credential scope **and** the matching account
 capability. A 403 is surfaced as `SCOPE_REQUIRED`, `CAPABILITY_REQUIRED`,
-`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.3.0 transport
-permits automation credentials on catalog/favorite/playback, administrative,
-provider and listener routes. The listener scopes (`listener.read|write`) cover
-the owning account's MQL, playlists, preferences/ratings/dislikes, user state,
-history, shares and personal notifications; provider administration uses
-`providers.read|write`, and the job collection is `operations.read`. Account
-security, automation-token and compatibility-credential management require an
-interactive session. `admin notifications list|test` is restricted to an
-interactive session despite the administrative tag.
+`INTERACTIVE_SESSION_REQUIRED` or `AUTHORIZATION_DENIED`. The 1.7.0 transport
+permits automation credentials on catalog/favorite/playback, reporting, operations,
+provider and listener routes:
+
+- `reporting.read` + `admin_reports` reads the report families and
+  `admin now-playing`; report snapshot creation stays interactive-only.
+- `operations.read|write` + `admin_jobs` covers jobs, schedules, job events,
+  metrics, configuration, Doctor and `admin notifications list|test`.
+- `catalog.admin.read|write` + `admin_catalog` covers catalog edits, reviews,
+  corrections, quality, artwork, Artist merge preview/apply and both merge
+  journals.
+- `providers.read|write` + `admin_providers` covers provider circuits.
+- Account, storage and authentication-mail administration, report snapshot
+  creation and review bulk-delete are **interactive-session-only**; no automation
+  scope delegates them.
+- Listener scopes (`listener.read|write`) cover the owning account's MQL,
+  playlists, preferences/ratings/dislikes, user state, history, shares and
+  personal notifications. Automation-token and compatibility-credential
+  management require an interactive session.
+- Sensitive catalog and administration mutations additionally require a recent
+  interactive authentication (five-minute step-up window): merge, split,
+  classification, aliases, locks, asset lock, preferred asset, credits, genres,
+  review resolution, match decisions, corrections, quality reassessment, legacy
+  reconcile, provider reset, artwork prune and every account/storage mutation.
+  An automation credential never satisfies step-up; `403
+  reauthentication_required` is preserved as `server_code` and never retried.
 
 ## Global behavior
 
 Global flags: `--output/-o table|json|csv`, `--config`, `--server`, `--profile`,
-`--token-file`, `--allow-http`, `--timeout-secs` (1–120). A credential is read, in
-order, from `--token-file`, `MELODEE_AUTOMATION_TOKEN`, or the encrypted stored
-login for the selected profile/server. It is never a CLI value or config field.
-`auth login`/`logout` refuse to run while an explicit token source is active. A
-bearer is sent only to a loopback or HTTPS origin. `--profile` and `--server`
-conflict; token/profile/server flags do not apply to local-only commands.
+`--token-file`, `--allow-http`, `--ca-file`, `--timeout-secs` (1–120), plus the
+standard `-h/--help` and `-V/--version`. A
+credential is read, in order, from `--token-file`, `MELODEE_AUTOMATION_TOKEN`, or
+the encrypted stored login for the selected profile/server. It is never a CLI
+value or config field. `auth login`/`logout` refuse to run while an explicit token
+source is active. A bearer is sent only to a loopback or HTTPS origin.
+`--profile` and `--server` conflict; token/profile/server flags do not apply to
+local-only commands. `--ca-file` (or `MELODEE_CA_FILE` / `MELODEE_CA_BUNDLE` /
+`SSL_CERT_FILE`) adds private-CA roots only; certificate verification is always
+on and no flag disables it.
 
 Destructive or sensitive operations print the target and require `--yes`; no
 request is sent without it. Non-idempotent calls are never retried except the
@@ -224,7 +263,7 @@ response.
 Server errors preserve the upstream machine code and correlation id, for example:
 
 ```json
-{"code":"AUTH_ERROR","message":"catalog.favorite.write scope required","server_code":"forbidden","http_status":403,"request_id":"…"}
+{"code":"SCOPE_REQUIRED","message":"catalog.favorite.write scope required","server_code":"forbidden","http_status":403,"request_id":"…"}
 ```
 
 A successful `legacy verify` is not a migration; a search/read is not canonical

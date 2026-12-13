@@ -231,6 +231,50 @@ pub struct ReviewPageItem {
     pub missing_fields: Vec<String>,
     /// State.
     pub state: String,
+    /// Canonical Track linked to this case, when one was committed.
+    pub track: Option<PublicId<kind::Track>>,
+    /// Canonical Release the linked Track belongs to, when known.
+    pub release: Option<PublicId<kind::Release>>,
+}
+
+/// One open review reason and its queue-wide count.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewReasonCount {
+    /// Stable reason code.
+    pub reason_code: String,
+    /// Number of open cases with this reason.
+    pub count: i64,
+}
+
+/// Count open review cases grouped by reason, independent of any page/filter.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn open_review_reason_counts(
+    pool: &PgPool,
+) -> Result<Vec<ReviewReasonCount>, StoreError> {
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT reason_code, count(*)::bigint FROM ingestion_review \
+         WHERE state = 'open' GROUP BY reason_code ORDER BY count(*) DESC, reason_code",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(reason_code, count)| ReviewReasonCount { reason_code, count })
+        .collect())
+}
+
+/// Count every open review case in the queue.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn open_review_total(pool: &PgPool) -> Result<i64, StoreError> {
+    let total: i64 =
+        sqlx::query_scalar("SELECT count(*)::bigint FROM ingestion_review WHERE state = 'open'")
+            .fetch_one(pool)
+            .await?;
+    Ok(total)
 }
 
 /// List open review cases across operations with a public-id cursor.
@@ -242,20 +286,35 @@ pub async fn open_reviews_page(
     after: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<ReviewPageItem>, StoreError> {
-    let rows: Vec<(i64, Uuid, Uuid, i32, String, String, String)> = sqlx::query_as(
-        "SELECT r.id, r.public_id, o.public_id, r.source_generation, r.subject, \
-                r.reason_code, r.state \
-         FROM ingestion_review r JOIN ingestion_operation o ON o.id = r.operation_id \
-         WHERE r.state = 'open' \
-           AND ($1::uuid IS NULL OR r.id > (SELECT id FROM ingestion_review WHERE public_id = $1)) \
-         ORDER BY r.id LIMIT $2",
-    )
+    type ReviewPageRow = (
+        i64,
+        Uuid,
+        Uuid,
+        i32,
+        String,
+        String,
+        String,
+        Option<Uuid>,
+        Option<Uuid>,
+    );
+    let rows: Vec<ReviewPageRow> =
+        sqlx::query_as(
+            "SELECT r.id, r.public_id, o.public_id, r.source_generation, r.subject, \
+                    r.reason_code, r.state, t.public_id, rel.public_id \
+             FROM ingestion_review r JOIN ingestion_operation o ON o.id = r.operation_id \
+             LEFT JOIN track t ON t.id = r.track_id \
+             LEFT JOIN release rel ON rel.id = r.release_id \
+             WHERE r.state = 'open' \
+               AND ($1::uuid IS NULL OR r.id > (SELECT id FROM ingestion_review WHERE public_id = $1)) \
+             ORDER BY r.id LIMIT $2",
+        )
     .bind(after)
     .bind(limit)
     .fetch_all(pool)
     .await?;
     let mut items = Vec::with_capacity(rows.len());
-    for (id, public_id, operation, generation, subject, reason_code, state) in rows {
+    for (id, public_id, operation, generation, subject, reason_code, state, track, release) in rows
+    {
         let fields: Vec<(String,)> = sqlx::query_as(
             "SELECT field FROM ingestion_review_field WHERE review_id = $1 ORDER BY field",
         )
@@ -271,9 +330,154 @@ pub async fn open_reviews_page(
             reason_code,
             missing_fields: fields.into_iter().map(|(field,)| field).collect(),
             state,
+            track: track.map(PublicId::from_uuid),
+            release: release.map(PublicId::from_uuid),
         });
     }
     Ok(items)
+}
+
+/// Link every open review case for one source to the Track just committed.
+///
+/// A review is normally opened before the Track exists. When a valid Track is
+/// committed for the same operation, generation and source path, the queue row
+/// gains an evidence link so an administrator can see (and optionally delete) the
+/// offending Track. Linking never changes the review state and never fails an
+/// ingest: the caller logs a warning and continues.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn link_open_to_track(
+    pool: &PgPool,
+    operation: OperationId,
+    generation: SourceGeneration,
+    source_path: &str,
+    track_id: i64,
+    release_id: i64,
+) -> Result<u64, StoreError> {
+    let generation = i32::try_from(generation.0)
+        .map_err(|_| StoreError::InvalidInput("generation out of range".to_owned()))?;
+    let updated = sqlx::query(
+        "UPDATE ingestion_review r \
+         SET track_id = $3, release_id = $4 \
+         FROM ingestion_operation o \
+         WHERE o.id = r.operation_id AND o.public_id = $1 \
+           AND r.source_generation = $2 AND r.state = 'open' AND r.source_path = $5",
+    )
+    .bind(operation.public_id().as_uuid())
+    .bind(generation)
+    .bind(track_id)
+    .bind(release_id)
+    .bind(source_path)
+    .execute(pool)
+    .await?;
+    Ok(updated.rows_affected())
+}
+
+/// Track/Release evidence linked to one open review case.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReviewTrackLink {
+    /// Linked Track, when committed.
+    pub track: Option<PublicId<kind::Track>>,
+    /// Linked Release, when known.
+    pub release: Option<PublicId<kind::Release>>,
+    /// Internal review key.
+    pub review_id: i64,
+}
+
+/// Read the Track/Release link for one open review public id.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn open_track_link(
+    pool: &PgPool,
+    public_id: PublicId<kind::Review>,
+) -> Result<Option<ReviewTrackLink>, StoreError> {
+    let row: Option<(i64, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT r.id, t.public_id, rel.public_id \
+         FROM ingestion_review r \
+         LEFT JOIN track t ON t.id = r.track_id \
+         LEFT JOIN release rel ON rel.id = r.release_id \
+         WHERE r.public_id = $1 AND r.state = 'open'",
+    )
+    .bind(public_id.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(review_id, track, release)| ReviewTrackLink {
+        review_id,
+        track: track.map(PublicId::from_uuid),
+        release: release.map(PublicId::from_uuid),
+    }))
+}
+
+/// Close one open review case as intentionally deleted from the queue.
+///
+/// The row is retained as `rejected` evidence with an audit entry; it no longer
+/// appears in the open queue.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] when the case is not open and
+/// [`StoreError`] for database failure.
+pub async fn close_deleted_audited(
+    pool: &PgPool,
+    public_id: PublicId<kind::Review>,
+    actor: &str,
+) -> Result<bool, StoreError> {
+    if actor.trim().is_empty() {
+        return Err(StoreError::InvalidInput(
+            "actor must not be blank".to_owned(),
+        ));
+    }
+    let updated = sqlx::query(
+        "UPDATE ingestion_review SET state = 'rejected', resolved_at = now(), \
+         resolution_note = $2 \
+         WHERE public_id = $1 AND state = 'open'",
+    )
+    .bind(public_id.as_uuid())
+    .bind("deleted from the review queue by an administrator")
+    .execute(pool)
+    .await?;
+    if updated.rows_affected() == 0 {
+        return Ok(false);
+    }
+    super::operations::record_audit(
+        pool,
+        actor,
+        "review.delete",
+        &format!("ingestion_review:{}", public_id.to_hyphenated()),
+        "state=rejected reason=queue-delete",
+    )
+    .await?;
+    Ok(true)
+}
+
+/// Whether a Release is currently incomplete by the ADR-0053 definition.
+///
+/// Returns `None` when no source observation exists, because without an intended
+/// track count the catalog cannot claim the Release is short.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn release_incomplete(
+    pool: &PgPool,
+    release: PublicId<kind::Release>,
+) -> Result<Option<bool>, StoreError> {
+    let row: Option<(i32, i64)> = sqlx::query_as(
+        "WITH obs AS ( \
+             SELECT o.observed_track_count \
+             FROM source_observation o JOIN release r ON r.id = o.release_id \
+             WHERE r.public_id = $1 \
+             ORDER BY o.observed_at DESC LIMIT 1 \
+         ) \
+         SELECT o.observed_track_count, \
+                (SELECT count(*)::bigint FROM release_membership m \
+                  JOIN release r ON r.id = m.release_id WHERE r.public_id = $1) \
+         FROM obs o",
+    )
+    .bind(release.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(observed, committed)| i64::from(observed) > committed))
 }
 
 /// Resolve a review case and record the administrative audit entry.

@@ -4,11 +4,11 @@
 
 - **Contract:** OpenAPI 3.1.0, version `1.7.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5
-- **Artifact bytes:** 758,145
-- **Surface:** 225 paths / 278 operations / 117 administrative operations /
+- **SHA-256:** c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9
+- **Artifact bytes:** 798,988
+- **Surface:** 234 paths / 287 operations / 126 administrative operations /
   339 schemas
-- **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
+- **Source development revision:** `8a07257`
 - **Status:** 1.7.0 minor release baseline plus the unpublished working-tree
   Track editor candidate and the ADR-0070 replacement-invitation operation. The
   candidate adds `GET /api/v1/admin/tracks/{track_id}/tags`, `POST
@@ -100,7 +100,7 @@ pin from the release baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `03629db4186d9f3060b39dd8d5059db1ab30c442` |
+| Source development revision | `8a07257` |
 | Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
 | Contract version | `1.4.0` |
 | URL major | `1` |

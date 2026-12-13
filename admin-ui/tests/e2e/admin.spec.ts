@@ -99,7 +99,10 @@ test.describe("shell, search and themes", () => {
       ["/library/tracks", "Library · Tracks"],
       ["/operations/jobs", "Ingest Operations"],
       ["/reports/ingestion", "Reports · Ingestion"],
+      ["/library/artist-merges", "Artist merges"],
       ["/system/status", "System Status"],
+      ["/system/configuration", "Configuration"],
+      ["/system/doctor", "System Doctor"],
     ] as const) {
       await go(page, path);
       await expect(

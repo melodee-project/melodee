@@ -91,3 +91,25 @@ without collapsing identities, aliases, or credits.
 | `POST /api/v1/admin/artists/{artist_id}/relationships` | Creates a relationship with required `evidenceSummary`; resolves Artist redirects; canonicalizes symmetric `collaborates_with` ordering; validates calendar dates |
 | `PATCH /api/v1/admin/artist-relationships/{relationship_id}` | Updates partial dates/ended/notes or transitions `verificationStatus` |
 | `DELETE /api/v1/admin/artist-relationships/{relationship_id}` | Removes the relationship link only; never modifies either Artist's releases, artwork, metadata, or listener state |
+
+## Artist merge (ADR-0074)
+
+An administrator may merge one Artist into another with an explicit mapping for
+every live source Release. The operation is one-way and audited; the source
+Artist and any Release mapped into a target Release are hard-deleted with no
+redirect. Same-title/same-position Tracks are resolved by preferred-audio quality
+(the loser is merged and retired), different-title position conflicts are appended
+as additions, and target metadata/artwork win. All source-Artist credits, aliases,
+external IDs, artwork, listener state and relationships move to the target with
+target precedence.
+
+| Operation | Notes |
+|---|---|
+| `POST /api/v1/admin/artists/{artist_id}/merge/preview` | Read-only preview; body `{"targetArtistId":"…"}`; returns both Release lists and title/year suggestions |
+| `POST /api/v1/admin/artists/{artist_id}/merge` | Body `{targetArtistId, reason, mappings:[{sourceReleaseId,targetReleaseId|null}]}`; returns the saved report |
+| `GET /api/v1/admin/artist-merges?limit=&cursor=` | Newest-first saved report metadata |
+| `GET /api/v1/admin/artist-merges/{merge_id}` | Saved Release mapping and counts |
+
+All four require `admin_catalog`; the mutations also require recent interactive
+authentication. A system, retired, redirected or self Artist is rejected. The
+source Artist and absorbed Releases return `404` after a successful merge.

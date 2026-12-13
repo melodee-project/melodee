@@ -1,8 +1,7 @@
 import { Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { Drawer, Menu, Modal, TextInput, Tooltip } from "@mantine/core";
+import { Drawer, Menu, Modal, TextInput } from "@mantine/core";
 import {
-  IconBell,
   IconCheck,
   IconDeviceLaptop,
   IconExternalLink,
@@ -19,7 +18,10 @@ import {
 import { useAppearance } from "./AppearanceProvider";
 import { useSession } from "../features/session/SessionProvider";
 import { useCapabilities } from "../features/capabilities/CapabilitiesProvider";
+import { useAdminAccess } from "../features/access/access-context";
 import { AUTH_UI_BASE, authUi } from "./auth-ui";
+import { HeaderAvatar } from "./HeaderAvatar";
+import { NotificationBell } from "./NotificationBell";
 import { LoadingBlock } from "../design-system/AsyncBoundary";
 import { activeGroup, activeLeaf, buildNavigation } from "./navigation";
 
@@ -142,6 +144,7 @@ function ThemeMenu() {
 
 function UserMenu() {
   const session = useSession();
+  const access = useAdminAccess();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
   return (
@@ -152,11 +155,13 @@ function UserMenu() {
           className="user-menu-trigger"
           aria-label="Account and session menu"
         >
-          <IconUserCircle size={19} aria-hidden="true" />
+          <HeaderAvatar />
         </button>
       </Menu.Target>
       <Menu.Dropdown className="menu-surface">
-        <Menu.Label className="menu-label">Signed in</Menu.Label>
+        <Menu.Label className="menu-label">
+          {access.principal?.displayName ?? "Signed in"}
+        </Menu.Label>
         <Menu.Item
           className="menu-item"
           leftSection={<IconUserCircle size={15} />}
@@ -415,15 +420,7 @@ export function AppShell({ children }: { children?: ReactNode } = {}) {
               {import.meta.env.VITE_ENVIRONMENT_LABEL}
             </span>
           ) : null}
-          <Tooltip label="Notification preferences and inbox">
-            <NavLink
-              to="/settings/notifications"
-              className="btn icon ghost"
-              aria-label="Notifications and preferences"
-            >
-              <IconBell size={18} aria-hidden="true" />
-            </NavLink>
-          </Tooltip>
+          <NotificationBell />
           <ThemeMenu />
           <UserMenu />
         </div>

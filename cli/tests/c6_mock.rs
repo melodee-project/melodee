@@ -21,10 +21,10 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
     assert_eq!(value["contract"], "1.7.0");
-    assert_eq!(value["operation_count"], 278);
-    assert_eq!(value["admin_operation_count"], 117);
+    assert_eq!(value["operation_count"], 287);
+    assert_eq!(value["admin_operation_count"], 126);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 117);
+    assert_eq!(rows.len(), 126);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -37,7 +37,8 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
         let interactive_only = path.starts_with("/api/v1/admin/accounts")
             || path.starts_with("/api/v1/admin/storage/")
             || path == "/api/v1/admin/auth/mail-diagnostics"
-            || (path.starts_with("/api/v1/admin/reports/") && method != "GET");
+            || (path.starts_with("/api/v1/admin/reports/") && method != "GET")
+            || path == "/api/v1/admin/reviews/bulk-delete";
         if interactive_only {
             assert!(
                 row["required_scope"].is_null(),
@@ -1551,4 +1552,138 @@ fn track_tag_read_and_write_commands_use_the_published_paths() {
     assert!(request.contains("/tags/write"));
     assert!(request.contains(r#""revision":3"#));
     assert!(request.contains(&format!(r#""membershipId":"{membership}""#)));
+}
+
+#[test]
+fn artist_merge_commands_use_published_paths_and_bodies() {
+    let dir = tempfile::tempdir().unwrap();
+    let mappings = dir.path().join("mappings.json");
+    std::fs::write(
+        &mappings,
+        format!(r#"[{{"sourceReleaseId":"{RELEASE}","targetReleaseId":null}}]"#),
+    )
+    .unwrap();
+    let target = "77777777-7777-4777-8777-777777777777";
+
+    // A merge without --yes sends no request.
+    let unconfirmed = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge",
+            ARTIST,
+            "--target-artist-id",
+            target,
+            "--reason",
+            "duplicate artist",
+            "--mappings-file",
+            mappings.to_str().unwrap(),
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(unconfirmed.status.code(), Some(4));
+    assert!(stderr(&unconfirmed).contains("CONFIRMATION_REQUIRED"));
+
+    // Preview is a read-only POST and needs no confirmation.
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge-preview",
+            ARTIST,
+            "--target-artist-id",
+            target,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/artists/{ARTIST}/merge/preview HTTP/1.1"
+    )));
+    assert!(request.contains(&format!(r#""targetArtistId":"{target}""#)));
+
+    // The confirmed merge posts the reviewed mapping list.
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge",
+            ARTIST,
+            "--target-artist-id",
+            target,
+            "--reason",
+            "duplicate artist",
+            "--mappings-file",
+            mappings.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/artists/{ARTIST}/merge HTTP/1.1"
+    )));
+    assert!(request.contains(r#""reason":"duplicate artist""#));
+    assert!(request.contains(&format!(r#""sourceReleaseId":"{RELEASE}""#)));
+    assert!(request.contains(r#""targetReleaseId":null"#));
+
+    // The merge journal is listed and shown through the published read paths.
+    let mock = serve_one(Response::json(r#"{"items":[],"nextCursor":null}"#));
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "json", "admin", "catalog", "artist", "merges", "--limit",
+            "5",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/artist-merges?"));
+    assert!(request.contains("limit=5"));
+
+    let mock = serve_one(Response::json(
+        r#"{"id":"88888888-8888-4888-8888-888888888888"}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge-show",
+            "88888888-8888-4888-8888-888888888888",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(request_text(&mock.requests(), 0).starts_with(
+        "GET /api/v1/admin/artist-merges/88888888-8888-4888-8888-888888888888 HTTP/1.1"
+    ));
 }

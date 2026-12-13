@@ -1,6 +1,6 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.7.0 artifact (`047e9b422edfe567e60d4699aeac34a3272dd071b36c9877d7787c8fb110c1d5`, consolidated content origin).
+Generated from the pinned OpenAPI 1.7.0 artifact (`c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
@@ -284,7 +284,7 @@ verified by disposable real-stack integration; see `contract-gaps.md`.
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | 204 |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | 200 |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | 204 |
-| `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | 200 |
+| `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | 204 |
 | `adminReleaseTrackLock` | DELETE | `/api/v1/admin/tracks/{track_id}/locks/{field}` | 204 |
 | `adminLockTrackAsset` | PUT | `/api/v1/admin/tracks/{track_id}/asset-lock` | 200 |
 | `adminReleaseTrackAsset` | DELETE | `/api/v1/admin/tracks/{track_id}/asset-lock` | 204 |

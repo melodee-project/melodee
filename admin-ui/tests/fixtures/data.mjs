@@ -573,9 +573,58 @@ export const reportCatalog = {
   memberships: tracks.length,
   playableTracks: 8,
   unknownDurationTracks: 0,
+  tracksWithoutPreferredAsset: 0,
   totalDurationMs: tracks.reduce((sum, track) => sum + track.durationMs, 0),
   dictionaryVersion: 1,
   generatedAt: "2026-11-30T15:00:00Z",
+};
+
+export const reportMissingReleaseArtwork = {
+  items: [
+    {
+      publicId: ids.releases[0],
+      title: releaseTitles[0],
+      artist: artistNames[0],
+      artistId: ids.artists[0],
+      year: 2024,
+      releaseKind: "real",
+      trackCount: tracks.filter(
+        (track) => track.membershipReleaseId === ids.releases[0],
+      ).length,
+      hasAdditionalArtwork: false,
+    },
+    {
+      publicId: ids.releases[1],
+      title: releaseTitles[1],
+      artist: artistNames[1],
+      artistId: ids.artists[1],
+      year: 2023,
+      releaseKind: "virtual",
+      trackCount: 1,
+      hasAdditionalArtwork: true,
+    },
+  ],
+  count: 2,
+};
+
+export const reportMissingArtistArtwork = {
+  items: [
+    {
+      publicId: ids.artists[0],
+      displayName: artistNames[0],
+      kind: "group",
+      releaseCount: 2,
+      hasAdditionalArtwork: true,
+    },
+    {
+      publicId: ids.artists[1],
+      displayName: artistNames[1],
+      kind: "person",
+      releaseCount: 1,
+      hasAdditionalArtwork: false,
+    },
+  ],
+  count: 2,
 };
 
 export const reportStorage = {
@@ -874,5 +923,222 @@ export const invitations = [
     expiresAtMillis: Date.UTC(2026, 11, 5, 9, 4),
     status: "consumed",
     signInReady: true,
+  },
+];
+
+export const configurationReport = {
+  generatedAtMillis: Date.UTC(2026, 11, 12, 18),
+  source: "process environment (validated at startup)",
+  restartRequired: true,
+  sections: [
+    {
+      key: "server",
+      title: "Server and edge",
+      values: [
+        {
+          key: "MELODEE_HTTP_BIND",
+          configured: true,
+          value: "127.0.0.1:8080",
+          secret: false,
+        },
+        {
+          key: "MELODEE_PUBLIC_BASE_URL",
+          configured: true,
+          value: "https://music.example.test",
+          secret: false,
+        },
+      ],
+    },
+    {
+      key: "mail",
+      title: "Authentication mail (SMTP)",
+      values: [
+        {
+          key: "MELODEE_SMTP_HOST",
+          configured: true,
+          value: "smtp.example.test",
+          secret: false,
+        },
+        {
+          key: "MELODEE_SMTP_PASSWORD",
+          configured: true,
+          value: null,
+          secret: true,
+          note: "Secret; never exposed.",
+        },
+      ],
+    },
+  ],
+};
+
+export const doctorReport = {
+  generatedAtMillis: Date.UTC(2026, 11, 12, 18),
+  overall: "degraded",
+  checks: [
+    {
+      key: "database",
+      title: "Database connectivity",
+      status: "ok",
+      summary: "PostgreSQL accepted a bounded query",
+      detail: "pool size 4 / idle 3",
+      latencyMs: 2,
+    },
+    {
+      key: "migrations",
+      title: "Schema migrations",
+      status: "ok",
+      summary: "96 applied migration(s); no pending migrations",
+    },
+    {
+      key: "storage",
+      title: "Storage volumes",
+      status: "warn",
+      summary: "2 volume(s); at least one writable volume proves its identity",
+      detail: "missing=1, locked=0",
+      remediation: "Mount the missing volume or update its status.",
+    },
+    {
+      key: "mail",
+      title: "Authentication mail",
+      status: "ok",
+      summary: "SMTP handshake succeeded",
+    },
+    {
+      key: "compat",
+      title: "Compatibility clients",
+      status: "not_configured",
+      summary: "No OpenSubsonic or Jellyfin credential exists",
+      remediation:
+        "Create a credential under Users & Access → Compatibility Credentials.",
+    },
+  ],
+};
+
+const mergeSourceArtist = uuid(1200);
+const mergeTargetArtist = uuid(1201);
+const mergeSourceRelease = uuid(1202);
+const mergeTargetRelease = uuid(1203);
+const mergeReportId = uuid(1204);
+
+export const artistMergePreview = {
+  source: {
+    id: mergeSourceArtist,
+    name: "Api Artist",
+    kind: "group",
+    releaseCount: 2,
+    trackCreditCount: 12,
+  },
+  target: {
+    id: mergeTargetArtist,
+    name: "Target Artist",
+    kind: "group",
+    releaseCount: 1,
+    trackCreditCount: 8,
+  },
+  sourceReleases: [
+    {
+      id: mergeSourceRelease,
+      title: "Api Album",
+      year: 2024,
+      releaseKind: "real",
+      classification: "studio",
+      trackCount: 9,
+    },
+    {
+      id: uuid(1205),
+      title: "Api Sessions",
+      year: 2025,
+      releaseKind: "real",
+      classification: "live",
+      trackCount: 4,
+    },
+  ],
+  targetReleases: [
+    {
+      id: mergeTargetRelease,
+      title: "Target Album",
+      year: 2024,
+      releaseKind: "real",
+      classification: "studio",
+      trackCount: 9,
+    },
+  ],
+  suggestions: [
+    { sourceReleaseId: mergeSourceRelease, targetReleaseId: mergeTargetRelease },
+    { sourceReleaseId: uuid(1205), targetReleaseId: null },
+  ],
+};
+
+const mergeCounts = {
+  releasesMerged: 1,
+  releasesMoved: 1,
+  tracksMoved: 0,
+  tracksMerged: 9,
+  tracksAppended: 4,
+  tracksDeduplicated: 0,
+  releaseCreditsMoved: 1,
+  trackCreditsRewritten: 12,
+  aliasesMoved: 2,
+  externalIdsMoved: 1,
+  favoritesMoved: 3,
+  ratingsMoved: 2,
+  dislikesMoved: 1,
+  pinsMoved: 1,
+  relationshipsMoved: 2,
+  relationshipsDeduplicated: 1,
+  artworkMoved: 2,
+  sharesMoved: 0,
+  fieldLocksMoved: 1,
+  playlistConcertsMoved: 0,
+  userStateReferencesMoved: 4,
+};
+
+export const artistMergeReport = {
+  id: mergeReportId,
+  sourceArtistId: mergeSourceArtist,
+  sourceArtistName: "Api Artist",
+  targetArtistId: mergeTargetArtist,
+  targetArtistName: "Target Artist",
+  actor: "Library administrator",
+  reason: "Duplicate Artist identity confirmed",
+  mergedAtMillis: Date.UTC(2026, 11, 12, 21),
+  counts: mergeCounts,
+  releaseMappings: [
+    {
+      sourceReleaseId: mergeSourceRelease,
+      sourceTitle: "Api Album",
+      targetReleaseId: mergeTargetRelease,
+      targetTitle: "Target Album",
+      mode: "merge",
+      tracksMoved: 0,
+      tracksMerged: 9,
+      tracksAppended: 0,
+      tracksDeduplicated: 0,
+    },
+    {
+      sourceReleaseId: uuid(1205),
+      sourceTitle: "Api Sessions",
+      targetReleaseId: null,
+      targetTitle: null,
+      mode: "move",
+      tracksMoved: 0,
+      tracksMerged: 0,
+      tracksAppended: 4,
+      tracksDeduplicated: 0,
+    },
+  ],
+};
+
+export const artistMergeHistory = [
+  {
+    id: mergeReportId,
+    sourceArtistId: mergeSourceArtist,
+    sourceArtistName: "Api Artist",
+    targetArtistId: mergeTargetArtist,
+    targetArtistName: "Target Artist",
+    actor: "Library administrator",
+    reason: "Duplicate Artist identity confirmed",
+    mergedAtMillis: Date.UTC(2026, 11, 12, 21),
+    counts: mergeCounts,
   },
 ];

@@ -7,19 +7,25 @@
 //! content digest, so a preferred-asset change yields a new validator rather than
 //! splicing bytes from two revisions.
 //!
-//! Serving bytes never records a play. Only `POST /plays` does.
+//! Serving bytes never records a play. Only `POST /plays` does. An authenticated
+//! native stream request does refresh the account/device's operational Now
+//! Playing presence, because native clients have no separate now-playing
+//! notification: the presence row is bounded operational state and is never a
+//! listening fact.
 
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use melodee_domain::public_id::kind;
+use melodee_domain::public_id::{PublicId, kind};
+use melodee_domain::reporting::Timestamp;
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
-use super::{ApiError, ErrorDetail, ErrorResponse, path_id};
+use super::{ApiError, Authenticated, ErrorDetail, ErrorResponse, path_id};
 use crate::http::AppState;
+use crate::store::now_playing::{self, NewPresence};
 use crate::store::query;
 
 /// Inclusive byte range.
@@ -49,6 +55,7 @@ pub struct StreamQuery {
 /// `GET /api/v1/tracks/{track_id}/stream[?asset=<asset_id>]`
 pub async fn stream(
     State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
     Path(track_id): Path<String>,
     Query(query): Query<StreamQuery>,
     headers: HeaderMap,
@@ -60,13 +67,62 @@ pub async fn stream(
         .as_deref()
         .map(|raw| path_id::<kind::MediaAsset>(raw, "asset"))
         .transpose()?;
-    serve_track(
+    let response = serve_track(
         api,
         id.as_uuid(),
         explicit_asset.map(melodee_domain::public_id::PublicId::as_uuid),
-        headers,
+        headers.clone(),
     )
-    .await
+    .await?;
+    if response.status().is_success() {
+        record_native_presence(&state, &authenticated, id.as_uuid(), &headers).await;
+    }
+    Ok(response)
+}
+
+/// Refresh native playback presence for an authenticated stream request.
+///
+/// A failure is logged and never fails playback: Now Playing is observational.
+async fn record_native_presence(
+    state: &AppState,
+    authenticated: &Authenticated,
+    track: sqlx::types::Uuid,
+    headers: &HeaderMap,
+) {
+    let Some(api) = state.api() else {
+        return;
+    };
+    let device_key = if let Some(session) = authenticated.session_id {
+        format!("native:session:{}", session.public_id().to_hyphenated())
+    } else if let Some(token) = authenticated.automation_token {
+        format!("native:token:{}", token.to_hyphenated())
+    } else {
+        return;
+    };
+    let client_name: Option<String> = headers
+        .get(header::USER_AGENT)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.chars().take(200).collect());
+    let now = Timestamp::from_millis(super::system_now_ms());
+    let result = now_playing::set(
+        api.pool(),
+        &NewPresence {
+            account: authenticated.account.public_id().as_uuid(),
+            device_key: &device_key,
+            device_label: None,
+            client_name: client_name.as_deref(),
+            protocol: "native_api",
+            track: PublicId::<kind::Track>::from_uuid(track),
+            position_ms: 0,
+            started_at: now,
+            last_seen_at: now,
+            state: "playing",
+        },
+    )
+    .await;
+    if let Err(error) = result {
+        tracing::warn!(%error, "native playback presence was not recorded");
+    }
 }
 
 /// Serve one Track's preferred (or explicitly revised) asset bytes.

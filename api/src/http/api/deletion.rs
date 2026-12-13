@@ -87,7 +87,7 @@ impl From<DeletionReport> for DeletionReportDto {
 /// Shared content-addressed objects are retained. A volume that is not mounted
 /// leaves the object for a later cleanup and is reported, not treated as a
 /// failed catalog operation.
-async fn clean_storage(api: &NativeApi, outcome: &mut DeletionOutcome) {
+pub(crate) async fn clean_storage(api: &NativeApi, outcome: &mut DeletionOutcome) {
     let mut pending = 0_i64;
     for (volume_id, relative_path) in &outcome.asset_paths {
         let referenced: bool = sqlx::query_scalar(

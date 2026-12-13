@@ -173,6 +173,31 @@ fn subject(purpose: MagicLinkPurpose) -> &'static str {
     }
 }
 
+/// Open a connection to the configured SMTP relay and close it.
+///
+/// This is the operational connectivity probe used by System → Doctor. It
+/// performs the transport handshake (including STARTTLS/implicit TLS and
+/// credentials) without sending a message. The error is a bounded, non-secret
+/// reason string.
+///
+/// # Errors
+/// Returns [`MailError`] when the transport cannot be built or the relay does not
+/// complete the handshake.
+pub async fn verify_connection(settings: &SmtpSettings) -> Result<(), MailError> {
+    if settings.tls == SmtpTls::None && !loopback(&settings.host) && !settings.allow_plaintext {
+        return Err(MailError::Config(
+            "plaintext SMTP is only allowed for a loopback relay or an explicitly allowed development host"
+                .to_owned(),
+        ));
+    }
+    let mailer = transport(settings)?;
+    mailer
+        .test_connection()
+        .await
+        .map_err(|error| MailError::Send(delivery_reason_code(&error.to_string()).to_owned()))?;
+    Ok(())
+}
+
 /// Build an asynchronous SMTP delivery from validated settings.
 ///
 /// # Errors

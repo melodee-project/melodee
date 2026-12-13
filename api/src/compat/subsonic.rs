@@ -12,6 +12,7 @@
 
 use std::collections::HashMap;
 
+use axum::body::Bytes;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -370,13 +371,61 @@ async fn authenticate(
     Ok(identity)
 }
 
+/// Merge form-encoded `POST` parameters into the query map.
+///
+/// Query parameters win on collision. The body is parsed only when it looks
+/// form-encoded, so a JSON body or an empty body is left untouched.
+fn merge_form_body(params: &mut HashMap<String, String>, headers: &HeaderMap, body: &[u8]) {
+    if body.is_empty() {
+        return;
+    }
+    let content_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let declared_form = content_type.starts_with("application/x-www-form-urlencoded");
+    let looks_form = !declared_form && !content_type.contains("json") && body.contains(&b'=');
+    if !declared_form && !looks_form {
+        return;
+    }
+    for (key, value) in form_urlencoded::parse(body) {
+        params
+            .entry(key.into_owned())
+            .or_insert_with(|| value.into_owned());
+    }
+}
+
+/// Whether a `scrobble` request is a completed-play submission.
+///
+/// The protocol default is `true`; only an explicit falsey value selects the
+/// "now playing" presence notification. Accept the common falsey spellings and
+/// ignore case so a client that sends `False` or `0` is not silently recorded as
+/// a completed play with a now-playing session that is immediately cleared.
+#[must_use]
+fn is_completed_submission(value: Option<&String>) -> bool {
+    value.is_none_or(|raw| {
+        !matches!(
+            raw.trim().to_ascii_lowercase().as_str(),
+            "false" | "0" | "no"
+        )
+    })
+}
+
 /// Single dispatch point for every `/rest/{operation}` request.
+///
+/// `OpenSubsonic` clients are not consistent about where they place parameters:
+/// many send every operation as a form-encoded `POST` body instead of a query
+/// string. Query parameters win when both are present, and a request without a
+/// form body (every `GET`, or a JSON body) is unchanged.
 pub async fn handle(
     State(state): State<AppState>,
     Path(operation): Path<String>,
-    Query(params): Query<HashMap<String, String>>,
+    Query(mut params): Query<HashMap<String, String>>,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
+    merge_form_body(&mut params, &headers, &body);
     let format = match params.get("f").map(String::as_str) {
         Some("json") => Format::Json,
         _ => Format::Xml,
@@ -1118,9 +1167,7 @@ async fn dispatch(
             };
             let track =
                 PublicId::<kind::Track>::parse(raw).map_err(|_| Fault::not_found("song"))?;
-            let submission = params
-                .get("submission")
-                .is_none_or(|value| value != "false");
+            let submission = is_completed_submission(params.get("submission"));
             let time = params
                 .get("time")
                 .and_then(|value| value.parse::<u64>().ok())
@@ -1581,5 +1628,62 @@ mod dynamic_playlist_fault_tests {
             mutation.code, 70,
             "mutation is a protocol fault, not a missing item"
         );
+    }
+}
+
+#[cfg(test)]
+mod protocol_param_tests {
+    use super::{is_completed_submission, merge_form_body};
+    use axum::http::{HeaderMap, HeaderValue, header};
+    use std::collections::HashMap;
+
+    fn completed(value: &str) -> bool {
+        let owned = value.to_owned();
+        is_completed_submission(Some(&owned))
+    }
+
+    #[test]
+    fn scrobble_falsey_values_select_now_playing() {
+        assert!(!completed("false"));
+        assert!(!completed("FALSE"));
+        assert!(!completed("  False "));
+        assert!(!completed("0"));
+        assert!(!completed("no"));
+        assert!(completed("true"));
+        assert!(completed("1"));
+        assert!(is_completed_submission(None));
+    }
+
+    #[test]
+    fn form_body_merges_with_query_precedence() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/x-www-form-urlencoded"),
+        );
+        let mut params = HashMap::new();
+        params.insert("u".to_owned(), "query-user".to_owned());
+        params.insert("id".to_owned(), "query-id".to_owned());
+        merge_form_body(
+            &mut params,
+            &headers,
+            b"u=body-user&submission=false&c=MeloAmp",
+        );
+        assert_eq!(params.get("u").map(String::as_str), Some("query-user"));
+        assert_eq!(params.get("id").map(String::as_str), Some("query-id"));
+        assert_eq!(params.get("submission").map(String::as_str), Some("false"));
+        assert_eq!(params.get("c").map(String::as_str), Some("MeloAmp"));
+    }
+
+    #[test]
+    fn json_body_is_not_treated_as_form_parameters() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
+        let mut params = HashMap::new();
+        merge_form_body(&mut params, &headers, br#"{"id":"abc"}"#);
+        assert!(params.is_empty());
     }
 }

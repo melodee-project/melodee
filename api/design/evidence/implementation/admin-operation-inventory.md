@@ -1,18 +1,18 @@
 # Administrative operation inventory
 
 Generated from OpenAPI **1.7.0** by `scripts/admin_inventory.py`.
-Total: **117** administrative operations.
+Total: **126** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 20 |
-| `catalog.admin.write` | 41 |
-| `interactive-only` | 26 |
-| `operations.read` | 7 |
+| `catalog.admin.read` | 22 |
+| `catalog.admin.write` | 43 |
+| `interactive-only` | 27 |
+| `operations.read` | 9 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
 | `providers.write` | 1 |
-| `reporting.read` | 10 |
+| `reporting.read` | 12 |
 
 | Operation ID | Method | Path | Scope | Capability |
 |---|---|---|---|---|
@@ -31,6 +31,8 @@ Total: **117** administrative operations.
 | `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | `interactive-only` | `admin_accounts` |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `interactive-only` | `admin_accounts` |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `interactive-only` | `admin_accounts` |
+| `adminListArtistMerges` | GET | `/api/v1/admin/artist-merges` | `catalog.admin.read` | `admin_catalog` |
+| `adminGetArtistMerge` | GET | `/api/v1/admin/artist-merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin_catalog` |
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin_catalog` |
@@ -39,6 +41,8 @@ Total: **117** administrative operations.
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
+| `adminMergeArtist` | POST | `/api/v1/admin/artists/{artist_id}/merge` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminListArtistRelationships` | GET | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.read` | `admin_catalog` |
 | `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.write` | `admin_catalog` |
 | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | `catalog.admin.read` | `admin_catalog` |
@@ -48,8 +52,10 @@ Total: **117** administrative operations.
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin_catalog` |
 | `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | `interactive-only` | `admin_accounts` |
+| `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin_jobs` |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin_catalog` |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin_catalog` |
+| `adminGetDoctor` | GET | `/api/v1/admin/doctor` | `operations.read` | `admin_jobs` |
 | `adminListDynamicPlaylists` | GET | `/api/v1/admin/dynamic-playlists` | `catalog.admin.read` | `admin_catalog` |
 | `adminCreateDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists` | `catalog.admin.write` | `admin_catalog` |
 | `adminPreviewDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/preview` | `catalog.admin.write` | `admin_catalog` |
@@ -97,17 +103,20 @@ Total: **117** administrative operations.
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
+| `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin_reports` |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin_reports` |
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin_reports` |
 | `adminReportQuality` | GET | `/api/v1/admin/reports/quality` | `reporting.read` | `admin_reports` |
+| `adminReportMissingReleaseArtwork` | GET | `/api/v1/admin/reports/releases/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminListReportSnapshots` | GET | `/api/v1/admin/reports/snapshots` | `reporting.read` | `admin_reports` |
 | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | `interactive-only` | `admin_reports` |
 | `adminGetReportSnapshot` | GET | `/api/v1/admin/reports/snapshots/{snapshot_id}` | `reporting.read` | `admin_reports` |
 | `adminReportStorage` | GET | `/api/v1/admin/reports/storage` | `reporting.read` | `admin_reports` |
 | `adminListReviews` | GET | `/api/v1/admin/reviews` | `catalog.admin.read` | `admin_catalog` |
+| `adminBulkDeleteReviews` | POST | `/api/v1/admin/reviews/bulk-delete` | `interactive-only` | `admin_catalog` |
 | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | `catalog.admin.read` | `admin_catalog` |
 | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | `catalog.admin.write` | `admin_catalog` |
 | `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | `interactive-only` | `admin_storage` |

@@ -103,6 +103,8 @@ pub struct CatalogSummary {
     pub playable_tracks: i64,
     /// Tracks with a preferred asset and no known duration.
     pub unknown_duration_tracks: i64,
+    /// Tracks with no preferred asset at all (independent of duration).
+    pub tracks_without_preferred_asset: i64,
     /// Sum of known preferred durations.
     pub total_duration_ms: i64,
     /// Dictionary version.
@@ -441,9 +443,13 @@ pub async fn catalog_summary(pool: &PgPool) -> Result<CatalogSummary, StoreError
     let releases: i64 = sqlx::query_scalar("SELECT count(*) FROM release WHERE retired_at IS NULL")
         .fetch_one(pool)
         .await?;
-    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track WHERE retired_at IS NULL")
-        .fetch_one(pool)
-        .await?;
+    let (tracks, tracks_without_preferred_asset): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE retired_at IS NULL), \
+                count(*) FILTER (WHERE retired_at IS NULL AND preferred_asset_id IS NULL) \
+         FROM track",
+    )
+    .fetch_one(pool)
+    .await?;
     let memberships: i64 = sqlx::query_scalar("SELECT count(*) FROM release_membership")
         .fetch_one(pool)
         .await?;
@@ -476,6 +482,7 @@ pub async fn catalog_summary(pool: &PgPool) -> Result<CatalogSummary, StoreError
         memberships,
         playable_tracks: playable,
         unknown_duration_tracks: unknown_duration,
+        tracks_without_preferred_asset,
         total_duration_ms: total_duration,
         dictionary_version: REPORT_DICTIONARY_VERSION,
         generated_at,
@@ -1155,4 +1162,188 @@ pub async fn completeness_page(
             },
         )
         .collect())
+}
+
+/// One release with no current primary artwork.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingReleaseArtworkItem {
+    /// Release public identifier.
+    pub public_id: Uuid,
+    /// Release title.
+    pub title: String,
+    /// Main Artist display name.
+    pub artist: String,
+    /// Main Artist public identifier.
+    pub artist_id: Uuid,
+    /// Original year.
+    pub year: i16,
+    /// `real` or `virtual`.
+    pub release_kind: String,
+    /// Release membership count.
+    pub track_count: i64,
+    /// Whether the release still carries non-retired additional artwork.
+    pub has_additional_artwork: bool,
+}
+
+/// One artist with no current primary artwork.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MissingArtistArtworkItem {
+    /// Artist public identifier.
+    pub public_id: Uuid,
+    /// Artist display name.
+    pub display_name: String,
+    /// Artist kind.
+    pub kind: String,
+    /// Active releases whose main Artist is this artist.
+    pub release_count: i64,
+    /// Whether the artist still carries non-retired additional artwork.
+    pub has_additional_artwork: bool,
+}
+
+const MISSING_RELEASE_ARTWORK_PREDICATE: &str = "r.retired_at IS NULL \
+     AND NOT EXISTS (SELECT 1 FROM artwork w \
+                     WHERE w.owner_kind = 'release' \
+                       AND w.owner_public_id = r.public_id \
+                       AND w.role = 'primary' AND w.retired_at IS NULL)";
+
+const MISSING_ARTIST_ARTWORK_PREDICATE: &str = "a.retired_at IS NULL \
+     AND a.kind <> 'system' \
+     AND NOT EXISTS (SELECT 1 FROM artwork w \
+                     WHERE w.owner_kind = 'artist' \
+                       AND w.owner_public_id = a.public_id \
+                       AND w.role = 'primary' AND w.retired_at IS NULL)";
+
+/// Releases with no current primary artwork, ordered by `(title_key, id)`.
+///
+/// The keyset cursor is the release public id of the previous page's last row;
+/// the row comparison keeps the scan on the `(title_key, id)` order even when
+/// several releases share a title key.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn missing_release_artwork_page(
+    pool: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<MissingReleaseArtworkItem>, StoreError> {
+    type MissingReleaseArtworkRow = (Uuid, String, String, Uuid, i16, String, i64, bool);
+    let query = format!(
+        "SELECT r.public_id, r.title, a.display_name, a.public_id, r.original_year, \
+                r.release_kind, \
+                (SELECT count(*)::bigint FROM release_membership m WHERE m.release_id = r.id), \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'release' \
+                          AND w.owner_public_id = r.public_id \
+                          AND w.role = 'additional' AND w.retired_at IS NULL) \
+         FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE {MISSING_RELEASE_ARTWORK_PREDICATE} \
+           AND ($1::uuid IS NULL OR (r.title_key, r.id) > \
+                (SELECT title_key, id FROM release WHERE public_id = $1)) \
+         ORDER BY r.title_key, r.id LIMIT $2"
+    );
+    let rows: Vec<MissingReleaseArtworkRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(after)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                public_id,
+                title,
+                artist,
+                artist_id,
+                year,
+                release_kind,
+                track_count,
+                has_additional_artwork,
+            )| {
+                MissingReleaseArtworkItem {
+                    public_id,
+                    title,
+                    artist,
+                    artist_id,
+                    year,
+                    release_kind,
+                    track_count,
+                    has_additional_artwork,
+                }
+            },
+        )
+        .collect())
+}
+
+/// Count releases with no current primary artwork.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn missing_release_artwork_total(pool: &PgPool) -> Result<i64, StoreError> {
+    let query =
+        format!("SELECT count(*)::bigint FROM release r WHERE {MISSING_RELEASE_ARTWORK_PREDICATE}");
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+        .fetch_one(pool)
+        .await?;
+    Ok(total)
+}
+
+/// Artists with no current primary artwork, ordered by `(name_key, id)`.
+///
+/// Reserved system Artists are excluded: they never carry owner artwork and
+/// would otherwise dominate the report.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn missing_artist_artwork_page(
+    pool: &PgPool,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<MissingArtistArtworkItem>, StoreError> {
+    type MissingArtistArtworkRow = (Uuid, String, String, i64, bool);
+    let query = format!(
+        "SELECT a.public_id, a.display_name, a.kind, \
+                (SELECT count(*)::bigint FROM release r \
+                 WHERE r.main_artist_id = a.id AND r.retired_at IS NULL), \
+                EXISTS (SELECT 1 FROM artwork w \
+                        WHERE w.owner_kind = 'artist' \
+                          AND w.owner_public_id = a.public_id \
+                          AND w.role = 'additional' AND w.retired_at IS NULL) \
+         FROM artist a \
+         WHERE {MISSING_ARTIST_ARTWORK_PREDICATE} \
+           AND ($1::uuid IS NULL OR (a.name_key, a.id) > \
+                (SELECT name_key, id FROM artist WHERE public_id = $1)) \
+         ORDER BY a.name_key, a.id LIMIT $2"
+    );
+    let rows: Vec<MissingArtistArtworkRow> = sqlx::query_as(sqlx::AssertSqlSafe(query))
+        .bind(after)
+        .bind(limit)
+        .fetch_all(pool)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(public_id, display_name, kind, release_count, has_additional_artwork)| {
+                MissingArtistArtworkItem {
+                    public_id,
+                    display_name,
+                    kind,
+                    release_count,
+                    has_additional_artwork,
+                }
+            },
+        )
+        .collect())
+}
+
+/// Count artists with no current primary artwork, excluding system Artists.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn missing_artist_artwork_total(pool: &PgPool) -> Result<i64, StoreError> {
+    let query =
+        format!("SELECT count(*)::bigint FROM artist a WHERE {MISSING_ARTIST_ARTWORK_PREDICATE}");
+    let total: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(query))
+        .fetch_one(pool)
+        .await?;
+    Ok(total)
 }

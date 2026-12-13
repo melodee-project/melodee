@@ -1,31 +1,59 @@
-# Administrative operation coverage — native API 1.0.1
+# Administrative operation coverage — native API 1.7.0
 
-Generated from `melodee admin coverage` against the pinned 1.0.1 artifact: **89** of **199** operations are administrative. Every row has a reviewed named command path; `admin api` is only the last-resort typed dispatch.
+Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126** of **287** operations are administrative. Every row has a reviewed named command path; `admin api` is only the last-resort typed dispatch.
 
 | Operation | Method | Path | Scope | CLI command | Live | Limitations |
 |---|---|---|---|---|---|---|
-| `listAdminAccounts` | GET | `/api/v1/admin/accounts` | `operations.read` | `admin accounts list ...` | verified (C6 live) |  |
-| `listAdminAccountInvitations` | GET | `/api/v1/admin/accounts/invitations` | `operations.read` | `admin accounts invitations ...` | not exercised |  |
-| `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | `operations.write` | `admin accounts invite --display-name NAME --out FILE --yes` | not exercised |  |
-| `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | `operations.write` | `admin accounts cancel-invitation ID --yes` | not exercised |  |
-| `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | `operations.read` | `admin accounts show ID` | verified (C6 live) |  |
-| `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `operations.write` | `admin accounts revoke ID ... --yes` | verified (C6 live) |  |
-| `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | `operations.write` | `admin accounts grant ID ... --yes` | verified (C6 live) |  |
-| `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | `operations.write` | `admin accounts revoke-sessions ID --yes` | verified (C6 live) |  |
-| `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | `operations.write` | `admin accounts status ID ... --yes` | verified (C6 live) |  |
+| `listAdminAccounts` | GET | `/api/v1/admin/accounts` | — (interactive session) | `admin accounts list ...` | verified (C6 live) |  |
+| `listAdminAccountInvitations` | GET | `/api/v1/admin/accounts/invitations` | — (interactive session) | `admin accounts invitations ...` | not exercised |  |
+| `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | — (interactive session) | `admin accounts invite --display-name NAME --out FILE --yes` | not exercised |  |
+| `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | — (interactive session) | `admin accounts cancel-invitation ID --yes` | not exercised |  |
+| `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | — (interactive session) | `admin accounts show ID` | verified (C6 live) |  |
+| `updateAdminAccount` | PUT | `/api/v1/admin/accounts/{account_id}` | — (interactive session) | `admin accounts update ID --display-name NAME --yes` | not exercised | requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB |
+| `deleteAdminAccountAvatar` | DELETE | `/api/v1/admin/accounts/{account_id}/avatar` | — (interactive session) | `admin accounts avatar-delete ID --yes` | not exercised | requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB |
+| `getAdminAccountAvatar` | GET | `/api/v1/admin/accounts/{account_id}/avatar` | — (interactive session) | `admin accounts avatar-show ID --out FILE` | not exercised | requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB |
+| `uploadAdminAccountAvatar` | POST | `/api/v1/admin/accounts/{account_id}/avatar` | — (interactive session) | `admin accounts avatar-upload ID --file ... --yes` | not exercised | requires admin_accounts and recent interactive authentication; avatar bytes are bounded to 10 MiB |
+| `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | — (interactive session) | `admin accounts revoke ID ... --yes` | verified (C6 live) |  |
+| `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | — (interactive session) | `admin accounts grant ID ... --yes` | verified (C6 live) |  |
+| `reissueAdminAccountInvitation` | POST | `/api/v1/admin/accounts/{account_id}/invitations` | — (interactive session) | `admin accounts reinvite ID --out FILE [--expires-in-hours N] --yes` | not exercised |  |
+| `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | — (interactive session) | `admin accounts profile ID ...` | not exercised |  |
+| `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | — (interactive session) | `admin accounts revoke-sessions ID --yes` | verified (C6 live) |  |
+| `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | — (interactive session) | `admin accounts status ID ... --yes` | verified (C6 live) |  |
+| `adminListArtistMerges` | GET | `/api/v1/admin/artist-merges` | `catalog.admin.read` | `admin catalog artist-merges ...` | verified (C6 live) |  |
+| `adminGetArtistMerge` | GET | `/api/v1/admin/artist-merges/{merge_id}` | `catalog.admin.read` | `admin catalog artist-merge-show ID` | verified (C6 live) |  |
+| `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin catalog artist relationship-delete ID --yes` | not exercised |  |
+| `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin catalog artist relationship-update ID ...` | not exercised |  |
+| `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin catalog artist delete ID [--delete-releases] --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
 | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin catalog artist update ID --revision N ... --yes` | not exercised |  |
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | `catalog.admin.write` | `admin catalog artist alias ID ...` | verified (C6 live) |  |
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin catalog artist locks ID` | verified (C6 live) |  |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin catalog artist unlock ID FIELD` | verified (C6 live) |  |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin catalog artist lock ID FIELD ...` | verified (C6 live) |  |
+| `adminMergeArtist` | POST | `/api/v1/admin/artists/{artist_id}/merge` | `catalog.admin.write` | `admin catalog artist-merge SOURCE --target ID --reason ... --mappings FILE --yes` | verified (C6 live) | one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled |
+| `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | `catalog.admin.write` | `admin catalog artist-merge-preview SOURCE --target ID` | verified (C6 live) | one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled |
+| `adminListArtistRelationships` | GET | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.read` | `admin catalog artist relationships ID ...` | not exercised |  |
+| `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.write` | `admin catalog artist relationship-create ID ...` | not exercised |  |
 | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | `catalog.admin.read` | `admin artwork owners ...` | not exercised |  |
 | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | `catalog.admin.write` | `admin artwork prune --yes` | verified (C6 live) |  |
 | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | `catalog.admin.write` | `admin artwork prune-cache --max-bytes ... --yes` | verified (C6 live) |  |
 | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | `catalog.admin.read` | `admin artwork owner-show ID` | not exercised |  |
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin artwork upload KIND ID --file ... --yes` | verified (C6 live) | raw JPEG/PNG body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin artwork fetch KIND ID --url ... --yes` | verified (C6 live) | live-verified with a loopback allowlisted provider host; real provider-host qualification is external |
+| `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | — (interactive session) | `admin mail-diagnostics` | not exercised |  |
+| `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin configuration` | verified (C6 live) |  |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin catalog corrections export` | verified (C6 live) |  |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin catalog corrections import FILE [--apply --yes]` | verified (C6 live) |  |
+| `adminGetDoctor` | GET | `/api/v1/admin/doctor` | `operations.read` | `admin doctor` | verified (C6 live) |  |
+| `adminListDynamicPlaylists` | GET | `/api/v1/admin/dynamic-playlists` | `catalog.admin.read` | `playlist list --scope catalog ...` | not exercised |  |
+| `adminCreateDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists` | `catalog.admin.write` | `playlist create --scope catalog ...` | not exercised |  |
+| `adminPreviewDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/preview` | `catalog.admin.write` | `playlist import FILE --format definition --scope catalog --preview` | not exercised |  |
+| `adminApplyDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/{plan_id}/apply` | `catalog.admin.write` | `playlist import --format definition --scope catalog --plan ID --apply ...` | not exercised |  |
+| `adminPreviewDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists/preview` | `catalog.admin.read` | `playlist preview --file FILE --scope catalog ...` | not exercised |  |
+| `adminDeleteDynamicPlaylist` | DELETE | `/api/v1/admin/dynamic-playlists/{playlist_id}` | `catalog.admin.write` | `playlist delete ID --revision N --yes` | not exercised |  |
+| `adminGetDynamicPlaylist` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}` | `catalog.admin.read` | `playlist show ID --scope catalog` | not exercised |  |
+| `adminUpdateDynamicPlaylist` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}` | `catalog.admin.write` | `playlist update ID --scope catalog ...` | not exercised |  |
+| `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | `catalog.admin.write` | `playlist activate ID --revision N --scope catalog` | not exercised |  |
+| `adminExportDynamicPlaylistDefinition` | GET | `/api/v1/admin/dynamic-playlists/{playlist_id}/definition` | `catalog.admin.read` | `playlist export ID --format definition --scope catalog` | not exercised |  |
 | `getAdminEditingVocabulary` | GET | `/api/v1/admin/editing/vocabulary` | `catalog.admin.read` | `admin catalog vocabulary` | not exercised |  |
 | `adminListJobControls` | GET | `/api/v1/admin/job-controls` | `operations.read` | `admin jobs controls` | verified (C6 live) |  |
 | `adminUpdateJobControl` | PUT | `/api/v1/admin/job-controls/{kind}` | `operations.write` | `admin jobs control KIND ...` | verified (C6 live) |  |
@@ -39,7 +67,7 @@ Generated from `melodee admin coverage` against the pinned 1.0.1 artifact: **89*
 | `enqueueNormalize` | POST | `/api/v1/admin/jobs/normalize` | `operations.write` | `admin jobs enqueue-normalize VOLUME ...` | verified (C6 live) | requires an active volume and a safety-checked inbound path |
 | `adminGetJob` | GET | `/api/v1/admin/jobs/{job_id}` | `operations.read` | `admin jobs show ID` | verified (C6 live) | job ids come from schedules/worker state; no job-list endpoint is published |
 | `adminCancelJob` | POST | `/api/v1/admin/jobs/{job_id}/cancel` | `operations.write` | `admin jobs cancel ID --reason ... --yes` | verified (C6 live) | job ids come from schedules/worker state; no job-list endpoint is published |
-| `adminJobEvents` | GET | `/api/v1/admin/jobs/{job_id}/events` | `operations.read` | `admin jobs events ID | admin jobs watch ID` | verified (C6 live) | job ids come from schedules/worker state; no job-list endpoint is published |
+| `adminJobEvents` | GET | `/api/v1/admin/jobs/{job_id}/events` | `operations.read` | `admin jobs events ID \| admin jobs watch ID` | verified (C6 live) | job ids come from schedules/worker state; no job-list endpoint is published |
 | `adminUpdateJobProgress` | PUT | `/api/v1/admin/jobs/{job_id}/progress` | `operations.write` | `admin jobs progress ID ...` | verified (C6 live) | job ids come from schedules/worker state; no job-list endpoint is published |
 | `adminRetryJob` | POST | `/api/v1/admin/jobs/{job_id}/retry` | `operations.write` | `admin jobs retry ID --reason ...` | verified (C6 live) | job ids come from schedules/worker state; no job-list endpoint is published |
 | `adminLegacyPreview` | POST | `/api/v1/admin/legacy/preview` | `catalog.admin.write` | `admin catalog legacy preview FILE` | verified (C6 live) | bounded no-write preview/reconcile only |
@@ -52,37 +80,44 @@ Generated from `melodee admin coverage` against the pinned 1.0.1 artifact: **89*
 | `getMetrics` | GET | `/api/v1/admin/metrics` | `operations.read` | `admin metrics` | verified (C6 live) |  |
 | `adminListNotifications` | GET | `/api/v1/admin/notifications` | `operations.read` | `admin notifications list` | verified (C6 live) | requires operations.read/write plus the admin_jobs capability |
 | `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | `operations.write` | `admin notifications test --yes` | verified (C6 live) | requires operations.read/write plus the admin_jobs capability |
+| `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | `reporting.read` | `admin now-playing ...` | not exercised |  |
 | `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | `providers.read` | `admin providers circuits` | verified (C6 live) |  |
 | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `providers.write` | `admin providers reset HOST --yes` | verified (C6 live) | live-verified with a loopback allowlisted provider host; real provider-host qualification is external |
 | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | `catalog.admin.read` | `admin catalog quality calibration` | verified (C6 live) |  |
 | `adminReassessQuality` | POST | `/api/v1/admin/quality/reassess` | `catalog.admin.write` | `admin catalog quality reassess` | verified (C6 live) |  |
+| `deleteAdminRelease` | DELETE | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin catalog release delete ID [--delete-tracks] --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
 | `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin catalog release update ID --revision N ... --yes` | not exercised |  |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin catalog release classify ID ... --yes` | verified (C6 live) |  |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin catalog release locks ID` | verified (C6 live) |  |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin catalog release unlock ID FIELD` | verified (C6 live) |  |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin catalog release lock ID FIELD ...` | verified (C6 live) |  |
+| `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin reports missing-artist-artwork ...` | verified (C6 live) |  |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin reports catalog` | verified (C6 live) |  |
+| `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin reports completeness` | not exercised |  |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin reports ingestion` | verified (C6 live) | inclusive epoch-ms range defaults to 30 days, maximum 366 days; IANA timezone defaults to UTC and invalid zones are 422 |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin reports jobs` | verified (C6 live) |  |
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin reports providers` | verified (C6 live) |  |
 | `adminReportQuality` | GET | `/api/v1/admin/reports/quality` | `reporting.read` | `admin reports quality` | verified (C6 live) |  |
+| `adminReportMissingReleaseArtwork` | GET | `/api/v1/admin/reports/releases/missing-artwork` | `reporting.read` | `admin reports missing-release-artwork ...` | verified (C6 live) |  |
 | `adminListReportSnapshots` | GET | `/api/v1/admin/reports/snapshots` | `reporting.read` | `admin reports snapshots` | verified (C6 live) |  |
-| `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | `operations.write` | `admin reports capture --kind KIND` | verified (C6 live) |  |
+| `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | — (interactive session) | `admin reports capture --kind KIND` | verified (C6 live) |  |
 | `adminGetReportSnapshot` | GET | `/api/v1/admin/reports/snapshots/{snapshot_id}` | `reporting.read` | `admin reports snapshot ID` | verified (C6 live) |  |
 | `adminReportStorage` | GET | `/api/v1/admin/reports/storage` | `reporting.read` | `admin reports storage` | verified (C6 live) |  |
 | `adminListReviews` | GET | `/api/v1/admin/reviews` | `catalog.admin.read` | `admin catalog reviews` | verified (C6 live) | live-verified with one open fixture review; real review-queue scale is external |
+| `adminBulkDeleteReviews` | POST | `/api/v1/admin/reviews/bulk-delete` | — (interactive session) | `admin catalog reviews-delete ID ... --yes` | verified (C6 live) |  |
 | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | `catalog.admin.read` | `admin catalog review-show ID` | verified (C6 live) |  |
 | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | `catalog.admin.write` | `admin catalog review-resolve ID ... --yes` | verified (C6 live) |  |
-| `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | `operations.read` | `admin storage assets ...` | verified (C6 live) |  |
-| `adminGetStorageAsset` | GET | `/api/v1/admin/storage/assets/{asset_id}` | `operations.read` | `admin storage asset ID` | not exercised |  |
-| `adminMoveAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/move` | `operations.write` | `admin storage move ASSET --target-volume-id ... --yes` | verified (C6 live) | live-verified with two loopback-mounted volumes and a synthetic asset; real NAS/mount-loss qualification is external |
-| `adminEnqueueStorageMove` | POST | `/api/v1/admin/storage/assets/{asset_id}/move-jobs` | `operations.write` | `admin storage enqueue-move ASSET ... --yes` | verified (C6 live) | live-verified with two loopback-mounted volumes and a synthetic asset; real NAS/mount-loss qualification is external |
-| `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | `operations.write` | `admin storage quarantine ASSET --yes` | verified (C6 live) |  |
-| `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | `operations.write` | `admin storage release ASSET` | verified (C6 live) |  |
-| `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `operations.read` | `admin storage inbound --volume ...` | verified (C6 live) |  |
-| `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `operations.read` | `admin storage volumes` | verified (C6 live) |  |
-| `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `operations.write` | `admin storage volume-update ID ... --yes` | verified (C6 live) |  |
-| `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin catalog track update ID --revision N --title ... --yes` | not exercised |  |
+| `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | — (interactive session) | `admin storage assets ...` | verified (C6 live) |  |
+| `adminGetStorageAsset` | GET | `/api/v1/admin/storage/assets/{asset_id}` | — (interactive session) | `admin storage asset ID` | not exercised |  |
+| `adminMoveAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/move` | — (interactive session) | `admin storage move ASSET --target-volume-id ... --yes` | verified (C6 live) | live-verified with two loopback-mounted volumes and a synthetic asset; real NAS/mount-loss qualification is external |
+| `adminEnqueueStorageMove` | POST | `/api/v1/admin/storage/assets/{asset_id}/move-jobs` | — (interactive session) | `admin storage enqueue-move ASSET ... --yes` | verified (C6 live) | live-verified with two loopback-mounted volumes and a synthetic asset; real NAS/mount-loss qualification is external |
+| `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | — (interactive session) | `admin storage quarantine ASSET --yes` | verified (C6 live) |  |
+| `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | — (interactive session) | `admin storage release ASSET` | verified (C6 live) |  |
+| `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | — (interactive session) | `admin storage inbound --volume ...` | verified (C6 live) |  |
+| `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | — (interactive session) | `admin storage volumes` | verified (C6 live) |  |
+| `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | — (interactive session) | `admin storage volume-update ID ... --yes` | verified (C6 live) |  |
+| `deleteAdminTrack` | DELETE | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin catalog track delete ID --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
+| `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin catalog track update ID --revision N [--title ...] --yes` | not exercised |  |
 | `adminReleaseTrackAsset` | DELETE | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin catalog track asset-unlock ID` | verified (C6 live) |  |
 | `adminLockTrackAsset` | PUT | `/api/v1/admin/tracks/{track_id}/asset-lock` | `catalog.admin.write` | `admin catalog track asset-lock ID ...` | verified (C6 live) |  |
 | `adminReplaceTrackCredits` | PUT | `/api/v1/admin/tracks/{track_id}/credits` | `catalog.admin.write` | `admin catalog track credits ID --revision N --credits-file FILE --yes` | not exercised |  |
@@ -93,9 +128,11 @@ Generated from `melodee admin coverage` against the pinned 1.0.1 artifact: **89*
 | `adminMergeTrack` | POST | `/api/v1/admin/tracks/{track_id}/merge` | `catalog.admin.write` | `admin catalog track merge ID ... --yes` | verified (C6 live) |  |
 | `adminSetPreferredAsset` | POST | `/api/v1/admin/tracks/{track_id}/preferred` | `catalog.admin.write` | `admin catalog track preferred ID ... --yes` | verified (C6 live) |  |
 | `adminTrackQuality` | GET | `/api/v1/admin/tracks/{track_id}/quality` | `catalog.admin.read` | `admin catalog track quality ID` | verified (C6 live) |  |
+| `adminTrackTags` | GET | `/api/v1/admin/tracks/{track_id}/tags` | `catalog.admin.read` | `admin catalog track tags ID [--membership-id ID]` | not exercised |  |
+| `adminWriteTrackTags` | POST | `/api/v1/admin/tracks/{track_id}/tags/write` | `catalog.admin.write` | `admin catalog track write-tags ID --revision N [--membership-id ID] --yes` | not exercised |  |
 
 Notes:
 
-- The matrix is validated by the gate: every published administrative operation has a named CLI command path (no generic `admin api` fallback) and every row keeps the published scope.
-- Live status reflects positive exercise in the disposable suite with synthetic fixtures; newly added catalog-editing, invitation, merge, artwork and storage-detail commands are covered by deterministic loopback mock tests (positive request shape, confirmation-before-request, and 403 scope/capability mapping). Real-scale/provider/NAS/review-queue qualification remains external.
-- `adminListNotifications`/`adminTestNotification` now require `operations.read|write` plus the `admin_jobs` capability under the current authorization table.
+- The matrix is validated by the gate: every published administrative operation has a named CLI command path (no generic `admin api` fallback) and every row keeps the published scope. Rows whose scope is `— (interactive session)` are deliberately unreachable by an automation credential.
+- Live status reflects positive exercise in the disposable suite with synthetic fixtures at the recorded `v1.0.0` baseline; re-qualification against the 1.7.0 pin is pending. Newly added catalog-editing, invitation, Artist-merge, artwork and storage-detail commands are covered by deterministic loopback mock tests (positive request shape, confirmation-before-request, and 403 scope/capability mapping). Real-scale/provider/NAS/review-queue qualification remains external.
+- `adminListNotifications`/`adminTestNotification` require `operations.read|write` plus the `admin_jobs` capability under the current authorization table.

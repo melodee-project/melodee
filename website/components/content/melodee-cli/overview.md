@@ -12,18 +12,21 @@ custom_edit_url: null
 > Native command-line access to Melodee's Canonical Music Architecture.
 
 [![API design](https://img.shields.io/badge/CMA-design%200.2.0-285e9a)](https://github.com/melodee-project/melodee/tree/main/api)
-[![Contract](https://img.shields.io/badge/OpenAPI-1.3.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
-[![Version](https://img.shields.io/badge/CLI-2026.11.0--rc.1-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
+[![Contract](https://img.shields.io/badge/OpenAPI-1.7.0-2f6f44)](https://github.com/melodee-project/melodee/blob/main/cli/contracts/openapi/README.md)
+[![Version](https://img.shields.io/badge/CLI-2026.12.2-6f42c1)](https://github.com/melodee-project/melodee/blob/main/cli/VERSION)
 [![Rust](https://img.shields.io/badge/Rust-1.100.1-orange?logo=rust)](https://github.com/melodee-project/melodee/blob/main/cli/rust-toolchain.toml)
 [![License](https://img.shields.io/badge/license-MIT-blue)](https://github.com/melodee-project/melodee/blob/main/cli/LICENSE)
 
-**Status: 2026.11.0-rc.1 source candidate — the complete unfiltered gate and the
-disposable live suite are the qualification authority; not published and not
-production-qualified.** The executable is `melodee`; it never accesses the Catalog
-database or media volumes directly and never evaluates MQL or canonical identity
-locally.
+**Status: distribution 1.7.0 candidate, CLI source 2026.12.2.** The CLI container
+image is published to GHCR with the digest recorded in
+[`versions.lock.json`](https://github.com/melodee-project/melodee/blob/main/versions.lock.json); native release archives remain
+unpublished and unsigned. The unfiltered gate is the local qualification
+authority. Live-qualification evidence was recorded at the `v1.0.0` baseline, and
+re-qualification against the 1.7.0 pin is pending. The executable is `melodee`; it
+never accesses the Catalog database or media volumes directly and never evaluates
+MQL or canonical identity locally.
 
-The CLI implements the native API **1.3.0** candidate surface authorized for a client:
+The CLI implements the native API **1.7.0** candidate surface authorized for a client:
 
 - **C0–C2** configuration profiles, environment/CLI overrides, bounded transport,
   doctor/health, shell completion, local playlist/concert drafts, and schema-1
@@ -37,17 +40,20 @@ The CLI implements the native API **1.3.0** candidate surface authorized for a c
   concert playlists (occurrence-preserving, revision-bound, import/export),
   independent favorites/ratings/dislikes, preferences and genre exclusions,
   autoplay, listening history/statistics, and two-phase user-state portability.
-- **C6** all **100** administrative operations: reports/CSV, jobs/schedules/SSE and
-  inventory, storage volumes/assets/inbound/moves/quarantine, catalog admin and
-  review evidence, corrections/legacy/quality, artwork, providers, account
-  lifecycle/capabilities/sessions, notifications, metrics and generic typed
+- **C6** all **126** administrative operations: reports/CSV/completeness and
+  missing-artwork, jobs/schedules/SSE and inventory, storage
+  volumes/assets/inbound/moves/quarantine, catalog admin and review evidence,
+  corrections/legacy/quality, Artist merge preview/apply and both merge journals,
+  artwork, providers, account lifecycle/capabilities/sessions/invitations,
+  configuration and Doctor checks, notifications, metrics and generic typed
   dispatch.
 - **C7** deterministic Linux x86_64/ARM64 packaging preparation, checksums,
   completions, release metadata, CI verification and upgrade/rollback runbooks.
 
-A disposable harness builds the exact pinned API candidate (`0267c458…`), an isolated PostgreSQL
-cluster, temporary Storage Volumes and synthetic media, then drives the compiled
-CLI over HTTP only. See [live qualification](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C3-LIVE.md).
+A disposable harness pins the committed API revision (`HEAD` by default), builds
+an isolated PostgreSQL cluster, temporary Storage Volumes and synthetic media,
+then drives the compiled CLI over HTTP only. See
+[live qualification](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C3-LIVE.md).
 
 ## Start here
 
@@ -191,18 +197,19 @@ melodee completion bash
 
 - Fast tests: unit + controlled loopback mocks; no database, network or service.
 - Real-service qualification: `python3 scripts/c3/live.py` checks out the pinned
-  `1.1.0` candidate tree, builds a clean API and seed helper, creates isolated PostgreSQL, two temporary
-  Storage Volumes and synthetic media, logs in via the device grant and a loopback
-  SMTP magic link, exercises C3–C6 over HTTP only, runs upstream server tests,
-  measures resources and removes everything. The sanitized report is
-  [C3-LIVE-REPORT.json](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C3-LIVE-REPORT.json).
+  API revision, verifies the built artifact digest against the CLI pin, creates
+  isolated PostgreSQL, two temporary Storage Volumes and synthetic media, logs in
+  via the device grant and a loopback SMTP magic link, exercises C3–C6 over HTTP
+  only, runs upstream server tests, measures resources and removes everything.
+  The sanitized recorded report is
+  [C3-LIVE-REPORT.json](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C3-LIVE-REPORT.json) (v1.0.0 baseline).
 - Flagship mapping: [S1-06 CLI proof](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/S1-06-CLI-PROOF.md).
 - Evidence: [C4 authentication](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C4-AUTH.md),
   [C5 listener state](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C5-LISTENER-STATE.md),
   [C6 administration](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C6-ADMIN.md),
   [admin coverage](https://github.com/melodee-project/melodee/blob/main/cli/design/C6-COVERAGE.md),
   [C7 release](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/C7-RELEASE.md),
-  [contract audit](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/CONTRACT-AUDIT-1.0.0.md).
+  [historical contract audit (1.0.0)](https://github.com/melodee-project/melodee/blob/main/cli/design/evidence/CONTRACT-AUDIT-1.0.0.md).
 - Reproducible packaging: `SOURCE_DATE_EPOCH=0 ./scripts/package-release.sh`;
   verify with `./scripts/package-release.sh --check`.
 
@@ -213,7 +220,7 @@ melodee completion bash
 | [Installation](/components/melodee-cli/installation/) | Binary/source install, completions, credential-store prerequisite, upgrade/rollback |
 | [Configuration](/components/melodee-cli/configuration/) | Profiles, credential families, session rotation, transport security |
 | [Commands](/components/melodee-cli/commands/) | Complete command surface, output and exit codes |
-| [Administration](/components/melodee-cli/administration/) | All 100 admin operations, scopes/capabilities, safeguards |
+| [Administration](/components/melodee-cli/administration/) | All 126 admin operations, scopes/capabilities, safeguards |
 | [Migration](/components/melodee-cli/migration/) | Portable user-state workflow and historical archive verification |
 | [Development](https://github.com/melodee-project/melodee/blob/main/cli/docs/development.md) | Gate, contract pinning, live harness, packaging |
 | [Release preparation](https://github.com/melodee-project/melodee/blob/main/cli/release/README.md) | CalVer, artifacts, reproducibility, signing preparation |

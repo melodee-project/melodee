@@ -33,6 +33,10 @@ def scope_for(path: str, method: str):
         return "reporting.read" if method == "GET" else None
     if path.startswith("/api/v1/admin/reports/"):
         return "reporting.read" if method == "GET" else None
+    if path in ("/api/v1/admin/configuration", "/api/v1/admin/doctor"):
+        return "operations.read" if method == "GET" else None
+    if path == "/api/v1/admin/reviews/bulk-delete":
+        return None
     if path == "/api/v1/admin/providers/circuits" or path.startswith("/api/v1/admin/providers/circuits/"):
         return "providers.read" if method == "GET" else "providers.write"
     if path == "/api/v1/admin/jobs" or path.startswith(
@@ -56,6 +60,7 @@ def scope_for(path: str, method: str):
         "/api/v1/admin/artworks/", "/api/v1/admin/corrections/", "/api/v1/admin/reviews",
         "/api/v1/admin/tracks/", "/api/v1/admin/releases/", "/api/v1/admin/artists/",
         "/api/v1/admin/artist-relationships/",
+        "/api/v1/admin/artist-merges",
         "/api/v1/admin/match-decisions", "/api/v1/admin/merges",
         "/api/v1/admin/editing", "/api/v1/admin/legacy/", "/api/v1/admin/quality/",
     )):

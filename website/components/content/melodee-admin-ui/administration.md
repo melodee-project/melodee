@@ -86,6 +86,18 @@ etc.), provenance evidence, search-to-add, and `Verify`, `Reject`, and `Remove`
 actions. Removing a relationship deletes only the link and never modifies either
 Artist's releases, artwork, metadata, or listener state.
 
+**Merge artist** opens the ADR-0074 dialog. The admin searches for the target
+Artist, then maps every source Release either to a target Release or to a plain
+move under the target Artist. Suggestions use normalized title and original
+year; several source Releases may map to one target. The target Release survives
+and keeps its metadata and primary artwork, source memberships move, same-title/
+same-position Tracks are resolved by preferred-audio quality with the loser
+merged and retired, and different-title position conflicts are appended as
+additions. All source credits, aliases, external IDs, artwork, listener state and
+relationships move (target wins conflicts), the source Artist and absorbed source
+Releases are hard-deleted without redirect, and the saved mapping is available at
+`/library/artist-merges`.
+
 ### Releases
 
 `/library/releases` and `/library/releases/:releaseId` show canonical Release
@@ -98,6 +110,15 @@ because no separate Virtual Release operation is published. It states the
 coverage limit and offers pagination.
 
 ### Corrections
+
+The review queue shows a queue-wide breakdown of open cases by reason code and
+the total open count, independent of the current page and the page-only filter.
+Selecting rows enables **Delete selected**: the queue items are closed as
+rejected with an audit entry, a review linked to a committed Track deletes that
+Track through the catalog deletion cascade, and a Release whose persisted source
+observation now exceeds its committed memberships is reported as incomplete.
+Cases with no canonical Track are removed from the queue only and are labelled
+"Not linked".
 
 - `/corrections/reviews` lists ingestion review cases. The list endpoint has no
   published filters, so filtering is current-page-only.
@@ -173,11 +194,19 @@ coverage limit and offers pagination.
 
 ## Reports and snapshots
 
-Catalog, storage, providers, jobs, quality and ingestion reports display exactly
+Catalog, storage, providers, jobs, quality, ingestion, completeness and the two
+missing-artwork reports display exactly
 the returned values, coverage, dictionary version and generation instant. CSV
 export uses the documented `format=csv`; JSON export serializes the returned
 document. Ingestion supports an explicit date range and IANA timezone, displays
 the server’s returned `fromDay`/`toDay`/watermark and does not interpolate gaps.
+
+**Releases without artwork** and **Artists without an artist image** list
+owners with no current primary artwork, include an "additional artwork only"
+flag, link to the owner's artwork page, page by cursor and export CSV through
+the same report mechanism. The reserved Various Artists system identity is
+excluded from the artist report. Ingest-time artwork attachment is described in
+ADR-0066; a report row means the serving path would return the placeholder.
 
 Supported snapshot kinds are catalog, storage, quality, jobs and providers.
 Ingestion snapshot capture is not offered. Snapshots are immutable point-in-time
@@ -223,6 +252,18 @@ editor exists.
 
 ## Notifications, legacy and system
 
+- The header bell shows the caller's unread in-app count and links to
+  `/settings/notifications`. A failed inbox read leaves the shell usable and the
+  next visible poll or window focus retries.
+- `/settings/notifications` edits channel subscriptions, minimum severity and the
+  event allowlist, and marks the caller's in-app notifications read. Accounts
+  holding an administrative capability receive an enabled `in_app` subscription
+  at `warning` severity by default; disabling it or raising the threshold is an
+  explicit account choice.
+- Security-relevant authentication events (refresh-token replay, revocation,
+  recovery, identity link/unlink, contact retirement and non-success outcomes)
+  and capability/session changes publish sanitized in-app notifications. A token,
+  contact address or credential value is never included.
 - `/system/notifications` monitors bounded delivery records and queues a test.
   Queued is not delivered. No arbitrary text send, per-delivery retry or channel
   secret editor is published.
@@ -244,6 +285,16 @@ editor exists.
   SHA-256 comparison of the served OpenAPI against the Admin UI's vendored
   contract. Liveness is not readiness. No restart, update, log tail, audit feed
   or backup control exists.
+- `/system/doctor` (requires `admin_jobs`) runs bounded, read-only checks for
+  database connectivity and pool, the migration ledger, clock skew, per-volume
+  storage reachability, job backlog, a live SMTP handshake, provider circuits,
+  compatibility credentials and configuration warnings. Each check reports
+  `ok`, `warn`, `fail` or `not_configured` with a remediation. Doctor never
+  restarts a service, retries a job or changes configuration.
+- `/system/configuration` (requires `admin_jobs`) shows the effective environment
+  configuration grouped into sections. Non-secret values are visible; a secret is
+  shown only as configured or absent. Configuration is validated at startup, so a
+  change requires a restart; there is no configuration write operation.
 
 ### Dynamic Playlists
 

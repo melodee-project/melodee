@@ -247,6 +247,17 @@ pub async fn create(
     .bind(i64::try_from(expires_at_ms).unwrap_or(i64::MAX))
     .fetch_one(&mut *tx)
     .await?;
+    // Default the in-app inbox to warnings so an invited administrator sees
+    // failures and security events without first visiting preferences.
+    sqlx::query(
+        "INSERT INTO notification_subscription \
+         (account_id, channel, minimum_severity, enabled) \
+         VALUES ($1, 'in_app', 'warning', TRUE) \
+         ON CONFLICT (account_id, channel) DO NOTHING",
+    )
+    .bind(account_key)
+    .execute(&mut *tx)
+    .await?;
     for capability in capabilities {
         sqlx::query(
             "INSERT INTO account_invitation_capability (invitation_id, capability) \
