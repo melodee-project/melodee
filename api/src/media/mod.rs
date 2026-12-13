@@ -36,6 +36,14 @@ pub const TARGET_BITRATE_KBPS: u16 = 320;
 pub const TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
 /// Tolerance when comparing source and output duration.
 pub const DURATION_TOLERANCE_MS: u64 = 750;
+/// Wider tolerance for Direct Stream Digital sources.
+///
+/// A DSD-to-PCM decoder translates the 1-bit stream through a low-pass filter and
+/// the MP3 encoder adds its own gapless padding, so a real DSD64 track lands a
+/// little over a second away from the probe-reported source duration (measured:
+/// 1214 ms on a 4-minute DSD64 track). The stored audio is unchanged; this only
+/// stops a correct conversion being rejected as `media.output_invalid`.
+pub const DSD_DURATION_TOLERANCE_MS: u64 = 3_000;
 /// Bound for probe/decode subprocesses.
 const INSPECT_TIMEOUT: Duration = Duration::from_secs(120);
 /// Bound for a normalization subprocess.
@@ -459,12 +467,35 @@ where
             ),
         });
     }
-    if source_facts.duration_ms.abs_diff(facts.duration_ms) > DURATION_TOLERANCE_MS {
+    if source_facts.duration_ms.abs_diff(facts.duration_ms) > duration_tolerance_ms(source_facts) {
         return Err(MediaError::OutputInvalid {
             detail: "output duration differs from the source".to_owned(),
         });
     }
     Ok(facts)
+}
+
+/// Duration tolerance for a source of the given facts.
+///
+/// DSD sources accept a wider window because the DSD-to-PCM filter and the MP3
+/// encoder padding legitimately move the reported duration (ADR-0068). Every
+/// other source keeps the strict window that catches truncated output.
+#[must_use]
+pub fn duration_tolerance_ms(source_facts: &MediaFacts) -> u64 {
+    if is_dsd_codec(&source_facts.codec) {
+        DSD_DURATION_TOLERANCE_MS
+    } else {
+        DURATION_TOLERANCE_MS
+    }
+}
+
+/// Whether an `ffprobe` codec name is Direct Stream Digital.
+#[must_use]
+pub fn is_dsd_codec(codec: &str) -> bool {
+    matches!(
+        codec,
+        "dsd_lsbf" | "dsd_msbf" | "dsd_lsbf_planar" | "dsd_msbf_planar"
+    )
 }
 
 /// Publish a file's bytes through the storage boundary and return its facts.
@@ -871,6 +902,28 @@ mod tests {
         assert!(facts("mp3", 320, 48_000, true).matches_target_profile());
         assert!(!facts("mp3", 128, 48_000, true).matches_target_profile());
         assert!(!facts("flac", 320, 48_000, true).matches_target_profile());
+    }
+
+    #[test]
+    fn dsd_sources_get_the_wider_duration_window() {
+        // A real DSD64 to MP3 conversion moved the reported duration by 1214 ms
+        // on a 4-minute track, which the strict 750 ms window rejected as
+        // media.output_invalid. DSD keeps a wider window; everything else keeps
+        // the strict one so truncated output is still caught.
+        for codec in ["dsd_lsbf", "dsd_msbf", "dsd_lsbf_planar", "dsd_msbf_planar"] {
+            assert!(is_dsd_codec(codec), "{codec} must be recognized as DSD");
+            assert_eq!(
+                duration_tolerance_ms(&facts(codec, 5_645, 352_800, true)),
+                DSD_DURATION_TOLERANCE_MS
+            );
+        }
+        for codec in ["flac", "mp3", "wavpack", "pcm_s16le"] {
+            assert!(!is_dsd_codec(codec));
+            assert_eq!(
+                duration_tolerance_ms(&facts(codec, 900, 44_100, true)),
+                DURATION_TOLERANCE_MS
+            );
+        }
     }
 }
 

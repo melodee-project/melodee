@@ -2343,26 +2343,16 @@ fn quality_format(facts: &MediaFacts) -> QualityFormat {
 
 fn quality_lineage(step: &MediaStep) -> SourceLineage {
     let codec = step.source.codec.as_str();
-    if is_dsd_codec(codec) {
+    if crate::media::is_dsd_codec(codec) {
         return SourceLineage::VerifiedLossless;
     }
     match codec {
-        "flac" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" => SourceLineage::VerifiedLossless,
+        "flac" | "wavpack" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" => {
+            SourceLineage::VerifiedLossless
+        }
         "mp3" | "aac" | "alac" | "vorbis" | "opus" => SourceLineage::VerifiedEncoded,
         _ => SourceLineage::Unknown,
     }
-}
-
-/// Whether an `ffprobe` codec name is Direct Stream Digital.
-///
-/// DSF and DSDIFF containers probe as one of the four DSD bit-order/layout
-/// codecs. DSD is a 1-bit lossless encoding, so it belongs in the lossless tier
-/// even though it is normalized to MP3 for storage.
-fn is_dsd_codec(codec: &str) -> bool {
-    matches!(
-        codec,
-        "dsd_lsbf" | "dsd_msbf" | "dsd_lsbf_planar" | "dsd_msbf_planar"
-    )
 }
 
 fn quality_audio_facts(step: &MediaStep) -> AudioFacts {
@@ -2395,12 +2385,12 @@ const LOSSLESS_TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
 
 /// ADR-0056: lossless > lossy > unknown tier for audio quality comparison.
 fn quality_tier(token: &str) -> u8 {
-    if is_dsd_codec(token) {
+    if crate::media::is_dsd_codec(token) {
         return 2;
     }
     match token {
         "flac" | "wav" | "alac" | "pcm" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "ape"
-        | "wv" | "tta" => 2,
+        | "wv" | "wavpack" | "tta" => 2,
         "mp3" | "aac" | "m4a" | "ogg" | "opus" | "vorbis" | "wma" => 1,
         _ => 0,
     }
@@ -2675,5 +2665,25 @@ mod quality_comparison_tests {
             quality_lineage(&step_with_source_codec("dsd_lsbf_planar")),
             SourceLineage::VerifiedLossless
         );
+    }
+
+    #[test]
+    fn wavpack_source_is_lossless_and_ties_other_lossless_sources() {
+        // WavPack (.wv) probes as the `wavpack` codec. It is a lossless source
+        // normalized to MP3 like FLAC, so it compares in the lossless tier and
+        // must never be scored as unknown.
+        let incoming = quality_of(&incoming("wavpack", Some(900), Some(44_100)));
+        assert_eq!(incoming, (2, 320, 48_000));
+        assert_eq!(
+            incoming,
+            incumbent_quality(&incumbent("mp3", Some("verified_lossless"), 320, 48_000)),
+            "two lossless rips tie and the incumbent is kept"
+        );
+        assert_eq!(
+            quality_lineage(&step_with_source_codec("wavpack")),
+            SourceLineage::VerifiedLossless
+        );
+        assert_eq!(super::quality_tier("wv"), 2);
+        assert_eq!(super::quality_tier("wavpack"), 2);
     }
 }

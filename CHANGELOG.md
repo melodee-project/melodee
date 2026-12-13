@@ -11,12 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- WavPack (`.wv`) is now accepted source audio and converted to the stored MP3
+  profile like FLAC, WAV and DSF (ADR-0076). A release delivered only as WavPack
+  is discovered by automatic ingestion instead of being skipped, and it counts as
+  a lossless source for preferred-audio comparison.
+
 ### Fixed
 
 - The Admin UI header now renders a custom account avatar inside the 36px
   account-menu control instead of at the image's full intrinsic resolution. A
   full-resolution photo previously expanded to hundreds of pixels and covered
   part of the page.
+- DSF (DSD) releases no longer fail ingestion with `media.output_invalid`. The
+  conversion was already correct, but the duration check rejected it because the
+  DSD decoder filter and MP3 encoder padding move the reported duration by about a
+  second. DSD sources now use a wider duration window (ADR-0076).
 
 ## [1.8.0] - 2026-12-13
 
