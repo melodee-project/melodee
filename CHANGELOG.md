@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The Admin UI header now renders a custom account avatar inside the 36px
+  account-menu control instead of at the image's full intrinsic resolution. A
+  full-resolution photo previously expanded to hundreds of pixels and covered
+  part of the page.
+
 ## [1.8.0] - 2026-12-13
 
 ### Added

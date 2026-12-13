@@ -88,6 +88,22 @@ test.describe("shell, search and themes", () => {
     ).toBeVisible();
   });
 
+  test("header avatar is bounded to the control size", async ({ page }) => {
+    await go(page, "/");
+    // The fixture serves a 1024×1024 photo, so an unconstrained rule would
+    // render it at intrinsic size and overflow the header.
+    const avatar = page.getByTestId("header-avatar-image");
+    await expect(avatar).toBeVisible();
+    const box = await avatar.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.width).toBeLessThanOrEqual(40);
+    expect(box!.height).toBeLessThanOrEqual(40);
+    expect(Math.abs(box!.width - box!.height)).toBeLessThanOrEqual(1);
+    const header = await page.locator("header.shell-header").boundingBox();
+    expect(header).not.toBeNull();
+    expect(header!.height).toBeLessThanOrEqual(80);
+  });
+
   test("dark theme route sweep has no page errors", async ({ page }) => {
     await page.addInitScript(() =>
       localStorage.setItem("melodee-admin-ui.appearance", "dark"),
