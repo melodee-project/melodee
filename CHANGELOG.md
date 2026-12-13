@@ -26,6 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Audiobooks and radio plays are excluded from the catalog (ADR-0079). The M4B
+  container is no longer accepted, and releases identified as spoken word by
+  title or genre tag are skipped instead of being catalogued; the source files are
+  left in place, and long-form music such as DJ mixes and ambient albums is
+  unaffected.
 - Undecodable, unsupported or terminally unreadable source tracks (and zero-byte
   files) are now deleted during ingestion instead of appearing as unfixable
   review cases; each removal is audited (ADR-0078). Damaged embedded cover art no

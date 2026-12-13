@@ -720,6 +720,38 @@ pub async fn ingest_release_fenced(
                 continue;
             }
         };
+        // ADR-0079: spoken-word releases (audiobooks and radio plays) are outside
+        // the music catalog. They are skipped without a review case, and the
+        // operator's files are left alone: exclusion is a catalog policy, not a
+        // judgement that the bytes are junk.
+        if is_spoken_word_media(facts.genre.as_deref(), &input.title, &track.title) {
+            inspect_timer.finish(StageOutcome::Rejected);
+            any_rejected = true;
+            crate::store::operations::record_audit(
+                pool,
+                "system",
+                "ingest.spoken_word_skipped",
+                &track_public_id,
+                &format!(
+                    "release={} track={} genre={} source={}",
+                    input.title,
+                    track.title,
+                    facts.genre.as_deref().unwrap_or("-"),
+                    track.source.display()
+                ),
+            )
+            .await?;
+            reports.push(TrackReport {
+                position: track.position,
+                title: track.title.clone(),
+                action: TrackAction::Rejected,
+                track: None,
+                asset_id: None,
+                digest: None,
+                reason: Some(ReasonCode::ContentExcluded),
+            });
+            continue;
+        }
         any_inspected = true;
         mark(pool, input, Milestone::Inspected, now, fence).await?;
         inspect_timer.finish(StageOutcome::Succeeded);
@@ -2399,6 +2431,67 @@ fn metadata_score_inputs(metadata: &CandidateMetadata) -> Vec<FieldScoreInput> {
     inputs
 }
 
+/// Markers that identify spoken-word content (audiobooks, radio plays) rather
+/// than music (ADR-0079). Matched case-insensitively against the release title,
+/// the track title and the observed genre tag.
+///
+/// These are deliberately explicit words a publisher or ripper puts in the name.
+/// Duration is never used: an ambient or DJ-mix track can legitimately run an
+/// hour, while a spoken chapter is usually much shorter.
+const SPOKEN_WORD_MARKERS: &[&str] = &[
+    "unabridged",
+    "abridged",
+    "audiobook",
+    "audio book",
+    "(abook)",
+    "h\u{f6}rspiel",
+    "horspiel",
+    "h\u{f6}rbuch",
+    "horbuch",
+    "radio play",
+    "radio drama",
+    "radio theatre",
+    "spoken word",
+    "hoerspiel",
+    "dramatization",
+    "dramatisation",
+];
+
+/// Genre tag values that mean spoken word rather than music.
+const SPOKEN_WORD_GENRES: &[&str] = &[
+    "speech",
+    "audiobook",
+    "audio book",
+    "spoken word",
+    "radio drama",
+    "radio play",
+    "h\u{f6}rspiel",
+    "h\u{f6}rbuch",
+    "hoerspiel",
+    "podcast",
+];
+
+/// Whether text names spoken-word content.
+fn text_is_spoken_word(text: &str) -> bool {
+    let lowered = text.to_lowercase();
+    SPOKEN_WORD_MARKERS
+        .iter()
+        .any(|marker| lowered.contains(marker))
+}
+
+/// Whether an observed genre tag is a spoken-word genre.
+fn genre_is_spoken_word(genre: &str) -> bool {
+    let lowered = genre.trim().to_lowercase();
+    SPOKEN_WORD_GENRES.contains(&lowered.as_str())
+}
+
+/// Whether this track belongs to an excluded spoken-word release (ADR-0079).
+fn is_spoken_word_media(genre: Option<&str>, release_title: &str, track_title: &str) -> bool {
+    genre.is_some_and(genre_is_spoken_word)
+        || text_is_spoken_word(release_title)
+        || text_is_spoken_word(track_title)
+}
+
 /// Reason codes that mean the *source file* is junk rather than a catalog or
 /// metadata decision (ADR-0078).
 ///
@@ -2777,6 +2870,67 @@ mod quality_comparison_tests {
             normalized: true,
             elapsed_ms: 1,
         }
+    }
+
+    #[test]
+    fn spoken_word_content_is_excluded_but_music_is_not() {
+        // ADR-0079: audiobooks and radio plays never enter the music catalog.
+        // Markers are explicit words, matched case-insensitively, including the
+        // German and punctuation forms the production library actually uses.
+        for title in [
+            "Atomic Habits (Unabridged)",
+            "Fry's English Delight (Abook)",
+            "Hörspiel: Die drei Fragezeichen",
+            "Hoerspiel Klassiker",
+            "Der Hörbuch Adventskalender",
+            "BBC Radio Play: The Hobbit",
+            "Radio Drama Collection",
+            "Spoken Word Anthology",
+            "A Dramatization of the Novel",
+        ] {
+            assert!(
+                super::text_is_spoken_word(title),
+                "{title} must be recognized as spoken word"
+            );
+        }
+        // Music titles must never be caught by the markers.
+        for title in [
+            "Master Of Puppets",
+            "69 Love Songs",
+            "Long Ambients Two",
+            "The Iliad",
+            "Technobase.Fm Vol. 25",
+            "Buffalo Springfield",
+        ] {
+            assert!(
+                !super::text_is_spoken_word(title),
+                "{title} is music and must not be excluded"
+            );
+        }
+        for genre in ["Speech", "Audiobook", "Hörspiel", "Spoken Word", "Podcast"] {
+            assert!(
+                super::genre_is_spoken_word(genre),
+                "{genre} genre is spoken word"
+            );
+        }
+        for genre in ["Rock", "Techno", "Ambient", "Classical", "Electronic"] {
+            assert!(!super::genre_is_spoken_word(genre), "{genre} is music");
+        }
+        assert!(super::is_spoken_word_media(
+            Some("Speech"),
+            "Some Release",
+            "Chapter 1"
+        ));
+        assert!(super::is_spoken_word_media(
+            None,
+            "Atomic Habits (Unabridged)",
+            "One"
+        ));
+        assert!(!super::is_spoken_word_media(
+            None,
+            "Master Of Puppets",
+            "Battery"
+        ));
     }
 
     #[test]

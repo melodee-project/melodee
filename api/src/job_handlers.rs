@@ -5100,6 +5100,7 @@ mod tests {
         fixture.write("inbound/release/Disc 1/02.flac", b"two");
         fixture.write("inbound/release/03.dff", b"three");
         fixture.write("inbound/release/04.aiff", b"four");
+        // ADR-0079: M4B is audiobook content and is not counted as release audio.
         fixture.write("inbound/release/05.m4b", b"five");
         fixture.write("inbound/release/06.wma", b"six");
         fixture.write("inbound/release/notes.txt", b"not audio");
@@ -5113,8 +5114,8 @@ mod tests {
         .expect("symlink");
         assert_eq!(
             auto_ingest_audio_count(&fixture.root.join("inbound/release")),
-            Some(6),
-            "hidden and symlinked audio never counts, nested and new audio does"
+            Some(5),
+            "hidden, symlinked and audiobook (.m4b) files never count as release audio"
         );
         assert_eq!(
             auto_ingest_audio_count(&fixture.root.join("inbound/release/Disc 1")),

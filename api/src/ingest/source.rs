@@ -68,8 +68,8 @@ pub const MAX_LINE_CHARS: usize = 4_096;
 /// (including VOB) never belong here: video is a separate policy and the two
 /// extension sets must stay disjoint.
 const AUDIO_EXTENSIONS: &[&str] = &[
-    "aac", "aif", "aifc", "aiff", "alac", "ape", "dff", "dsf", "flac", "m4a", "m4b", "mka", "mp3",
-    "oga", "ogg", "opus", "wav", "wma", "wv",
+    "aac", "aif", "aifc", "aiff", "alac", "ape", "dff", "dsf", "flac", "m4a", "mka", "mp3", "oga",
+    "ogg", "opus", "wav", "wma", "wv",
 ];
 
 /// Extensions accepted as release audio, shared with the auto-ingest watcher.

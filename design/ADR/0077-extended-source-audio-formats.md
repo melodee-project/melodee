@@ -24,7 +24,8 @@ status_reference: "Same owner instructions as decision_reference; the owner appr
 supersedes: []
 superseded_by: []
 amends: []
-amended_by: []
+amended_by:
+  - ADR-0079
 refines:
   - ADR-0068
   - ADR-0076
@@ -102,10 +103,12 @@ coding agent (ADR-0076) and must be verified rather than re-implemented.
 The following is authorized:
 
 1. The shared accepted-source extension list becomes `aac`, `aif`, `aifc`,
-   `aiff`, `alac`, `ape`, `dff`, `dsf`, `flac`, `m4a`, `m4b`, `mka`, `mp3`,
+   `aiff`, `alac`, `ape`, `dff`, `dsf`, `flac`, `m4a`, `mka`, `mp3`,
    `oga`, `ogg`, `opus`, `wav`, `wma` and `wv`. `.aif`/`.aifc` are the standard
    AIFF/AIFF-C aliases. The existing `wv` entry and all existing entries are
-   retained.
+   retained. **Amended by [ADR-0079](0079-spoken-word-exclusion.md):** `m4b` was
+   in this list and has been removed, because M4B is the audiobook container and
+   spoken-word content is excluded from the music catalog.
 2. Every accepted non-MP3 source uses the existing inspection and normalization
    path: `ffprobe` facts, a bounded full decode, `libmp3lame` at 320 kbps CBR /
    48 kHz, output re-inspection and duration verification. No per-format

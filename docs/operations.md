@@ -207,6 +207,15 @@ ingest attempt; convert or re-rip them if the release must be catalogued.
 Video containers, including VOB, are not source audio and are never converted;
 they follow the video policy below.
 
+Audiobooks and radio plays are not music and never enter the catalog
+(ADR-0079). The `m4b` container is not an accepted source, and a release is
+skipped when its release title, track title or genre tag marks spoken word
+(`Unabridged`, `Abook`, `Hörspiel`, `Hörbuch`, `Radio Play`, `Radio Drama`,
+`Spoken Word`, genre `Speech`/`Audiobook`/`Podcast`). A skip is audited as
+`ingest.spoken_word_skipped`, opens no review, and **leaves the files in place** —
+they are valid media, just not catalog content. Duration is never used to decide
+this, so long-form music (DJ mixes, ambient albums) is unaffected.
+
 A source track that cannot be used at all is removed rather than queued for
 review (ADR-0078): audio that does not decode, a format outside the accepted
 list, a converter that failed terminally, and a zero-byte file are deleted from

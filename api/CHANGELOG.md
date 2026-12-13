@@ -25,6 +25,14 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Changed
 
+- ADR-0079 spoken-word exclusion: audiobooks and radio plays no longer enter the
+  music catalog. `m4b` is removed from the accepted source extensions, and a
+  release whose release title, track title or genre tag identifies spoken word
+  (for example `Unabridged`, `(Abook)`, `Hörspiel`, `Hörbuch`, `Radio Play`,
+  `Spoken Word`, genre `Speech`) is skipped with an `ingest.spoken_word_skipped`
+  audit row and reported as `content_excluded`. The operator's files are not
+  deleted and no review case is opened. Duration is never used, so long-form
+  music such as ambient albums and DJ mixes is unaffected.
 - ADR-0078 junk source deletion: a source track whose audio does not decode
   (`audio_invalid`), whose format is outside the accepted set
   (`media.unsupported`), whose conversion failed terminally

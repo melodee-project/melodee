@@ -1593,6 +1593,92 @@ async fn corrupt_and_empty_sources_are_deleted_as_junk_without_partial_release()
 }
 
 #[tokio::test]
+async fn spoken_word_releases_are_skipped_without_catalog_rows_or_reviews() {
+    // ADR-0079: audiobooks and radio plays never enter the music catalog. The
+    // audio is decodable, so this exercises the content-class exclusion rather
+    // than the decode failure path.
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "spoken-word").await;
+    let workspace = WorkDir::create("spoken-word").expect("workspace");
+    let chapter = space.volume.root().join("chapter-01.mp3");
+    // A real decodable MP3: exclusion must happen on content class, after probe.
+    let chapter_target = chapter.to_string_lossy().to_string();
+    let encoded = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2:sample_rate=44100",
+            "-ac",
+            "2",
+            &chapter_target,
+        ])
+        .status()
+        .expect("ffmpeg must be installed for the ingest suite");
+    assert!(
+        encoded.success(),
+        "ffmpeg failed generating the spoken-word fixture"
+    );
+    let input = release(
+        OperationId::generate(),
+        "Atomic Habits (Unabridged)",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "James Clear".to_owned(),
+            kind: ArtistKind::Person,
+        },
+        2018,
+        vec![track(&chapter, "Chapter One", 1, &["James Clear"], false)],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("pipeline survives an excluded release");
+    assert!(report.release.is_none(), "no Release for excluded content");
+    assert!(
+        report
+            .tracks
+            .iter()
+            .all(|track| track.action != TrackAction::Published),
+        "spoken word is never published"
+    );
+    let assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&db.pool)
+        .await
+        .expect("assets");
+    assert_eq!(assets, 0, "no asset is published for spoken word");
+    let reviews: i64 = sqlx::query_scalar("SELECT count(*) FROM ingestion_review")
+        .fetch_one(&db.pool)
+        .await
+        .expect("reviews");
+    assert_eq!(reviews, 0, "exclusion is not a review case");
+    let audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.spoken_word_skipped'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audits");
+    assert_eq!(audits, 1, "the skip is audited");
+    assert!(
+        chapter.exists(),
+        "excluded content is skipped, never deleted: the operator keeps the file"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
 async fn unicode_quoted_source_paths_publish_without_corruption() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "unicode").await;
