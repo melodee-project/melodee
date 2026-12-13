@@ -207,6 +207,15 @@ ingest attempt; convert or re-rip them if the release must be catalogued.
 Video containers, including VOB, are not source audio and are never converted;
 they follow the video policy below.
 
+A source track that cannot be used at all is removed rather than queued for
+review (ADR-0078): audio that does not decode, a format outside the accepted
+list, a converter that failed terminally, and a zero-byte file are deleted from
+the drop, and each removal writes an `ingest.junk_source_removed` audit row with
+the reason and path. Decode verification inspects the audio stream only, so
+damaged embedded cover art does not condemn a playable track. Everything else —
+missing metadata, identity conflicts, title rules — still opens a review case for
+an operator decision.
+
 Video handling is enabled by default. A watched folder that contains video files
 but no music anywhere beneath it is ignored entirely: it is not queued and its
 files are not deleted. A folder that is a release candidate (it contains music)

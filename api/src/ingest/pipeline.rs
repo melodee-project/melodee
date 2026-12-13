@@ -550,6 +550,22 @@ pub async fn ingest_release_fenced(
             _ => {
                 inspect_timer.finish(StageOutcome::Rejected);
                 any_rejected = true;
+                // ADR-0078: a zero-byte (or otherwise unreadable) regular file is
+                // junk, so it is removed instead of lingering in the drop. A
+                // missing path has nothing to remove and is reported unchanged.
+                // Delete the discovered path, not the `/proc/<pid>/fd` handle the
+                // verified source exposes; `discard_junk_source` refuses symlinks,
+                // so the handle can never be followed into an unrelated file.
+                if discard_junk_source(&track.source) {
+                    crate::store::operations::record_audit(
+                        pool,
+                        "system",
+                        "ingest.junk_source_removed",
+                        &track_public_id,
+                        &format!("reason=source.empty source={}", track.source.display()),
+                    )
+                    .await?;
+                }
                 reports.push(TrackReport {
                     position: track.position,
                     title: track.title.clone(),
@@ -655,12 +671,39 @@ pub async fn ingest_release_fenced(
             Err(error) => {
                 inspect_timer.finish(StageOutcome::Rejected);
                 any_rejected = true;
+                let reason = error.reason_code();
+                // ADR-0078: junk source bytes are removed from the drop instead of
+                // opening a review case an operator can never resolve.
+                if is_junk_source_reason(reason) {
+                    let removed = discard_junk_source(&track.source);
+                    crate::store::operations::record_audit(
+                        pool,
+                        "system",
+                        "ingest.junk_source_removed",
+                        &track_public_id,
+                        &format!(
+                            "reason={reason} source={} removed={removed}",
+                            track.source.display()
+                        ),
+                    )
+                    .await?;
+                    reports.push(TrackReport {
+                        position: track.position,
+                        title: track.title.clone(),
+                        action: TrackAction::Rejected,
+                        track: None,
+                        asset_id: None,
+                        digest: None,
+                        reason: Some(ReasonCode::AudioInvalid),
+                    });
+                    continue;
+                }
                 let review = record_review(
                     pool,
                     input,
                     &track_public_id,
                     Some(&track.source),
-                    error.reason_code(),
+                    reason,
                     &[FieldName::Audio.as_str()],
                 )
                 .await?;
@@ -737,6 +780,32 @@ pub async fn ingest_release_fenced(
                 .map_or("ingest.required_field_missing", |blocker| {
                     blocker.reason.as_str()
                 });
+            // ADR-0078: an `audio_invalid` admission blocker means the bytes
+            // cannot be decoded; delete the source rather than queue it forever.
+            if is_junk_source_reason(reason) {
+                let removed = discard_junk_source(&track.source);
+                crate::store::operations::record_audit(
+                    pool,
+                    "system",
+                    "ingest.junk_source_removed",
+                    &track_public_id,
+                    &format!(
+                        "reason={reason} source={} removed={removed}",
+                        track.source.display()
+                    ),
+                )
+                .await?;
+                reports.push(TrackReport {
+                    position: track.position,
+                    title: track.title.clone(),
+                    action: TrackAction::Rejected,
+                    track: None,
+                    asset_id: None,
+                    digest: Some(source_digest),
+                    reason: Some(ReasonCode::AudioInvalid),
+                });
+                continue;
+            }
             let review = record_review(
                 pool,
                 input,
@@ -2330,6 +2399,31 @@ fn metadata_score_inputs(metadata: &CandidateMetadata) -> Vec<FieldScoreInput> {
     inputs
 }
 
+/// Reason codes that mean the *source file* is junk rather than a catalog or
+/// metadata decision (ADR-0078).
+///
+/// These are the three outcomes where no amount of operator review can make the
+/// file usable: the audio does not decode, the format is outside the accepted
+/// source set, or the converter failed terminally. They are deleted from the drop
+/// instead of opening a review case.
+const JUNK_SOURCE_REASONS: [&str; 3] = ["audio_invalid", "media.unsupported", "media.tool_failed"];
+
+/// Whether a reason code identifies junk source bytes.
+fn is_junk_source_reason(reason: &str) -> bool {
+    JUNK_SOURCE_REASONS.contains(&reason)
+}
+
+/// Delete a junk source file, refusing anything that is not a regular file.
+///
+/// A symlink is never followed and never removed: deleting through it could
+/// destroy unrelated bytes as the service user.
+fn discard_junk_source(path: &std::path::Path) -> bool {
+    match std::fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_file() => std::fs::remove_file(path).is_ok(),
+        _ => false,
+    }
+}
+
 fn quality_format(facts: &MediaFacts) -> QualityFormat {
     match facts.codec.as_str() {
         "flac" => QualityFormat::Flac,
@@ -2683,6 +2777,70 @@ mod quality_comparison_tests {
             normalized: true,
             elapsed_ms: 1,
         }
+    }
+
+    #[test]
+    fn junk_source_reasons_are_exactly_the_unusable_media_codes() {
+        // ADR-0078: only these three codes identify junk bytes. Metadata and
+        // identity outcomes must never delete a file.
+        for reason in ["audio_invalid", "media.unsupported", "media.tool_failed"] {
+            assert!(super::is_junk_source_reason(reason), "{reason} is junk");
+        }
+        for reason in [
+            "source.incomplete",
+            "ingest.identity_conflict",
+            "ingest.identity_ambiguous",
+            "ingest.membership_variant_conflict",
+            "ingest.track_title_invalid",
+            "ingest.release_title_invalid",
+            "ingest.required_field_missing",
+            "job.source.missing",
+            "media.output_invalid",
+        ] {
+            assert!(
+                !super::is_junk_source_reason(reason),
+                "{reason} must never delete the source"
+            );
+        }
+    }
+
+    #[test]
+    fn discard_junk_source_removes_only_regular_files() {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-junk-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        std::fs::create_dir_all(&root).expect("root");
+
+        let junk = root.join("corrupt.mp3");
+        std::fs::write(&junk, b"not audio").expect("junk file");
+        assert!(super::discard_junk_source(&junk), "regular junk is removed");
+        assert!(!junk.exists());
+
+        // A directory is never removed as a junk source.
+        let directory = root.join("a-directory");
+        std::fs::create_dir(&directory).expect("directory");
+        assert!(!super::discard_junk_source(&directory));
+        assert!(directory.exists(), "directories are never deleted");
+
+        // A symlink is never followed, so its target survives.
+        let target = root.join("real.mp3");
+        std::fs::write(&target, b"real bytes").expect("target");
+        #[cfg(unix)]
+        {
+            let link = root.join("link.mp3");
+            std::os::unix::fs::symlink(&target, &link).expect("symlink");
+            assert!(!super::discard_junk_source(&link));
+            assert!(link.exists(), "the symlink itself is not removed");
+            assert!(target.exists(), "the symlink target survives");
+        }
+
+        // A path that does not exist reports no removal instead of panicking.
+        assert!(!super::discard_junk_source(&root.join("absent.mp3")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

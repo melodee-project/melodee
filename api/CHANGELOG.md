@@ -23,8 +23,24 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   No `media_format`, OpenAPI or migration change. WavPack is unchanged and was
   verified against ADR-0076 rather than re-implemented.
 
+### Changed
+
+- ADR-0078 junk source deletion: a source track whose audio does not decode
+  (`audio_invalid`), whose format is outside the accepted set
+  (`media.unsupported`), whose conversion failed terminally
+  (`media.tool_failed`) or that is zero bytes is now deleted from the drop
+  instead of opening a review case that no operator action can resolve. Each
+  removal writes an `ingest.junk_source_removed` audit row carrying the reason and
+  path, and the track is reported as `Rejected`. Every other outcome (missing
+  metadata, identity conflicts, title rules, a changed or missing source) still
+  behaves exactly as before.
+
 ### Fixed
 
+- ADR-0078 decode verification now maps the audio stream only. A damaged embedded
+  cover picture previously failed the decode check and marked a perfectly
+  decodable track as `audio_invalid`; ten such files were found on the production
+  installation (audio decoded cleanly with the picture stream excluded).
 - ADR-0068 DSF/DSD ingestion failed on real DSD64 files with
   `media.output_invalid`: the conversion was correct but the reported duration
   moved further than the 750 ms window (measured 1214 ms on a 4-minute track) due

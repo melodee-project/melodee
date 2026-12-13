@@ -439,10 +439,13 @@ where
     F: Fn() -> bool,
 {
     let mut command = Command::new("ffmpeg");
+    // Audio streams only. An attached cover picture is not audio, and a damaged
+    // `mjpeg` attachment must never mark a perfectly decodable track as
+    // `audio_invalid` (ADR-0078 V02).
     command
         .args(["-nostdin", "-v", "error", "-xerror", "-i"])
         .arg(path)
-        .args(["-f", "null", "-"]);
+        .args(["-map", "0:a:0", "-f", "null", "-"]);
     let output = run_tool_with_cancel(command, "ffmpeg", "decode", timeout, cancelled)?;
     Ok(output.status.success())
 }

@@ -1504,7 +1504,7 @@ async fn completeness_report_lists_releases_short_of_observed_source() {
 }
 
 #[tokio::test]
-async fn corrupt_empty_and_missing_sources_are_reviewed_without_partial_release() {
+async fn corrupt_and_empty_sources_are_deleted_as_junk_without_partial_release() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "resilience").await;
     let workspace = WorkDir::create("resilience").expect("workspace");
@@ -1561,6 +1561,33 @@ async fn corrupt_empty_and_missing_sources_are_reviewed_without_partial_release(
         .await
         .expect("assets");
     assert_eq!(assets, 0);
+
+    // ADR-0078: undecodable and empty sources are junk. They are removed from the
+    // drop and never become review cases nobody can resolve.
+    assert!(!empty.exists(), "an empty source is junk and is removed");
+    assert!(
+        !corrupt.exists(),
+        "an undecodable source is junk and is removed"
+    );
+    assert!(
+        !missing.exists(),
+        "a missing source cannot be deleted and must not be recreated"
+    );
+    let junk_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.junk_source_removed'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audits");
+    assert_eq!(junk_audits, 2, "one audit row per removed junk source");
+    let junk_reviews: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ingestion_review WHERE reason_code IN \
+         ('audio_invalid', 'media.unsupported', 'media.tool_failed')",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("reviews");
+    assert_eq!(junk_reviews, 0, "junk never opens a review case");
 
     db.cleanup().await;
 }

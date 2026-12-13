@@ -24,6 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   excluded as non-music content, and VOB/video containers are not accepted as
   audio. WavPack behavior is unchanged and was verified against ADR-0076.
 
+### Changed
+
+- Undecodable, unsupported or terminally unreadable source tracks (and zero-byte
+  files) are now deleted during ingestion instead of appearing as unfixable
+  review cases; each removal is audited (ADR-0078). Damaged embedded cover art no
+  longer marks a decodable track as invalid.
+
 ### Fixed
 
 - The Admin UI header now renders a custom account avatar inside the 36px
