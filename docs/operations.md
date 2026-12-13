@@ -192,10 +192,12 @@ validation, exact-duplicate merging and job diagnostics apply, and manual
 ingestion stays available.
 
 Accepted source audio is recognized by extension: `mp3`, `flac`, `m4a`, `ogg`,
-`opus`, `wav` and `dsf` (DSD Stream File). An existing MP3 is preserved;
-every other source, including FLAC, WAV and DSF, is converted to MP3 320 kbps
-CBR at 48 kHz before publication, so DSD material is playable without keeping a
-second copy in its original encoding.
+`opus`, `wav`, `dsf` (DSD Stream File) and `wv` (WavPack). An existing MP3 is
+preserved; every other source, including FLAC, WAV, DSF and WavPack, is converted
+to MP3 320 kbps CBR at 48 kHz before publication, so DSD and WavPack material is
+playable without keeping a second copy in its original encoding. Formats outside
+this list are skipped without an ingest attempt; convert them (for example
+`.ape` or `.tta` to FLAC) or re-rip them if the release must be catalogued.
 
 Video handling is enabled by default. A watched folder that contains video files
 but no music anywhere beneath it is ignored entirely: it is not queued and its

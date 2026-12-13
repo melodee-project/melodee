@@ -8,6 +8,22 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+### Added
+
+- ADR-0076 WavPack source support: `wv` is accepted release audio beside `mp3`,
+  `flac`, `m4a`, `ogg`, `opus`, `wav` and `dsf`. A `.wv` file is verified and
+  normalized to the stored MP3 320 kbps / 48 kHz profile like FLAC and WAV, and
+  the `wavpack` probe codec classifies as verified lossless so a WavPack arrival
+  upgrades a lossy incumbent and ties another lossless rip.
+
+### Fixed
+
+- ADR-0068 DSF/DSD ingestion failed on real DSD64 files with
+  `media.output_invalid`: the conversion was correct but the reported duration
+  moved further than the 750 ms window (measured 1214 ms on a 4-minute track) due
+  to the DSD-to-PCM filter and MP3 encoder padding. DSD sources now use a 3000 ms
+  window (ADR-0076); every other source keeps the strict 750 ms guard.
+
 ## 1.8.0 — Artist merge, Track metadata editor, drop janitor, DSF ingest and the administrative surface (2026-12-13)
 
 ### Added
