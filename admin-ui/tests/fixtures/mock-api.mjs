@@ -1441,6 +1441,33 @@ const server = createServer(async (request, response) => {
       return;
     }
     if (
+      method === "GET" &&
+      /^\/api\/v1\/admin\/accounts\/[^/]+\/avatar$/.test(pathname)
+    ) {
+      // Deliberately sized like a full-resolution phone photo (1024×1024) so a
+      // layout regression that stops constraining the header image is visible to
+      // the browser suite instead of only on a real installation.
+      const id = pathname.split("/")[5];
+      const account = state.accounts.find((item) => item.id === id);
+      if (!account) {
+        notFound();
+        return;
+      }
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">' +
+        '<rect width="1024" height="1024" fill="#1d4ed8"/>' +
+        '<circle cx="512" cy="420" r="200" fill="#dbeafe"/>' +
+        '<rect x="212" y="700" width="600" height="260" rx="130" fill="#dbeafe"/>' +
+        "</svg>";
+      response.writeHead(200, {
+        "Content-Type": "image/svg+xml",
+        "Content-Length": Buffer.byteLength(svg),
+        "Cache-Control": "no-store",
+      });
+      response.end(svg);
+      return;
+    }
+    if (
       method === "PUT" &&
       /^\/api\/v1\/admin\/accounts\/[^/]+\/status$/.test(pathname)
     ) {
