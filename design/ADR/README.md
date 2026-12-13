@@ -289,6 +289,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0078](0078-junk-source-deletion-on-ingest.md) | Junk source tracks are deleted during ingestion instead of opening reviews | Accepted | component; api; owner-directed 2026-12-13; undecodable, unsupported and conversion-failed sources (and zero-byte files) are deleted with an audit row rather than queued for review |
 | [ADR-0079](0079-spoken-word-exclusion.md) | Spoken-word content (audiobooks and radio plays) is excluded from the music catalog | Accepted | component; api; owner-directed 2026-12-13; `.m4b` is no longer accepted and releases identified as spoken word by title marker or genre tag are skipped with an audit row, never deleted; amends ADR-0077 |
 | [ADR-0080](0080-one-placement-per-track-per-release.md) | A Track is placed in a Release at most once | Accepted | component; api; owner-directed 2026-12-13; a canonical Track may have at most one membership per Release, so the duplicate workflow runs on every duplicate instead of only on an occupied slot; refines ADR-0056 |
+| [ADR-0081](0081-drop-janitor-resolves-the-watcher-drop-directory.md) | Drop janitor resolves the drop directory from the volume's watcher | Accepted | component; api; owner-directed 2026-12-13; the janitor follows the watcher's drop, defaults an omitted payload value, and reconciles a missing pinned drop once with an `ingest.janitor.repoint` audit while preserving a configured drop that exists |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

@@ -305,6 +305,14 @@ classifies every directory in the inbound drop:
 - **report only** — non-media that was never ingested (PDFs, documents, `.resume`), and
   policies the janitor does not recognize.
 
+**Which directory is scanned.** The janitor follows the volume's auto-ingest
+watcher: it scans the `dropDirectory` the watcher payload names, or `incoming`
+when the watcher omits it (ADR-0081). It never assumes a hardcoded default. A
+janitor schedule that pins a directory which no longer exists is repointed once
+to the watcher's directory and audited as `ingest.janitor.repoint`; a configured
+directory that exists is never overwritten. Omitting `--drop-directory` on the
+CLI leaves the choice to the server, so it always matches the watcher.
+
 Reclamation reuses the same rename-into-`.consumed`-then-purge mechanism as the
 watcher; there is no second deletion path. Before reclaiming a residue directory
 the janitor runs the ADR-0066 artist-artwork harvest over its imagery, never

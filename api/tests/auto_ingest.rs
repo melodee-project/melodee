@@ -510,3 +510,58 @@ async fn drop_janitors_are_seeded_once_per_active_volume_and_never_recreated() {
 
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn drop_janitors_are_seeded_with_the_watcher_drop_directory() {
+    let db = TestDb::create().await;
+    let first = register(&db, "first", "/srv/first").await;
+    let second = register(&db, "second", "/srv/second").await;
+    auto_ingest::ensure_volume_watchers(&db.pool, now())
+        .await
+        .expect("seed watchers");
+    // The production shape: an operator configured the volume's watcher to scan
+    // `complete`, not the default `incoming`.
+    sqlx::query(
+        "UPDATE job_schedule \
+         SET payload_json = jsonb_set(payload_json::jsonb, '{dropDirectory}', '\"complete\"'::jsonb)::text \
+         WHERE kind = 'auto_ingest' AND payload_json::jsonb ->> 'volume' = $1",
+    )
+    .bind(first.to_hyphenated())
+    .execute(&db.pool)
+    .await
+    .expect("configure watcher drop");
+
+    assert_eq!(
+        auto_ingest::ensure_volume_janitors(&db.pool, now())
+            .await
+            .expect("seed janitors"),
+        2
+    );
+    let janitor_drop: String = sqlx::query_scalar(
+        "SELECT payload_json::jsonb ->> 'dropDirectory' FROM job_schedule \
+         WHERE kind = 'drop_janitor' AND payload_json::jsonb ->> 'volume' = $1",
+    )
+    .bind(first.to_hyphenated())
+    .fetch_one(&db.pool)
+    .await
+    .expect("janitor payload");
+    assert_eq!(
+        janitor_drop, "complete",
+        "the janitor must be seeded with the watcher's drop, not a hardcoded default"
+    );
+    let default_drop: String = sqlx::query_scalar(
+        "SELECT payload_json::jsonb ->> 'dropDirectory' FROM job_schedule \
+         WHERE kind = 'drop_janitor' AND payload_json::jsonb ->> 'volume' = $1",
+    )
+    .bind(second.to_hyphenated())
+    .fetch_one(&db.pool)
+    .await
+    .expect("janitor payload");
+    assert_eq!(
+        default_drop,
+        auto_ingest::DEFAULT_DROP_DIRECTORY,
+        "a watcher on the default drop keeps the documented default"
+    );
+
+    db.cleanup().await;
+}

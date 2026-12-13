@@ -42,6 +42,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The drop janitor now scans the same drop directory as the volume's
+  automatic-ingest watcher instead of assuming `incoming` (ADR-0081, correcting
+  the ADR-0067 implementation). On an installation whose watcher uses `complete`,
+  every janitor cycle previously audited
+  `dropDirectory=incoming skipped=drop-missing` and classified nothing. An
+  existing janitor schedule pinned to a missing directory is repointed once to
+  the watcher's directory with an `ingest.janitor.repoint` audit row; a configured
+  directory that exists is never overwritten. `melodee admin drop-janitor` omits
+  `--drop-directory` by default so the API resolves the watcher drop.
 - The Admin UI header now renders a custom account avatar inside the 36px
   account-menu control instead of at the image's full intrinsic resolution. A
   full-resolution photo previously expanded to hundreds of pixels and covered

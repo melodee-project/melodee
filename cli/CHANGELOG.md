@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — drop janitor follows the watcher drop
+
+- `melodee admin drop-janitor` no longer defaults `--drop-directory` to
+  `incoming`. Omitting the flag lets the API resolve the directory the volume's
+  automatic-ingest watcher scans (ADR-0081, refining ADR-0067 §4.2), so a watcher
+  on `complete` is actually cleaned. Pass `--drop-directory` to override the
+  watcher explicitly.
+
 ## 2026.12.3 — reporting, configuration, Doctor, Artist merge and review-deletion parity (2026-12-13)
 
 - Re-pinned the vendored contract and regenerated the operation catalog

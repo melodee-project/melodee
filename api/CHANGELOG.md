@@ -55,6 +55,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- ADR-0067 drop janitor drop resolution: the per-volume `drop_janitor` schedule
+  is now seeded with the `dropDirectory` the volume's `auto_ingest` watcher
+  actually scans, and a janitor payload that omits `dropDirectory` defaults to
+  that watcher drop at run time (ADR-0081, correcting the ADR-0067
+  implementation). Previously the schedule was seeded with the hardcoded
+  `incoming` default, so a watcher on `complete` left the janitor auditing
+  `skipped=drop-missing` forever and classifying nothing. An existing schedule
+  whose pinned directory no longer exists is repointed once to the watcher's
+  directory and audited as `ingest.janitor.repoint`; a configured directory that
+  exists is never overwritten. No schema or contract change.
 - ADR-0080 duplicate placements no longer inflate release tracklists; the existing
   duplicate workflow now applies to them.
 - ADR-0078 decode verification now maps the audio stream only. A damaged embedded

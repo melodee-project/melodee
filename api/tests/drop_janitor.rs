@@ -281,17 +281,52 @@ async fn run_janitor(
     policy: JanitorPolicy,
     enforce: bool,
 ) -> (JobId, JanitorReport) {
-    let job = JobId::generate();
     let payload = serde_json::json!({
         "action": "dropJanitor",
         "volume": space.volume_text(),
         "dropDirectory": "incoming",
         "enforce": enforce,
-    })
-    .to_string();
-    jobs::enqueue_with_argument(&db.pool, job, JobKind::DropJanitor, 0, &[], now(), &payload)
+    });
+    run_janitor_payload(db, &space.volume_text(), payload, None, policy).await
+}
+
+/// Run one janitor attempt from an explicit payload, optionally linked to a
+/// schedule occurrence so the handler sees the seeded-schedule shape.
+async fn run_janitor_payload(
+    db: &TestDb,
+    volume: &str,
+    payload: serde_json::Value,
+    schedule_id: Option<i64>,
+    policy: JanitorPolicy,
+) -> (JobId, JanitorReport) {
+    let job = JobId::generate();
+    jobs::enqueue_with_argument(
+        &db.pool,
+        job,
+        JobKind::DropJanitor,
+        0,
+        &[],
+        now(),
+        &payload.to_string(),
+    )
+    .await
+    .expect("enqueue janitor");
+    if let Some(schedule_id) = schedule_id {
+        let internal: i64 = sqlx::query_scalar("SELECT id FROM job WHERE public_id = $1")
+            .bind(job.public_id().as_uuid())
+            .fetch_one(&db.pool)
+            .await
+            .expect("janitor id");
+        sqlx::query(
+            "INSERT INTO job_schedule_occurrence (schedule_id, occurrence_at, job_id) \
+             VALUES ($1, now(), $2)",
+        )
+        .bind(schedule_id)
+        .bind(internal)
+        .execute(&db.pool)
         .await
-        .expect("enqueue janitor");
+        .expect("janitor occurrence");
+    }
     let report = jobs_runtime::run_once_kind(
         &db.pool,
         "janitor-test",
@@ -312,11 +347,26 @@ async fn run_janitor(
                 .expect("job failure row");
         panic!("janitor did not succeed: {report:?} failure={failure:?}");
     }
-    let report = melodee_api::store::janitor::latest_report(&db.pool, &space.volume_text())
+    let report = melodee_api::store::janitor::latest_report(&db.pool, volume)
         .await
         .expect("latest report")
         .expect("report snapshot");
     (job, report)
+}
+
+/// Insert a durable schedule with a caller-supplied payload.
+async fn insert_schedule(db: &TestDb, kind: &str, payload: serde_json::Value) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO job_schedule \
+         (public_id, kind, interval_ms, next_run_at, overlap_policy, payload_json, updated_by) \
+         VALUES ($1, $2, 3600000, now(), 'coalesce', $3, 'test') RETURNING id",
+    )
+    .bind(JobId::generate().public_id().as_uuid())
+    .bind(kind)
+    .bind(payload.to_string())
+    .fetch_one(&db.pool)
+    .await
+    .expect("schedule")
 }
 
 use janitor::JanitorReport;
@@ -1159,5 +1209,224 @@ async fn one_off_run_resolves_the_volume_by_name() {
         .expect("report");
     assert_eq!(stored.job_id, job.public_id().to_hyphenated());
     assert!(!stored.enforce);
+    db.cleanup().await;
+}
+
+fn create_complete_drop(space: &Space, relative: &str) -> PathBuf {
+    let path = space.root.join("inbound/complete").join(relative);
+    std::fs::create_dir_all(&path).expect("complete drop");
+    path
+}
+
+fn janitor_payload(volume: &str, drop_directory: &str) -> serde_json::Value {
+    serde_json::json!({
+        "action": "dropJanitor",
+        "volume": volume,
+        "dropDirectory": drop_directory,
+    })
+}
+
+/// The janitor must scan the directory the volume's watcher actually scans.
+/// This is the production regression: a historical hardcoded `incoming` seed
+/// beside a watcher on `complete` classified nothing.
+#[tokio::test]
+async fn janitor_scans_the_watcher_drop_and_repoints_a_missing_drop_once() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "repoint").await;
+    create_complete_drop(&space, "Empty Album");
+    // The production shape: the janitor was seeded with the hardcoded default,
+    // but this volume's drop tree only has the watcher's `complete` directory.
+    std::fs::remove_dir_all(space.drop_path()).expect("remove the unused default drop");
+    let volume = space.volume_text();
+    let _watcher = insert_schedule(
+        &db,
+        "auto_ingest",
+        serde_json::json!({
+            "action": "autoIngest",
+            "volume": volume,
+            "dropDirectory": "complete",
+        }),
+    )
+    .await;
+    let janitor = insert_schedule(&db, "drop_janitor", janitor_payload(&volume, "incoming")).await;
+
+    let (_job, report) = run_janitor_payload(
+        &db,
+        &volume,
+        janitor_payload(&volume, "incoming"),
+        Some(janitor),
+        test_policy(false),
+    )
+    .await;
+    assert_eq!(
+        report.drop_directory, "complete",
+        "the janitor must scan the watcher's drop, never a hardcoded default"
+    );
+    assert_eq!(
+        entry(&report, "complete/Empty Album").classification,
+        "empty",
+        "a directory below the watcher drop was classified"
+    );
+    assert!(
+        report
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("incoming")),
+        "the missing drop is never scanned: {:?}",
+        report.entries
+    );
+    let stored: String = sqlx::query_scalar("SELECT payload_json FROM job_schedule WHERE id = $1")
+        .bind(janitor)
+        .fetch_one(&db.pool)
+        .await
+        .expect("janitor payload");
+    let stored: serde_json::Value =
+        serde_json::from_str(&stored).expect("the schedule payload is JSON");
+    assert_eq!(
+        stored
+            .get("dropDirectory")
+            .and_then(serde_json::Value::as_str),
+        Some("complete"),
+        "the schedule was repointed: {stored}"
+    );
+    let repoints: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM operations_audit \
+         WHERE action = 'ingest.janitor.repoint' AND target = $1",
+    )
+    .bind(&volume)
+    .fetch_one(&db.pool)
+    .await
+    .expect("repoint audit");
+    assert_eq!(repoints, 1, "the repoint is audited exactly once");
+
+    // A later occurrence to the same (now repointed) drop is a normal run and
+    // must not audit another repoint.
+    let (_job, report) = run_janitor_payload(
+        &db,
+        &volume,
+        janitor_payload(&volume, "complete"),
+        Some(janitor),
+        test_policy(false),
+    )
+    .await;
+    assert_eq!(report.drop_directory, "complete");
+    let repoints: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM operations_audit \
+         WHERE action = 'ingest.janitor.repoint'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("repoint audit count");
+    assert_eq!(repoints, 1, "reconciliation runs once, not on every cycle");
+
+    db.cleanup().await;
+}
+
+/// A configured janitor drop that exists is operator intent: the watcher's
+/// different drop never overwrites it.
+#[tokio::test]
+async fn janitor_keeps_an_existing_configured_drop() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "keep-drop").await;
+    std::fs::create_dir_all(space.drop_path().join("Empty Incoming")).expect("incoming dir");
+    create_complete_drop(&space, "Empty Complete");
+    let volume = space.volume_text();
+    let _watcher = insert_schedule(
+        &db,
+        "auto_ingest",
+        serde_json::json!({
+            "action": "autoIngest",
+            "volume": volume,
+            "dropDirectory": "complete",
+        }),
+    )
+    .await;
+    let janitor = insert_schedule(&db, "drop_janitor", janitor_payload(&volume, "incoming")).await;
+
+    let (_job, report) = run_janitor_payload(
+        &db,
+        &volume,
+        janitor_payload(&volume, "incoming"),
+        Some(janitor),
+        test_policy(false),
+    )
+    .await;
+    assert_eq!(
+        report.drop_directory, "incoming",
+        "an existing configured drop is never overwritten"
+    );
+    assert_eq!(
+        entry(&report, "incoming/Empty Incoming").classification,
+        "empty"
+    );
+    assert!(
+        report
+            .entries
+            .iter()
+            .all(|entry| !entry.path.starts_with("complete")),
+        "the watcher drop is not scanned while the configured drop exists"
+    );
+    let repoints: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM operations_audit \
+         WHERE action = 'ingest.janitor.repoint'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("repoint audit");
+    assert_eq!(repoints, 0, "no silent or unnecessary repoint");
+    let stored: String = sqlx::query_scalar("SELECT payload_json FROM job_schedule WHERE id = $1")
+        .bind(janitor)
+        .fetch_one(&db.pool)
+        .await
+        .expect("janitor payload");
+    let stored: serde_json::Value =
+        serde_json::from_str(&stored).expect("the schedule payload is JSON");
+    assert_eq!(
+        stored
+            .get("dropDirectory")
+            .and_then(serde_json::Value::as_str),
+        Some("incoming"),
+        "{stored}"
+    );
+
+    db.cleanup().await;
+}
+
+/// A payload that omits `dropDirectory` defaults to the volume's watcher drop,
+/// so a CLI one-off (or an older schedule) follows the same directory.
+#[tokio::test]
+async fn janitor_defaults_to_the_watcher_drop_when_the_payload_omits_it() {
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "default-drop").await;
+    create_complete_drop(&space, "Empty Album");
+    let volume = space.volume_text();
+    let _watcher = insert_schedule(
+        &db,
+        "auto_ingest",
+        serde_json::json!({
+            "action": "autoIngest",
+            "volume": volume,
+            "dropDirectory": "complete",
+        }),
+    )
+    .await;
+
+    let (_job, report) = run_janitor_payload(
+        &db,
+        &volume,
+        serde_json::json!({
+            "action": "dropJanitor",
+            "volumeName": "janitor-test",
+        }),
+        None,
+        test_policy(false),
+    )
+    .await;
+    assert_eq!(report.drop_directory, "complete");
+    assert_eq!(
+        entry(&report, "complete/Empty Album").classification,
+        "empty"
+    );
+
     db.cleanup().await;
 }
