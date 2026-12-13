@@ -25,6 +25,16 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Changed
 
+- ADR-0080 duplicate placements: a canonical Track can now be placed in a Release
+  at most once. Previously the duplicate workflow only ran when two files claimed
+  the same `(disc, position)`; a file resolving to a Track already present in the
+  Release at a *different* position silently added a second placement, inflating
+  the tracklist. Both membership write paths now return the existing placement and
+  report the duplicate as reused, while the existing quality decision still runs
+  first so better audio still replaces the preferred asset.
+
+### Fixed
+
 - ADR-0079 spoken-word exclusion: audiobooks and radio plays no longer enter the
   music catalog. `m4b` is removed from the accepted source extensions, and a
   release whose release title, track title or genre tag identifies spoken word
@@ -45,6 +55,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ### Fixed
 
+- ADR-0080 duplicate placements no longer inflate release tracklists; the existing
+  duplicate workflow now applies to them.
 - ADR-0078 decode verification now maps the audio stream only. A damaged embedded
   cover picture previously failed the decode check and marked a perfectly
   decodable track as `audio_invalid`; ten such files were found on the production

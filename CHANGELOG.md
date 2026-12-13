@@ -26,6 +26,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A Track can now appear in a Release only once (ADR-0080). Duplicate placements
+  from soundtracks, discography drops and folded editions no longer inflate the
+  tracklist; the duplicate decision picks the better audio instead of storing the
+  same song twice.
 - Audiobooks and radio plays are excluded from the catalog (ADR-0079). The M4B
   container is no longer accepted, and releases identified as spoken word by
   title or genre tag are skipped instead of being catalogued; the source files are

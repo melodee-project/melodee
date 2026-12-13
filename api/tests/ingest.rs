@@ -1679,6 +1679,64 @@ async fn spoken_word_releases_are_skipped_without_catalog_rows_or_reviews() {
 }
 
 #[tokio::test]
+async fn a_track_is_placed_in_a_release_at_most_once() {
+    // ADR-0080: the duplicate workflow is keyed on an occupied slot, so a source
+    // file resolving to a Track already placed in this Release used to add a
+    // second membership at a free position. One membership per (release, Track)
+    // now holds regardless of the declared position.
+    let db = TestDb::create().await;
+    let space = Space::create(&db, "one-placement").await;
+    let workspace = WorkDir::create("one-placement").expect("workspace");
+    let first = space.tone("01 - Same Song.mp3", 440, 2);
+    let second = space.tone("02 - Same Song.mp3", 660, 2);
+    let input = release(
+        OperationId::generate(),
+        "One Placement Album",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "Placement Artist".to_owned(),
+            kind: ArtistKind::Group,
+        },
+        2024,
+        vec![
+            track(&first, "Same Song", 1, &["Placement Artist"], false),
+            track(&second, "Same Song", 2, &["Placement Artist"], false),
+        ],
+    );
+    let report = pipeline::ingest_release(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("pipeline completes");
+    let release_ref = report.release.clone().expect("release created");
+    let memberships: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM release_membership WHERE release_id = $1")
+            .bind(release_ref.id.raw())
+            .fetch_one(&db.pool)
+            .await
+            .expect("memberships");
+    assert_eq!(memberships, 1, "one placement for one canonical Track");
+    let tracks: i64 = sqlx::query_scalar("SELECT count(*) FROM track")
+        .fetch_one(&db.pool)
+        .await
+        .expect("tracks");
+    assert_eq!(tracks, 1, "both files resolve to the same canonical Track");
+    assert_eq!(
+        report.effects.memberships_added, 1,
+        "the duplicate placement is not counted as added"
+    );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
 async fn unicode_quoted_source_paths_publish_without_corruption() {
     let db = TestDb::create().await;
     let space = Space::create(&db, "unicode").await;

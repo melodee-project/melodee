@@ -207,6 +207,12 @@ ingest attempt; convert or re-rip them if the release must be catalogued.
 Video containers, including VOB, are not source audio and are never converted;
 they follow the video policy below.
 
+A canonical Track is placed in a Release at most once (ADR-0080). When a source
+file resolves to a Track the Release already contains — at any position — the
+existing duplicate decision runs: better audio replaces the preferred asset, and
+otherwise the incumbent is kept and the losing file is quarantined. The duplicate
+placement itself is not created.
+
 Audiobooks and radio plays are not music and never enter the catalog
 (ADR-0079). The `m4b` container is not an accepted source, and a release is
 skipped when its release title, track title or genre tag marks spoken word
