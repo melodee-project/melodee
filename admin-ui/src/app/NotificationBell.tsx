@@ -59,10 +59,15 @@ export function NotificationBell() {
     };
   }, []);
 
+  // WCAG 2.5.3 "Label in Name": the visible badge count is the link's visible
+  // text, so it must appear in the accessible name. axe's label-content-name
+  // check strips parenthetical text before comparing, so the count is rendered
+  // as a comma-separated token rather than inside parentheses.
+  const countLabel = capped ? `${PAGE}+` : String(unread);
   const label =
     unread === 0
       ? "Notifications and preferences"
-      : `Notifications and preferences (${capped ? `${PAGE}+` : unread} unread)`;
+      : `Notifications and preferences, ${countLabel} unread`;
 
   return (
     <Tooltip label={label}>

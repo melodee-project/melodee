@@ -101,6 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Admin UI header is now labelled correctly for assistive technology. The
+  notification bell's accessible name contains the visible unread count, and the
+  account-menu trigger's accessible name contains the visible avatar initials, so
+  the controls satisfy WCAG 2.1 AA "Label in Name" (2.5.3).
 - A stopped Jellyfin session now clears presence even when the Track has no
   verified duration, and the Now Playing duration is labelled unavailable rather
   than rendered as `0:00`.

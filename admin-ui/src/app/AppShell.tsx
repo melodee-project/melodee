@@ -21,6 +21,7 @@ import { useCapabilities } from "../features/capabilities/CapabilitiesProvider";
 import { useAdminAccess } from "../features/access/access-context";
 import { AUTH_UI_BASE, authUi } from "./auth-ui";
 import { HeaderAvatar } from "./HeaderAvatar";
+import { avatarInitials } from "../shared/avatar";
 import { NotificationBell } from "./NotificationBell";
 import { LoadingBlock } from "../design-system/AsyncBoundary";
 import { activeGroup, activeLeaf, buildNavigation } from "./navigation";
@@ -147,13 +148,16 @@ function UserMenu() {
   const access = useAdminAccess();
   const navigate = useNavigate();
   const [signingOut, setSigningOut] = useState(false);
+  // WCAG 2.5.3 "Label in Name": the avatar initials are the trigger's visible
+  // text, so the accessible name must contain them.
+  const initials = avatarInitials(access.principal?.displayName ?? "");
   return (
     <Menu position="bottom-end" width={230}>
       <Menu.Target>
         <button
           type="button"
           className="user-menu-trigger"
-          aria-label="Account and session menu"
+          aria-label={`Account and session menu, ${initials}`}
         >
           <HeaderAvatar />
         </button>

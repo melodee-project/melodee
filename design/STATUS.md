@@ -8,6 +8,13 @@
   (ADR-0016); the owner directed the release and authorized production deployment
   of the 1.8.0 images on 2026-12-13. Component images are republished from the
   `v1.8.0` release tag.
+- Release governance: [ADR-0075](ADR/0075-release-approval-evidence-and-complete-check-verification.md)
+  (Accepted 2026-12-13, owner-directed) requires committed owner-approval
+  evidence at `design/evidence/releases/<version>/approval.md` before any release
+  mutation, and defines a release as green only when every workflow run for the
+  release commit has concluded successfully. First applied in this release; the
+  1.8.0 record is
+  [design/evidence/releases/1.8.0/approval.md](evidence/releases/1.8.0/approval.md).
 - Contract `1.8.0`, SHA-256
   `37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7`,
   799,075 bytes, 234 paths / 287 operations / 126 administrative operations /

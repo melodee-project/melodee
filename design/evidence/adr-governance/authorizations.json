@@ -127,6 +127,96 @@
       "authorization": "Owner instruction in the 2026-12-11 session: \"first lets ensure that 'BandXX.jpg' also gets picked up as artist images as seen /mnt/fileserver_incoming/complete/Monstrosity (USA)\".",
       "date": "2026-12-11",
       "reason": "Owner-directed extension of automatic artwork detection to artist images: ADR-0066 wires artist-artwork and legacy-gallery attachment into watcher-created ingest jobs, adds numbered band photograph naming with primary promotion, and searches cover roots' direct children, replacing ADR-0065-C05's artist-artwork source-root scope clause. All other ADR-0065 provisions are unaffected."
+    },
+    {
+      "adr": "ADR-0011",
+      "baseline_sha256": "f82da3545d214ad067e71cd1c710704b234a03a99ce169c93b430846d932d5b7",
+      "current_sha256": "1fe84b8f78c83fcc087751227149c61977bf79641f0c86977d834a9d6844c0f5",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Cross-reference reconciliation only: downstream records ADR-0019 and ADR-0020/0021/0022/0023 are now described as Accepted (2026-12-05) instead of Proposed. No decision prose, constraint or scope of ADR-0011 changed."
+    },
+    {
+      "adr": "ADR-0013",
+      "baseline_sha256": "77749411f19f86483bf10323a7f0392b6b0d3c1a05fd2f21c12ea23ccfa0d4b9",
+      "current_sha256": "b875131e43f19f763eef7c46dbb390913cf1f2086f4b94570446266dbbdec12b",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Cross-reference sentence now records ADR-0018 as Accepted (2026-12-05) instead of Proposed. No decision prose changed."
+    },
+    {
+      "adr": "ADR-0014",
+      "baseline_sha256": "53dfe094b7cef0a49c6b4e5b2b90eec5208c9a0e1bf7b34b66d2ee92c9bb4583",
+      "current_sha256": "20077a56eb71986a251de2dcee17dd4b33bf253609e433be4415d0fcf9713a93",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Cross-reference sentence now records the related records as Accepted (2026-12-05) instead of Proposed. No decision prose changed."
+    },
+    {
+      "adr": "ADR-0018",
+      "baseline_sha256": "3f93da55a7b189b6baa017c78c0d37c47d17418cf9f31a7ca6a91debaff66a69",
+      "current_sha256": "23b36cf50fa554c99e9dbb35772d2d59c3e465185cd82e4c6311240db994fd2d",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Cross-reference sentence records this record's own 2026-12-05 acceptance, which the 2026-12-05 owner instruction already on file authorized. No decision prose changed."
+    },
+    {
+      "adr": "ADR-0019",
+      "baseline_sha256": "fde7785bc7dd21aa63a424387ec2a55ef0ee4dd303b16057b94bc98a6588d463",
+      "current_sha256": "5eccb67b753881ea8b8f2dc33c90a319857636aec87f480bfabd446b22c3b192",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Cross-reference sentences record this record's own 2026-12-05 acceptance, which the 2026-12-05 owner instruction already on file authorized. No decision prose changed."
+    },
+    {
+      "adr": "ADR-0043",
+      "baseline_sha256": "0d5d1f39d00facffd47d19f9ae01b22e04c796338d820eaca087639a75ab9694",
+      "current_sha256": "9c60570f9132c9051f0f4b58b158714dfb576f09181d204a7da008fbf21bc20b",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Lifecycle/approval metadata records the acceptance the owner directed on 2026-12-12 ('all ADRs are approved and any remaining Proposed records must be marked Accepted'); qualification prose restated to match. Decision prose unchanged."
+    },
+    {
+      "adr": "ADR-0054",
+      "baseline_sha256": "a28c3e003f0ae020962a1428c5fddd5761c78ad320de4b88951faddb776f9cb8",
+      "current_sha256": "0332dbcc251e66991498535a82391112a745fd8237e561162dea0cb9f219a4e6",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Lifecycle/approval metadata records the acceptance the owner directed on 2026-12-12 ('all ADRs are approved and any remaining Proposed records must be marked Accepted'); qualification prose restated to match. Decision prose unchanged."
+    },
+    {
+      "adr": "ADR-0055",
+      "baseline_sha256": "2d6a35563c2cab35e855f8b4ce1818de7b0bab8153ad30b04eae54488b98f218",
+      "current_sha256": "8f342df87ce2d01f889d4484c5f2cae89b0c8977117aa3171d3e90a302df50a5",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Lifecycle/approval metadata records the acceptance the owner directed on 2026-12-12 ('all ADRs are approved and any remaining Proposed records must be marked Accepted'); qualification prose restated to match. Decision prose unchanged."
+    },
+    {
+      "adr": "ADR-0065",
+      "baseline_sha256": "de1fb5b83bd02c44f2e7d2020544f529c77ace4796269cfbfb72a531b13850c2",
+      "current_sha256": "fe957e88c3a76456b49748d218f55574a580637ec650a9174ea22ab1931ac234",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Related-record note now records ADR-0054 as Accepted (2026-12-12) instead of Proposed. No decision prose changed."
+    },
+    {
+      "adr": "ADR-0066",
+      "baseline_sha256": "149301f2242cde280c944aa8a9a795e4da666abd1540180d2f793aa7791b2699",
+      "current_sha256": "d4ea48ada498051498d1a7118fbbcbb5d6eb0892cfcc5621da605d6683262ba0",
+      "authorized_by": "Project owner",
+      "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
+      "date": "2026-12-13",
+      "reason": "Qualification and related-record note now record ADR-0054 as Accepted (2026-12-12) instead of Proposed. No decision prose changed."
     }
   ]
 }

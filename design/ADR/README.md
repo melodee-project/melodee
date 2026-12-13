@@ -283,6 +283,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0072](0072-review-queue-linked-track-deletion.md) | Review-queue bulk deletion with linked Track evidence | Accepted | cross-component; api, admin-ui, cli; accepted 2026-12-12; nullable review-to-Track link, ADR-0048 cascade deletion and derived Release incompleteness |
 | [ADR-0073](0073-read-only-configuration-and-doctor.md) | Read-only configuration view, System Doctor and a default administrator security inbox | Accepted | cross-component; api, admin-ui, cli; accepted 2026-12-12; redacted environment projection, bounded connectivity checks and warning-level in-app defaults; V03 bootstrap coverage follow-up |
 | [ADR-0074](0074-artist-merge-with-release-mapping.md) | Administrative Artist merge with explicit Release mapping | Accepted | cross-component; api, admin-ui, cli; owner-directed 2026-12-12; explicit source-to-target Release mapping, quality-aware same-title Track consolidation, full state transfer and one-way audited hard delete; migration 0104, full gate passed, Admin UI Playwright e2e remains a local gap |
+| [ADR-0075](0075-release-approval-evidence-and-complete-check-verification.md) | Recorded owner approval and complete check verification for every release | Accepted | platform; distribution, repository; owner-directed 2026-12-13; a release proceeds only from committed owner approval evidence and is complete only when every workflow run for the release commit succeeds |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
