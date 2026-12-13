@@ -44,27 +44,50 @@ The current artifact's `info.version` is the value that must match `VERSION` and
 the Cargo package version. Use [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json)
 for the current digest and counts.
 
-### Current candidate additions (1.7.0)
+### 1.8.0 release additions
 
-The unpublished 1.7.0 feature candidate adds nine administrative operations under
-`/api/v1`; each is an additive MINOR operation, not a published release:
+The 1.8.0 release baseline (owner-directed, 2026-12-13) adds twelve
+administrative operations under `/api/v1` over the published 1.7.0 contract;
+each is an additive MINOR operation. Machine-readable diff:
+`api/design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.json`
+(12 added, 0 removed, 2 changed operations):
 
-1. `POST /api/v1/admin/reviews/bulk-delete` (ADR-0072, **Accepted**)
+1. `POST /api/v1/admin/reviews/bulk-delete` (ADR-0072, Accepted)
 2. `POST /api/v1/admin/artists/{artist_id}/merge/preview` (ADR-0074, Accepted)
 3. `POST /api/v1/admin/artists/{artist_id}/merge` (ADR-0074, Accepted)
 4. `GET /api/v1/admin/artist-merges` (ADR-0074, Accepted)
 5. `GET /api/v1/admin/artist-merges/{merge_id}` (ADR-0074, Accepted)
 6. `GET /api/v1/admin/reports/releases/missing-artwork` (ADR-0054/ADR-0066)
 7. `GET /api/v1/admin/reports/artists/missing-artwork` (ADR-0054/ADR-0066)
-8. `GET /api/v1/admin/configuration` (ADR-0073, **Accepted**)
-9. `GET /api/v1/admin/doctor` (ADR-0073, **Accepted**)
+8. `GET /api/v1/admin/configuration` (ADR-0073, Accepted)
+9. `GET /api/v1/admin/doctor` (ADR-0073, Accepted)
+10. `GET /api/v1/admin/tracks/{track_id}/tags` (ADR-0069, Accepted)
+11. `POST /api/v1/admin/tracks/{track_id}/tags/write` (ADR-0069, Accepted)
+12. `POST /api/v1/admin/accounts/{account_id}/invitations` (ADR-0070, Accepted)
 
-The same candidate adds optional review fields (`reasonCounts` and `openTotal` on
-`GET /api/v1/admin/reviews`) and the catalog metric
-`tracksWithoutPreferredAsset`. These are additive response fields under the
-MINOR/optional-field rule; strict consumers must ignore unknown fields. Native
-playback presence and the falsey `submission` interpretation are behavioral
-additions recorded by ADR-0071 (**Accepted**), not a new wire schema.
+Response-shape changes over 1.7.0:
+
+- `GET /api/v1/admin/reviews` adds the optional response fields `reasonCounts`
+  and `openTotal` (ADR-0072) — additive under the optional-field rule.
+- `TrackDetail` adds the optional response fields `sortTitle`, `comment` and
+  `bpm` (ADR-0069), deliberately optional for strict legacy decoders.
+- `TrackMembershipRef` (response-only; `TrackDetail.memberships`) adds four
+  required response fields — `releaseYear`, `releaseRevision`,
+  `releaseMainArtistId`, `releaseMainArtistName` (ADR-0069). This is a §4
+  owner-decision-required case, recorded in
+  `design/evidence/2026-12-13-contract-1.8.0-required-response-fields.md`.
+- `ReportCatalog` adds the required response field
+  `tracksWithoutPreferredAsset` (§4 case, same record).
+- `TrackEditRequest` relaxes `title` from required to optional and adds the
+  optional editor fields; the request-side membership correction uses the new
+  `TrackMembershipEditRequest` (ADR-0069). A relaxation is backward-compatible.
+- `POST /api/v1/admin/reviews/{review_id}/resolve` documents `204 No Content`
+  where 1.7.0 documented `200`; the handler has returned `204` since the
+  operation was introduced, so this corrects the documentation to match the
+  wire — no behavior change.
+
+Native playback presence and the falsey `submission` interpretation are
+behavioral additions recorded by ADR-0071 (Accepted), not a new wire schema.
 
 **Owner-accepted lookup change.** ADR-0074's Artist merge hard-deletes the source
 Artist and absorbed source Releases with **no redirect**, unlike the Track

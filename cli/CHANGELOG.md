@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased — reporting, configuration, Doctor, Artist merge and review-deletion parity
+## 2026.12.3 — reporting, configuration, Doctor, Artist merge and review-deletion parity (2026-12-13)
 
 - Re-pinned the vendored contract and regenerated the operation catalog
   (234 paths, 287 operations, 126 administrative operations, 363 schemas;
-  SHA-256 `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`).
+  SHA-256 `37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7`).
 - Added the ADR-0074 Artist merge surface: read-only
   `admin catalog artist merge-preview ID --target-artist-id ID`, the one-way
   audited `admin catalog artist merge ID --target-artist-id ID --reason TEXT

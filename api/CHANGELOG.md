@@ -8,6 +8,8 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 
 ## Unreleased
 
+## 1.8.0 — Artist merge, Track metadata editor, drop janitor, DSF ingest and the administrative surface (2026-12-13)
+
 ### Added
 
 - ADR-0074 Artist merge: `POST /api/v1/admin/artists/{artist_id}/merge/preview`

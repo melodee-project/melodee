@@ -1,9 +1,9 @@
 # Release process and versioning operations
 
 This document describes how the Melodee ecosystem prepares and versions releases.
-It is a **prepared process**, not a publication authorization. The `1.0.0` API
-baseline is preserved and was never published; `1.7.0` is the current feature
-candidate. No candidate is published, deployed or production-qualified.
+It is a **prepared process**, not a publication authorization. The current
+published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` is the current MINOR release
+over it. Production qualification remains a separate owner-authorized gate.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
 
@@ -119,8 +119,8 @@ A release candidate may be built without changing the stable source baseline:
 - `python3 scripts/release-version.py --check --tag v1.0.0-rc.1` validates the
   tag and prints the artifact/contract split.
 
-`v1.0.0` is preserved and was never published. `v1.7.0` is the current feature
-candidate; RC tags remain disposable verification artifacts.
+The published baseline is `v1.7.0` and the current release is `1.8.0`; RC tags
+remain disposable verification artifacts.
 
 ## Reproducibility and packaging metadata
 

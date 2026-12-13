@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-13
+
 ### Added
 
 - The Admin UI header now shows the signed-in account's custom avatar from the

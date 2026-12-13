@@ -1,5 +1,33 @@
 # Status
 
+## 1.8.0 — administrative surface, Track metadata editor, Artist merge, drop janitor and DSF ingest (2026-12-13)
+
+- Source identity: branch `sph.2026-12-11.01`; product and API `1.8.0`; Admin UI
+  `2026.12.3`; Auth UI `2026.12.1`; CLI `2026.12.3`; PostgreSQL `17`; nginx
+  `1.29`. This is a MINOR additive release over the published 1.7.0 contract
+  (ADR-0016); the owner directed the release and authorized production deployment
+  of the 1.8.0 images on 2026-12-13. Component images are republished from the
+  `v1.8.0` release tag.
+- Contract `1.8.0`, SHA-256
+  `37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7`,
+  799,075 bytes, 234 paths / 287 operations / 126 administrative operations /
+  363 schemas. Twelve additive administrative operations over 1.7.0 (Track
+  metadata editor and verified tag write-back ADR-0069, Artist merge ADR-0074,
+  review-queue bulk deletion ADR-0072, missing-artwork reports, System Doctor and
+  redacted configuration projection ADR-0073, invitation re-issue ADR-0070), the
+  report-only drop janitor (ADR-0067), DSF source ingest (ADR-0068) and
+  embedded-tag year recognition. No operation was removed or redefined; the
+  `resolve` operation's documented success status is corrected from 200 to 204 to
+  match the wire behavior its handler has emitted since introduction.
+- The required-response-field additions (`TrackMembershipRef`, `ReportCatalog`)
+  are a recorded owner decision in
+  `design/evidence/2026-12-13-contract-1.8.0-required-response-fields.md`;
+  every consumer tolerates unknown response fields (Admin UI validator accepts
+  extra properties; CLI API decoding is non-strict; Auth UI decodes as unknown).
+- The 1.7.0 section below records the prior baseline; the published 1.7.0 release
+  contract is tag `v1.7.0`, SHA-256
+  `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`.
+
 ## 1.7.0 candidate — administration, diagnostics, presence and Artist merge (2026-12-12)
 
 - Source identity: branch `sph.2026-12-11.01`; product and API `1.7.0`; Admin UI
