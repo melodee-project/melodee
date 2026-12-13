@@ -1,8 +1,8 @@
 # Changelog
 
-This file records release history. `1.0.0` is the first official API/application
-release baseline; it is prepared and verified but **not published and not
-production-qualified**. Earlier entries are retained as development-era
+This file records release history. The published baseline is `1.7.0` (tag
+`v1.7.0`); `1.8.0` is the current MINOR release over that published
+contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
