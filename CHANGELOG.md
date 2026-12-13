@@ -79,6 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   deletes nothing; enforce mode is owner-gated after the dry-run report is
   reviewed. `melodee admin drop-janitor` triggers a run and prints the report.
 
+- `scripts/ops/close_stale_source_reviews.py` closes open `source.incomplete`
+  review cases whose source directory no longer exists under the inbound root.
+  It is a dry-run by default; `--apply` writes the same audited `rejected`
+  closure as queue deletion, with one `operations_audit` row per closed case,
+  one transaction per batch, and a re-run-safe, idempotent result. Quarantined
+  trees are counted separately and never treated as ingestable sources.
+
 ### Changed
 
 - "Unknown duration" on Tracks and the catalog report now states exactly what it
@@ -95,6 +102,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A stopped Jellyfin session now clears presence even when the Track has no
   verified duration, and the Now Playing duration is labelled unavailable rather
   than rendered as `0:00`.
+- Ingestion now recognizes a release year reported only under raw ID3 frame keys
+  (`TYER`, `TYE`, `TDRC` and the original-release variants), and uses the release
+  directory's `[YYYY]` prefix as a last-resort fallback when no CUE, NFO or
+  embedded-tag year exists. A fully tagged drop whose only missing field was the
+  year no longer opens a `source.incomplete` review. The fallback is applied only
+  after stronger evidence and never overrides or contradicts it. This affects
+  future ingestion only; existing open review cases stay open until resolved
+  separately.
 
 ## [1.7.0] - 2026-12-11
 

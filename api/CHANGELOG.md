@@ -89,6 +89,22 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   Presence reads fall back to the grace window when the Track duration is
   unknown (ADR-0071 — Accepted 2026-12-12).
 
+### Fixed
+
+- Embedded-tag parsing now recognizes the release year when `ffprobe` reports it
+  under a raw ID3 frame key instead of a semantic name: `TYER` (ID3v2.2), `TYE`
+  (v2.3), `TDRC` (v2.4) and the original-release variants `TDOR`/`TORY`. Raw
+  `TRCK` and `TPOS` frame keys are recognized as Track/disc evidence in the same
+  way. A raw key whose value does not parse is still reported in `invalid` and
+  never fabricates a year. Release discovery also accepts the release directory's
+  `[YYYY]` prefix as the weakest year candidate, after CUE `REM DATE`, NFO and
+  embedded tags; it is applied with `.or()` so it neither overrides stronger
+  evidence nor creates a `release_year` contradiction. Sources that previously
+  opened `source.incomplete` for a missing year can now publish. This affects
+  future ingestion only: existing review cases are not closed by the fix.
+
+
+
 ## 1.7.0 — Legacy artwork capture and fair bounded scans (2026-12-11)
 
 ### Added

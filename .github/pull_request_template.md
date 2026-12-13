@@ -24,6 +24,7 @@
 - [ ] Runtime and upgrade impact assessed; untested items called out
 - [ ] No credentials, personal media, unreviewed image pins or real-system access
 - [ ] User-facing changes documented in `docs/`; design decisions in `design/`
+- [ ] Changelogs updated in this commit for every user-visible, contract, CLI or operational change (`CHANGELOG.md`, `api/CHANGELOG.md`, `cli/CHANGELOG.md` as applicable), or this PR states why no changelog impact applies
 - [ ] No image publication, GitHub release, tag or deployment included
 
 ## Compatibility, security and rollback
