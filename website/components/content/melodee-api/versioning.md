@@ -51,7 +51,10 @@ The authoritative machine-readable contract is checked in at
 | Schemas | 363 |
 | Source development revision | `62108aa` (the revision embedded in the artifact; the release-baseline commit is created later by the repository server) |
 
-The 1.9.0 baseline is a MINOR additive release over the published 1.7.0 contract:
+The 1.9.0 baseline is a MINOR release over the published 1.8.0 contract. The
+contract itself is functionally identical to 1.8.0 — the 1.8.0 → 1.9.0 comparison
+reports zero functional changes — because this release's work is internal to
+ingestion plus a new CLI admin subcommand. The 1.8.0 release carried:
 twelve new administrative operations (Track metadata editor and verified tag
 write-back, one-way Artist merge, review-queue bulk deletion, missing-artwork
 reports, System Doctor and redacted configuration projection, enrollment
@@ -61,10 +64,10 @@ processing receipts (ADR-0067), DSF source ingest (ADR-0068) and embedded-tag ye
 recognition. No operation was removed or redefined; the `resolve` operation's
 documented success status is corrected from 200 to 204 to match the wire behavior
 its handler has emitted since introduction. The machine-readable comparison
-against 1.7.0 is
-[openapi-diff-1.7.0-to-1.9.0.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.7.0-to-1.9.0.json),
+against 1.8.0 is
+[openapi-diff-1.8.0-to-1.9.0.json](https://github.com/melodee-project/melodee/blob/main/api/design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.json),
 and the required-response-field additions are recorded in the owner decision in
-[design/evidence](https://github.com/melodee-project/melodee/blob/main/design/evidence/2026-12-13-contract-1.9.0-required-response-fields.md).
+[design/evidence](https://github.com/melodee-project/melodee/blob/main/design/evidence/2026-12-13-contract-1.8.0-required-response-fields.md).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in
