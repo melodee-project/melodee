@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — drop janitor follows the watcher drop
+## 2026.12.4 — drop janitor follows the watcher drop (2026-12-13)
 
 - `melodee admin drop-janitor` no longer defaults `--drop-directory` to
   `incoming`. Omitting the flag lets the API resolve the directory the volume's

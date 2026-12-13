@@ -1,5 +1,38 @@
 # Status
 
+## 1.9.0 — source formats, catalog hygiene, drop janitor and ingestion fixes (2026-12-13)
+
+- Source identity: product and API `1.9.0`; Admin UI `2026.12.4`; Auth UI
+  `2026.12.1`; CLI `2026.12.4`. MINOR additive release over the published 1.8.0
+  baseline (ADR-0016). The owner authorized the release and production deployment
+  of the 1.9.0 images on 2026-12-13; the approval record is
+  [design/evidence/releases/1.9.0/approval.md](evidence/releases/1.9.0/approval.md).
+- Contract `1.9.0`, SHA-256
+  `41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c`, 798,784 bytes,
+  234 paths / 287 operations / 126 administrative operations / 363 schemas. The
+  contract change is **metadata only** — the 1.8.0 → 1.9.0 diff reports
+  `functionalIdentical: true`, zero functional changes
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.md)).
+- Accepted source audio now covers `aac`, `aif`/`aifc`/`aiff`, `alac`, `ape`,
+  `dff`, `dsf`, `flac`, `m4a`, `mka`, `mp3`, `oga`, `ogg`, `opus`, `wav`, `wma`
+  and `wv`; all normalize to the stored MP3 320 kbps / 48 kHz profile
+  (ADR-0076, ADR-0077). `.m4b` was removed again by ADR-0079 because it is the
+  audiobook container.
+- Ingestion outcomes changed: undecodable / unsupported / converter-failed and
+  zero-byte sources are deleted with an `ingest.junk_source_removed` audit row
+  instead of opening reviews (ADR-0078); audiobooks and radio plays — identified by
+  spoken-word marker, genre tag or numbered chapter naming — are skipped without a
+  review and without deleting the operator's files (ADR-0079); a canonical Track is
+  placed in a Release at most once, so the duplicate decision runs for every
+  duplicate rather than only on an occupied slot (ADR-0080).
+- The drop janitor resolves the drop directory from the volume's automatic-ingest
+  watcher instead of a hardcoded default, and `melodee admin drop-janitor` exposes
+  the report (ADR-0081). Enforce mode remains off and owner-gated (ADR-0067).
+- Scope limits: this is candidate software covered by component gates and
+  disposable-database suites. It is not production qualification of the wider
+  catalog, not independent acceptance and not evidence about owner-specific
+  corpora.
+
 ## 1.8.0 — administrative surface, Track metadata editor, Artist merge, drop janitor and DSF ingest (2026-12-13)
 
 - Source identity: branch `sph.2026-12-11.01`; product and API `1.8.0`; Admin UI

@@ -1,0 +1,62 @@
+{
+  "comparison": "release-baseline-reset",
+  "oldRef": "v1.8.0",
+  "oldVersion": "1.8.0",
+  "newVersion": "1.9.0",
+  "oldSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+  "newSha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c",
+  "oldBytes": 799075,
+  "newBytes": 798784,
+  "oldCounts": {
+    "paths": 234,
+    "operations": 287,
+    "administrativeOperations": 126
+  },
+  "newCounts": {
+    "paths": 234,
+    "operations": 287,
+    "administrativeOperations": 126
+  },
+  "functionalIdentical": true,
+  "oldFunctionalSha256": "d6a6f61a6b73f3fce3d1ac056b343ebc9409e38c69af3048661421076cd72d9f",
+  "newFunctionalSha256": "d6a6f61a6b73f3fce3d1ac056b343ebc9409e38c69af3048661421076cd72d9f",
+  "functionalChanges": [],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API 1.8.0. Minor release over 1.7.0: the administrative operations surface \u2014 Track metadata editor with verified tag write-back, one-way Artist merge, review-queue bulk deletion, missing-artwork reports, System Doctor and redacted configuration projection, enrollment invitation re-issue \u2014 plus Jellyfin compatibility additions, default administrator notifications, the report-only drop janitor with processing receipts, DSF source ingest and embedded-tag year recognition. Additive operations only; no removed or redefined /api/v1 operations. URL major remains /api/v1.",
+      "new": "Melodee native API. Release baseline 1.9.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.8.0",
+      "new": "1.9.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "62108aa14b49761b9bcaecf3bc7a197295bc3a74",
+        "contractVersion": "1.8.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.7.0",
+        "previousArtifactSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "1e4c4b98eb57b813ff3ff750fc67183b80350ead",
+        "contractVersion": "1.9.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.8.0",
+        "previousArtifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      }
+    }
+  ],
+  "addedOperations": [],
+  "removedOperations": [],
+  "changedOperations": []
+}

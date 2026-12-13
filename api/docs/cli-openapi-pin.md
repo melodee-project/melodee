@@ -1,8 +1,8 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.8.0`**, URL major
-`1`. The contract is the **1.8.0 release baseline**, a MINOR additive release over
-the published 1.7.0 contract (ADR-0016). Minor 1.8.0 carries the additive
+The authoritative native contract is **OpenAPI 3.1, contract `1.9.0`**, URL major
+`1`. The contract is the **1.9.0 release baseline**, a MINOR additive release over
+the published 1.7.0 contract (ADR-0016). Minor 1.9.0 carries the additive
 administrative surface ADR-0069–ADR-0074 (migrations 0100–0104), including Track
 metadata editing, review-queue bulk deletion, read-only configuration/System
 Doctor, missing-artwork reports, native playback presence and Artist merge.
@@ -12,18 +12,19 @@ ADR-0069 through ADR-0074 are **Accepted**. The policy is in
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7 |
+| SHA-256 | 41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c |
 | Artifact bytes | 799,075 |
 | Source development revision | `62108aa` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.8.0` |
-| ETag | `"openapi-1.8.0"` |
+| Version header | `X-Melodee-API-Version: 1.9.0` |
+| ETag | `"openapi-1.9.0"` |
 | URL major | `/api/v1` |
 | Paths / operations | 234 / 287 (**126 administrative**) |
 | Schemas | 363 |
-| Comparison | [1.7.0 → 1.8.0 diff](../design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.md) |
+| Comparison | [1.8.0 → 1.9.0 diff](../design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.md) — metadata only |
 
-The release adds twelve administrative operations over 1.7.0:
+The 1.8.0 release added twelve administrative operations over 1.7.0, and 1.9.0
+adds no contract surface (metadata-only change):
 
 1. `POST /api/v1/admin/reviews/bulk-delete` (ADR-0072, Accepted 2026-12-12)
 2. `POST /api/v1/admin/artists/{artist_id}/merge/preview` (ADR-0074)
@@ -49,7 +50,7 @@ version/ETag, and re-run its contract/live checks. This repository does not modi
 ## Transition from development-era pins
 
 A CLI pinned to a development-era contract (`1.6.2` and earlier) or to a prior
-release must adopt the current `1.8.0` baseline explicitly:
+release must adopt the current `1.9.0` baseline explicitly:
 
 1. Vendor the artifact from the source development revision above (or the
    repository-server commit that contains it) with
@@ -57,7 +58,7 @@ release must adopt the current `1.8.0` baseline explicitly:
 2. Update `EXPECTED_SHA256`, the expected contract version and the expected
    ETag/header in `scripts/check-openapi.py` and `src/contract.rs`.
 3. Regenerate any typed bindings; review schema changes against the
-   [comparison](../design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.md).
+   [comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.md).
 4. Update `contracts/api-v1.observed.md` with the new commit and blob digests.
 5. Run unit, contract and the disposable live suite against the current-candidate server.
 6. Declare `supportedApiContract: ">=1.0.0 <2.0.0"` (or the reviewed subset this
@@ -84,6 +85,6 @@ major and is rejected by the client until it implements that major.
 - CLI development pin `1.6.2` (`29c6c9b4…` in the previous handoff) was an
   internal pre-release revision.
 - `1.7.0` was published as tag `v1.7.0` (a supported public API version, SHA-256
-  `2bc46056…`); `1.8.0` is the current MINOR release over it.
+  `2bc46056…`); `1.9.0` is the current MINOR release over it.
 - Earlier revisions (`1.0.1`–`1.6.2`) were internal development artifacts and were
   never published as supported public API versions.

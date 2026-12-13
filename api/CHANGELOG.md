@@ -1,12 +1,12 @@
 # Changelog
 
-This file records release history. The published baseline is `1.7.0` (tag
-`v1.7.0`); `1.8.0` is the current MINOR release over that published
+This file records release history. The published baseline is `1.8.0` (tag
+`v1.8.0`); `1.9.0` is the current MINOR release over that published
 contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
-## Unreleased
+## 1.9.0 — source formats, catalog hygiene and the drop janitor (2026-12-13)
 
 ### Added
 

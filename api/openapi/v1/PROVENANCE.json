@@ -1,24 +1,24 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.8.0",
+  "contractVersion": "1.9.0",
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
-  "artifactBytes": 799075,
-  "sourceDevelopmentRevision": "62108aa14b49761b9bcaecf3bc7a197295bc3a74",
-  "sourceDevelopmentRevisionShort": "62108aa",
+  "artifactSha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c",
+  "artifactBytes": 798784,
+  "sourceDevelopmentRevision": "1e4c4b98eb57b813ff3ff750fc67183b80350ead",
+  "sourceDevelopmentRevisionShort": "1e4c4b9",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
   "releaseBaseline": true,
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "supportedPublicVersions": [],
   "previousDevelopmentContract": {
-    "contractVersion": "1.7.0",
-    "artifactSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
-    "sourceRevision": "37279fc2d324265b92ed00c577dd82e300381fa3",
-    "status": "published 1.7.0 release contract (tag v1.7.0); supported public API version"
+    "contractVersion": "1.8.0",
+    "artifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+    "sourceRevision": "1e4c4b98eb57b813ff3ff750fc67183b80350ead",
+    "status": "internal development-era pre-release contract revision; never published as a supported public API version"
   },
   "counts": {
     "paths": 234,
@@ -26,9 +26,5 @@
     "administrativeOperations": 126,
     "schemas": 363
   },
-  "note": "Minor 1.8.0 captures the administrative operations surface (Track metadata editor with verified tag write-back, one-way Artist merge, review-queue bulk deletion, missing-artwork reports, System Doctor and redacted configuration projection, enrollment invitation re-issue), Jellyfin compatibility additions, default administrator notifications, the report-only drop janitor with processing receipts (ADR-0067), DSF source ingest (ADR-0068) and embedded-tag year recognition over the published 1.7.0 contract. Twelve additive operations; additive response fields; no removed or redefined operations. The resolve operation's documented success status is corrected from 200 to 204 to match the wire behavior its handler has emitted since the operation was introduced. Owner-directed release; component images pending republication from the release tag.",
-  "comparison": {
-    "machine": "design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.json",
-    "human": "design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.md"
-  }
+  "note": "1.9.0 is the first official API and application release baseline. The previous artifact was the internal development-era 1.8.0 contract revision; it was never a supported public API version. The pre-reset artifact, its digest and its source revision are preserved in Git history and referenced explicitly here and in the checked-in contract comparison."
 }

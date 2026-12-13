@@ -10,12 +10,12 @@ place. Install one product, not four source repositories. The distribution suppl
 a single-host Docker Compose deployment, configuration, administration tools,
 documentation and system qualification.
 
-> **Current distribution: 1.8.0 — published images.**
-> `1.8.0` is the current product and contract version, a MINOR additive release
-> over the published 1.7.0 contract (tag `v1.7.0`). `versions.lock.json` pins all
+> **Current distribution: 1.9.0 — published images.**
+> `1.9.0` is the current product and contract version, a MINOR additive release
+> over the published 1.8.0 contract (tag `v1.8.0`). `versions.lock.json` pins all
 > six images by immutable digest, and the four first-party images are published to
-> GHCR from the `v1.8.0` release tag. The owner authorized production deployment
-> of the 1.8.0 images on 2026-12-13. See [status](design/STATUS.md) and
+> GHCR from the `v1.9.0` release tag. The owner authorized production deployment
+> of the 1.9.0 images on 2026-12-13. See [status](design/STATUS.md) and
 > [qualification evidence](design/evidence/qualification/) for the qualification
 > state. The established C# implementation remains at
 > [melodee-net](https://github.com/melodee-project/melodee-net).
@@ -64,7 +64,7 @@ flowchart TD
 
 ## Installation experience
 
-The current 1.8.0 release installs on a single Linux host with the following
+The current 1.9.0 release installs on a single Linux host with the following
 workflow. Deploy actions need `--candidate` because `versions.lock.json` is a
 fully pinned candidate lock, not a qualified release. Do not fill pins with
 `latest` or use legacy images.
