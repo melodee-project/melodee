@@ -242,7 +242,8 @@ test("merge and locks record real editorial decisions", async ({ page }) => {
     page.getByRole("heading", { level: 1, name: "Metadata & asset locks" }),
   ).toBeVisible();
   await page.getByLabel("Supported field").click();
-  await page.getByRole("option", { name: "Title" }).click();
+  // "Sort title" is also a supported lock field, so the option name must be exact.
+  await page.getByRole("option", { name: "Title", exact: true }).click();
   await page.getByLabel(/Protected value/).fill("Integration Track");
   await page.getByLabel(/Reason/).fill("integration lock verification");
   await page.getByRole("button", { name: "Set lock" }).click();
