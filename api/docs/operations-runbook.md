@@ -55,19 +55,28 @@ PITR/encryption/off-host storage remain operator responsibilities.
 
 - Structured logs include reason codes, not credentials.
 - Use admin reports for catalog/storage/quality/jobs/providers/ingestion.
+- `GET /api/v1/admin/configuration` shows the redacted effective environment (a
+  change requires a restart); `GET /api/v1/admin/doctor` runs bounded read-only
+  checks for database, migrations, clock, storage, jobs, SMTP, providers,
+  compatibility and configuration. Neither exposes secrets or mutates anything.
 - Provider circuits and artwork host allowlists are visible through admin APIs.
 
 ## Notifications
 
-Telegram is disabled unless both bot token and chat id are configured. Delivery is
-queued and drained every 30 seconds; inspect `/admin/notifications`. See
-[telegram-notifications.md](telegram-notifications.md).
+Telegram is implemented as a bounded PostgreSQL delivery queue drained every 30
+seconds. It is disabled unless both bot token and chat id are configured; live
+delivery to the Telegram service is **not qualified**. Inspect
+`/admin/notifications`. See [telegram-notifications.md](telegram-notifications.md).
 
 ## Known operational gaps
 
-- No container image/Compose/Proxmox deployment artifact in this repository.
+- Local `Dockerfile` and `docker-compose.yml` exist and are the deployment
+  candidate, but no image, package, Proxmox artifact or Compose stack is
+  published.
 - No hosted CI evidence.
-- Telegram notification support is **not implemented**; SMTP is implemented.
+- Telegram delivery is implemented and bounded; live delivery to the external
+  Telegram service remains unqualified. SMTP is implemented; live provider
+  delivery likewise remains external.
 - No production metrics exporter; reports/SSE are the current operational
   visibility.
 - No production PITR/secret-rotation automation.
@@ -76,7 +85,7 @@ These require owner/infrastructure work; do not deploy this candidate to
 production without the S3-05 and real-library gates.
 
 
-## Deployment, metrics and preflight (1.1.0 remediation candidate)
+## Deployment, metrics and preflight (1.7.0 feature candidate)
 
 * Container build and compose steps: [deployment](deployment.md).
 * Schema preflight before replacing a binary:

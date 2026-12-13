@@ -180,8 +180,8 @@ it does not change canonical identity, which remains with CMA. Existing playable
 tracks are not removed by a policy change. Scores and significant decisions are
 visible to authorized users, so the change is observable rather than silent. The
 as-built ingestion pipeline records how admission currently behaves in
-[ADR-0018](0018-ingestion-pipeline-as-built.md); that record is Proposed and does
-not authorize changes.
+[ADR-0018](0018-ingestion-pipeline-as-built.md); that record is Accepted
+(2026-12-05) and does not authorize changes.
 
 ## 8. Security, privacy and data integrity
 

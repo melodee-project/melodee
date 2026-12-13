@@ -1,12 +1,13 @@
 ---
 id: ADR-0073
 title: "Read-only configuration view, System Doctor and a default administrator security inbox"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: cross-component
 components:
   - api
   - admin-ui
+  - cli
 categories:
   - operations
   - configuration
@@ -16,13 +17,13 @@ categories:
 summary: "Configuration remains an environment-only startup input exposed through a redacted read-only view; System Doctor validates connectivity and configuration with bounded checks; administrator accounts receive an in-app warning subscription by default and security events fan out to it."
 date_recorded: "2026-12-12"
 date_proposed: "2026-12-12"
-date_accepted: null
+date_accepted: "2026-12-12"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
 supersedes: []
 superseded_by: []
 amends: []
@@ -33,7 +34,7 @@ related_adrs:
   - ADR-0016
   - ADR-0070
 legacy_ids: []
-qualification: "Implemented: migration 0102, configuration and doctor endpoints and pages, default subscriptions at bootstrap/invite, security event fan-out, and API tests. Live SMTP reachability is the only check that depends on the deployment environment. Owner acceptance of the read-only configuration stance and default subscription is pending."
+qualification: "Accepted by the project owner on 2026-12-12. Implemented with migration 0102, configuration and Doctor endpoints/pages, CLI `admin configuration` and `admin doctor`, default subscriptions at bootstrap/invite and security-event fan-out. V03 bootstrap default-subscription coverage remains a verification follow-up, not an acceptance gap."
 ---
 
 # ADR 0073 — Read-only configuration view, System Doctor and a default administrator security inbox
@@ -98,8 +99,8 @@ at startup. There is no configuration table and no write path.
 6. The Admin UI adds **System → Doctor** and **System → Configuration** and an
    unread-count notification bell; both pages are capability-gated.
 
-The owner has not accepted the read-only configuration stance or the default
-subscription; the record is Proposed.
+The owner accepted the read-only configuration stance and the default
+subscription on 2026-12-12.
 
 ## 5. Rationale
 
@@ -198,6 +199,7 @@ bell polls at most once per minute while the tab is visible and on focus.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-12 | Proposed | Coding agent | Owner objective: configuration management view and Doctor; notifications of errors/security |
+| 2026-12-12 | Accepted | Project owner | Owner instruction: all ADRs are approved. V03 bootstrap coverage remains a follow-up. |
 
 ## 14. As-built reconstruction and outstanding decisions
 

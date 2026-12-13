@@ -1,12 +1,26 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.7.0`**
-(minor capturing legacy drop artwork during automatic ingestion, cleaning up fully
-ingested release directories and running fair bounded auto-ingest scans). The
-unpublished working-tree candidate adds the additive Track metadata editor and
-media tag write-back operations (ADR-0069) under `/api/v1`; 1.0.0, 1.1.0, 1.2.0
-and 1.3.0 were never published. The ecosystem policy is recorded in
+Versioning for release and contract metadata. The current contract is **`1.7.0`**,
+a feature candidate. The 1.7.0 release increment captures legacy drop artwork
+during automatic ingestion, cleans up fully ingested release directories and runs
+fair bounded auto-ingest scans. The same unpublished candidate carries the
+additive administrative surface through ADR-0069–ADR-0074 and migrations
+0100–0104:
+
+| Candidate addition | ADR | Migration | Status |
+|---|---|---|---|
+| Track metadata editor and media tag write-back | ADR-0069 | 0100 | Accepted |
+| Existing-account invitation re-issue | ADR-0070 | — | Accepted |
+| Native playback presence and unknown-duration grace | ADR-0071 | 0091 | Accepted |
+| Review-queue bulk deletion with linked Track evidence | ADR-0072 | 0103 | Accepted |
+| Read-only configuration, System Doctor and default administrator inbox | ADR-0073 | 0102 | Accepted |
+| Administrative Artist merge with explicit Release mapping | ADR-0074 | 0104 | Accepted |
+
+Migration 0101 adds the open-review-queue indexes used by the review list and
+bulk-delete surfaces. All of these are additive under `/api/v1`. `1.0.0`,
+`1.1.0`, `1.2.0` and `1.3.0` were never published, and no candidate through
+`1.7.0` is published or production-qualified. The ecosystem policy is recorded in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
@@ -23,12 +37,12 @@ The authoritative machine-readable contract is checked in at
 |---|---|
 | Contract version | `1.7.0` |
 | URL major | `1` |
-| SHA-256 | c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9 |
-| Artifact bytes | 798,988 |
+| SHA-256 | f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8 |
+| Artifact bytes | 799,548 |
 | Paths / operations | 234 / 287 |
 | Administrative operations | 126 |
 | Schemas | 363 |
-| Source development revision | `8a07257` |
+| Source development revision | `498505d` (the revision embedded in the artifact; the release-baseline commit is created later by the repository server) |
 
 1.0.0 is preserved as the first prepared release baseline and was never
 published. 1.3.0 is the additive catalog-detail listener-state feature candidate
@@ -78,8 +92,9 @@ supported release and is not published as one.
 ## Development-era history
 
 Before the first official release, the native contract was revised repeatedly
-while the backend was implemented: `1.1.0`, `1.1.0`, `1.6.0`–`1.6.2`, `1.7.0` and
-finally `1.8.0`. These were **internal pre-release engineering revisions**. They
+while the backend was implemented: `1.0.1`, `1.1.0`, `1.2.0`, `1.3.0`–`1.3.3`,
+`1.4.0`–`1.4.9`, `1.5.0`–`1.5.2`, `1.6.0`–`1.6.2`, `1.7.0` and finally `1.8.0`.
+These were **internal pre-release engineering revisions**. They
 were never published as supported public API versions, and no API release tag
 exists for them. They remain preserved in Git history, the changelog,
 `design/evidence/implementation/` and the comparison below.
@@ -92,8 +107,9 @@ authoritative baseline. The reset changes only release metadata:
 - [human-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
 - [machine-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json)
 
-The comparison proves that all 179 paths, 204 operations, 251 schemas, security,
-pagination, error and streaming behavior are unchanged. Clients pinned to a
+The historical 1.8.0-to-1.0.0 comparison records that the metadata-only reset
+left all 159 paths, 183 operations, 76 administrative operations, 214 schemas,
+security, pagination, error and streaming behavior unchanged. Clients pinned to a
 development-era revision must adopt the 1.0.0 artifact explicitly. A client must
 not auto-select the numerically highest version, reject 1.0.0 because
 `1.0.0 < 1.8.0`, or add a permanent arbitrary downgrade bypass.

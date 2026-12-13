@@ -1,8 +1,26 @@
 # Listening history and statistics
 
-History is built only from the explicit play contract (`POST /api/v1/plays`). A
-stream request, cache fill or prefetch never creates a play, and duplicate delivery
-of the same client event id is one play.
+History is built only from qualified listening events. Native clients submit the
+explicit play contract (`POST /api/v1/plays`); OpenSubsonic completed scrobbles
+and Jellyfin stopped sessions submit through the same central qualification
+policy. A stream request, Now Playing presence report, cache fill or prefetch
+never creates a play, and duplicate delivery of the same client event id is one
+play.
+
+## Now Playing is not history
+
+Operational presence is separate from this history:
+
+* an authenticated native stream request refreshes presence without a play;
+* OpenSubsonic `scrobble` with `submission=false`/`0`/`no` (case-insensitive) and
+  Jellyfin `POST /Sessions/Playing` record presence only;
+* a Track with no verified duration (`0`) remains "likely playing" for the
+  two-minute grace window after the last observation, but that grants it no
+  history row;
+* a compatibility stop without a positive position and a verified positive
+  duration clears presence without recording a listening event.
+
+See [listener state](listener-state.md#now-playing-presence) for the full model.
 
 ## Endpoints
 

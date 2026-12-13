@@ -1,7 +1,7 @@
 ---
 id: ADR-0054
 title: "Legacy multi-image artwork ingestion with artwork roles"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -13,13 +13,13 @@ categories:
 summary: "Ingestion preserves multiple legacy artist and release images by adding an artwork role column (primary vs additional) so extra imagery is stored without replacing the owner's primary artwork."
 date_recorded: "2026-12-07"
 date_proposed: "2026-12-07"
-date_accepted: null
+date_accepted: "2026-12-12"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
 supersedes: []
 superseded_by: []
 amends: []
@@ -29,7 +29,7 @@ related_adrs:
   - ADR-0009
   - ADR-0049
 legacy_ids: []
-qualification: "Behavior direction directed by the owner on 2026-12-07 (multiple legacy artist/release images must be ingested into the catalog); schema and design details await owner acceptance. Implemented and deployed in API 1.4.6 on 2026-12-07: migration 0090 applied to production (83 current); disposable-cluster suites passed (database 87/87, ingest 39/39, api_v1 105/105, contract_api 8/8); admin UI gallery rendering remains follow-up."
+qualification: "Accepted by the project owner on 2026-12-12. Multi-image legacy artwork ingestion with primary/additional roles is implemented and deployed (migration 0090); Admin UI gallery rendering remains a follow-up."
 ---
 
 # ADR 0054 — Legacy multi-image artwork ingestion with artwork roles
@@ -80,7 +80,7 @@ per owner are stored, displayed and pruned.
 
 ## 4. Decision
 
-Proposed (owner acceptance pending for the design; the behavioral direction is
+Accepted (owner approved all ADRs on 2026-12-12; the behavioral direction was
 owner-directed):
 
 1. `artwork` gains a `role TEXT NOT NULL DEFAULT 'primary'` column with a
@@ -197,8 +197,9 @@ ADR-0016.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-07 | Proposed | Coding agent on owner instruction | Owner directed that multiple legacy artist and release images are expected to be ingested into the catalog; schema/design details presented for acceptance |
+| 2026-12-12 | Accepted | Project owner | Owner instruction: all ADRs are approved. Admin UI gallery rendering remains a follow-up. |
 
 ## 14. As-built reconstruction and outstanding decisions
 
-This is not an as-built reconstruction. Outstanding: owner acceptance of the
-role-column design; admin UI gallery view remains follow-up work.
+This is not an as-built reconstruction. The role-column design is accepted; admin
+UI gallery view remains follow-up work.

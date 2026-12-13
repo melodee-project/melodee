@@ -456,34 +456,6 @@ pub enum CatalogCommand {
         #[arg(long)]
         yes: bool,
     },
-    /// Preview an Artist merge and its suggested Release mapping.
-    ArtistMergePreview {
-        source: String,
-        #[arg(long)]
-        target: String,
-    },
-    /// Merge one Artist into another (ADR-0074).
-    ArtistMerge {
-        source: String,
-        #[arg(long)]
-        target: String,
-        #[arg(long)]
-        reason: String,
-        /// JSON file with the explicit [{sourceReleaseId,targetReleaseId|null}] mapping.
-        #[arg(long)]
-        mappings: PathBuf,
-        #[arg(long)]
-        yes: bool,
-    },
-    /// List saved Artist merge reports.
-    ArtistMerges {
-        #[arg(long)]
-        limit: Option<u32>,
-        #[arg(long)]
-        cursor: Option<String>,
-    },
-    /// Show one saved Artist merge report.
-    ArtistMergeShow { id: String },
     /// Show one review with evidence and candidate actions.
     ReviewShow { id: String },
     /// Resolve or reject a review.
@@ -2653,69 +2625,6 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 Some(&json!({"reviewIds": ids, "deleteTracks": true})),
             )?))
         }
-        CatalogCommand::ArtistMergePreview { source, target } => {
-            public_id(source)?;
-            public_id(target)?;
-            Ok(Outcome::Report(call(
-                client,
-                "POST",
-                &format!("api/v1/admin/artists/{source}/merge/preview"),
-                &[],
-                Some(&json!({"targetArtistId": target})),
-            )?))
-        }
-        CatalogCommand::ArtistMerge {
-            source,
-            target,
-            reason,
-            mappings,
-            yes,
-        } => {
-            public_id(source)?;
-            public_id(target)?;
-            if reason.trim().len() < 3 {
-                return Err(CliError::input("reason must be at least 3 characters"));
-            }
-            let mappings = read_json_file(mappings, 4 * 1024 * 1024)?;
-            confirm("merge artists and delete the source", source, *yes)?;
-            Ok(Outcome::Report(call(
-                client,
-                "POST",
-                &format!("api/v1/admin/artists/{source}/merge"),
-                &[],
-                Some(&json!({
-                    "targetArtistId": target,
-                    "reason": reason,
-                    "mappings": mappings
-                })),
-            )?))
-        }
-        CatalogCommand::ArtistMerges { limit, cursor } => {
-            let mut query = Vec::new();
-            if let Some(limit) = limit {
-                query.push(("limit".to_owned(), limit.to_string()));
-            }
-            if let Some(cursor) = cursor {
-                query.push(("cursor".to_owned(), cursor.clone()));
-            }
-            Ok(Outcome::Report(call(
-                client,
-                "GET",
-                "api/v1/admin/artist-merges",
-                &query,
-                None,
-            )?))
-        }
-        CatalogCommand::ArtistMergeShow { id } => {
-            public_id(id)?;
-            Ok(Outcome::Report(call(
-                client,
-                "GET",
-                &format!("api/v1/admin/artist-merges/{id}"),
-                &[],
-                None,
-            )?))
-        }
         CatalogCommand::ReviewShow { id } => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -3781,12 +3690,12 @@ fn coverage_command(id: &str) -> &'static str {
         "adminReportMissingReleaseArtwork" => "admin reports missing-release-artwork ...",
         "adminReportMissingArtistArtwork" => "admin reports missing-artist-artwork ...",
         "adminBulkDeleteReviews" => "admin catalog reviews-delete ID ... --yes",
-        "adminPreviewArtistMerge" => "admin catalog artist-merge-preview SOURCE --target ID",
+        "adminPreviewArtistMerge" => "admin catalog artist merge-preview ID --target-artist-id ID",
         "adminMergeArtist" => {
-            "admin catalog artist-merge SOURCE --target ID --reason ... --mappings FILE --yes"
+            "admin catalog artist merge ID --target-artist-id ID --reason ... --mappings-file FILE --yes"
         }
-        "adminListArtistMerges" => "admin catalog artist-merges ...",
-        "adminGetArtistMerge" => "admin catalog artist-merge-show ID",
+        "adminListArtistMerges" => "admin catalog artist merges ...",
+        "adminGetArtistMerge" => "admin catalog artist merge-show ID",
         "getAdminAccount" => "admin accounts show ID",
         "setAdminAccountStatus" => "admin accounts status ID ... --yes",
         "grantAdminAccountCapability" => "admin accounts grant ID ... --yes",
@@ -3968,8 +3877,10 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "revokeAdminAccountSessions"
         | "getMetrics"
         | "adminListNotifications"
-        | "adminTestNotification"
-        | "adminGetConfiguration"
+        | "adminTestNotification" => "verified (C6 live)",
+        // Added after the recorded disposable-live baseline: deterministic
+        // loopback mock tests only, no live exercise yet.
+        "adminGetConfiguration"
         | "adminGetDoctor"
         | "adminReportMissingReleaseArtwork"
         | "adminReportMissingArtistArtwork"
@@ -3977,7 +3888,7 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "adminPreviewArtistMerge"
         | "adminMergeArtist"
         | "adminListArtistMerges"
-        | "adminGetArtistMerge" => "verified (C6 live)",
+        | "adminGetArtistMerge" => "mock-verified",
         _ => "not exercised",
     }
 }

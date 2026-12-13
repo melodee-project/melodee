@@ -1,30 +1,27 @@
 # Changelog
 
-## Unreleased — reporting, configuration, Doctor and review deletion parity
+## Unreleased — reporting, configuration, Doctor, Artist merge and review-deletion parity
 
 - Re-pinned the vendored contract and regenerated the operation catalog
-  (234 paths, 287 operations, 126 administrative operations, 363 schemas).
-- Added `admin catalog artist-merge-preview`, `artist-merge`, `artist-merges`
-  and `artist-merge-show` for the ADR-0074 one-way Artist merge, including an
-  explicit JSON Release-mapping file and typed confirmation.
+  (234 paths, 287 operations, 126 administrative operations, 363 schemas;
+  SHA-256 `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`).
+- Added the ADR-0074 Artist merge surface: read-only
+  `admin catalog artist merge-preview ID --target-artist-id ID`, the one-way
+  audited `admin catalog artist merge ID --target-artist-id ID --reason TEXT
+  --mappings-file FILE --yes`, and the read-only `artist merges` /
+  `artist merge-show` report inventory. An Artist merge has no split or undo;
+  its report is distinct from the reversible Track merge journal.
+  Classified `/api/v1/admin/artist-merges` as `catalog.admin.read` in the
+  generated scope map so the catalog cannot drift from the API route policy.
 - Added `admin configuration` (redacted read-only environment view) and
   `admin doctor` (bounded system checks), `admin reports completeness`,
   `admin reports missing-release-artwork|missing-artist-artwork`, and
   `admin catalog reviews-delete ID ... --yes`.
-- Added the ADR-0074 Artist merge surface: read-only `admin catalog artist
-  merge-preview`, the one-way audited `admin catalog artist merge` with an
-  explicit Release mapping file, and the `artist merges`/`merge-show` journal.
-  Classified `/api/v1/admin/artist-merges` as `catalog.admin.read` in the
-  generated scope map so the catalog cannot drift from the API route policy.
 - Made `melodee --version` report the pinned contract from a checked literal; a
   test now fails if the displayed pin and the generated pin diverge.
-- Refreshed the README, user guides and contract summaries for the 1.7.0 surface
-  and the 2026.12.2 CLI version.
-- Retained the Track metadata editor parity from the previous Unreleased entry:
-- Re-pinned the vendored contract to SHA-256
-  `f454e2a7a5797888f1aa21415460835a482f975334ab0e9cdee2b84ca709d067` (224 paths,
-  277 operations, 116 administrative operations, 338 schemas) and regenerated the
-  operation catalog.
+- Refreshed the README, user guides and contract summaries for the 1.7.0
+  surface. The CalVer version is assigned at release time.
+- Track metadata editor and tag write-back parity:
 - Extended `admin catalog track update` with optional sort title, comment, BPM,
   membership placement and Release-context fields.
 - Added `admin catalog track tags` and `admin catalog track write-tags` for the

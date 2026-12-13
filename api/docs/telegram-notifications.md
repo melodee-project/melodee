@@ -29,13 +29,23 @@ in delivery rows, logs or API responses.
 
 Supported event kinds include job failure, ingestion completion/failure,
 normalization failure, storage unavailable/capacity, quarantine summary, review
-backlog, provider circuit open/recovered and backup failure. `job.failure` is
+backlog, provider circuit open/recovered, backup failure, `security.auth_event`
+and `security.capability_changed`. `job.failure` is
 emitted by the worker. Queue rows are deduplicated by `dedupe_key`; the external
 API cannot guarantee exactly-once delivery.
+
+Telegram is one global operational chat. The per-account in-app/email defaults
+(including the administrator warning subscription created by bootstrap,
+migration 0102 and invitations) do not change the Telegram destination,
+severity or event allowlist; those are controlled only by the global
+`MELODEE_TELEGRAM_*` settings.
 
 ## Administration
 
 `GET /api/v1/admin/notifications` lists bounded delivery state for administrators.
+The in-app inbox is readable by an interactive session or an automation
+credential with `listener.read`/`listener.write`; subscription management stays
+interactive-only.
 
 ## Verification boundary
 

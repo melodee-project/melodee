@@ -17,8 +17,13 @@ repository-local. No production claims.
   supported contract. Select PostgreSQL and edge versions/digests.
 - Build a runtime contract table including version, digest, platforms, ports,
   entrypoint, health semantics, assets, supported env, mounts, UID/GID and licenses.
-- Populate candidate lock only with actual immutable verified image references.
-  Acceptance: exact published images pull and inspect for amd64/arm64.
+- The candidate lock is populated with actual immutable published references:
+  all six images are pinned by multi-arch index digest, and the four first-party
+  images are published to GHCR. Remaining D1 work is qualification, not
+  publication: pull and inspect the pinned images for amd64/arm64, verify the
+  runtime contracts and component version metadata together, and close the open
+  integration items. Acceptance: the pinned candidate images pass that runtime
+  contract verification.
 
 ## D2 — disposable single-host integration
 

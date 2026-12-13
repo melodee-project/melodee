@@ -34,9 +34,11 @@ The CLI implements the native API **1.7.0** candidate surface authorized for a c
 - **C6** all **126** administrative operations: reports/CSV/completeness and
   missing-artwork, jobs/schedules/SSE and inventory, storage
   volumes/assets/inbound/moves/quarantine, catalog admin and review evidence,
-  corrections/legacy/quality, Artist merge preview/apply and both merge journals,
-  artwork, providers, account lifecycle/capabilities/sessions/invitations,
-  configuration and Doctor checks, notifications, metrics and generic typed
+  corrections/legacy/quality, `admin catalog artist merge-preview`,
+  `artist merge`, `artist merges` and `artist merge-show` (one-way Artist merge
+  reports, distinct from the reversible Track merge journal), artwork, providers,
+  account lifecycle/capabilities/sessions/invitations, configuration and Doctor
+  checks, now-playing, mail diagnostics, notifications, metrics and generic typed
   dispatch.
 - **C7** deterministic Linux x86_64/ARM64 packaging preparation, checksums,
   completions, release metadata, CI verification and upgrade/rollback runbooks.

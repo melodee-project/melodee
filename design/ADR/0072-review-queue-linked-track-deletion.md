@@ -1,12 +1,13 @@
 ---
 id: ADR-0072
 title: "Review-queue bulk deletion with linked Track evidence"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: cross-component
 components:
   - api
   - admin-ui
+  - cli
 categories:
   - catalog
   - admin
@@ -15,13 +16,13 @@ categories:
 summary: "Open review cases may be selected in bulk and deleted; a case linked to a committed Track also deletes that Track through the ADR-0048 cascade, reducing its Release memberships so the derived completeness report reflects the loss."
 date_recorded: "2026-12-12"
 date_proposed: "2026-12-12"
-date_accepted: null
+date_accepted: "2026-12-12"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
 supersedes: []
 superseded_by: []
 amends: []
@@ -34,7 +35,7 @@ related_adrs:
   - ADR-0052
   - ADR-0056
 legacy_ids: []
-qualification: "Implemented with migration 0103, a bulk-delete API operation, Admin UI multi-select and API integration tests (unlinked and linked Track deletion, idempotent replay, derived Release incompleteness). Owner acceptance of the queue-to-catalog deletion semantics is pending."
+qualification: "Accepted by the project owner on 2026-12-12. Implemented with migration 0103, the bulk-delete API, Admin UI multi-select, CLI `admin catalog reviews-delete` and integration tests for linked/unlinked Track deletion, idempotent replay and derived Release incompleteness."
 ---
 
 # ADR 0072 — Review-queue bulk deletion with linked Track evidence
@@ -91,8 +92,7 @@ flag. A queue deletion must not invent one.
 5. The Admin UI adds multi-select checkboxes and a destructive confirmation that
    states the Track deletion and the derived Release consequence.
 
-The owner has not yet accepted this queue-to-catalog deletion semantics; the
-record is Proposed.
+The owner accepted this queue-to-catalog deletion semantics on 2026-12-12.
 
 ## 5. Rationale
 
@@ -184,9 +184,10 @@ Release.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-12 | Proposed | Coding agent | Owner objective: select review items and delete them with the Track and Release consequence |
+| 2026-12-12 | Accepted | Project owner | Owner instruction: all ADRs are approved. |
 
 ## 14. As-built reconstruction and outstanding decisions
 
-Not a reconstruction. Outstanding: the owner must confirm that deleting a
-review case should delete its linked canonical Track by default, and whether an
-unlinked case should ever attempt a Track lookup.
+Not a reconstruction. The owner accepted deleting a linked canonical Track by
+default on 2026-12-12. Whether an unlinked case should ever attempt a Track
+lookup remains a product follow-up, not an acceptance gap.

@@ -13,8 +13,8 @@ Do not hand-edit the copy in this client.
 | OpenAPI | 3.1.0 |
 | Contract version | `1.7.0` |
 | URL major | `1` (`x-melodee-api-major`) |
-| SHA-256 | `c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9` |
-| Size | 798,988 bytes |
+| SHA-256 | `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8` |
+| Size | 799,548 bytes |
 | Surface | 234 paths / 287 operations / 126 administrative operations / 363 schemas |
 
 The `1.7.0` artifact supersedes the unpublished `1.6.x` and `1.4.x` candidates and
@@ -34,7 +34,7 @@ entry point, never by hand:
 make contracts-generate          # validate, re-vendor, regenerate every consumer
 make contracts-check             # fail on any stale vendored or generated artifact
 sha256sum contracts/openapi/v1/openapi.json
-# c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9
+# f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8
 ```
 
 The contract is served at `GET /api/v1/openapi.json` without authentication. The

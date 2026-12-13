@@ -179,12 +179,11 @@ applies the owner's real archive.
 | `admin storage volumes\|assets\|asset\|inbound\|volume-update` | Volume, asset inventory/detail and inbound policy (interactive session only) |
 | `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle (interactive session only) |
 | `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits/tags/write-back, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary, and permanent deletion (`delete ID [--delete-releases\|--delete-tracks] --yes`) |
-| `admin catalog artist merges\|merge-show ID` | Artist merge journal and its recoverable entry detail (ADR-0074) |
+| `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail; reversal uses `admin catalog split` |
+| `admin catalog artist merges [--limit] [--cursor]` / `artist merge-show ID` | Artist merge report inventory and saved report detail (ADR-0074); reports are read-only |
 | `admin catalog artist merge-preview ID --target-artist-id ID` | Read-only Artist merge preview: source/target, Releases and mapping suggestions; no write occurs |
-| `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist |
-| `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail |
+| `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed one-way Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist; no split or undo |
 | `admin catalog reviews\|review-show\|review-resolve\|reviews-delete\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows; `reviews-delete` removes queue items and linked Tracks (interactive session only) |
-| `admin catalog artist-merge-preview\|artist-merge\|artist-merges\|artist-merge-show` | Explicit one-way Artist merge, its Release mapping preview and saved reports (ADR-0074) |
 | `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG (1 byte–10 MiB) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
 | `admin accounts list\|show\|profile\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, profile/activity detail, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials (interactive session only) |

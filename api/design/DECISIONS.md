@@ -75,6 +75,23 @@ choices are in canonical ADRs
 records implementation dependencies and tests. Implementation is additive and
 does not publish a release, migrate private data or qualify production.
 
+## Current catalog and operations decision records (2026-12-12)
+
+These canonical ADRs govern the current API candidate. The project owner approved
+all ADRs on 2026-12-12; ADR-0071–ADR-0073 are **Accepted**.
+
+| Record | Status | Decision |
+|---|---|---|
+| [ADR-0071](../../design/ADR/0071-native-playback-presence.md) | Accepted | Authenticated native stream activity refreshes bounded Now Playing presence without a play; OpenSubsonic falsey `submission` and Jellyfin start/stop follow the same model; unknown-duration Tracks use the grace window |
+| [ADR-0072](../../design/ADR/0072-review-queue-linked-track-deletion.md) | Accepted | Open review cases may be bulk-deleted; a linked committed Track is deleted through the ADR-0048 cascade and affected Releases report as incomplete (migration 0103) |
+| [ADR-0073](../../design/ADR/0073-read-only-configuration-and-doctor.md) | Accepted | Configuration stays environment-only with a redacted read-only view; System Doctor runs bounded checks; administrators receive a default in-app warning subscription (migration 0102) |
+| [ADR-0074](../../design/ADR/0074-artist-merge-with-release-mapping.md) | Accepted | Administrative Artist merge with explicit Release mapping, quality-aware Track consolidation, full state transfer and a one-way audited hard delete with no redirect (migration 0104) |
+
+ADR-0069 (Track metadata editor and tag write-back, migration 0100) and ADR-0070
+(existing-account invitation re-issue) are also Accepted and additive under
+`/api/v1`. See the ADR status column; do not infer acceptance from implementation
+or passing tests.
+
 ## Superseded or rejected alternatives
 
 | Earlier possibility | Current position |

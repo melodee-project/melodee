@@ -21,15 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   response fields). The queue supports multi-select and a confirmed **Delete
   selected** action that removes the queue items, deletes a linked canonical
   Track through the ADR-0048 cascade and reports any Release whose persisted
-  observation now makes it incomplete (ADR-0072).
+  observation now makes it incomplete (ADR-0072, accepted 2026-12-12).
 - Artists can now be merged from the Artist page (ADR-0074). The dialog searches
   for the target Artist and maps every source Release to a target Release or a
   plain Artist move, with title/year suggestions. Same-title/same-position Tracks
   are consolidated by preferred-audio quality and the loser retired; different
-  titles at the same position are appended as additions. All credits, aliases,
-  external IDs, artwork, listener state and relationships move with target
-  precedence, the source Artist and absorbed Releases are hard-deleted without a
-  redirect, and a saved mapping report is available under Library → Artist merges.
+  titles at the same position are appended as additions after the highest
+  occupied position on that disc. All credits, aliases, external IDs, artwork,
+  listener state and relationships move with target precedence, the source
+  Artist and absorbed Releases are hard-deleted without a redirect, the source
+  Artist name remains searchable as a historical alias on the target, and a
+  saved mapping report is available under Library → Artist merges.
 - Reports now include **Releases without artwork** and **Artists without an
   artist image**, both paginated and CSV-capable, using the current primary
   artwork role so the report agrees with what clients are served (ADR-0054,
@@ -39,15 +41,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   handshake, provider circuits, compatibility credentials and configuration
   warnings. **System → Configuration** shows the effective environment values
   with every secret redacted. Configuration remains environment-only and a
-  change requires a restart (ADR-0073).
+  change requires a restart (ADR-0073, accepted 2026-12-12).
 - Administrator accounts now receive an in-app warning notification by default.
   Security-relevant authentication events (replay, revocation, recovery,
   identity link/unlink, contact retirement and non-success outcomes) and
   capability/session changes reach the inbox; the header bell shows the unread
-  count (ADR-0073).
+  count (ADR-0073, accepted 2026-12-12).
 - The Jellyfin-compatible surface now answers `/Users/Public` and `/System/Info`,
   accepts the `MediaBrowser` authorization header, and records now-playing
-  presence without requiring a verified duration.
+  presence without requiring a verified duration (ADR-0071, accepted 2026-12-12).
 - Administrators can now re-issue a one-time enrollment invitation for an
   account that was provisioned but never enrolled a sign-in method, keeping the
   same account, display name, imported listener state and capability grants.
@@ -86,7 +88,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Now Playing is now populated for native clients from authenticated stream
   activity, tolerates common OpenSubsonic `submission` spellings and form-encoded
   POST bodies, and shows a Track without a verified duration for the grace
-  window instead of hiding the session (ADR-0071).
+  window instead of hiding the session (ADR-0071, accepted 2026-12-12).
 
 ### Fixed
 

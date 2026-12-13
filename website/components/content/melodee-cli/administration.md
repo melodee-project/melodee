@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate 2026.12.2; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 `melodee admin` is the scriptable administrative surface over the published
@@ -89,6 +89,8 @@ melodee admin jobs list --state failed --kind cleanup --limit 20
 melodee admin jobs controls
 melodee admin jobs control cleanup --enable --resume \
   --max-running 2 --timeout-ms 60000 --max-attempts 3 --expected-revision 1
+# --disable/--pause select the other states; --priority-delta, --retry-delay-ms
+# and --batch-size tune the control.
 melodee admin jobs schedules
 melodee admin jobs schedule-create cleanup --interval-ms 3600000 \
   --next-run-at-millis 1765152000000 --overlap-policy coalesce
@@ -238,13 +240,16 @@ melodee admin catalog artist merge-show <merge-id>
 ]
 ```
 
-`null` moves that Release under the target Artist. The preview is a read-only POST
-that reports source/target, both Release sets and mapping suggestions; it needs
+`null` moves that Release under the target Artist. The preview is a read-only
+POST to `/api/v1/admin/artists/{sourceArtistId}/merge/preview` that reports
+source/target, both Release sets and mapping suggestions; it needs
 `catalog.admin.write` (the route is a POST), `admin_catalog` and a recent
 interactive sign-in (step-up), but no `--yes`.
-The merge itself is one-way, audited and saved as a mapping report (ADR-0074):
-there is no split or undo, and only the journal and report remain for recovery.
-Never send a merge without reviewing its preview.
+The merge itself is one-way, audited and saved as an Artist merge report
+(ADR-0074): there is no split or undo, and only the report remains for recovery.
+This Artist merge report is distinct from the Track merge journal
+(`admin catalog merges`), which records reversible Track merges. Never send a
+merge without reviewing its preview.
 
 ## Catalog administration
 
@@ -279,11 +284,14 @@ melodee admin catalog track update <track-id> --revision 2 --title "Corrected" \
   --sort-title "Corrected, The" --comment "vinyl master" --bpm 128 \
   --membership-id <membership-id> --disc-number 1 --position 3 \
   --release-id <release-id> --release-revision 4 --release-year 1999 --yes
+# Release-context fields: --release-title, --release-main-artist, --original-year,
+# --main-artist-id, --display-title and --addition/--no-addition.
 melodee admin catalog track tags <track-id> [--membership-id <membership-id>]
 melodee admin catalog track write-tags <track-id> --revision 2 \
   [--membership-id <membership-id>] --yes
 melodee admin catalog match-decision --scope-namespace musicbrainz \
-  --scope-value <id> --subject-kind track --subject-id <track-id> --decision accept --reason "evidence"
+  --scope-value <id> --subject-kind track --subject-id <track-id> --decision accept \
+  --reason "evidence" [--evidence-ref <ref>]
 ```
 
 Corrections default to dry-run; `--apply` requires `--yes`. Legacy preview and

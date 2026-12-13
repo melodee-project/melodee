@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.7.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.7.0</code>. License MIT. Status: distribution 1.7.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 `melodee-api` exposes a headless OpenSubsonic 1.16.1 surface at `/rest/{operation}`
@@ -79,8 +79,19 @@ tested. The adapter is verified by deterministic in-process HTTP fixtures only.
   visible at `GET /api/v1/tracks/{id}/listener-state`.
 * `scrobble` with `submission=true` (the default) stores a listening event under
   canonical identity with source `opensubsonic` and central qualification; it
-  cannot count as a play merely by fetching a stream. `submission=false` records
+  cannot count as a play merely by fetching a stream. `submission=false`
+  (`false`, `0` or `no`, compared case-insensitively after trimming) records
   operational now-playing presence only and never creates a listening event.
+  When both are present, a query parameter wins over the same form-encoded POST
+  field; form parameters are otherwise merged into the query map, so a client
+  that sends every operation as a form POST works without a second parsing path.
+* An authenticated native `GET /api/v1/tracks/{id}/stream` refreshes the
+  account/device's Now Playing presence without creating a play. Presence is
+  bounded operational state; `listening_event` remains the authoritative history.
+* A Track without a verified duration is still shown as likely playing: its
+  presence window is the last observation plus the two-minute grace instead of
+  being hidden. A completed scrobble or a stopped Jellyfin session clears that
+  device's presence.
 * `getNowPlaying` returns the caller's own active sessions only. The
   instance-wide view is the `admin_reports`-gated
   `GET /api/v1/admin/now-playing`; a listener never enumerates another account.
@@ -97,6 +108,11 @@ username/password and `apiKey` auth, missing/token auth failures, artists/album/
 search/album-list, ranged streaming with ETag, star/starred, rating cross-protocol
 visibility, scrobble storage, playlist create/get/update-with-repeat/delete,
 cross-account playlist isolation and immediate revocation.
+`src/compat/subsonic.rs::scrobble_falsey_values_select_now_playing` covers the
+case-insensitive `false`/`0`/`no` parsing, and the adapter's parameter tests cover
+form-encoded POST merging with query precedence.
 `tests/api_v1.rs::now_playing_uses_scrobble_presence_for_all_accounts_and_devices`
 covers `submission=false` presence, caller-scoped `getNowPlaying`, the
-administrative instance-wide view, completed-scrobble cleanup and expiry.
+administrative instance-wide view, completed-scrobble cleanup and expiry;
+`tests/api_v1.rs::native_stream_records_now_playing_presence_without_a_play_fact`
+covers native stream presence with no play fact.

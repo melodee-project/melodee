@@ -36,7 +36,7 @@
     ],
     "route": "/search?q=tidal+forms",
     "scope": "Core",
-    "note": "Query and limit only; facets must not silently filter beyond returned scope. Context columns require detail enrichment; otherwise show \u2014.",
+    "note": "Query and limit only; facets must not silently filter beyond returned scope. Context columns require detail enrichment; otherwise show —.",
     "state": "ready",
     "light": "mockups/light/search.png",
     "dark": "mockups/dark/search.png",
@@ -44,7 +44,7 @@
   },
   {
     "id": "tracks",
-    "title": "Library \u00b7 Tracks",
+    "title": "Library · Tracks",
     "group": "Library",
     "subtitle": "Canonical Tracks are the primary catalog records. Release membership is context.",
     "ops": [
@@ -63,7 +63,7 @@
   },
   {
     "id": "track-detail",
-    "title": "Track \u00b7 Tidal Forms",
+    "title": "Track · Tidal Forms",
     "group": "Library",
     "subtitle": "Inspect canonical identity, Release memberships, preferred media and editorial controls.",
     "ops": [
@@ -73,11 +73,17 @@
       "adminTrackLocks",
       "adminSetPreferredAsset",
       "setTrackGenres",
-      "adminMergeTrack"
+      "adminMergeTrack",
+      "listGenres",
+      "adminUpdateTrack",
+      "adminTrackTags",
+      "adminWriteTrackTags",
+      "adminReplaceTrackCredits",
+      "deleteAdminTrack"
     ],
     "route": "/library/tracks/:trackId",
     "scope": "Core",
-    "note": "Use actual TrackDetail schema and supported associations; no generic PATCH metadata or delete Track. Playback only if approved as admin audio preview; no qualified play fabricated.",
+    "note": "Use the actual TrackDetail schema and supported associations. The Curation tab edits title, sort title, comment, BPM, membership and Release fields with revision checks; the Media tags panel previews/rewrites the deterministic tag projection; delete is a capability-gated catalog cascade. Playback is the approved admin audio preview only; no qualified play is fabricated.",
     "state": "ready",
     "light": "mockups/light/track-detail.png",
     "dark": "mockups/dark/track-detail.png",
@@ -85,7 +91,7 @@
   },
   {
     "id": "artists",
-    "title": "Library \u00b7 Artists",
+    "title": "Library · Artists",
     "group": "Library",
     "subtitle": "Browse canonical Artist identities and curated aliases.",
     "ops": [
@@ -97,7 +103,7 @@
     ],
     "route": "/library/artists",
     "scope": "Core",
-    "note": "No dedicated Artist GET or artist release endpoint verified. Pass selected list/search object, rehydrate by supported search, do not invent relationship counts.",
+    "note": "Cursor list plus search. Open detail by id; do not invent relationship or release counts that the API does not return.",
     "state": "ready",
     "light": "mockups/light/artists.png",
     "dark": "mockups/dark/artists.png",
@@ -105,7 +111,7 @@
   },
   {
     "id": "artist-detail",
-    "title": "Artist \u00b7 Blue District",
+    "title": "Artist · Blue District",
     "group": "Library",
     "subtitle": "Manage canonical Artist name evidence, aliases and locks.",
     "ops": [
@@ -115,19 +121,56 @@
       "adminSetArtistLock",
       "adminReleaseArtistLock",
       "adminCreateArtistAlias",
-      "adminRecordMatchDecision"
+      "adminRecordMatchDecision",
+      "getArtist",
+      "adminUpdateArtist",
+      "deleteAdminArtist",
+      "adminListArtistRelationships",
+      "adminCreateArtistRelationship",
+      "adminUpdateArtistRelationship",
+      "adminDeleteArtistRelationship"
     ],
     "route": "/library/artists/:artistId",
     "scope": "Core",
-    "note": "Do not expose a complete alias inventory if not returned; create is supported, list/delete not verified.",
+    "note": "Loads the canonical Artist detail from getArtist, including releases, aliases, locks and Artist Relationships. Cold deep links work; merge, edit and delete are guarded actions.",
     "state": "ready",
     "light": "mockups/light/artist-detail.png",
     "dark": "mockups/dark/artist-detail.png",
     "html": "preview/artist-detail.html"
   },
   {
+    "id": "artist-merge",
+    "title": "Merge artist",
+    "group": "Library",
+    "subtitle": "Merge one Artist into another with explicit Release mapping.",
+    "ops": [
+      "getArtist",
+      "search",
+      "adminPreviewArtistMerge",
+      "adminMergeArtist"
+    ],
+    "route": "/library/artists/:artistId",
+    "scope": "Core",
+    "note": "Dialog action on Artist detail (no URL state). ADR-0074 one-way merge: search the target, map every source Release to a target Release or a plain move, provide a reason and type MERGE <first 8 of the source id>. Target metadata and primary artwork win, same-title/same-position Tracks resolve by preferred-audio quality, other position conflicts append as additions, source Artist and absorbed Releases are hard-deleted with no redirect, and the saved report is audit evidence, not a restore.",
+    "state": "ready"
+  },
+  {
+    "id": "artist-merges",
+    "title": "Artist merges",
+    "group": "Library",
+    "subtitle": "Saved one-way Artist merge reports and their Release mappings.",
+    "ops": [
+      "adminListArtistMerges",
+      "adminGetArtistMerge"
+    ],
+    "route": "/library/artist-merges",
+    "scope": "Core",
+    "note": "Audit view only: lists saved merge reports and shows the mapping, counts and actor. A merge cannot be undone here.",
+    "state": "ready"
+  },
+  {
     "id": "releases",
-    "title": "Library \u00b7 Releases",
+    "title": "Library · Releases",
     "group": "Library",
     "subtitle": "Browse canonical Releases and inspect their Track memberships.",
     "ops": [
@@ -146,7 +189,7 @@
   },
   {
     "id": "release-detail",
-    "title": "Release \u00b7 Tidal Forms",
+    "title": "Release · Tidal Forms",
     "group": "Library",
     "subtitle": "Canonical Release metadata, Track membership and classification.",
     "ops": [
@@ -167,7 +210,7 @@
   },
   {
     "id": "virtual-releases",
-    "title": "Library \u00b7 Virtual Releases",
+    "title": "Library · Virtual Releases",
     "group": "Library",
     "subtitle": "Inspect release references without duplicating audio files.",
     "ops": [
@@ -191,11 +234,12 @@
     "ops": [
       "adminListReviews",
       "adminGetReview",
-      "adminReportQuality"
+      "adminReportQuality",
+      "adminBulkDeleteReviews"
     ],
     "route": "/corrections/reviews",
     "scope": "Core",
-    "note": "List endpoint has no published filter parameters; local filters labeled current page. Do not invent priorities or blanket bulk resolution.",
+    "note": "List endpoint has no published filter parameters; local filters are labeled current page. Delete selected closes 1–100 selected open cases with an audit entry; a review linked to a committed Track deletes that Track through the catalog cascade and reports an incomplete Release. It is not a blanket resolve-all and cases with no canonical Track are removed from the queue only.",
     "state": "ready",
     "light": "mockups/light/reviews.png",
     "dark": "mockups/dark/reviews.png",
@@ -203,7 +247,7 @@
   },
   {
     "id": "review-detail",
-    "title": "Review \u00b7 R-1842",
+    "title": "Review · R-1842",
     "group": "Library",
     "subtitle": "Inspect immutable evidence and record a deliberate editorial decision.",
     "ops": [
@@ -271,11 +315,13 @@
     "subtitle": "Use an existing audited merge journal to request a split.",
     "ops": [
       "adminSplitMerge",
-      "adminExportCorrections"
+      "adminExportCorrections",
+      "adminListMerges",
+      "adminGetMerge"
     ],
     "route": "/corrections/split?mergeId=:mergeId",
     "scope": "Core",
-    "note": "No merge journal list endpoint verified; navigate from known ID/export evidence. Handle conflicts without claiming reversal.",
+    "note": "Track merge journals are listed at /corrections/merges and read with adminGetMerge. A split still requires a known journal id; the page shows the supplied id, requires a reason and typed phrase, and does not claim the restored catalog state.",
     "state": "ready",
     "light": "mockups/light/split-merge.png",
     "dark": "mockups/dark/split-merge.png",
@@ -283,7 +329,7 @@
   },
   {
     "id": "track-quality",
-    "title": "Track Quality \u00b7 MQS",
+    "title": "Track Quality · MQS",
     "group": "Library",
     "subtitle": "Inspect revisioned metadata and audio assessments and admission evidence.",
     "ops": [
@@ -294,7 +340,7 @@
     ],
     "route": "/library/tracks/:trackId/quality",
     "scope": "Core",
-    "note": "Scores absent when missing coverage; do not convert missing to zero. Reassess body from verified schema/implementation; if under-specified, block action pending contract correction.",
+    "note": "Assessment and calibration are reads. Reassessment is a bounded batch with an operator-chosen maximum; the server reports scanned/reassessed/failed counts and no score is computed in the browser.",
     "state": "ready",
     "light": "mockups/light/track-quality.png",
     "dark": "mockups/dark/track-quality.png",
@@ -310,8 +356,8 @@
       "adminImportCorrections"
     ],
     "route": "/corrections/transfer",
-    "scope": "Core / gated",
-    "note": "Verified request schema does not establish dry-run input mechanism. Keep apply disabled until current OpenAPI documents explicit preview semantics; never fake dry-run.",
+    "scope": "Core",
+    "note": "Export read; server dry run validates a document; apply is bound to the exact reviewed dry-run result and performs one import. Re-importing does not reverse it.",
     "state": "ready",
     "light": "mockups/light/correction-transfer.png",
     "dark": "mockups/dark/correction-transfer.png",
@@ -360,7 +406,7 @@
   },
   {
     "id": "job-detail",
-    "title": "Job \u00b7 J-48291",
+    "title": "Job · J-48291",
     "group": "Ingest",
     "subtitle": "Inspect current state, progress and eligible controls for one durable job.",
     "ops": [
@@ -497,8 +543,8 @@
       "adminListJobSchedules"
     ],
     "route": "/operations/schedules/:scheduleId?action=retire",
-    "scope": "Core / gated",
-    "note": "Earlier 1.6.x work reported retirement; fetched contract version 1.0.0 does not prove semantics. Verify implementation before enable.",
+    "scope": "Core",
+    "note": "Verified committed soft retire: future execution stops and occurrence/job/audit history is retained. The id remains addressable and the action is idempotent.",
     "state": "ready",
     "light": "mockups/light/retire-schedule.png",
     "dark": "mockups/dark/retire-schedule.png",
@@ -524,7 +570,7 @@
   },
   {
     "id": "volume-editor",
-    "title": "Volume \u00b7 music-primary",
+    "title": "Volume · music-primary",
     "group": "Storage",
     "subtitle": "Change placement status, priority and minimum-free-space policy.",
     "ops": [
@@ -558,7 +604,7 @@
   },
   {
     "id": "asset-detail",
-    "title": "Asset \u00b7 A-8162",
+    "title": "Asset · A-8162",
     "group": "Storage",
     "subtitle": "Inspect immutable media attributes, location, verification and lifecycle.",
     "ops": [
@@ -567,11 +613,12 @@
       "adminMoveAsset",
       "adminQuarantineAsset",
       "adminReleaseAssetQuarantine",
-      "adminSetPreferredAsset"
+      "adminSetPreferredAsset",
+      "adminGetStorageAsset"
     ],
     "route": "/storage/assets/:assetId",
     "scope": "Core",
-    "note": "No separate GET asset detail verified; selected inventory result or track filter/rehydration; do not invent endpoint. Prefer durable move job; direct move remains API-only unless authorized.",
+    "note": "Reads the asset directly with adminGetStorageAsset; the selected inventory row is only a fallback when a deep link cannot read it. Prefer the durable move job; direct move remains API-only unless authorized.",
     "state": "ready",
     "light": "mockups/light/asset-detail.png",
     "dark": "mockups/dark/asset-detail.png",
@@ -623,11 +670,13 @@
       "adminFetchProviderArtwork",
       "getArtworkVariant",
       "adminPruneArtwork",
-      "adminPruneArtworkCache"
+      "adminPruneArtworkCache",
+      "adminListOwnerArtworks",
+      "adminGetOwnerArtwork"
     ],
     "route": "/library/artwork/:ownerKind/:ownerId",
     "scope": "Core",
-    "note": "No global artwork list endpoint; entry from selected owner; constrain kind to actual enum. Fetch endpoint only allowlisted provider URL.",
+    "note": "Lists the owner's current, retired and additional artwork revisions with cursor pagination and opens a selected revision's detail and derivatives. Upload accepts JPEG/PNG up to 10 MiB; provider fetch accepts only an allowlisted URL. Prune is a separate bounded workflow.",
     "state": "ready",
     "light": "mockups/light/artwork.png",
     "dark": "mockups/dark/artwork.png",
@@ -643,8 +692,8 @@
       "adminPruneArtworkCache"
     ],
     "route": "/library/artwork/maintenance",
-    "scope": "Gated",
-    "note": "Do not implement mutations from opaque object schemas; require verified bounds and safe semantics.",
+    "scope": "Core",
+    "note": "Bounded derivative maintenance: keep 0–100 revisions per owner (default 2) and a derivative cache byte budget. The server reports removed/files-removed counts; the UI never assumes success before that response.",
     "state": "ready",
     "light": "mockups/light/artwork-prune.png",
     "dark": "mockups/dark/artwork-prune.png",
@@ -652,7 +701,7 @@
   },
   {
     "id": "report-catalog",
-    "title": "Reports \u00b7 Catalog",
+    "title": "Reports · Catalog",
     "group": "Reports",
     "subtitle": "Canonical identity counts, memberships and playable Track coverage.",
     "ops": [
@@ -669,7 +718,7 @@
   },
   {
     "id": "report-ingestion",
-    "title": "Reports \u00b7 Ingestion",
+    "title": "Reports · Ingestion",
     "group": "Reports",
     "subtitle": "Measure replay-safe ingestion outcomes by local day and coverage.",
     "ops": [
@@ -685,7 +734,7 @@
   },
   {
     "id": "report-storage",
-    "title": "Reports \u00b7 Storage",
+    "title": "Reports · Storage",
     "group": "Reports",
     "subtitle": "Inspect lifecycle counts and physical byte accounting.",
     "ops": [
@@ -702,7 +751,7 @@
   },
   {
     "id": "report-quality",
-    "title": "Reports \u00b7 Quality / MQS",
+    "title": "Reports · Quality / MQS",
     "group": "Reports",
     "subtitle": "Review queue age, assessment coverage and reported outcomes.",
     "ops": [
@@ -720,7 +769,7 @@
   },
   {
     "id": "report-providers",
-    "title": "Reports \u00b7 Providers",
+    "title": "Reports · Providers",
     "group": "Reports",
     "subtitle": "Inspect provider snapshot/cache health, budgets and circuit status.",
     "ops": [
@@ -737,7 +786,7 @@
   },
   {
     "id": "report-jobs",
-    "title": "Reports \u00b7 Jobs",
+    "title": "Reports · Jobs",
     "group": "Reports",
     "subtitle": "Inspect durable job states, retrying work and recent attempt outcomes.",
     "ops": [
@@ -753,6 +802,32 @@
     "html": "preview/report-jobs.html"
   },
   {
+    "id": "report-release-missing-artwork",
+    "title": "Reports · Releases without artwork",
+    "group": "Reports",
+    "subtitle": "Active Releases whose current primary artwork is missing.",
+    "ops": [
+      "adminReportMissingReleaseArtwork"
+    ],
+    "route": "/reports/releases/missing-artwork",
+    "scope": "Core",
+    "note": "Lists Releases with no current primary artwork, flags additional-only artwork, links to the owner artwork page and exports CSV. Retired revisions and additional imagery do not satisfy the requirement.",
+    "state": "ready"
+  },
+  {
+    "id": "report-artist-missing-artwork",
+    "title": "Reports · Artists without artwork",
+    "group": "Reports",
+    "subtitle": "Active Artists whose current primary artwork is missing.",
+    "ops": [
+      "adminReportMissingArtistArtwork"
+    ],
+    "route": "/reports/artists/missing-artwork",
+    "scope": "Core",
+    "note": "Excludes reserved system Artists, flags additional-only artwork, links to the owner artwork page and exports CSV. Retired or additional-only images do not satisfy the requirement.",
+    "state": "ready"
+  },
+  {
     "id": "now-playing",
     "title": "Now Playing",
     "group": "Reports",
@@ -762,15 +837,12 @@
     ],
     "route": "/reports/now-playing",
     "scope": "Core",
-    "note": "Inference only: a session is shown while the remaining verified duration plus a two-minute grace window has not elapsed. Do not synthesize plays or omit the explanatory note.",
-    "state": "ready",
-    "light": "mockups/light/now-playing.png",
-    "dark": "mockups/dark/now-playing.png",
-    "html": "preview/now-playing.html"
+    "note": "Inference only: a session is shown while the last reported position plus the remaining verified duration plus the server graceMillis window has not elapsed. Tracks without a verified duration fall back to the grace window after the last observation. Paused/expired sessions are not returned and the view never creates a play.",
+    "state": "ready"
   },
   {
     "id": "report-snapshots",
-    "title": "Reports \u00b7 Snapshots",
+    "title": "Reports · Snapshots",
     "group": "Reports",
     "subtitle": "Capture and inspect immutable server-generated report snapshots.",
     "ops": [
@@ -788,7 +860,7 @@
   },
   {
     "id": "report-snapshot-detail",
-    "title": "Snapshot \u00b7 SN-112",
+    "title": "Snapshot · SN-112",
     "group": "Reports",
     "subtitle": "Inspect an immutable report and its original dictionary version.",
     "ops": [
@@ -814,11 +886,17 @@
       "setAdminAccountStatus",
       "grantAdminAccountCapability",
       "revokeAdminAccountCapability",
-      "revokeAdminAccountSessions"
+      "revokeAdminAccountSessions",
+      "listAdminAccountInvitations",
+      "createAdminAccountInvitation",
+      "cancelAdminAccountInvitation",
+      "reissueAdminAccountInvitation",
+      "updateAdminAccount",
+      "uploadAdminAccountAvatar"
     ],
     "route": "/access/accounts",
     "scope": "Core",
-    "note": "Account q/limit/cursor supported. No invite/create account endpoint verified; no fabricated role labels or blanket admin grants.",
+    "note": "Search by display name (server q/limit/cursor), list/create/cancel/re-issue one-time enrollment invitations, edit profile and avatar on the account page. No open registration; no fabricated role labels or blanket grants.",
     "state": "ready",
     "light": "mockups/light/accounts.png",
     "dark": "mockups/dark/accounts.png",
@@ -826,7 +904,7 @@
   },
   {
     "id": "account-detail",
-    "title": "Account \u00b7 Library administrator",
+    "title": "Account · Library administrator",
     "group": "Users",
     "subtitle": "Inspect account capability grants and session lifecycle.",
     "ops": [
@@ -855,11 +933,8 @@
     ],
     "route": "/access/accounts/:accountId/profile",
     "scope": "Core",
-    "note": "Visible only to platform administrators holding admin_accounts and, through the self route, to the account owner. Counts are all-time qualified facts; the statistics panel is a bounded 30-day window. No contact addresses, credential secrets or fabricated metrics.",
-    "state": "ready",
-    "light": "mockups/light/account-profile.png",
-    "dark": "mockups/dark/account-profile.png",
-    "html": "preview/account-profile.html"
+    "note": "Visible to platform administrators holding admin_accounts and, through the self route, to the account owner. All-time counts plus a bounded 30-day statistics window; display-name and JPEG/PNG avatar (≤10 MiB) editing with confirmation. No contact addresses, credential secrets or fabricated metrics.",
+    "state": "ready"
   },
   {
     "id": "account-action",
@@ -1018,7 +1093,7 @@
     ],
     "route": "/integrations/providers",
     "scope": "Core",
-    "note": "Use actual host returned; do not add arbitrary host or provider credentials. Confirmation requires exact host.",
+    "note": "Provider circuit operations require admin_providers, which now gates /api/v1/admin/providers/*. Use the actual host returned; do not add arbitrary hosts, provider credentials or budget controls. Confirmation requires the exact host.",
     "state": "ready",
     "light": "mockups/light/provider-circuits.png",
     "dark": "mockups/dark/provider-circuits.png",
@@ -1035,7 +1110,7 @@
     ],
     "route": "/system/notifications",
     "scope": "Core",
-    "note": "Limit only verified server parameter. No retry/send arbitrary text or channel configuration endpoint verified; Telegram core; webhooks deferred.",
+    "note": "Bounded delivery records; queued is not delivered; no arbitrary send/retry or channel-secret editor. Default subscriptions are in-app/warning for the bootstrap administrator, existing administrators (migration 0102) and every invitee, including non-administrators.",
     "state": "ready",
     "light": "mockups/light/notifications.png",
     "dark": "mockups/dark/notifications.png",
@@ -1126,11 +1201,37 @@
     ],
     "route": "/system/status",
     "scope": "Core",
-    "note": "Liveness \u2260 readiness. No server restart, update, log tail, audit feed, backup/restore control, or config mutation verified; defer.",
+    "note": "Liveness is not readiness. System Status compares the served OpenAPI SHA-256/version and shows bounded metrics. Doctor and Configuration are separate read-only screens. No restart, update, log tail, audit feed, backup/restore control or configuration mutation.",
     "state": "ready",
     "light": "mockups/light/system.png",
     "dark": "mockups/dark/system.png",
     "html": "preview/system.html"
+  },
+  {
+    "id": "doctor",
+    "title": "System Doctor",
+    "group": "System",
+    "subtitle": "Bounded, read-only checks of database, storage, jobs, mail, providers, compatibility and configuration.",
+    "ops": [
+      "adminGetDoctor"
+    ],
+    "route": "/system/doctor",
+    "scope": "Core",
+    "note": "Requires admin_jobs. Reports ok/warn/fail/not_configured with an actionable remediation. Read-only: never restarts a service, retries a job or changes configuration.",
+    "state": "ready"
+  },
+  {
+    "id": "configuration",
+    "title": "Configuration",
+    "group": "System",
+    "subtitle": "Effective environment configuration grouped by section.",
+    "ops": [
+      "adminGetConfiguration"
+    ],
+    "route": "/system/configuration",
+    "scope": "Core",
+    "note": "Requires admin_jobs. Non-secret values are visible; a secret is shown only as configured or absent. Validated at startup, so a change requires a restart; there is no write control.",
+    "state": "ready"
   },
   {
     "id": "appearance",
@@ -1152,7 +1253,7 @@
     "group": "System",
     "subtitle": "The administration layout stays closed until the API confirms the browser session and administrative authorization.",
     "ops": [],
-    "route": "\u2014",
+    "route": "—",
     "scope": "Superseded",
     "note": "The implemented behavior is defined by design/design-kit/design/ACCEPTANCE.md and docs/authentication.md; this preview is retained only as historical context and is not a product route.",
     "state": "ready",
@@ -1166,7 +1267,7 @@
     "group": "System",
     "subtitle": "Required states for every data surface and mutation.",
     "ops": [],
-    "route": "\u2014",
+    "route": "—",
     "scope": "Design-only",
     "note": "Required across routes; do not use a production /states route.",
     "state": "ready",
@@ -1180,7 +1281,7 @@
     "group": "System",
     "subtitle": "Canonical components and visual hierarchy for implementation parity.",
     "ops": [],
-    "route": "\u2014",
+    "route": "—",
     "scope": "Design-only",
     "note": "Reference components, not product route.",
     "state": "ready",
@@ -1190,7 +1291,7 @@
   },
   {
     "id": "dynamic-playlists",
-    "title": "Library \u00b7 Dynamic Playlists",
+    "title": "Library · Dynamic Playlists",
     "group": "Library",
     "subtitle": "Catalog templates, personal definitions and shared definitions with server-side search and permissions-driven actions.",
     "ops": [
@@ -1214,7 +1315,7 @@
   },
   {
     "id": "dynamic-playlist-detail",
-    "title": "Dynamic Playlist \u00b7 Definition",
+    "title": "Dynamic Playlist · Definition",
     "group": "Library",
     "subtitle": "Metadata-first definition detail with an explicit bounded evaluation preview and distinct snapshot export.",
     "ops": [
@@ -1237,7 +1338,7 @@
   },
   {
     "id": "dynamic-playlist-editor",
-    "title": "Dynamic Playlist \u00b7 Editor",
+    "title": "Dynamic Playlist · Editor",
     "group": "Library",
     "subtitle": "Revision-bound new/copy/edit form with server MQL validation, positioned diagnostics and draft preview.",
     "ops": [
@@ -1260,7 +1361,7 @@
   },
   {
     "id": "dynamic-playlist-import",
-    "title": "Dynamic Playlist \u00b7 Import",
+    "title": "Dynamic Playlist · Import",
     "group": "Library",
     "subtitle": "Definition JSON import with server-owned conversion, acknowledgements, replace-or-copy conflict decisions and stable apply keys.",
     "ops": [
@@ -1276,7 +1377,7 @@
   },
   {
     "id": "dynamic-playlist-rating-sharing",
-    "title": "Dynamic Playlist \u00b7 Rating sharing",
+    "title": "Dynamic Playlist · Rating sharing",
     "group": "Library",
     "subtitle": "Current-account community rating-sharing consent with revision guard and explicit withdrawal explanation.",
     "ops": [

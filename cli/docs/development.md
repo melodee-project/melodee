@@ -30,7 +30,7 @@ tests require no PostgreSQL, production API, real export or credential material.
 
 The authoritative OpenAPI 3.1 artifact is vendored at
 `contracts/openapi/v1/openapi.json`, pinned to the `1.7.0` feature candidate
-(SHA-256 `c32ec689…b6325fc9`, 798,988 bytes; 234 paths / 287 operations / 126
+(SHA-256 `f7e61d55…c589156e`, 799,548 bytes; 234 paths / 287 operations / 126
 administrative operations / 363 schemas) and matching
 `api/openapi/v1/PROVENANCE.json`. It is a feature candidate, not a published or
 production-qualified release. Do not hand-edit it.

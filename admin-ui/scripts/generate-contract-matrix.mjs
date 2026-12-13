@@ -52,8 +52,16 @@ function capabilityFor(method, servicePath) {
     return "admin_jobs";
   }
   if (servicePath.startsWith("/api/v1/admin/reports/")) return "admin_reports";
+  if (servicePath === "/api/v1/admin/now-playing") return "admin_reports";
+  if (
+    servicePath === "/api/v1/admin/configuration" ||
+    servicePath === "/api/v1/admin/doctor"
+  ) {
+    return "admin_jobs";
+  }
   if (servicePath.startsWith("/api/v1/admin/storage/")) return "admin_storage";
   if (servicePath.startsWith("/api/v1/admin/accounts")) return "admin_accounts";
+  if (servicePath.startsWith("/api/v1/admin/providers/")) return "admin_providers";
   return "admin_catalog";
 }
 
@@ -62,12 +70,21 @@ function capabilityFor(method, servicePath) {
  * uses cookies and never stores a bearer credential. */
 function automationScopeFor(method, servicePath) {
   if (servicePath.startsWith("/api/v1/auth/")) return null;
+  if (servicePath === "/api/v1/admin/now-playing") {
+    return method === "GET" ? "reporting.read" : null;
+  }
   if (servicePath.startsWith("/api/v1/admin/reports/")) {
     return method === "GET"
       ? "reporting.read"
       : method === "POST"
         ? "operations.write"
         : null;
+  }
+  if (
+    servicePath === "/api/v1/admin/configuration" ||
+    servicePath === "/api/v1/admin/doctor"
+  ) {
+    return method === "GET" ? "operations.read" : null;
   }
   if (servicePath.startsWith("/api/v1/admin/providers/circuits")) {
     return method === "GET"
@@ -84,6 +101,10 @@ function automationScopeFor(method, servicePath) {
     return method === "GET" ? "operations.read" : "operations.write";
   }
   if (servicePath === "/api/v1/admin/metrics") return "operations.read";
+  if (servicePath === "/api/v1/admin/reviews/bulk-delete") {
+    // Queue-driven catalog deletion is interactive-only.
+    return null;
+  }
   if (
     servicePath.startsWith("/api/v1/admin/accounts") ||
     servicePath.startsWith("/api/v1/admin/storage/")
@@ -97,6 +118,7 @@ function automationScopeFor(method, servicePath) {
     servicePath.startsWith("/api/v1/admin/tracks/") ||
     servicePath.startsWith("/api/v1/admin/releases/") ||
     servicePath.startsWith("/api/v1/admin/artists/") ||
+    servicePath.startsWith("/api/v1/admin/artist-merges") ||
     servicePath.startsWith("/api/v1/admin/match-decisions") ||
     servicePath.startsWith("/api/v1/admin/merges/") ||
     servicePath.startsWith("/api/v1/admin/legacy/") ||
@@ -286,7 +308,8 @@ const lines = [
   "`melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.",
   "The admin UI authenticates with the API-owned browser cookie and cannot use",
   "automation scopes; these columns document the backend boundary and are not",
-  "credentials the UI holds. A 403 response is the authoritative capability check.",
+  "credentials the UI holds. The principal read establishes presentation authority;",
+  "the server still enforces every request and a 403 is the enforcement result.",
   "",
   "| Screen | Route | Scope | Capability | Operation | Method | Path | Success body documented |",
   "|---|---|---|---|---|---|---|---|",

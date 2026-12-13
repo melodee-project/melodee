@@ -1,5 +1,72 @@
 # Status
 
+## 1.7.0 candidate — administration, diagnostics, presence and Artist merge (2026-12-12)
+
+- Source identity: branch `sph.2026-12-11.01`; product and API `1.7.0`; Admin UI
+  `2026.12.2`; Auth UI `2026.12.0`; CLI `2026.12.2`; PostgreSQL `17`; nginx
+  `1.29`. `versions.lock.json` status is `candidate`: all six images are pinned
+  by immutable digest and the four first-party images are published to GHCR.
+  This is not a qualified release and makes no production-support claim.
+- Contract `1.7.0`, SHA-256
+  `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`,
+  799,548 bytes, 234 paths / 287 operations / 126 administrative operations /
+  363 schemas. Latest migration `0104_artist_merge_report.sql`; this round adds
+  migrations `0101`–`0104`.
+- **Administrative Artist merge (ADR-0074, Accepted; migration `0104`).** The
+  Artist page merges one Artist into another in one transaction with an
+  explicit mapping for every live source Release: map to a target Release or
+  move it under the target. The target Release wins preserved fields;
+  same-title/same-position Tracks are consolidated by preferred-audio quality
+  with the loser retired, and a different title at an occupied position is
+  appended as an addition after the highest occupied position on that disc.
+  Credits, aliases, external IDs, artwork, listener state and relationships
+  move with target precedence. The source Artist and absorbed Releases are
+  hard-deleted without a redirect; the source name becomes a historical alias
+  on the target, and a saved mapping report is available under Library →
+  Artist merges. The direct-DB duplicate-Artist script remains a separate path
+  that retires the loser and creates `artist_redirect`; the administrative
+  merge does not.
+- **Review queue cleanup (ADR-0072, Accepted; migrations `0101` and `0103`).**
+  `GET /api/v1/admin/reviews` returns `reasonCounts` for the whole open queue and
+  `openTotal`, independent of the current page or filter. Selected open cases
+  (1–100) can be bulk-deleted; a linked canonical Track is deleted through the
+  ADR-0048 cascade, and any Release that now fails the persisted-observation
+  completeness check is reported as `releasesMarkedIncomplete`. Replaying a
+  request is idempotent.
+- **Missing-artwork reports (ADR-0054, ADR-0066).** Paginated, CSV-capable
+  reports list Releases and Artists with no current `primary` artwork, using
+  the same artwork role clients are served; rows with only additional gallery
+  imagery are marked. The catalog report now also separates
+  `unknownDurationTracks` (live Tracks whose preferred asset has no verified
+  duration) from `tracksWithoutPreferredAsset`.
+- **System Doctor and read-only Configuration (ADR-0073, Accepted; migration
+  `0102`).** Admin UI → System → Doctor runs bounded read-only checks for
+  version/contract, database and pool, migrations, clock skew, storage
+  reachability, jobs, SMTP, provider circuits, compatibility credentials and
+  configuration warnings. Admin UI → System → Configuration exposes effective
+  non-secret values and only configured/absent status for secrets;
+  configuration remains environment-only and `restartRequired` is true.
+- **Default in-app security inbox (ADR-0073, Accepted; migration `0102`).**
+  Administrators receive an in-app `warning` subscription by default at
+  bootstrap, invitation and migration `0102` (a default, not a policy lock).
+  Replay detection and recovery publish at `critical`; revocation, recovery,
+  identity link/unlink, contact retirement and non-success outcomes publish at
+  `warning`, as do capability/session changes. The header bell shows the unread
+  count; routine successful sign-ins are not notified.
+- **Now Playing presence (ADR-0071, Accepted).** Authenticated native stream
+  activity, OpenSubsonic `submission=false` scrobbles (including common falsey
+  spellings and form-encoded bodies) and Jellyfin start/progress requests
+  refresh bounded presence. This is not a play fact and never writes a
+  listening event; serving a native stream does not record a play, and a
+  completed compatibility scrobble follows the normal listening-event path
+  separately. Rows are per account/device and remain `playing` through the
+  remaining verified duration plus a two-minute grace window. A Track without verified duration is shown
+  for the grace window after its last observation rather than hidden.
+- Scope limits: these are candidate features covered by component tests and
+  disposable-database scenarios, not production installation, real-media merge,
+  independent acceptance or production qualification. ADR-0071, ADR-0072, ADR-0073 and
+  ADR-0074 were accepted by the project owner on 2026-12-12.
+
 ## Automatic cover detection for nested release directories (2026-12-11)
 
 - Multi-disc releases no longer ingest without artwork: watcher-created
@@ -247,8 +314,9 @@
   [ADR-0018](ADR/0018-ingestion-pipeline-as-built.md)
   (ingestion) and
   [ADR-0019](ADR/0019-mql-engine-as-built.md) (MQL). Both
-  are evidence-cited reconstructions, remain `Proposed` pending owner review,
-  and note that `src/mql/` has no pre-baseline history in this repository.
+  were filed as evidence-cited reconstructions pending owner review and were
+  accepted on 2026-12-05; both note that `src/mql/` has no pre-baseline history
+  in this repository.
 - Documentation-only change; no API behaviour, contract or migration impact.
 
 ## Troubleshooting logging (2026-12-04)
@@ -303,14 +371,20 @@
 
 # Status — owner-testing remediation (branch `work/audit-remediation-102`)
 
-**Outcome: a committed, locally verified remediation candidate. This is not an
-independent acceptance, a merge, a publication or a production qualification.**
-The distribution lock remains `starter`; every image pin in `versions.lock.json`
-is still `null`. Branch integration readiness and the remaining external
-qualification are recorded in the private execution evidence
-(`REMEDIATION-RESULTS.md`, `FINAL-CANDIDATE.md`, `REMAINING-WORK.md`).
+> **Historical section (2026-12-03).** Everything below through the
+> "Still not qualified" section records a past local candidate. At that time the
+> distribution lock was `starter` with null image pins and the product/API were
+> `1.0.0`/`1.1.0`. It is **not** the current source identity; the current
+> baseline is the 2026-12-12 section at the top of this file.
 
-## Current source identity
+**Outcome at capture: a committed, locally verified remediation candidate. This
+was not an independent acceptance, a merge, a publication or a production
+qualification.** The distribution lock was `starter`; every image pin in
+`versions.lock.json` was `null`. Branch integration readiness and the external
+qualification still open at capture are recorded in the private execution
+evidence (`REMEDIATION-RESULTS.md`, `FINAL-CANDIDATE.md`, `REMAINING-WORK.md`).
+
+## Historical source identity (2026-12-03)
 
 - Branch: `work/audit-remediation-102` (not merged, not pushed).
 - Consolidated baseline: `main` = tag `v1.0.0` =

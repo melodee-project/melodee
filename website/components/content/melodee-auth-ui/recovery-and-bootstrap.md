@@ -6,11 +6,12 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Both flows are explicit, one-time and server-owned. Neither creates a permanent
-bypass or open registration.
+bypass or open registration. The application is CalVer `2026.12.0` and vendors
+API contract `1.7.0`.
 
 ## Bootstrap a fresh installation
 
@@ -28,7 +29,12 @@ SHA-256 digest is stored. Open `/auth/bootstrap`, enter the challenge, and choos
 **Complete bootstrap**. The Auth UI receives one ordinary HttpOnly browser
 session; it is not a privileged endpoint.
 
-Immediately enroll a passkey or add and verify a contact. After that, the
+Immediately enroll a passkey or add and verify a contact. The first
+administrator receives an enabled `in_app` notification subscription at `warning`
+severity by default, so job failures and security events are visible before
+Notification Preferences is opened. Existing administrators received the same
+default through migration `0102`, and every invited account receives it on
+provisioning. After that, the
 challenge cannot be replayed (`409 bootstrap_complete`). `--reset` re-opens a
 completed installation only when it still has no verified sign-in path; it never
 deletes accounts, sessions, contacts or passkeys. Do not put the challenge in

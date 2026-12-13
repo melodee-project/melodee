@@ -48,7 +48,7 @@ There is no mandatory Redis, message broker, object-store service, external iden
 
 ## Cross-cutting contracts
 
-**Identity.** A public canonical ID is stable within its instance namespace. A membership or playlist-entry ID is not a Track ID. Provider IDs have provider/entity namespaces. Merges resolve old references through explicit redirects; caches and clients see revision changes. Cross-instance portability relies on mappings and evidence rather than assuming identical UUID strings identify identical content everywhere.
+**Identity.** A public canonical ID is stable within its instance namespace. A membership or playlist-entry ID is not a Track ID. Provider IDs have provider/entity namespaces. Track merges resolve old references through explicit redirects and retain a supported reversal/split path; caches and clients see revision changes. The ADR-0074 administrative Artist merge is the owner-accepted exception: it hard-deletes the source Artist and absorbed source Releases with no redirect, no reversal and no split, and its saved mapping report is the audit record. Do not generalize that exception to Track merge/split or automatic reconciliation. Cross-instance portability relies on mappings and evidence rather than assuming identical UUID strings identify identical content everywhere.
 
 **Consistency.** PostgreSQL transactions protect related metadata effects. External work is checkpointed and idempotent. File publication, network requests, and PostgreSQL commits are not one atomic transaction. Every failure window must have a defined recovery owner. Correctness must hold across processes and restarts, not only within a single Tokio runtime.
 

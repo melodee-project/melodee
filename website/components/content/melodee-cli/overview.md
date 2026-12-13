@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate 2026.12.2; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 > Native command-line access to Melodee's Canonical Music Architecture.
@@ -43,9 +43,11 @@ The CLI implements the native API **1.7.0** candidate surface authorized for a c
 - **C6** all **126** administrative operations: reports/CSV/completeness and
   missing-artwork, jobs/schedules/SSE and inventory, storage
   volumes/assets/inbound/moves/quarantine, catalog admin and review evidence,
-  corrections/legacy/quality, Artist merge preview/apply and both merge journals,
-  artwork, providers, account lifecycle/capabilities/sessions/invitations,
-  configuration and Doctor checks, notifications, metrics and generic typed
+  corrections/legacy/quality, `admin catalog artist merge-preview`,
+  `artist merge`, `artist merges` and `artist merge-show` (one-way Artist merge
+  reports, distinct from the reversible Track merge journal), artwork, providers,
+  account lifecycle/capabilities/sessions/invitations, configuration and Doctor
+  checks, now-playing, mail diagnostics, notifications, metrics and generic typed
   dispatch.
 - **C7** deterministic Linux x86_64/ARM64 packaging preparation, checksums,
   completions, release metadata, CI verification and upgrade/rollback runbooks.

@@ -231,13 +231,16 @@ melodee admin catalog artist merge-show <merge-id>
 ]
 ```
 
-`null` moves that Release under the target Artist. The preview is a read-only POST
-that reports source/target, both Release sets and mapping suggestions; it needs
+`null` moves that Release under the target Artist. The preview is a read-only
+POST to `/api/v1/admin/artists/{sourceArtistId}/merge/preview` that reports
+source/target, both Release sets and mapping suggestions; it needs
 `catalog.admin.write` (the route is a POST), `admin_catalog` and a recent
 interactive sign-in (step-up), but no `--yes`.
-The merge itself is one-way, audited and saved as a mapping report (ADR-0074):
-there is no split or undo, and only the journal and report remain for recovery.
-Never send a merge without reviewing its preview.
+The merge itself is one-way, audited and saved as an Artist merge report
+(ADR-0074): there is no split or undo, and only the report remains for recovery.
+This Artist merge report is distinct from the Track merge journal
+(`admin catalog merges`), which records reversible Track merges. Never send a
+merge without reviewing its preview.
 
 ## Catalog administration
 

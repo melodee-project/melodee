@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 The account pages use only published API operations and real server data. They
@@ -27,8 +27,17 @@ or resending a verification requires a recent sign-in and sends a one-time link.
 Opening `/auth/contacts/verify?token=...` removes the token from the URL and
 requires an explicit **Verify this email address** action.
 
-The published API has no contact-removal operation, so the page says so. Do not
-invent a delete endpoint.
+Each contact can be removed with `DELETE /api/v1/auth/contacts/{id}` after a
+recent interactive authentication. Removal retires the contact and its pending
+sign-in, recovery and verification links. The API refuses removal when it would
+leave the account with no usable sign-in/recovery path (`409 last_usable_path`);
+add or verify another contact, passkey or linked identity first. A contact owned
+by another account is handled as an unknown id.
+
+The bootstrap administrator and every invited account (administrator or ordinary
+listener) start with an enabled `in_app` subscription at `warning` severity;
+existing administrators received the same default through migration `0102`.
+Adjust it in Notification Preferences.
 
 ## Linked identities
 

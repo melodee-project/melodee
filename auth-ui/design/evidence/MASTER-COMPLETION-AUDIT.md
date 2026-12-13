@@ -1,5 +1,11 @@
 # Master completion audit — Melodee Auth UI
 
+> **Historical document.** This records the `2026.11.0-rc.0` / API
+> `1.0.0`–`1.0.1` qualification. The current application is `2026.12.0`
+> (`initial-release`, `not-published`) on API contract `1.7.0`; live
+> re-qualification against `1.7.0` is pending. Do not read the version or
+> contract statements below as current claims.
+
 **Candidate:** `2026.11.0-rc.0` (CalVer release candidate, not published)
 **API baseline:** tag `v1.0.0` → `f77dba9ea1b85bece26cb72b19088f3f41087371`,
 contract `1.0.0`, artifact SHA-256

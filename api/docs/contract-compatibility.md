@@ -44,6 +44,38 @@ The current artifact's `info.version` is the value that must match `VERSION` and
 the Cargo package version. Use [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json)
 for the current digest and counts.
 
+### Current candidate additions (1.7.0)
+
+The unpublished 1.7.0 feature candidate adds nine administrative operations under
+`/api/v1`; each is an additive MINOR operation, not a published release:
+
+1. `POST /api/v1/admin/reviews/bulk-delete` (ADR-0072, **Accepted**)
+2. `POST /api/v1/admin/artists/{artist_id}/merge/preview` (ADR-0074, Accepted)
+3. `POST /api/v1/admin/artists/{artist_id}/merge` (ADR-0074, Accepted)
+4. `GET /api/v1/admin/artist-merges` (ADR-0074, Accepted)
+5. `GET /api/v1/admin/artist-merges/{merge_id}` (ADR-0074, Accepted)
+6. `GET /api/v1/admin/reports/releases/missing-artwork` (ADR-0054/ADR-0066)
+7. `GET /api/v1/admin/reports/artists/missing-artwork` (ADR-0054/ADR-0066)
+8. `GET /api/v1/admin/configuration` (ADR-0073, **Accepted**)
+9. `GET /api/v1/admin/doctor` (ADR-0073, **Accepted**)
+
+The same candidate adds optional review fields (`reasonCounts` and `openTotal` on
+`GET /api/v1/admin/reviews`) and the catalog metric
+`tracksWithoutPreferredAsset`. These are additive response fields under the
+MINOR/optional-field rule; strict consumers must ignore unknown fields. Native
+playback presence and the falsey `submission` interpretation are behavioral
+additions recorded by ADR-0071 (**Accepted**), not a new wire schema.
+
+**Owner-accepted lookup change.** ADR-0074's Artist merge hard-deletes the source
+Artist and absorbed source Releases with **no redirect**, unlike the Track
+merge/split model (ADR-0007), which retains merge/split provenance, an identity
+redirect and a supported reversal/split. There is no Artist-merge redirect, no
+reversal and no split: old source IDs return `404`, and moved Release mappings
+are recorded only in the saved merge report. This is an owner-accepted lookup
+change; clients must refresh stored Artist/Release references after a merge.
+ADR-0071, ADR-0072 and ADR-0073 are **Accepted** (owner approved all ADRs on 2026-12-12);
+ADR-0069, ADR-0070 and ADR-0074 are Accepted.
+
 ## 3. Evidence required for each class
 
 ### Removed, narrowed, or incompatible change

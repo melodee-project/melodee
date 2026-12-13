@@ -32,6 +32,15 @@ one IPv4 bind address and one host.
 | `MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS` | Comma-separated non-media extensions the janitor never auto-deletes. Defaults include `pdf`, documents and `.resume`. |
 | `MELODEE_*_IMAGE` | Six immutable references matching `versions.lock.json`. No `latest`. |
 
+## Inspect the effective configuration
+
+Admin UI → System → Configuration is a read-only projection of the effective
+process environment: non-secret values are shown, every secret is reported only
+as configured or absent, and the response sets `restartRequired: true`.
+Configuration remains environment-only, so edit `.env` or `config/api.env` and
+restart the API to apply a change. Admin UI → System → Doctor is the companion
+read-only health report; it runs bounded checks and never mutates configuration.
+
 `install` verifies the mounts before migrating: library and inbound must be
 group-writable with the setgid bit (mode 2770) and owned by
 `MELODEE_STORAGE_GID`. World-writable storage is refused. A container-identity

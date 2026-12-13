@@ -7,6 +7,7 @@ scope: cross-component
 components:
   - api
   - admin-ui
+  - cli
 categories:
   - catalog
   - admin
@@ -36,7 +37,7 @@ related_adrs:
   - ADR-0039
   - ADR-0059
 legacy_ids: []
-qualification: "Owner-selected direction recorded 2026-12-12. Implemented with migration 0104, API/CLI/Admin UI surfaces and disposable-database tests; no production merge has been performed. Full repository gate and real-stack UI evidence are recorded in the work report."
+qualification: "Owner-selected direction recorded 2026-12-12. Implemented with migration 0104, API/CLI/Admin UI surfaces, disposable-database tests and CLI mock tests; no production merge has been performed. The full repository gate passed for the implementing change, but Admin UI Playwright end-to-end coverage remains a local gap, so no real-stack UI evidence is claimed."
 ---
 
 # ADR 0074 — Administrative Artist merge with explicit Release mapping
@@ -208,14 +209,17 @@ version.
 
 ## 10. Implementation, migration and recovery
 
-- Migration adds `artist_merge` (public id, source snapshot, target reference and
-  snapshot, actor, reason, mapping/counts JSONB, merged timestamp).
+- Migration 0104 adds `artist_merge` (public id, source snapshot, target reference
+  and snapshot, actor, reason, mapping/counts JSONB, merged timestamp).
 - `store::artist_merge` implements preview, merge, report list/detail and the
   ordered Release/Track/state transfer inside one transaction, reusing
   `deletion` cleanup and `correction::merge_tracks_in_tx`.
 - `http::api::artist_merge` exposes preview, merge and report operations.
 - Admin UI adds the Artist **Merge** dialog, target search, Release mapping,
   confirmation and report/history views.
+- CLI adds `admin catalog artist-merge-preview`, `admin catalog artist-merge
+  --mappings FILE`, `admin catalog artist-merges` and
+  `admin catalog artist-merge-show`.
 - Recovery is a database restore or a new correction; there is no split.
 - The contract, generated consumers, Admin UI, CLI parity, docs, changelog and ADR
   index are updated in the same change.

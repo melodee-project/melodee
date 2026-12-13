@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Start with the browser network panel, the API request id (`X-Request-Id`) and the
@@ -97,9 +97,15 @@ elevated scope when the account lacks the matching capability.
   `/auth/account/compatibility`.
 * OpenSubsonic supports `apiKey=<secret>` or `u=<account>&p=<secret>`; token
   (`t`/`s`) auth is not offered by the API.
+* Jellyfin: set the server address to the public Melodee origin with **no path
+  prefix**, then use **manual sign-in** — `/Users/Public` intentionally returns an
+  empty user list. Username is the account UUID without hyphens; password is the
+  one-time secret. Clients may send `X-Emby-Token: <secret>` (or
+  `Authorization: Bearer`, or `api_key=`).
 * A revoked credential is denied immediately.
 * These credentials are not browser sessions. The public origin must proxy
-  `/rest/` (and other compatibility paths) to the API if players use it.
+  `/rest/` and the Jellyfin `/System`, `/Users`, `/Items`, `/Audio` paths to the
+  API if players use it.
 
 ## Bootstrap challenge rejected
 
@@ -120,9 +126,9 @@ revocation.
 
 The device client polls at the server-advertised interval. Wait one cycle, and
 ensure the CLI uses the same API origin and registered client id as the browser
-approval. The observed CLI pin predates API 1.1.0 and rejects it; use a
-1.0.x-compatible CLI build or the deterministic test client until the CLI adopts
-the remediation baseline.
+approval. The CLI now vendors contract `1.7.0`, so a CLI built from this
+repository should accept the current server; a stale pre-1.7.0 CLI must be
+rebuilt or the deterministic test client used instead.
 
 ## Where the evidence lives
 

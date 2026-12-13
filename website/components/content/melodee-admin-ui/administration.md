@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: release candidate 2026.12.2; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This guide describes the implemented administration surfaces and their safe
@@ -15,11 +15,14 @@ limits. The API remains authoritative for every permission, value and effect.
 ## Shell and navigation
 
 - Header: brand, primary group tabs, global catalog search (`Ctrl+K` / `Cmd+K`),
-  notifications link, appearance menu and account menu.
+  an unread in-app notification bell and the avatar/initials account menu.
 - Sidebar: Overview, Library, Ingest / Jobs, Devices, Users & Access,
-  API & Integrations, Storage, Reports and System. The active group expands its
-  contextual links. Below 1000 px the sidebar becomes a labelled navigation
-  drawer; below 600 px the header search becomes an icon button.
+  API & Integrations, Storage, Reports and Settings. The Settings tab owns the
+  System group (Status, Doctor, Configuration, Notifications, Legacy Migration,
+  User State Import) plus My profile, Appearance and Notification Preferences.
+  The active group expands its contextual links. Below 1000 px the sidebar becomes
+  a labelled navigation drawer; below 600 px the header search becomes an icon
+  button.
 - Global search opens a dialog and navigates to `/search?q=…`. It is never the
   same control as a page-local filter. Local filters are labeled “current page”.
 - Appearance: System (default), Light or Dark, plus Comfortable (default) or
@@ -86,17 +89,25 @@ etc.), provenance evidence, search-to-add, and `Verify`, `Reject`, and `Remove`
 actions. Removing a relationship deletes only the link and never modifies either
 Artist's releases, artwork, metadata, or listener state.
 
-**Merge artist** opens the ADR-0074 dialog. The admin searches for the target
-Artist, then maps every source Release either to a target Release or to a plain
-move under the target Artist. Suggestions use normalized title and original
-year; several source Releases may map to one target. The target Release survives
-and keeps its metadata and primary artwork, source memberships move, same-title/
-same-position Tracks are resolved by preferred-audio quality with the loser
-merged and retired, and different-title position conflicts are appended as
-additions. All source credits, aliases, external IDs, artwork, listener state and
-relationships move (target wins conflicts), the source Artist and absorbed source
-Releases are hard-deleted without redirect, and the saved mapping is available at
-`/library/artist-merges`.
+**Merge artist** opens the ADR-0074 dialog. The admin searches for a distinct,
+live target Artist, then maps every source Release either to a target Release or
+to a plain move under the target Artist; suggestions use normalized title and
+original year, and several source Releases may map to one target. The action
+requires a reason of at least 3 characters and the exact typed phrase
+`MERGE <first 8 characters of the source Artist id>`.
+
+The merge is one-way. The target Release survives and keeps its title, year,
+classification, main Artist and primary artwork; source primary artwork becomes
+additional unless the target has no primary. Source memberships move, same-title/
+same-position Tracks are resolved by preferred-audio quality (lossless before
+lossy, then bitrate/sample rate/bit depth; a tie keeps the target Track) with the
+loser merged and retired, and different-title position conflicts are appended as
+additions after the highest position on that disc. All source credits, aliases,
+external IDs, artwork, listener state and relationships move with the target
+winning conflicts. The source Artist and absorbed source Releases are hard-deleted
+with no redirect, so old ids return not found. The saved report at
+`/library/artist-merges` is audit evidence of the mapping and counts; it is not a
+restore point and the merge cannot be undone from the UI.
 
 ### Releases
 
@@ -113,12 +124,14 @@ coverage limit and offers pagination.
 
 The review queue shows a queue-wide breakdown of open cases by reason code and
 the total open count, independent of the current page and the page-only filter.
-Selecting rows enables **Delete selected**: the queue items are closed as
+Selecting 1–100 rows enables **Delete selected**: the queue items are closed as
 rejected with an audit entry, a review linked to a committed Track deletes that
 Track through the catalog deletion cascade, and a Release whose persisted source
 observation now exceeds its committed memberships is reported as incomplete.
 Cases with no canonical Track are removed from the queue only and are labelled
-"Not linked".
+"Not linked". This is a reviewed, bounded selection — never a blanket
+"resolve all" — and the confirmation states the selected count and the Track
+cascade.
 
 - `/corrections/reviews` lists ingestion review cases. The list endpoint has no
   published filters, so filtering is current-page-only.
@@ -132,22 +145,30 @@ Cases with no canonical Track are removed from the queue only and are labelled
 - `/corrections/merge?source=…` requires a verified distinct target, a reason and
   a typed phrase. The server returns the merge journal id and affected counts.
   There is no dry run or blind batch merge.
-- `/corrections/split?mergeId=…` requires a known journal id, a reason and a
-  typed phrase. Journal contents cannot be previewed because no GET exists; the
-  page does not claim the restored catalog state.
+- `/corrections/merges` lists saved Track merge journals and shows the detail
+  returned by `adminGetMerge`, including reference counts and dropped
+  credits/locks. A split still requires a known journal id, a reason and a typed
+  phrase; the page does not claim a restored catalog state.
 - `/corrections/transfer` exports portable corrections and validates an imported
-  document with the server dry run. **Apply is disabled** until preview semantics
-  are published.
+  document with the server dry run (`?dryRun=true`). **Apply** is bound to that
+  exact reviewed dry-run result and performs one ordinary import; re-importing
+  does not reverse it.
 
 ### Quality and artwork
 
 - `/library/tracks/:trackId/quality` displays the returned assessment and
   deterministic reference calibration. Missing coverage is not zero. Per-Track
-  and global reassessment are gated (see the contract gaps).
-- `/library/artwork/:ownerKind/:ownerId` accepts JPEG/PNG uploads up to 10 MiB or
-  an allowlisted provider URL. Existing owner artwork cannot be listed because
-  the contract has no lookup. `/library/artwork/maintenance` is gated: pruning
-  controls are visible but disabled.
+  reassessment of stale assessments is offered as a bounded batch: the operator
+  chooses a maximum assessment count, the server reports scanned/reassessed/
+  failed counts, and the page re-reads the assessment. No score is computed in
+  the browser.
+- `/library/artwork/:ownerKind/:ownerId` lists the owner's current, retired and
+  additional artwork revisions with cursor pagination, and opens a selected
+  revision's detail and derivatives. It accepts JPEG/PNG uploads up to 10 MiB or
+  an allowlisted provider URL. `/library/artwork/maintenance` prunes retired
+  derivative revisions (keep 0–100 per owner, default 2) and enforces a derivative
+  cache byte budget; the server reports removed/files-removed counts and the UI
+  never claims success before that response.
 
 ## Ingest and jobs
 
@@ -186,11 +207,12 @@ Cases with no canonical Track are removed from the queue only and are labelled
 - `/storage/assets` uses the supported filters: volume, format, availability,
   integrity, preferred, quarantined, locked, track and a creation range. Relative
   paths are safe metadata; absolute paths are not shown.
-- `/storage/assets/:assetId` rehydrates from the selected inventory row (or the
-  first bounded page). Move queues a durable job to a distinct active volume and
-  navigates to the returned job id; it never reports an optimistic move.
-  Quarantine and release-quarantine are separate confirmations and availability is
-  re-read, never assumed. No file delete or direct/synchronous move is exposed.
+- `/storage/assets/:assetId` reads the asset directly with `adminGetStorageAsset`
+  and only falls back to the selected inventory row when a deep link cannot read
+  it. Move queues a durable job to a distinct active volume and navigates to the
+  returned job id; it never reports an optimistic move. Quarantine and
+  release-quarantine are separate confirmations and availability is re-read, never
+  assumed. No file delete or direct/synchronous move is exposed.
 
 ## Reports and snapshots
 
@@ -200,13 +222,26 @@ the returned values, coverage, dictionary version and generation instant. CSV
 export uses the documented `format=csv`; JSON export serializes the returned
 document. Ingestion supports an explicit date range and IANA timezone, displays
 the server’s returned `fromDay`/`toDay`/watermark and does not interpolate gaps.
+The catalog report keeps `unknownDurationTracks` (preferred-asset duration
+missing) separate from `tracksWithoutPreferredAsset` (no preferred asset at all);
+neither is treated as zero and neither is inferred from the other.
 
-**Releases without artwork** and **Artists without an artist image** list
-owners with no current primary artwork, include an "additional artwork only"
-flag, link to the owner's artwork page, page by cursor and export CSV through
-the same report mechanism. The reserved Various Artists system identity is
-excluded from the artist report. Ingest-time artwork attachment is described in
-ADR-0066; a report row means the serving path would return the placeholder.
+**Releases without artwork** and **Artists without artwork** list owners with no
+current primary artwork, include an "additional artwork only" flag, link to the
+owner's artwork page, page by cursor and export CSV through the same report
+mechanism. The reserved Various Artists system identity is excluded from the
+artist report. Retired revisions and additional gallery imagery do not satisfy
+the requirement. Ingest-time artwork attachment is described in ADR-0066; a
+report row means the serving path would return the placeholder.
+
+**Now Playing** is an inference, not a play history and not an audit feed. A
+session is shown while an account/device's last reported position plus the
+remaining verified Track duration plus the server `graceMillis` window has not
+elapsed. A Track without a verified duration stays visible for the grace window
+after its last observation. Paused and expired sessions are not returned; the
+server never creates a `listening_event` from this operational presence. The
+page refreshes every 15 seconds only while the document is visible, and account
+and device identity are shown only on this `admin_reports`-gated route.
 
 Supported snapshot kinds are catalog, storage, quality, jobs and providers.
 Ingestion snapshot capture is not offered. Snapshots are immutable point-in-time
@@ -218,8 +253,10 @@ editor exists.
 - `/access/accounts` searches by display name (server `q`) and shows lifecycle
   metadata and capability grants. Responses omit contacts, token digests and
   protected paths.
-- `/access/accounts/invite` provisions an account and returns a one-time
-  enrollment token exactly once. Leaving every capability unchecked creates an
+- `/access/accounts/invite` provisions an account, lists pending/expired/
+  consumed/cancelled invitations and can cancel or re-issue a pending one. It
+  returns a one-time enrollment token exactly once. Leaving every capability
+  unchecked creates an
   ordinary listener account (the MeloAmp case); grants are still applied
   server-side and the UI is not an authorization boundary. Account
   administration requires a recent interactive authentication. When the API
@@ -235,12 +272,20 @@ editor exists.
   replacement one-time token once. An account with a verified contact, passkey or
   linked identity is refused with a conflict — use the Auth UI recovery flow
   instead — and a disabled account must be enabled first. Self status changes and
-  last-administrator revocation are rejected by the server. `admin_providers` has
-  no enforcing operation in 1.0.0.
+  last-administrator revocation are rejected by the server. `admin_providers`
+  now gates `/api/v1/admin/providers/*`, so the grants table and the Provider
+  Circuits page agree.
+- `/access/accounts/:accountId/profile` shows one account's profile: all-time
+  listening counts and a bounded 30-day statistics panel. A platform
+  administrator holding `admin_accounts` can edit the display name (1–200
+  characters, unique among active accounts) and upload or remove a JPEG/PNG
+  avatar up to 10 MiB. The account owner can read its own profile through the
+  self route; the panel never shows contact addresses, credential secrets or
+  fabricated metrics.
 - `/access/devices` manages only the caller’s sessions. The current session signs
   out through the documented logout; another session revokes by exact id. Device
   consent and pending approvals belong to the Auth UI.
-- `/integrations/automation` (see `/integrations/automation`) issues scoped
+- `/integrations/automation` issues scoped
   automation credentials with an explicit purpose, future expiry and the eight
   published scopes. The token is shown once and removed from history state. The
   account’s capabilities still bound what a token can do.
@@ -252,14 +297,19 @@ editor exists.
 
 ## Notifications, legacy and system
 
-- The header bell shows the caller's unread in-app count and links to
-  `/settings/notifications`. A failed inbox read leaves the shell usable and the
-  next visible poll or window focus retries.
+- The header bell shows the caller's unread in-app count (capped at `99+`) and
+  links to `/settings/notifications`. A failed inbox read leaves the shell usable
+  and the next visible poll or window focus retries. The account menu shows the
+  custom avatar when one can be read; otherwise it renders accessible display-name
+  initials, so the header never depends on an avatar read.
 - `/settings/notifications` edits channel subscriptions, minimum severity and the
-  event allowlist, and marks the caller's in-app notifications read. Accounts
-  holding an administrative capability receive an enabled `in_app` subscription
-  at `warning` severity by default; disabling it or raising the threshold is an
-  explicit account choice.
+  event allowlist, and marks the caller's in-app notifications read. The first
+  administrator created by bootstrap receives an enabled `in_app` subscription at
+  `warning` severity; migration `0102` gives the same default to existing active
+  administrators holding any administrative capability. Every invited account,
+  including a non-administrator invitee, receives the same warning-level in-app
+  default. It is a default, not a policy lock: disabling it or raising the
+  threshold is an explicit account choice.
 - Security-relevant authentication events (refresh-token replay, revocation,
   recovery, identity link/unlink, contact retirement and non-success outcomes)
   and capability/session changes publish sanitized in-app notifications. A token,
@@ -267,8 +317,6 @@ editor exists.
 - `/system/notifications` monitors bounded delivery records and queues a test.
   Queued is not delivered. No arbitrary text send, per-delivery retry or channel
   secret editor is published.
-- `/settings/notifications` edits the caller’s channel subscriptions and marks
-  only the caller’s in-app notifications read.
 - `/system/legacy` previews a legacy export and field dispositions; it performs no
   writes. `/system/legacy/reconcile` reports matched/ambiguous/unmatched rows and
   downloads the returned report client-side. No migration commit exists.
@@ -334,15 +382,15 @@ than being turned into a dynamic definition. The **My rating
 sharing** dialog manages only the current account's opt-in community rating
 existence; it is never enabled by an import.
 
-## Gated actions
+## Guarded actions
 
-| Action                                             | State     | Why                                                         |
-| -------------------------------------------------- | --------- | ----------------------------------------------------------- |
-| Correction import apply                            | Disabled  | OpenAPI does not publish dry-run/preview semantics          |
-| Artwork prune / cache prune                        | Disabled  | Opaque request schema, no bounds or preview                 |
-| Quality reassessment                               | Disabled  | Opaque body; implementation is an undocumented global batch |
-| Any unsupported create/delete/mount/worker control | Absent    | No published operation                                      |
-| Auth UI continuation to admin route                | Supported | Allowlisted same-origin `/admin/...` destinations only      |
+| Action                                             | State     | Why                                                      |
+| -------------------------------------------------- | --------- | -------------------------------------------------------- |
+| Correction import apply                            | Supported | Bound to the exact reviewed server dry-run result        |
+| Artwork prune / cache prune                        | Supported | Bounded keep-revisions/cache-budget request and response |
+| Quality reassessment                               | Supported | Bounded batch; server reports scanned/reassessed/failed  |
+| Any unsupported create/delete/mount/worker control | Absent    | No published operation                                   |
+| Auth UI continuation to admin route                | Supported | Allowlisted same-origin `/admin/...` destinations only   |
 
 See [`../design/evidence/implementation/contract-gaps.md`](https://github.com/melodee-project/melodee/blob/main/admin-ui/design/evidence/implementation/contract-gaps.md)
 for operation/field/constraint evidence.

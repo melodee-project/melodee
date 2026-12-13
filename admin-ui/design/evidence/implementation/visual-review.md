@@ -1,5 +1,11 @@
 # Visual and interaction review
 
+> **Historical baseline.** Recorded against the Melodee Operations `1.0.0`
+> design kit and the 1.0.0-era implementation. The current pin is OpenAPI `1.7.0`;
+> post-baseline screens (Dynamic Playlists, Now Playing, account profile, Artist
+> merge/history, missing-artwork reports, Doctor, Configuration) have route tests
+> but no recorded visual review yet.
+
 Authority: Melodee Operations design system v1.0.0. The approved concept and
 brand assets are retained unchanged in `design/design-kit/`; screenshots in
 `design/evidence/screenshots/` are implementation captures, never app UI.

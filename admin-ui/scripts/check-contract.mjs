@@ -118,8 +118,8 @@ for (const operationId of [...referenced].sort()) {
     fail(`screen-inventory operation ${operationId} is missing from the artifact`);
   }
 }
-if (referenced.size !== 133) {
-  fail(`screen-inventory references ${referenced.size} operations, expected 133`);
+if (referenced.size !== 166) {
+  fail(`screen-inventory references ${referenced.size} operations, expected 166`);
 }
 
 const schemaNames = new Set(Object.keys(document.components?.schemas ?? {}));

@@ -19,8 +19,8 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminGetAccountProfile` | GET | `/api/v1/admin/accounts/{account_id}/profile` | — (interactive session) | `admin accounts profile ID ...` | not exercised |  |
 | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | — (interactive session) | `admin accounts revoke-sessions ID --yes` | verified (C6 live) |  |
 | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | — (interactive session) | `admin accounts status ID ... --yes` | verified (C6 live) |  |
-| `adminListArtistMerges` | GET | `/api/v1/admin/artist-merges` | `catalog.admin.read` | `admin catalog artist-merges ...` | verified (C6 live) |  |
-| `adminGetArtistMerge` | GET | `/api/v1/admin/artist-merges/{merge_id}` | `catalog.admin.read` | `admin catalog artist-merge-show ID` | verified (C6 live) |  |
+| `adminListArtistMerges` | GET | `/api/v1/admin/artist-merges` | `catalog.admin.read` | `admin catalog artist merges ...` | mock-verified |  |
+| `adminGetArtistMerge` | GET | `/api/v1/admin/artist-merges/{merge_id}` | `catalog.admin.read` | `admin catalog artist merge-show ID` | mock-verified |  |
 | `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin catalog artist relationship-delete ID --yes` | not exercised |  |
 | `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | `catalog.admin.write` | `admin catalog artist relationship-update ID ...` | not exercised |  |
 | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | `catalog.admin.write` | `admin catalog artist delete ID [--delete-releases] --yes` | not exercised | permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted |
@@ -29,8 +29,8 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | `catalog.admin.read` | `admin catalog artist locks ID` | verified (C6 live) |  |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin catalog artist unlock ID FIELD` | verified (C6 live) |  |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | `catalog.admin.write` | `admin catalog artist lock ID FIELD ...` | verified (C6 live) |  |
-| `adminMergeArtist` | POST | `/api/v1/admin/artists/{artist_id}/merge` | `catalog.admin.write` | `admin catalog artist-merge SOURCE --target ID --reason ... --mappings FILE --yes` | verified (C6 live) | one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled |
-| `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | `catalog.admin.write` | `admin catalog artist-merge-preview SOURCE --target ID` | verified (C6 live) | one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled |
+| `adminMergeArtist` | POST | `/api/v1/admin/artists/{artist_id}/merge` | `catalog.admin.write` | `admin catalog artist merge ID --target-artist-id ID --reason ... --mappings-file FILE --yes` | mock-verified | one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled |
+| `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | `catalog.admin.write` | `admin catalog artist merge-preview ID --target-artist-id ID` | mock-verified | one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled |
 | `adminListArtistRelationships` | GET | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.read` | `admin catalog artist relationships ID ...` | not exercised |  |
 | `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | `catalog.admin.write` | `admin catalog artist relationship-create ID ...` | not exercised |  |
 | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | `catalog.admin.read` | `admin artwork owners ...` | not exercised |  |
@@ -40,10 +40,10 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminUploadArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}` | `catalog.admin.write` | `admin artwork upload KIND ID --file ... --yes` | verified (C6 live) | raw JPEG/PNG body of 1 byte..10 MiB; decoded dimensions are server-bounded to 12,000 px and 80,000,000 pixels |
 | `adminFetchProviderArtwork` | POST | `/api/v1/admin/artworks/{owner_kind}/{owner_id}/fetch` | `catalog.admin.write` | `admin artwork fetch KIND ID --url ... --yes` | verified (C6 live) | live-verified with a loopback allowlisted provider host; real provider-host qualification is external |
 | `getAuthMailDiagnostics` | GET | `/api/v1/admin/auth/mail-diagnostics` | — (interactive session) | `admin mail-diagnostics` | not exercised |  |
-| `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin configuration` | verified (C6 live) |  |
+| `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | `operations.read` | `admin configuration` | mock-verified |  |
 | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | `catalog.admin.read` | `admin catalog corrections export` | verified (C6 live) |  |
 | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | `catalog.admin.write` | `admin catalog corrections import FILE [--apply --yes]` | verified (C6 live) |  |
-| `adminGetDoctor` | GET | `/api/v1/admin/doctor` | `operations.read` | `admin doctor` | verified (C6 live) |  |
+| `adminGetDoctor` | GET | `/api/v1/admin/doctor` | `operations.read` | `admin doctor` | mock-verified |  |
 | `adminListDynamicPlaylists` | GET | `/api/v1/admin/dynamic-playlists` | `catalog.admin.read` | `playlist list --scope catalog ...` | not exercised |  |
 | `adminCreateDynamicPlaylist` | POST | `/api/v1/admin/dynamic-playlists` | `catalog.admin.write` | `playlist create --scope catalog ...` | not exercised |  |
 | `adminPreviewDynamicPlaylistImport` | POST | `/api/v1/admin/dynamic-playlists/imports/preview` | `catalog.admin.write` | `playlist import FILE --format definition --scope catalog --preview` | not exercised |  |
@@ -91,20 +91,20 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin catalog release locks ID` | verified (C6 live) |  |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin catalog release unlock ID FIELD` | verified (C6 live) |  |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin catalog release lock ID FIELD ...` | verified (C6 live) |  |
-| `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin reports missing-artist-artwork ...` | verified (C6 live) |  |
+| `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin reports missing-artist-artwork ...` | mock-verified |  |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin reports catalog` | verified (C6 live) |  |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin reports completeness` | not exercised |  |
 | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | `reporting.read` | `admin reports ingestion` | verified (C6 live) | inclusive epoch-ms range defaults to 30 days, maximum 366 days; IANA timezone defaults to UTC and invalid zones are 422 |
 | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | `reporting.read` | `admin reports jobs` | verified (C6 live) |  |
 | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | `reporting.read` | `admin reports providers` | verified (C6 live) |  |
 | `adminReportQuality` | GET | `/api/v1/admin/reports/quality` | `reporting.read` | `admin reports quality` | verified (C6 live) |  |
-| `adminReportMissingReleaseArtwork` | GET | `/api/v1/admin/reports/releases/missing-artwork` | `reporting.read` | `admin reports missing-release-artwork ...` | verified (C6 live) |  |
+| `adminReportMissingReleaseArtwork` | GET | `/api/v1/admin/reports/releases/missing-artwork` | `reporting.read` | `admin reports missing-release-artwork ...` | mock-verified |  |
 | `adminListReportSnapshots` | GET | `/api/v1/admin/reports/snapshots` | `reporting.read` | `admin reports snapshots` | verified (C6 live) |  |
 | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | — (interactive session) | `admin reports capture --kind KIND` | verified (C6 live) |  |
 | `adminGetReportSnapshot` | GET | `/api/v1/admin/reports/snapshots/{snapshot_id}` | `reporting.read` | `admin reports snapshot ID` | verified (C6 live) |  |
 | `adminReportStorage` | GET | `/api/v1/admin/reports/storage` | `reporting.read` | `admin reports storage` | verified (C6 live) |  |
 | `adminListReviews` | GET | `/api/v1/admin/reviews` | `catalog.admin.read` | `admin catalog reviews` | verified (C6 live) | live-verified with one open fixture review; real review-queue scale is external |
-| `adminBulkDeleteReviews` | POST | `/api/v1/admin/reviews/bulk-delete` | — (interactive session) | `admin catalog reviews-delete ID ... --yes` | verified (C6 live) |  |
+| `adminBulkDeleteReviews` | POST | `/api/v1/admin/reviews/bulk-delete` | — (interactive session) | `admin catalog reviews-delete ID ... --yes` | mock-verified |  |
 | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | `catalog.admin.read` | `admin catalog review-show ID` | verified (C6 live) |  |
 | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | `catalog.admin.write` | `admin catalog review-resolve ID ... --yes` | verified (C6 live) |  |
 | `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | — (interactive session) | `admin storage assets ...` | verified (C6 live) |  |
@@ -134,5 +134,6 @@ Generated from `melodee admin coverage` against the pinned 1.7.0 artifact: **126
 Notes:
 
 - The matrix is validated by the gate: every published administrative operation has a named CLI command path (no generic `admin api` fallback) and every row keeps the published scope. Rows whose scope is `— (interactive session)` are deliberately unreachable by an automation credential.
-- Live status reflects positive exercise in the disposable suite with synthetic fixtures at the recorded `v1.0.0` baseline; re-qualification against the 1.7.0 pin is pending. Newly added catalog-editing, invitation, Artist-merge, artwork and storage-detail commands are covered by deterministic loopback mock tests (positive request shape, confirmation-before-request, and 403 scope/capability mapping). Real-scale/provider/NAS/review-queue qualification remains external.
+- `verified (C6 live)` means positive exercise in the disposable live suite with synthetic fixtures at the recorded `v1.0.0` baseline; re-qualification against the 1.7.0 pin is pending. `mock-verified` means deterministic loopback mock coverage only (positive request shape, confirmation-before-request, and 403 scope/capability mapping), with no live exercise yet. `not exercised` means no positive test of either kind.
+- The nine operations added in `498505d` are mock-verified only: `adminGetConfiguration`, `adminGetDoctor`, both missing-artwork reports, review bulk-delete and the four Artist merge operations. The recorded live baseline predates them. Real-scale/provider/NAS/review-queue/Artist-merge qualification remains external.
 - `adminListNotifications`/`adminTestNotification` require `operations.read|write` plus the `admin_jobs` capability under the current authorization table.

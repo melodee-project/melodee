@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate 2026.12.2; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Implemented against the pinned native API contract **1.7.0** candidate (234 paths
@@ -61,7 +61,7 @@ at the end apply to every command.
 | `auth sessions list` / `revoke ID --yes` / `revoke-others --yes` | Interactive session inventory and revocation |
 | `auth identities list` / `unlink ID --yes` | Linked external identities |
 | `auth passkeys list` / `revoke ID --yes` / `label ID --label TEXT` | Passkey metadata and revocation; registration/assertion ceremonies remain browser-owned |
-| `auth automation list` / `issue ... --out FILE --yes` / `revoke ID --yes` / `revoke-self` | Scoped automation credentials; one-time token only in a private file. `revoke-self` revokes the credential in use, for an automation session retiring itself |
+| `auth automation list` / `issue --name NAME --purpose TEXT [--scope S] [--expires-in-days N] --out FILE --yes` / `revoke ID --yes` / `revoke-self` | Scoped automation credentials; one-time token only in a private file. `revoke-self` revokes the credential in use, for an automation session retiring itself |
 | `auth compatibility list [--protocol]` / `create --protocol ... --label ... --out FILE --yes` / `revoke ID --yes` | One-time OpenSubsonic/Jellyfin secrets only in a private file |
 
 The device grant is **not** a refreshable interactive session; the CLI never
@@ -171,7 +171,7 @@ applies the owner's real archive.
 | `share view --token-file FILE [--limit] [--cursor]` | Unauthenticated recipient view |
 | `share stream --token-file FILE --track TRACK --out FILE` | Unauthenticated shared Track stream |
 | `notification list [--limit] [--unread-only]` / `read ID` / `read-all` | Personal in-app inbox (`listener.read`, or an interactive session) |
-| `notification subscriptions` / `set-subscriptions FILE` / `subscribe ...` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
+| `notification subscriptions` / `set-subscriptions FILE` / `subscribe --channel CHANNEL [--event-kind KIND ...] [--minimum-severity LEVEL] [--disabled]` / `unsubscribe --channel` | Complete or targeted subscription management (`listener.read|write`, or an interactive session) |
 
 ## Administration (all 126 published admin operations)
 
@@ -188,12 +188,11 @@ applies the owner's real archive.
 | `admin storage volumes\|assets\|asset\|inbound\|volume-update` | Volume, asset inventory/detail and inbound policy (interactive session only) |
 | `admin storage move\|enqueue-move\|quarantine\|release` | Verified move, queued move and quarantine lifecycle (interactive session only) |
 | `admin catalog artist\|release\|track ...` | Aliases, locks, classification, metadata edits, Track credits/tags/write-back, asset lock, preferred asset, merge, quality, editorial genres, edit vocabulary, and permanent deletion (`delete ID [--delete-releases\|--delete-tracks] --yes`) |
-| `admin catalog artist merges\|merge-show ID` | Artist merge journal and its recoverable entry detail (ADR-0074) |
+| `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail; reversal uses `admin catalog split` |
+| `admin catalog artist merges [--limit] [--cursor]` / `artist merge-show ID` | Artist merge report inventory and saved report detail (ADR-0074); reports are read-only |
 | `admin catalog artist merge-preview ID --target-artist-id ID` | Read-only Artist merge preview: source/target, Releases and mapping suggestions; no write occurs |
-| `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist |
-| `admin catalog merges\|merge-show ID` | Track merge journal and reversible entry detail |
+| `admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes` | Reviewed one-way Artist merge; one explicit Release mapping per live source Release, `targetReleaseId: null` moves it under the target Artist; no split or undo |
 | `admin catalog reviews\|review-show\|review-resolve\|reviews-delete\|corrections\|legacy\|quality\|match-decision\|split` | Review/correction/legacy/quality/identity workflows; `reviews-delete` removes queue items and linked Tracks (interactive session only) |
-| `admin catalog artist-merge-preview\|artist-merge\|artist-merges\|artist-merge-show` | Explicit one-way Artist merge, its Release mapping preview and saved reports (ADR-0074) |
 | `admin artwork upload\|fetch\|prune\|prune-cache\|owners\|owner-show` | Artwork administration and owner artwork inventory/detail; upload is raw JPEG/PNG (1 byte–10 MiB) |
 | `admin providers circuits\|reset` | Provider circuit inspection/reset |
 | `admin accounts list\|show\|profile\|update\|status\|grant\|revoke\|revoke-sessions` | Account lifecycle, profile/activity detail, display-name editing, capabilities and session revocation; disabling revokes sessions and automation credentials (interactive session only) |
@@ -241,7 +240,8 @@ provider and listener routes:
 ## Global behavior
 
 Global flags: `--output/-o table|json|csv`, `--config`, `--server`, `--profile`,
-`--token-file`, `--allow-http`, `--ca-file`, `--timeout-secs` (1–120). A
+`--token-file`, `--allow-http`, `--ca-file`, `--timeout-secs` (1–120), plus the
+standard `-h/--help` and `-V/--version`. A
 credential is read, in order, from `--token-file`, `MELODEE_AUTOMATION_TOKEN`, or
 the encrypted stored login for the selected profile/server. It is never a CLI
 value or config field. `auth login`/`logout` refuse to run while an explicit token

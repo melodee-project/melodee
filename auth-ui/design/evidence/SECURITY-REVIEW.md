@@ -1,5 +1,11 @@
 # Internal security review — Melodee Auth UI 2026.11.0-rc.0
 
+> **Historical document.** This records the `2026.11.0-rc.0` / API
+> `1.0.0`–`1.0.1` qualification. The current application is `2026.12.0`
+> (`initial-release`, `not-published`) on API contract `1.7.0`; live
+> re-qualification against `1.7.0` is pending. Do not read the version or
+> contract statements below as current claims.
+
 **This is a self-review by the implementing agent. It is not independent
 security approval.** An independent review is still required before public or
 production use (AC-50).

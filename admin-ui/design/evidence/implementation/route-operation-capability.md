@@ -1,12 +1,13 @@
 # Route → operation → capability matrix
 
-Generated from the pinned OpenAPI 1.7.0 artifact (`c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9`, consolidated content origin).
+Generated from the pinned OpenAPI 1.7.0 artifact (`f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`, consolidated content origin).
 
 Capability and automation-scope columns are derived from the committed
 `melodee-api` `src/http/api` routing prefixes and `required_automation_scope`.
 The admin UI authenticates with the API-owned browser cookie and cannot use
 automation scopes; these columns document the backend boundary and are not
-credentials the UI holds. A 403 response is the authoritative capability check.
+credentials the UI holds. The principal read establishes presentation authority;
+the server still enforces every request and a 403 is the enforcement result.
 
 | Screen | Route | Scope | Capability | Operation | Method | Path | Success body documented |
 |---|---|---|---|---|---|---|---|
@@ -19,7 +20,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | overview | `/` | Core | admin_reports | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | yes |
 | overview | `/` | Core | admin_jobs | `adminListJobs` | GET | `/api/v1/admin/jobs` | yes |
 | overview | `/` | Core | admin_jobs | `adminListNotifications` | GET | `/api/v1/admin/notifications` | yes |
-| overview | `/` | Core | admin_catalog | `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | yes |
+| overview | `/` | Core | admin_providers | `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | yes |
 | search | `/search?q=tidal+forms` | Core | session | `search` | GET | `/api/v1/search` | yes |
 | search | `/search?q=tidal+forms` | Core | session | `getTrack` | GET | `/api/v1/tracks/{track_id}` | yes |
 | search | `/search?q=tidal+forms` | Core | session | `getRelease` | GET | `/api/v1/releases/{release_id}` | yes |
@@ -34,6 +35,12 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `adminSetPreferredAsset` | POST | `/api/v1/admin/tracks/{track_id}/preferred` | **no** |
 | track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `setTrackGenres` | PUT | `/api/v1/admin/tracks/{track_id}/genres` | yes |
 | track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `adminMergeTrack` | POST | `/api/v1/admin/tracks/{track_id}/merge` | yes |
+| track-detail | `/library/tracks/:trackId` | Core | session | `listGenres` | GET | `/api/v1/genres` | yes |
+| track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | yes |
+| track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `adminTrackTags` | GET | `/api/v1/admin/tracks/{track_id}/tags` | yes |
+| track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `adminWriteTrackTags` | POST | `/api/v1/admin/tracks/{track_id}/tags/write` | yes |
+| track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `adminReplaceTrackCredits` | PUT | `/api/v1/admin/tracks/{track_id}/credits` | yes |
+| track-detail | `/library/tracks/:trackId` | Core | admin_catalog | `deleteAdminTrack` | DELETE | `/api/v1/admin/tracks/{track_id}` | yes |
 | artists | `/library/artists` | Core | session | `listArtists` | GET | `/api/v1/artists` | yes |
 | artists | `/library/artists` | Core | session | `search` | GET | `/api/v1/search` | yes |
 | artists | `/library/artists` | Core | admin_catalog | `adminArtistLocks` | GET | `/api/v1/admin/artists/{artist_id}/locks` | yes |
@@ -46,6 +53,19 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | **no** |
 | artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | **no** |
 | artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminRecordMatchDecision` | POST | `/api/v1/admin/match-decisions` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | session | `getArtist` | GET | `/api/v1/artists/{artist_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminUpdateArtist` | PUT | `/api/v1/admin/artists/{artist_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `deleteAdminArtist` | DELETE | `/api/v1/admin/artists/{artist_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminListArtistRelationships` | GET | `/api/v1/admin/artists/{artist_id}/relationships` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminCreateArtistRelationship` | POST | `/api/v1/admin/artists/{artist_id}/relationships` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminUpdateArtistRelationship` | PATCH | `/api/v1/admin/artist-relationships/{relationship_id}` | yes |
+| artist-detail | `/library/artists/:artistId` | Core | admin_catalog | `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | **no** |
+| artist-merge | `/library/artists/:artistId` | Core | session | `getArtist` | GET | `/api/v1/artists/{artist_id}` | yes |
+| artist-merge | `/library/artists/:artistId` | Core | session | `search` | GET | `/api/v1/search` | yes |
+| artist-merge | `/library/artists/:artistId` | Core | admin_catalog | `adminPreviewArtistMerge` | POST | `/api/v1/admin/artists/{artist_id}/merge/preview` | yes |
+| artist-merge | `/library/artists/:artistId` | Core | admin_catalog | `adminMergeArtist` | POST | `/api/v1/admin/artists/{artist_id}/merge` | yes |
+| artist-merges | `/library/artist-merges` | Core | admin_catalog | `adminListArtistMerges` | GET | `/api/v1/admin/artist-merges` | yes |
+| artist-merges | `/library/artist-merges` | Core | admin_catalog | `adminGetArtistMerge` | GET | `/api/v1/admin/artist-merges/{merge_id}` | yes |
 | releases | `/library/releases` | Core | session | `listReleases` | GET | `/api/v1/releases` | yes |
 | releases | `/library/releases` | Core | session | `search` | GET | `/api/v1/search` | yes |
 | releases | `/library/releases` | Core | session | `getRelease` | GET | `/api/v1/releases/{release_id}` | yes |
@@ -62,6 +82,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | reviews | `/corrections/reviews` | Core | admin_catalog | `adminListReviews` | GET | `/api/v1/admin/reviews` | yes |
 | reviews | `/corrections/reviews` | Core | admin_catalog | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | yes |
 | reviews | `/corrections/reviews` | Core | admin_reports | `adminReportQuality` | GET | `/api/v1/admin/reports/quality` | yes |
+| reviews | `/corrections/reviews` | Core | admin_catalog | `adminBulkDeleteReviews` | POST | `/api/v1/admin/reviews/bulk-delete` | yes |
 | review-detail | `/corrections/reviews/:reviewId` | Core | admin_catalog | `adminGetReview` | GET | `/api/v1/admin/reviews/{review_id}` | yes |
 | review-detail | `/corrections/reviews/:reviewId` | Core | admin_catalog | `adminRecordMatchDecision` | POST | `/api/v1/admin/match-decisions` | yes |
 | review-detail | `/corrections/reviews/:reviewId` | Core | admin_catalog | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | **no** |
@@ -82,12 +103,14 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | merge-track | `/corrections/merge?source=:trackId` | Core | admin_catalog | `adminMergeTrack` | POST | `/api/v1/admin/tracks/{track_id}/merge` | yes |
 | split-merge | `/corrections/split?mergeId=:mergeId` | Core | admin_catalog | `adminSplitMerge` | POST | `/api/v1/admin/merges/{merge_id}/split` | **no** |
 | split-merge | `/corrections/split?mergeId=:mergeId` | Core | admin_catalog | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | yes |
+| split-merge | `/corrections/split?mergeId=:mergeId` | Core | admin_catalog | `adminListMerges` | GET | `/api/v1/admin/merges` | yes |
+| split-merge | `/corrections/split?mergeId=:mergeId` | Core | admin_catalog | `adminGetMerge` | GET | `/api/v1/admin/merges/{merge_id}` | yes |
 | track-quality | `/library/tracks/:trackId/quality` | Core | admin_catalog | `adminTrackQuality` | GET | `/api/v1/admin/tracks/{track_id}/quality` | yes |
 | track-quality | `/library/tracks/:trackId/quality` | Core | admin_catalog | `adminReassessQuality` | POST | `/api/v1/admin/quality/reassess` | yes |
 | track-quality | `/library/tracks/:trackId/quality` | Core | admin_catalog | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | **no** |
 | track-quality | `/library/tracks/:trackId/quality` | Core | session | `getTrack` | GET | `/api/v1/tracks/{track_id}` | yes |
-| correction-transfer | `/corrections/transfer` | Core / gated | admin_catalog | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | yes |
-| correction-transfer | `/corrections/transfer` | Core / gated | admin_catalog | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | yes |
+| correction-transfer | `/corrections/transfer` | Core | admin_catalog | `adminExportCorrections` | GET | `/api/v1/admin/corrections/export` | yes |
+| correction-transfer | `/corrections/transfer` | Core | admin_catalog | `adminImportCorrections` | POST | `/api/v1/admin/corrections/import` | yes |
 | inbound | `/ingest/inbound` | Core | admin_storage | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | yes |
 | inbound | `/ingest/inbound` | Core | admin_storage | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | yes |
 | inbound | `/ingest/inbound` | Core | admin_jobs | `enqueueIngest` | POST | `/api/v1/admin/jobs/ingest` | yes |
@@ -123,8 +146,8 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | schedule-editor | `/operations/schedules/new` | Core | admin_jobs | `adminCreateJobSchedule` | POST | `/api/v1/admin/job-schedules` | yes |
 | schedule-editor | `/operations/schedules/new` | Core | admin_jobs | `adminUpdateJobSchedule` | PUT | `/api/v1/admin/job-schedules/{schedule_id}` | yes |
 | schedule-editor | `/operations/schedules/new` | Core | admin_jobs | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | yes |
-| retire-schedule | `/operations/schedules/:scheduleId?action=retire` | Core / gated | admin_jobs | `adminDeleteJobSchedule` | DELETE | `/api/v1/admin/job-schedules/{schedule_id}` | **no** |
-| retire-schedule | `/operations/schedules/:scheduleId?action=retire` | Core / gated | admin_jobs | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | yes |
+| retire-schedule | `/operations/schedules/:scheduleId?action=retire` | Core | admin_jobs | `adminDeleteJobSchedule` | DELETE | `/api/v1/admin/job-schedules/{schedule_id}` | **no** |
+| retire-schedule | `/operations/schedules/:scheduleId?action=retire` | Core | admin_jobs | `adminListJobSchedules` | GET | `/api/v1/admin/job-schedules` | yes |
 | storage-volumes | `/storage/volumes` | Core | admin_storage | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | yes |
 | storage-volumes | `/storage/volumes` | Core | admin_storage | `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | yes |
 | storage-volumes | `/storage/volumes` | Core | admin_reports | `adminReportStorage` | GET | `/api/v1/admin/reports/storage` | yes |
@@ -138,6 +161,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | asset-detail | `/storage/assets/:assetId` | Core | admin_storage | `adminQuarantineAsset` | POST | `/api/v1/admin/storage/assets/{asset_id}/quarantine` | **no** |
 | asset-detail | `/storage/assets/:assetId` | Core | admin_storage | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | **no** |
 | asset-detail | `/storage/assets/:assetId` | Core | admin_catalog | `adminSetPreferredAsset` | POST | `/api/v1/admin/tracks/{track_id}/preferred` | **no** |
+| asset-detail | `/storage/assets/:assetId` | Core | admin_storage | `adminGetStorageAsset` | GET | `/api/v1/admin/storage/assets/{asset_id}` | yes |
 | move-asset | `/storage/assets/:assetId?action=move` | Core | admin_storage | `adminEnqueueStorageMove` | POST | `/api/v1/admin/storage/assets/{asset_id}/move-jobs` | yes |
 | move-asset | `/storage/assets/:assetId?action=move` | Core | admin_storage | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | yes |
 | move-asset | `/storage/assets/:assetId?action=move` | Core | admin_storage | `adminListStorageAssets` | GET | `/api/v1/admin/storage/assets` | yes |
@@ -149,8 +173,10 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | session | `getArtworkVariant` | GET | `/api/v1/artworks/{artwork_id}/{revision}/{size}` | yes |
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
 | artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
-| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
-| artwork-prune | `/library/artwork/maintenance` | Gated | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
+| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminListOwnerArtworks` | GET | `/api/v1/admin/artworks` | yes |
+| artwork | `/library/artwork/:ownerKind/:ownerId` | Core | admin_catalog | `adminGetOwnerArtwork` | GET | `/api/v1/admin/artworks/{artwork_id}` | yes |
+| artwork-prune | `/library/artwork/maintenance` | Core | admin_catalog | `adminPruneArtwork` | POST | `/api/v1/admin/artworks/prune` | yes |
+| artwork-prune | `/library/artwork/maintenance` | Core | admin_catalog | `adminPruneArtworkCache` | POST | `/api/v1/admin/artworks/prune-cache` | yes |
 | report-catalog | `/reports/catalog` | Core | admin_reports | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | yes |
 | report-catalog | `/reports/catalog` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-ingestion | `/reports/ingestion` | Core | admin_reports | `adminReportIngestion` | GET | `/api/v1/admin/reports/ingestion` | yes |
@@ -163,7 +189,9 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | report-providers | `/reports/providers` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-jobs | `/reports/jobs` | Core | admin_reports | `adminReportJobs` | GET | `/api/v1/admin/reports/jobs` | yes |
 | report-jobs | `/reports/jobs` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
-| now-playing | `/reports/now-playing` | Core | admin_catalog | `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | yes |
+| report-release-missing-artwork | `/reports/releases/missing-artwork` | Core | admin_reports | `adminReportMissingReleaseArtwork` | GET | `/api/v1/admin/reports/releases/missing-artwork` | yes |
+| report-artist-missing-artwork | `/reports/artists/missing-artwork` | Core | admin_reports | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | yes |
+| now-playing | `/reports/now-playing` | Core | admin_reports | `adminNowPlaying` | GET | `/api/v1/admin/now-playing` | yes |
 | report-snapshots | `/reports/snapshots` | Core | admin_reports | `adminListReportSnapshots` | GET | `/api/v1/admin/reports/snapshots` | yes |
 | report-snapshots | `/reports/snapshots` | Core | admin_reports | `adminCaptureReportSnapshot` | POST | `/api/v1/admin/reports/snapshots` | yes |
 | report-snapshots | `/reports/snapshots` | Core | admin_reports | `adminGetReportSnapshot` | GET | `/api/v1/admin/reports/snapshots/{snapshot_id}` | yes |
@@ -175,6 +203,12 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | accounts | `/access/accounts` | Core | admin_accounts | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | accounts | `/access/accounts` | Core | admin_accounts | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
 | accounts | `/access/accounts` | Core | admin_accounts | `revokeAdminAccountSessions` | DELETE | `/api/v1/admin/accounts/{account_id}/sessions` | yes |
+| accounts | `/access/accounts` | Core | admin_accounts | `listAdminAccountInvitations` | GET | `/api/v1/admin/accounts/invitations` | yes |
+| accounts | `/access/accounts` | Core | admin_accounts | `createAdminAccountInvitation` | POST | `/api/v1/admin/accounts/invitations` | yes |
+| accounts | `/access/accounts` | Core | admin_accounts | `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | **no** |
+| accounts | `/access/accounts` | Core | admin_accounts | `reissueAdminAccountInvitation` | POST | `/api/v1/admin/accounts/{account_id}/invitations` | yes |
+| accounts | `/access/accounts` | Core | admin_accounts | `updateAdminAccount` | PUT | `/api/v1/admin/accounts/{account_id}` | yes |
+| accounts | `/access/accounts` | Core | admin_accounts | `uploadAdminAccountAvatar` | POST | `/api/v1/admin/accounts/{account_id}/avatar` | yes |
 | account-detail | `/access/accounts/:accountId` | Core | admin_accounts | `getAdminAccount` | GET | `/api/v1/admin/accounts/{account_id}` | yes |
 | account-detail | `/access/accounts/:accountId` | Core | admin_accounts | `setAdminAccountStatus` | PUT | `/api/v1/admin/accounts/{account_id}/status` | yes |
 | account-detail | `/access/accounts/:accountId` | Core | admin_accounts | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | **no** |
@@ -207,8 +241,8 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | compat-credentials | `/access/compatibility` | Core | session | `listCompatibilityCredentials` | GET | `/api/v1/auth/compatibility-credentials` | yes |
 | compat-credentials | `/access/compatibility` | Core | session | `createCompatibilityCredential` | POST | `/api/v1/auth/compatibility-credentials` | yes |
 | compat-credentials | `/access/compatibility` | Core | session | `revokeCompatibilityCredential` | DELETE | `/api/v1/auth/compatibility-credentials/{credential_id}` | **no** |
-| provider-circuits | `/integrations/providers` | Core | admin_catalog | `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | yes |
-| provider-circuits | `/integrations/providers` | Core | admin_catalog | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | **no** |
+| provider-circuits | `/integrations/providers` | Core | admin_providers | `adminListProviderCircuits` | GET | `/api/v1/admin/providers/circuits` | yes |
+| provider-circuits | `/integrations/providers` | Core | admin_providers | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | **no** |
 | provider-circuits | `/integrations/providers` | Core | admin_reports | `adminReportProviders` | GET | `/api/v1/admin/reports/providers` | yes |
 | notifications | `/system/notifications` | Core | admin_jobs | `adminListNotifications` | GET | `/api/v1/admin/notifications` | yes |
 | notifications | `/system/notifications` | Core | admin_jobs | `adminTestNotification` | POST | `/api/v1/admin/notifications/test` | yes |
@@ -228,6 +262,8 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 | system | `/system/status` | Core | session | `getAuthCapabilities` | GET | `/api/v1/auth/capabilities` | yes |
 | system | `/system/status` | Core | admin_jobs | `getMetrics` | GET | `/api/v1/admin/metrics` | yes |
 | system | `/system/status` | Core | session | `getOpenApi` | GET | `/api/v1/openapi.json` | yes |
+| doctor | `/system/doctor` | Core | admin_jobs | `adminGetDoctor` | GET | `/api/v1/admin/doctor` | yes |
+| configuration | `/system/configuration` | Core | admin_jobs | `adminGetConfiguration` | GET | `/api/v1/admin/configuration` | yes |
 | dynamic-playlists | `/library/playlists` | Core | admin_catalog | `adminListDynamicPlaylists` | GET | `/api/v1/admin/dynamic-playlists` | yes |
 | dynamic-playlists | `/library/playlists` | Core | session | `listDynamicPlaylistDefinitions` | GET | `/api/v1/playlists/definitions` | yes |
 | dynamic-playlists | `/library/playlists` | Core | admin_catalog | `adminSetDynamicPlaylistActive` | PUT | `/api/v1/admin/dynamic-playlists/{playlist_id}/active` | yes |
@@ -271,7 +307,7 @@ credentials the UI holds. A 403 response is the authoritative capability check.
 
 ## Operations without documented success bodies
 
-28 of 133 referenced operations publish no 2xx response content.
+30 of 166 referenced operations publish no 2xx response content.
 The UI must not guess these shapes. Each is either a documented empty (204)
 operation or is implemented against the committed Rust response type and
 verified by disposable real-stack integration; see `contract-gaps.md`.
@@ -282,6 +318,7 @@ verified by disposable real-stack integration; see `contract-gaps.md`.
 | `adminCreateArtistAlias` | POST | `/api/v1/admin/artists/{artist_id}/aliases` | 200 |
 | `adminSetArtistLock` | PUT | `/api/v1/admin/artists/{artist_id}/locks/{field}` | 200 |
 | `adminReleaseArtistLock` | DELETE | `/api/v1/admin/artists/{artist_id}/locks/{field}` | 204 |
+| `adminDeleteArtistRelationship` | DELETE | `/api/v1/admin/artist-relationships/{relationship_id}` | 204 |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | 200 |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | 204 |
 | `adminResolveReview` | POST | `/api/v1/admin/reviews/{review_id}/resolve` | 204 |
@@ -296,6 +333,7 @@ verified by disposable real-stack integration; see `contract-gaps.md`.
 | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | 204 |
 | `grantAdminAccountCapability` | PUT | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | 204 |
 | `revokeAdminAccountCapability` | DELETE | `/api/v1/admin/accounts/{account_id}/capabilities/{capability}` | 204 |
+| `cancelAdminAccountInvitation` | DELETE | `/api/v1/admin/accounts/invitations/{invitation_id}` | 204 |
 | `revokeOtherSessions` | DELETE | `/api/v1/auth/sessions` | 204 |
 | `revokeSession` | DELETE | `/api/v1/auth/sessions/{session_id}` | 204 |
 | `logoutSession` | POST | `/api/v1/auth/logout` | 204 |

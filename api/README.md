@@ -1,13 +1,13 @@
 # Melodee
 
-[![API release baseline](https://img.shields.io/badge/API-1.7.0-blue)](openapi/v1/openapi.json)
+[![API contract](https://img.shields.io/badge/API-1.7.0-blue)](openapi/v1/openapi.json)
 [![Design baseline](https://img.shields.io/badge/design-0.2.0-lightgrey)](design/DOCUMENT-VALIDATION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **API release baseline:** 1.7.0
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
-**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.7.0` release (legacy artwork capture, fully-ingested directory cleanup and fair bounded auto-ingest scans) is owner-authorized for production deployment (2026-12-11); the `1.0.0` baseline and the intervening candidates and releases are preserved history. The design package identity remains 0.2.0.
+**Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.7.0` feature candidate (legacy artwork capture, fully-ingested directory cleanup, fair bounded auto-ingest scans, and the additive administrative work through ADR-0074) is owner-authorized to proceed toward deployment. Its container image is published to GHCR with a pinned digest, while the OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.
 
 Melodee is being redesigned around **Canonical Music Architecture (CMA)**: one Artist identity, one identity for each distinct Track, and Releases that reference those Tracks. A later remaster can improve a Track's preferred media without changing the Track, its favorites, or its playlist references. A greatest-hits Release can reference existing Tracks and add exclusive Tracks without requiring duplicate audio files.
 
@@ -17,7 +17,7 @@ This package is the implementation reference for the greenfield redesign. It cap
 
 ## Implementation status
 
-Current authorized work, implementation coverage and remaining qualification are recorded in [the master completion audit](design/evidence/implementation/master-completion-audit.md), the [release-baseline report](design/evidence/implementation/release-baseline-1.0.0.md) and the [independent-review remediation report](design/evidence/implementation/remediation-1.0.1.md). S0–S5 implementation and automated verification are complete for the independently executable scope. The API is **not production-ready**: real-world qualification, production-like restore/upgrade, media-tool licence review and an independent security review remain open, and S6-04/S6-05 stay on HOLD.
+Current authorized work, implementation coverage and remaining qualification are recorded in [the implementation status register](design/IMPLEMENTATION-STATUS.md), [the master completion audit](design/evidence/implementation/master-completion-audit.md), the [release-baseline report](design/evidence/implementation/release-baseline-1.0.0.md) and the [independent-review remediation report](design/evidence/implementation/remediation-1.0.1.md). The `1.7.0` feature candidate is implemented and verified at packet scope, and S0–S5 implementation and automated verification are complete for the independently executable scope. The API is **not production-ready**: real-world qualification, production-like restore/upgrade, media-tool licence review and an independent security review remain open, and S6-04/S6-05 stay on HOLD.
 
 ## Read first
 
@@ -50,12 +50,14 @@ Current authorized work, implementation coverage and remaining qualification are
 | [09 MQS](design/architecture/09-mqs.md) | Required validation, evidence flags, deterministic quality, preferred audio and legacy field mapping |
 | [10 Statistics and reporting](design/architecture/10-statistics-and-reporting.md) | Metric definitions, source capture, replay safety, reporting, privacy and retention |
 
-The [architecture decision records](../design/ADR/README.md) preserve rationale. The [reference analysis](design/evidence/REFERENCE-ANALYSIS.md) records what the supplied files establish and what they cannot establish. [Technical sources](design/SOURCES.md) identify the official protocol and provider references. The [document validation report](design/DOCUMENT-VALIDATION.md) records checks on this package; application behavior remains to be implemented and tested.
+The [architecture decision records](../design/ADR/README.md) preserve rationale. The [reference analysis](design/evidence/REFERENCE-ANALYSIS.md) records what the supplied files establish and what they cannot establish. [Technical sources](design/SOURCES.md) identify the official protocol and provider references. The [document validation report](design/DOCUMENT-VALIDATION.md) records checks on this package; application behavior is implemented and verified at the scope recorded in the [implementation status register](design/IMPLEMENTATION-STATUS.md), and real-world qualification remains open.
 
 ## Implementation status
 
 The repository contains the implemented Canonical Music Architecture backend at
-the API **1.1.0** remediation candidate for the 1.0.0 release baseline. It is not a production service. It contains:
+the API **1.7.0** feature candidate for the 1.7.0 contract. The container image is
+published to GHCR with a pinned digest, but the OpenAPI artifact is not published
+and the service is not production-qualified. It contains:
 
 * a headless Rust/PostgreSQL service with typed configuration, stderr text/JSON
   logs and `GET /healthz`;
@@ -94,6 +96,23 @@ the API **1.1.0** remediation candidate for the 1.0.0 release baseline. It is no
   evidence, with
   ingestion applying curated `ingestion`-scoped aliases before exact-name
   resolution;
+* open review-queue operations: an evidence list with queue-wide `reasonCounts`
+  and `openTotal`, and a bounded 1–100 bulk delete that removes linked Tracks
+  through the explicit cascade and reports Releases that become incomplete
+  (ADR-0072, migration 0103);
+* an owner-accepted one-way administrative Artist merge with Release mapping
+  suggestions, quality-aware Track consolidation, full reference/state transfer,
+  a saved mapping report and a hard delete with no redirect (ADR-0074, migration
+  0104);
+* missing-artwork reports for Releases and Artists with cursor paging and CSV,
+  plus `tracksWithoutPreferredAsset` in the catalog report;
+* a redacted read-only configuration view and a bounded System Doctor covering
+  database, migration, clock, storage, job, SMTP, provider, compatibility and
+  configuration checks (ADR-0073, migration 0102), and a default in-app warning
+  subscription for administrators;
+* native playback presence refreshed by authenticated stream activity, with an
+  unknown-duration grace window and no play fact, kept separate from listening
+  history (ADR-0071);
 * catalog/storage/ingestion reports with idempotent UTC-day rollups,
   coverage/version/watermark and bounded JSON/CSV exports, plus live provider,
   job/operations and quality/admission summaries (MQS coverage explicitly shown
@@ -107,7 +126,8 @@ the API **1.1.0** remediation candidate for the 1.0.0 release baseline. It is no
   derivative rehearsal, read-only legacy reconciliation, allowlisted provider
   artwork acquisition with bounded retry, circuit administration and derivative
   cache-budget eviction, an
-  authoritative served OpenAPI 3.1 contract `1.1.0`, explicit reporting
+  authoritative served OpenAPI 3.1 contract `1.7.0` (234 paths / 287 operations /
+  126 administrative operations / 363 schemas), explicit reporting
   range/timezone parameters, CSV parity and bounded rollup/snapshot retention);
 * administrative job and Storage Asset inventories, review-evidence detail and
   notification status; bounded Telegram delivery; session refresh with 15-minute
@@ -148,11 +168,16 @@ the API **1.1.0** remediation candidate for the 1.0.0 release baseline. It is no
   email recovery and validated external-identity linking (provider enrollment and
   security review remain).
 
-The separate Auth UI and melodee-cli repositories implement browser approval and
-CLI authentication/administration; this repository does not contain those UIs.
-There is no compatibility adapter, container image or production deployment in
-this package. Packet evidence is
-under [`design/evidence/implementation/`](design/evidence/implementation/), the
+This is a monorepo. The API in `api/`, the Admin UI in `admin-ui/`, the Auth UI
+in `auth-ui/` and the CLI in `cli/` are independently buildable applications in
+this repository; the Admin UI and Auth UI implement browser approval, sign-in and
+administration, and the CLI is an API-only client. OpenSubsonic and Jellyfin
+compatibility adapters live in the API and reuse the shared canonical services.
+`Dockerfile` and `docker-compose.yml` provide a local container-first deployment
+candidate. The candidate image is published to GHCR with a pinned digest; no
+standalone package, published Compose stack or tagged API release is published.
+Packet evidence is under
+[`design/evidence/implementation/`](design/evidence/implementation/), the
 resumable cursor is [the implementation status](design/IMPLEMENTATION-STATUS.md),
 and verified commands are in [developing the API](docs/development.md). Validation
 gates remain partial or open; the status register records which. Real-library,

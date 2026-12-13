@@ -12,14 +12,14 @@ a substitute for the artifact.
 | Upstream repository | `melodee-project/melodee` |
 | Contract status | feature candidate; not published, not production-qualified |
 | Upstream release tag | none for `1.7.0`; previous baseline `v1.0.0` (annotated tag `ab66dfc2…`) |
-| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` (provenance; working-tree based) |
+| Source development revision | `498505dca84c97f449984698174d946e22c246b8` (provenance; working-tree based) |
 | Artifact path | `openapi/v1/openapi.json` |
 | Vendored path | `contracts/openapi/v1/openapi.json` |
 | OpenAPI | 3.1.0 |
 | Contract version | `1.7.0` |
 | URL major | `1` |
-| SHA-256 | `c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9` |
-| Artifact bytes | 798,988 |
+| SHA-256 | `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8` |
+| Artifact bytes | 799,548 |
 | Surface | 234 paths / 287 operations / 126 administrative operations / 363 schemas |
 | Served at | `GET /api/v1/openapi.json` (public, `X-Melodee-API-Version: 1.7.0`, `ETag: "openapi-1.7.0"`) |
 

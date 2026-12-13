@@ -5,10 +5,10 @@
   "contractStatus": "feature-candidate",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9",
-  "artifactBytes": 798988,
-  "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-  "sourceDevelopmentRevisionShort": "294925e",
+  "artifactSha256": "f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8",
+  "artifactBytes": 799548,
+  "sourceDevelopmentRevision": "498505dca84c97f449984698174d946e22c246b8",
+  "sourceDevelopmentRevisionShort": "498505d",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
   "releaseBaseline": false,
   "publicationStatus": "not-published",
@@ -26,7 +26,7 @@
     "administrativeOperations": 126,
     "schemas": 363
   },
-  "note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion (release-root covers for multi-disc releases, numbered band photographs as artist artwork and gallery imagery, migration 0098), cleans up fully ingested release directories, and runs fair bounded auto-ingest scans. No wire-contract surface change over 1.6.0. The working tree additionally carries one additive administrative operation (POST /api/v1/admin/accounts/{account_id}/invitations, ADR-0070) that is an unreleased MINOR addition over the released 1.7.0 surface; it must ship as the next MINOR contract release and is not part of the published 1.7.0 artifact.",
+  "note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion (release-root covers for multi-disc releases, numbered band photographs as artist artwork and gallery imagery, migration 0098), cleans up fully ingested release directories, and runs fair bounded auto-ingest scans. The working tree additionally carries nine additive administrative operations (ADR-0069 to ADR-0074: Track metadata/tag write-back, invitation re-issue, native/OpenSubsonic/Jellyfin presence, review bulk deletion, read-only configuration/Doctor, two missing-artwork reports and one-way Artist merge) and migrations 0100-0104. These are an unreleased MINOR addition over the 1.7.0 surface, not part of the published 1.7.0 image, and must ship as the next MINOR contract release.",
   "comparison": {
     "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
     "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"

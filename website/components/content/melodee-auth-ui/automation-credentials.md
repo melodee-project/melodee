@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Melodee distinguishes interactive sessions from scoped automation credentials and
@@ -61,3 +61,12 @@ OpenSubsonic supports `apiKey=<secret>` or `u=<username>&p=<secret>`; token
 (`t`/`s`) auth is not offered because the API stores only a digest. Configure the
 player with the generated values and the public Melodee origin. The front door
 must proxy `/rest/` (and the other compatibility paths) to the API.
+
+For Jellyfin, use the public Melodee origin as the server address with **no path
+prefix**. `/Users/Public` intentionally returns an empty user list, so choose
+**manual sign-in**; the username is the account UUID without hyphens and the
+password is the one-time secret. Jellyfin clients may authenticate with
+`X-Emby-Token: <secret>` (MediaBrowser-style), `Authorization: Bearer <secret>` or
+`api_key=<secret>`. Interactive Melodee session bearers are rejected. The current
+compatibility surface is pinned to API `1.7.0` and deliberately omits video,
+transcoding, live TV, plugins and user administration.

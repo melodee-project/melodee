@@ -437,8 +437,8 @@ mode; neither is exercised automatically and neither is claimed here.
 | Related | [ADR-0047](0047-inbound-sibling-of-volume.md) | The single inbound-root resolution and symlink/containment rules the janitor inherits |
 | Related | [ADR-0050](0050-inbound-video-handling.md) | Video-only skip and video-deletion policy; C01 shapes the janitor's media classification |
 | Related | [ADR-0051](0051-auto-ingest-quiescence-gate.md) | The quiescence gate and the hidden-file content-signature primitive the receipt and janitor reuse |
-| Related | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | The artwork role model and gallery dedup the harvest step uses; that record remains Proposed (see section 14) |
-| Related | [ADR-0055](0055-fair-bounded-auto-ingest-scans.md) | Fair-truncation bounding the janitor's per-cycle budget mirrors; that record remains Proposed (see section 14) |
+| Related | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | The artwork role model and gallery dedup the harvest step uses; that record is Accepted (2026-12-12) (see section 14) |
+| Related | [ADR-0055](0055-fair-bounded-auto-ingest-scans.md) | Fair-truncation bounding the janitor's per-cycle budget mirrors; that record is Accepted (2026-12-12) (see section 14) |
 | Related | [ADR-0060](0060-source-digest-exact-byte-reuse.md) | Content-digest lookup against committed assets, reused by the catalog cross-check |
 | Related | [ADR-0064](0064-auto-ingest-cleans-up-ingested-release-directories.md) | The event-driven post-consume cleanup the janitor complements; its section 14 one-time operator cleanup is automated by the case-4 backfill |
 | Related | [ADR-0066](0066-automatic-ingest-attaches-numbered-band-photographs-as-artist-artwork.md) | The watcher artist-artwork attachment path the harvest step reuses |
@@ -473,7 +473,7 @@ items:
    watcher attachment path and the ADR-0054 role model; ADR-0054 itself remains
    `Proposed` (ADR-0066 activated its attachment path for watcher jobs without
    accepting it). The janitor's per-cycle bounding mirrors ADR-0055, which
-   remains `Proposed` though shipped in API 1.4.8. Owner acceptance of ADR-0054
+   is `Accepted` (2026-12-12) though shipped in API 1.4.8. Owner acceptance of ADR-0054
    and ADR-0055 are separate decisions; this record does not imply or grant
    them.
 3. **Consumer surfaces.** The Admin UI drop-health view and the CLI

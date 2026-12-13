@@ -1,17 +1,19 @@
 # Troubleshooting
 
-## The app shows “Authentication required”
+## The browser is sent to sign in
 
-The API-owned cookie session is absent or expired. Continue to the same-origin
-Melodee Auth UI, sign in there, then return to the safe continuation link on the
-handoff page. The admin UI deliberately does not render a login form.
+The API-owned cookie session is absent or expired. The admin application replaces
+its document with the same-origin Melodee Auth UI immediately; it never renders a
+login form. Sign in there, then return to the safe continuation. If the Auth UI
+cannot be reached, the admin UI shows the service-unavailable state with Retry.
 
 ## A page says “Access restricted” (403)
 
 The authenticated account lacks the capability enforced by the server. This is not
 a login loop. Ask an administrator with `admin_accounts` to grant the required
-capability. Capability discovery runs five bounded reads; use System Status to
-confirm the API is reachable.
+capability. Authorization is established by one authenticated
+`GET /api/v1/auth/principal` read and mapped in memory; unknown capabilities are
+ignored. Use System Status to confirm the API is reachable.
 
 ## “The API response did not match the pinned contract”
 

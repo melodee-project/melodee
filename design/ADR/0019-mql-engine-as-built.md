@@ -213,13 +213,14 @@ binding, until the owner confirms this reconstruction.
 
 ### Compatibility and product behavior
 
-This record does not change product behavior; it describes it. It is Proposed, so
-it does not authorize changes and does not supersede
+This record does not change product behavior; it describes it. It is Accepted
+(2026-12-05), so it does not authorize changes and does not supersede
 [ADR-0011](0011-query-and-user-state.md). Changing the grammar, bounds, registry or
 cursor contract would be a contract change under
 [ADR-0016](0016-ecosystem-versioning.md). The evaluation model proposed in
 [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) would reuse this engine
-through a shared service; it is Proposed and does not alter the recorded engine.
+through a shared service; it is Accepted (2026-12-05) and does not alter the
+recorded engine.
 
 ## 8. Security, privacy and data integrity
 

@@ -23,23 +23,27 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   `cursor` parameters. `POST /api/v1/admin/reviews/bulk-delete` removes 1–100
   selected open cases, deletes a linked canonical Track through the ADR-0048
   cascade and reports Releases that now fail the persisted-observation
-  completeness test (migration 0103, ADR-0072).
+  completeness test (migrations 0101 queue indexes and 0103 evidence link;
+  ADR-0072 — Accepted 2026-12-12).
 - The catalog report adds `tracksWithoutPreferredAsset` so a zero
   `unknownDurationTracks` cannot hide Tracks with no preferred asset.
 - `GET /api/v1/admin/reports/releases/missing-artwork` and
   `GET /api/v1/admin/reports/artists/missing-artwork` list owners with no current
-  primary artwork, with cursor paging, totals and CSV (ADR-0054, ADR-0066).
+  primary artwork, with cursor paging, a page count (not a catalog-wide total)
+  and CSV (ADR-0054, ADR-0066).
 - `GET /api/v1/admin/configuration` returns a redacted, read-only environment
   projection. `GET /api/v1/admin/doctor` runs bounded connectivity and
   configuration checks (database, migrations, clock, storage, jobs, SMTP,
-  providers, compatibility and environment warnings) with remediation (ADR-0073).
+  providers, compatibility and environment warnings) with remediation
+  (ADR-0073 — Accepted 2026-12-12).
 - Migration 0102 gives existing administrators an in-app warning notification
-  subscription by default. Security-relevant authentication events and
-  capability/session changes now publish notifications; no secret or contact
-  address is included.
+  subscription by default, and every account created through an invitation receives the
+  same default. Security-relevant authentication events and capability/session
+  changes now publish notifications; no secret or contact address is included
+  (ADR-0073 — Accepted 2026-12-12).
 - The Jellyfin-compatible surface adds `/Users/Public` and `/System/Info`,
   accepts `Authorization: MediaBrowser …, Token=…`, and records presence without
-  a verified duration (ADR-0071).
+  a verified duration (ADR-0071 — Accepted 2026-12-12).
 - `POST /api/v1/admin/accounts/{account_id}/invitations` re-issues a one-time
   enrollment invitation for an existing account that was provisioned but never
   enrolled (ADR-0070). The account row, display name and capability grants are
@@ -83,7 +87,7 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
   creating a listening play. OpenSubsonic `submission` parsing accepts `false`,
   `0` and `no` case-insensitively and merges form-encoded POST parameters.
   Presence reads fall back to the grace window when the Track duration is
-  unknown (ADR-0071).
+  unknown (ADR-0071 — Accepted 2026-12-12).
 
 ## 1.7.0 — Legacy artwork capture and fair bounded scans (2026-12-11)
 

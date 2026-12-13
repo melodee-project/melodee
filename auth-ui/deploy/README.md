@@ -4,9 +4,9 @@ The Auth UI is a static browser application served by an HTTPS reverse proxy on
 the same origin as the Melodee API. It is not an identity server: the API owns
 cookies, CSRF/origin policy, identity, grants, capabilities and access control.
 
-The current image is a **release candidate**, version `2026.11.0-rc.0`, supported
-API contract `>=1.0.0 <2.0.0`. It is not published, deployed or approved for
-production.
+The current image is the `2026.12.0` initial release (`not-published`), supported
+API contract `>=1.0.0 <2.0.0` with a `1.7.0` vendored baseline. It is not
+deployed or approved for production.
 
 ## Required configuration
 
@@ -18,7 +18,7 @@ production.
      --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" \
      --build-arg API_CONTRACT=">=1.0.0 <2.0.0" \
      --build-arg VITE_GOOGLE_CLIENT_ID="$MELODEE_GOOGLE_CLIENT_ID" \
-     -t melodee-auth-ui:2026.11.0-rc.0 .
+     -t melodee-auth-ui:2026.12.0 .
    ```
 
    `VITE_GOOGLE_CLIENT_ID` is a public Google OAuth client ID, not a secret.
@@ -61,7 +61,7 @@ production.
      -e MELODEE_API_UPSTREAM=host.docker.internal:8080 \
      -v /etc/melodee/tls/server.crt:/etc/nginx/tls/server.crt:ro \
      -v /etc/melodee/tls/server.key:/etc/nginx/tls/server.key:ro \
-     melodee-auth-ui:2026.11.0-rc.0
+     melodee-auth-ui:2026.12.0
    ```
 
    In Compose, the API and UI share a network and `MELODEE_API_UPSTREAM` names

@@ -12,14 +12,14 @@ explicitly stated.
 ```sh
 python3 scripts/system.py status
 python3 scripts/system.py stop
-python3 scripts/system.py start
-python3 scripts/system.py pull
-python3 scripts/system.py preflight
-python3 scripts/system.py install [--resume]
+python3 scripts/system.py start [--candidate]
+python3 scripts/system.py pull [--candidate]
+python3 scripts/system.py preflight [--candidate]
+python3 scripts/system.py install [--resume] [--candidate]
 python3 scripts/system.py storage-check
-python3 scripts/system.py storage-init --name Library --kind local
+python3 scripts/system.py storage-init --name Library --kind local [--candidate]
 python3 scripts/system.py ready
-python3 scripts/system.py bootstrap --name "Administrator"
+python3 scripts/system.py bootstrap --name "Administrator" [--candidate]
 python3 scripts/system.py smoke
 python3 scripts/system.py db-backup        # database-only, not a recovery point
 python3 scripts/recovery.py backup|verify|restore ...
@@ -29,7 +29,8 @@ python3 scripts/recovery.py backup|verify|restore ...
 skip the qualification gate, so a broken lock, TLS setup or storage mount can be
 diagnosed and shut down safely. Deploy actions (`pull`, `install`, `start`,
 `storage-init`, `bootstrap`) require a qualified lock or an explicit
-`--candidate` on a fully pinned candidate. In external mode, `pull` also
+`--candidate` on a fully pinned candidate; append `--candidate` to those
+commands while the current lock is `candidate`. In external mode, `pull` also
 retrieves the configured PostgreSQL client image, and `preflight` validates the
 real external database (server version, credentials, permissions, extension and
 TLS) without writing.
@@ -140,6 +141,37 @@ Storage is group-shared, not world-writable:
 4. A duplicate/byte-identical file is expected to be skipped, not duplicated.
 5. Do not delete the database or volume to clear a failed job. Correct the source
    or mount and retry; failed jobs keep their diagnostics.
+
+## Review queue cleanup
+
+Admin UI → Catalog Corrections shows two queue-wide figures independent of the
+current page or the page filter: `reasonCounts` (open cases by reason code) and
+`openTotal` (all open cases). The page text filter narrows only the loaded rows,
+never those totals.
+
+Select one or more open rows and use **Delete selected**. The confirmed action
+removes the queue items, deletes a linked canonical Track through the ADR-0048
+cascade when the case has a committed Track (the API default is
+`deleteTracks: true`), and returns any Release that now fails the
+persisted-observation completeness check as `releasesMarkedIncomplete`. A
+request accepts 1–100 review ids; already-closed or unknown ids are skipped, so
+a replay is idempotent. The equivalent CLI command is
+`melodee admin catalog reviews-delete ID... --yes`.
+
+## Missing artwork and duration reports
+
+Reports → **Releases without artwork** and Reports → **Artists without an artist
+image** list owners with no current `primary` artwork, so the report agrees with
+what clients are served. A row that still has `additional` gallery imagery is
+reported and marked `hasAdditionalArtwork`. Both reports are paginated and
+CSV-capable (`?format=csv`).
+
+The catalog report separates two different zeroes. `unknownDurationTracks`
+counts **live Tracks whose preferred asset has no verified duration**;
+`tracksWithoutPreferredAsset` counts live Tracks with no preferred asset at all.
+A Track in the second population is not part of the first, so a reassuring zero
+for unknown duration cannot hide missing assets. Fix or select the asset first;
+duration follows the verified asset.
 
 ## Automatic ingestion (drop folders in, watch them appear)
 
@@ -316,6 +348,40 @@ the retired address stop working in the same transaction, and the retired row is
 hidden from the contact list. The address stays reserved to the same account and
 can be re-enrolled with a fresh verification.
 
+## In-app notifications and security events
+
+Administrator accounts receive an **in-app warning** notification subscription by
+default at bootstrap, invitation and migration `0102`. It is a default, not a
+policy lock: an administrator can disable it or raise the threshold in
+Notification Preferences. The header bell shows the unread count.
+
+Security-relevant authentication events publish to the inbox: replay detection
+and recovery at `critical`; revocation, session revocation, identity
+link/unlink, contact retirement and every non-success outcome at `warning`.
+Capability changes are also published. Routine successful sign-ins are
+deliberately not notified, and summaries never include a token, contact address
+or credential.
+SMTP and Telegram remain opt-in delivery channels in addition to the inbox.
+
+## Now Playing presence
+
+Admin UI → Now Playing (and the listener profile's device list) reports bounded
+operational presence, **not** a play fact. `listening_event` and `POST /plays`
+remain the authoritative qualified-listening records; a native stream request or
+a protocol now-playing notification refreshes presence and never records a play.
+
+Rows are one per account/device, identify the protocol as `native_api`,
+`opensubsonic` or `jellyfin`, and are returned as `playing` only while the
+remaining verified duration plus a two-minute grace window has not elapsed
+(paused rows are not returned). An authenticated native stream refreshes
+presence; an OpenSubsonic `scrobble` with `submission=false` (common falsey
+spellings and form-encoded bodies are accepted) and Jellyfin start/progress
+requests refresh it, while a completed scrobble or Jellyfin stop clears it. A
+Track whose preferred asset has no verified duration is still shown for the
+grace window after the last observation, with the duration labelled unavailable.
+Presence is overwritten by the next playback on that device and is never
+retained as listening history.
+
 ## TLS, private CA and renewal
 
 The edge serves one hostname with an operator-provided chain/key. Automated ACME
@@ -356,8 +422,26 @@ Never disable TLS verification or serve the private key to a browser.
 - Rotating a bundled database password requires a coordinated PostgreSQL role
   update and `.env` change; coordinate it with a recovery point.
 - Rotating an external credential is an owner PostgreSQL operation. Update the
-  private `.env` URL and run `python3 scripts/system.py preflight` before
-  restarting; never pass the URL on a command line or paste it into a ticket.
+  private `.env` URL and run `python3 scripts/system.py preflight --candidate`
+  before restarting; never pass the URL on a command line or paste it into a
+  ticket.
+
+## System Doctor and read-only configuration
+
+Admin UI → System → Doctor is a read-only, bounded report. Checks cover version
+and contract, database connectivity and pool, the migration ledger, database
+clock skew, per-volume storage reachability, job health, a live SMTP handshake
+(when configured), provider circuits, compatibility credentials and
+configuration warnings. Each check returns `ok`, `warn`, `fail` or
+`not_configured` with an actionable remediation. The report never mutates
+configuration, restarts a service or returns a secret, connection string or
+contact address.
+
+Admin UI → System → Configuration is the matching read-only view of the
+effective process environment. Non-secret values are shown, secrets are reported
+only as configured or absent, and `restartRequired` is true: configuration is
+environment-only, so edit `.env` or `config/api.env` and restart the API to apply
+a change. Neither page is an editor.
 
 ## Capacity and maintenance
 
@@ -379,6 +463,28 @@ Artist-to-Artist relationships** (backing bands, band membership, side projects,
 and collaborations): distinct musical entities keep independent canonical IDs,
 discographies, artwork, metadata and listener state.
 
+### Administrative Artist merge (ADR-0074)
+
+Admin UI → Artist → Merge performs a **one-way** merge in one transaction.
+Choose the target Artist, then map **every** live source Release explicitly to a
+target Release or to a plain Artist move; title/year suggestions are guidance,
+not an automatic decision. The target Release wins preserved fields.
+Same-title, same-position Tracks are consolidated by preferred-audio quality (a
+strictly better source asset wins, a tie goes to the target) and the losing
+Track is retired; a different title at an occupied position is appended as an
+addition after the highest occupied position on that disc. Credits, aliases,
+external IDs, artwork, listener state and relationships move with target
+precedence. The source Artist and absorbed Releases are **hard-deleted without a
+redirect**; the source display name remains searchable as a historical alias on
+the target, and a saved mapping report with counts and per-Release outcomes is
+available under Library → Artist merges
+(`GET /api/v1/admin/artist-merges`). The merge is audited.
+
+This is distinct from the **direct-DB duplicate-Artist script** described below:
+that script retires the losing Artist and records an `artist_redirect` so old
+links resolve, while the administrative merge deliberately creates no redirect
+and moves the identity into the target.
+
 - **Read-only diagnostic pass** (safe to run while ingestion is active; uses a
   `REPEATABLE READ READ ONLY` transaction):
   ```sh
@@ -388,7 +494,8 @@ discographies, artwork, metadata and listener state.
   `related-artists-candidates.csv` (unverified factual relationship candidates),
   `compound-artist-credit-candidates.csv` (diagnostic only), `orphans.csv`
   (diagnostic only), and `release-attribution-candidates.csv` (diagnostic only).
-- **Transactional Artist merge** (dry-run by default; requires a maintenance
+- **Transactional Artist merge (direct-DB duplicate-Artist script; distinct from
+  the administrative merge above)** (dry-run by default; requires a maintenance
   window with ingestion paused and an exact `--approved-plan-sha256`):
   ```sh
   python3 scripts/ops/merge-duplicate-artists.py --dsn "$DATABASE_URL" --plan ./artist-reports/duplicate-artists-plan.csv

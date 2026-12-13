@@ -11,7 +11,7 @@ by [api-v1.observed.md](api-v1.observed.md).
 
 - Current feature candidate `1.7.0` from the consolidated repository
   (no release tag; provenance in `api/openapi/v1/PROVENANCE.json`), URL major
-  `1`, OpenAPI 3.1.0, SHA-256 `c32ec689…b6325fc9`, 234 paths / 287 operations /
+  `1`, OpenAPI 3.1.0, SHA-256 `f7e61d55…c589156e`, 234 paths / 287 operations /
   126 administrative / 363 schemas. It is not published or production-qualified.
 - Served publicly at `GET /api/v1/openapi.json` with
   `X-Melodee-API-Version: 1.7.0` and `ETag: "openapi-1.7.0"`.

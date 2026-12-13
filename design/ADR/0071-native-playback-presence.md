@@ -1,7 +1,7 @@
 ---
 id: ADR-0071
 title: "Native playback presence and unknown-duration Now Playing fallback"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: cross-component
 components:
@@ -15,13 +15,13 @@ categories:
 summary: "Authenticated native stream activity refreshes bounded Now Playing presence, the OpenSubsonic now-playing notification is parsed leniently and from form bodies, and a Track without verified duration is shown for the grace window instead of being hidden."
 date_recorded: "2026-12-12"
 date_proposed: "2026-12-12"
-date_accepted: null
+date_accepted: "2026-12-12"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
 supersedes: []
 superseded_by: []
 amends: []
@@ -31,7 +31,7 @@ related_adrs:
   - ADR-0016
   - ADR-0043
 legacy_ids: []
-qualification: "Implemented and covered by API integration tests (native stream presence, no play fact, unknown-duration store test, protocol parameter tests) and Admin UI copy. Owner acceptance of the inferred-presence mechanism is pending."
+qualification: "Accepted by the project owner on 2026-12-12. Implemented and covered by API integration tests (native stream presence, no play fact, unknown-duration store test and protocol parameter tests) plus Admin UI copy; no independent real-stack qualification is claimed."
 ---
 
 # ADR 0071 — Native playback presence and unknown-duration Now Playing fallback
@@ -92,9 +92,9 @@ authoritative listening record, and streaming must never create a play.
    presence is inferred from protocol notifications, native stream activity and
    duration, and is not a play.
 
-This is an inference, not authentication or identity evidence. The owner has not
-accepted the mechanism; the implementation is Proposed until the owner confirms
-that stream-derived presence is the desired product behavior.
+This is an inference, not authentication or identity evidence. The owner accepted
+the mechanism on 2026-12-12: stream-derived presence is the desired product
+behavior.
 
 ## 5. Rationale
 
@@ -191,11 +191,13 @@ background worker is introduced.
 
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
-| 2026-12-12 | Proposed | Coding agent | Owner objective: "Now Playing does not work as expected"; acceptance of stream-derived presence is outstanding |
+| 2026-12-12 | Proposed | Coding agent | Owner objective: "Now Playing does not work as expected"; stream-derived presence presented for acceptance |
+| 2026-12-12 | Accepted | Project owner | Owner instruction: all ADRs are approved. |
 
 ## 14. As-built reconstruction and outstanding decisions
 
 Not an as-built reconstruction. The presence feature had no governing ADR
-before this record. Outstanding: the owner must confirm that an authenticated
-stream refresh is an acceptable presence signal and whether a native explicit
-presence operation should replace or augment it.
+before this record. The owner accepted authenticated stream refresh as a presence
+signal on 2026-12-12. A future native explicit presence operation may still
+replace or augment it; that is an implementation follow-up, not an acceptance
+gap.

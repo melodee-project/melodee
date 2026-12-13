@@ -1,5 +1,11 @@
 # External PostgreSQL qualification evidence
 
+> **Historical evidence (2026-12-06).** This page records external-PostgreSQL
+> validation of an earlier candidate (API `1.3.0`, migration set 78) and states
+> that no images were published, which described that baseline. It is retained
+> as history. The current baseline is the `1.7.0` candidate with all six images
+> pinned and published; it is still not production-qualified.
+
 Decision: [ADR-0044](../../ADR/0044-external-postgresql.md). Scope: disposable
 PostgreSQL 17 and 18 servers only. No owner-managed server, homelab deployment,
 container publication or release tag was touched.

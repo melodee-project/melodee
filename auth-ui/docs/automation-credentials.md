@@ -52,3 +52,12 @@ OpenSubsonic supports `apiKey=<secret>` or `u=<username>&p=<secret>`; token
 (`t`/`s`) auth is not offered because the API stores only a digest. Configure the
 player with the generated values and the public Melodee origin. The front door
 must proxy `/rest/` (and the other compatibility paths) to the API.
+
+For Jellyfin, use the public Melodee origin as the server address with **no path
+prefix**. `/Users/Public` intentionally returns an empty user list, so choose
+**manual sign-in**; the username is the account UUID without hyphens and the
+password is the one-time secret. Jellyfin clients may authenticate with
+`X-Emby-Token: <secret>` (MediaBrowser-style), `Authorization: Bearer <secret>` or
+`api_key=<secret>`. Interactive Melodee session bearers are rejected. The current
+compatibility surface is pinned to API `1.7.0` and deliberately omits video,
+transcoding, live TV, plugins and user administration.

@@ -4,7 +4,7 @@
 > `melodee-api` **1.7.0** feature candidate from the consolidated tree (no
 > release tag; the previous `v1.0.0` baseline was never published). It has 234 paths /
 > 287 operations / 126 administrative / 363 schemas; SHA-256
-> `c32ec689…b6325fc9`. C0–C7 are implemented in the CLI:
+> `f7e61d55…c589156e`. C0–C7 are implemented in the CLI:
 > catalog/favorites/artwork, device automation login with encrypted storage, a
 > separate native magic-link interactive session with rotation, MQL, playlists,
 > listener state, history, user-state portability, sharing, notifications, account
@@ -27,7 +27,7 @@ touch production.
 - **API baseline:** `1.7.0` feature candidate from the consolidated tree
   (no release tag yet); artifact
   `openapi/v1/openapi.json`, SHA-256
-  `c32ec6892476fbce065ce8eb6c3486d091f882f63a154c62725cd519b6325fc9`.
+  `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`.
   Re-vendor and regenerate with `make contracts-generate` from the repository
   root; `make contracts-check` verifies byte equality and generated drift. The
   previous baseline was tag `v1.0.0`, which was prepared but never published.

@@ -6,11 +6,11 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: release candidate 2026.12.2; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
-These notes are for an operator of the release-candidate administration client.
-They do not replace the API runbook and do not authorize production changes.
+These notes are for an operator of the `2026.12.2` administration client. They do
+not replace the API runbook and do not authorize production changes.
 
 ## Routine checks
 
@@ -18,17 +18,26 @@ They do not replace the API runbook and do not authorize production changes.
    matches the Admin UI's vendored contract, and authentication/bootstrap state
    is expected. Liveness is not readiness. Uptime is the time since the API
    process reported its start; latency is not reported.
-2. **Dashboard** — review the real catalog/job/storage/quality summaries, failed
+2. **Doctor** — run the bounded, read-only checks (database and pool, migration
+   ledger, clock skew, per-volume storage reachability, job backlog, SMTP
+   handshake, provider circuits, compatibility credentials and configuration
+   warnings). Each result names an actionable remediation; Doctor never restarts
+   a service, retries a job or changes configuration.
+3. **Configuration** — review the effective environment configuration grouped by
+   section. Non-secret values are visible; a secret is shown only as configured or
+   absent. Configuration is validated at startup, so any change requires a restart
+   and there is no configuration-write control.
+4. **Dashboard** — review the real catalog/job/storage/quality summaries, failed
    jobs, failed notification deliveries and open provider circuits. Missing
    reports are shown as unavailable, not zero.
-3. **Jobs / Schedules** — inspect active work, eligible cancellation/retry and
+5. **Jobs / Schedules** — inspect active work, eligible cancellation/retry and
    upcoming schedules. Retirement is soft and preserves history.
-4. **Storage** — inspect volume status and asset availability, quarantines and
+6. **Storage** — inspect volume status and asset availability, quarantines and
    preferred media. A move is queued as a durable job; verify completion before
    relying on the new location.
-5. **Users & Access** — review account status, capability grants and sessions.
+7. **Users & Access** — review account status, capability grants and sessions.
    Administrative capability changes are server-enforced and audited.
-6. **Credentials** — revoke automation/compatibility credentials promptly when a
+8. **Credentials** — revoke automation/compatibility credentials promptly when a
    device or script is retired. A one-time secret cannot be recovered.
 
 ## Safe change practice
@@ -56,12 +65,12 @@ They do not replace the API runbook and do not authorize production changes.
   payloads in tickets or screenshots. The UI suppresses private mount paths and
   sanitizes error details, but operator care is still required.
 
-## Gated capabilities
+## Guarded capabilities
 
-Correction apply, artwork pruning, quality reassessment and unsupported reads are
-disabled until upstream contract corrections are available. During an incident,
-do not bypass these states from the browser console; use the API/operator tooling
-with owner approval. See
+Correction import apply, artwork pruning and quality reassessment are implemented
+with explicit server-confirmed bounds and audit. During an incident, do not bypass
+their confirmations from the browser console; use the page's dry run/preview and
+the API/operator tooling with owner approval. See
 [`../design/evidence/implementation/contract-gaps.md`](https://github.com/melodee-project/melodee/blob/main/admin-ui/design/evidence/implementation/contract-gaps.md).
 
 ## Qualification status

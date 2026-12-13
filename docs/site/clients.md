@@ -37,7 +37,9 @@ edge as the rest of the product, at the server root. There is no `/jellyfin` or
 5. Sign in with the compatibility username and secret. The username is the
    account's identifier without hyphens, not the display name or e-mail address.
 6. Jellyfin's public user list is intentionally empty: Melodee never enumerates
-   accounts. Sign in manually with the credential from step 4.
+   accounts. Sign in manually with the credential from step 4. The authenticated
+   `/System/Info` endpoint and the `Authorization: MediaBrowser …, Token=…`
+   header (or `X-Emby-Token`) are accepted for clients that probe them.
 
 A successful connection can be checked from the client side by opening
 `https://<MELODEE_HOSTNAME>/System/Info/Public`. The System → Doctor view also

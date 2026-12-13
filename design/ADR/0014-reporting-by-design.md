@@ -186,7 +186,7 @@ applications participate. It does not require an external telemetry or analytics
 service, and it explicitly forbids presenting resettable counters as lifetime
 statistics. Community-rating proposals in
 [ADR-0022](0022-community-rating-membership.md) depend on this record's privacy
-boundary; they are Proposed and do not change it.
+boundary; they are Accepted (2026-12-05) and do not change it.
 
 ## 8. Security, privacy and data integrity
 

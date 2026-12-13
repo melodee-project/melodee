@@ -2,21 +2,26 @@
 
 Observed from the consolidated repository's component sources (`api/`,
 `admin-ui/`, `auth-ui/`, `cli/`); these files were previously separate
-repositories and now share one Git history. These are source-tree observations,
-**not proof of container publication or ABI/runtime compatibility**. During
-actual qualification, capture the exact tag, source revision, manifest digest,
-image labels, OCI architecture and the matching contract artifacts. The current source-version hints are recorded in
-`versions.lock.json` with null image pins.
+repositories and now share one Git history. The current `versions.lock.json`
+status is `candidate`: all six image references are pinned by multi-arch index
+digest and published (the four first-party images on GHCR), and the contract is
+`1.7.0` (SHA-256
+`f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`,
+234 paths / 287 operations / 126 administrative operations / 363 schemas).
+Pinning and publication are **not proof of ABI/runtime compatibility or
+production qualification**. During qualification, capture the exact tag, source
+revision, manifest digest, image labels, OCI architecture and the matching
+contract artifacts.
 
 | Component | Source observation | Distribution obligation |
 | --- | --- | --- |
-| API 1.1.0 | Dockerfile uses non-root `melodee`, entrypoint `melodee-api`, command `serve`, HTTP 8080, `/readyz`; migration/bootstrap commands. Source docs identify 1.1.0 remediation candidate, not published. | Pin actual image; verify `--version`, migration, storage, healthcheck tool (`curl`/`wget`) and contract hash. Capture its trusted-proxy client-IP setting. Confirm `migrate`/schema check needs no media mounts. Resolve publication licensing. |
-| Admin UI 2026.11.0-rc.0 | Docs describe React static output `/admin/` and same-origin API/Auth UI. No root Dockerfile verified. | Publish verified OCI image; confirm HTTP port, routes, runtime security headers and cache behavior. Proposed internal port 8080. |
-| Auth UI 2026.11.0-rc.0 | Dockerfile nginx static image, port 8443/TLS by default, `MELODEE_UI_PORT` template, security-header include. Vite default root assets. | Publish image; verify explicit adapter mount path, template/static paths and internal HTTP serving with browser security intact. This distribution vendors its own security-header include. |
-| CLI 2026.11.0-rc.1 | README native command `melodee`, `--server`, private token-file support, Linux `systemd-creds` 256+ interactive store. No root Dockerfile verified. | Publish multi-arch image; qualify entrypoint, UID/GID, workspace, TLS and credential store. |
-| PostgreSQL 17 | Upstream API `docker-compose.yml` uses `postgres:17-alpine` named data volume. | Select supported immutable multi-arch digest; verify permissions, upgrade and restore tooling. |
+| API 1.7.0 | Dockerfile uses non-root `melodee`, entrypoint `melodee-api`, command `serve`, HTTP 8080, `/readyz`; migration/bootstrap commands. Published as `ghcr.io/melodee-project/melodee-api:1.7.0` and pinned by multi-arch index digest; not production-qualified. | Qualify the pinned image: verify `--version`, migration, storage, healthcheck tool (`curl`/`wget`) and contract hash. Capture its trusted-proxy client-IP setting. Confirm `migrate`/schema check needs no media mounts. Resolve publication licensing. |
+| Admin UI 2026.12.2 | React static output at `/admin/` behind the same-origin API/Auth UI; `admin-ui/Dockerfile` builds the published image. Pinned by digest on GHCR; not production-qualified. | Qualify the pinned image: confirm HTTP port, routes, runtime security headers, cache behavior and the authenticated shell boundary. |
+| Auth UI 2026.12.0 | Dockerfile nginx static image, port 8443/TLS by default, `MELODEE_UI_PORT` template, security-header include. Published on GHCR and pinned by digest; not production-qualified. | Qualify the pinned image: verify explicit adapter mount path, template/static paths and internal HTTP serving with browser security intact. This distribution vendors its own security-header include. |
+| CLI 2026.12.2 | Native command `melodee`, `--server`, private token-file support, Linux `systemd-creds` 256+ interactive store; `cli/Dockerfile` builds the published image. Pinned by digest on GHCR; not production-qualified. | Qualify the pinned multi-arch image: entrypoint, UID/GID, workspace, TLS and credential store. |
+| PostgreSQL 17 | Docker official image pinned by multi-arch index digest in `versions.lock.json`; bundled profile with a named data volume. | Qualify the pinned image: permissions, upgrade and restore tooling. |
 | External PostgreSQL | Owner-managed PostgreSQL 15+ server; 17 and 18 are qualified external majors. The API already accepts an arbitrary `MELODEE_DATABASE_URL`. | Validate real credentials/permissions/extensions with `db preflight`; keep migration/runtime roles separate; use a matching one-shot client image for dump/restore; never provision or manage the external server. |
-| nginx 1.29 | Current Auth UI image uses nginx 1.29 Alpine. Separate edge is a distribution design choice. | Select supported immutable multi-arch digest; validate template substitution, TLS and routing. |
+| nginx 1.29 | Docker official image pinned by multi-arch index digest; serves as the distribution edge. | Qualify the pinned image: template substitution, TLS and routing. |
 
 ## Source links
 

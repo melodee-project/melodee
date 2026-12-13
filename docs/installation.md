@@ -1,9 +1,11 @@
 # Install Melodee
 
-**Availability:** the distribution lock in this repository is still `starter`
-(no published image pins). A release installation therefore stops at the
-pinned-verification gate. A maintainer-approved **local candidate** built from
-this repository can run the same first-run path for qualification; see
+**Availability:** the distribution lock is `candidate`: all six images are
+pinned by immutable digest and the four first-party images are published to GHCR.
+This is not a qualified release, so deploy actions opt into the fully pinned
+candidate lock with `--candidate`; they remain blocked without it. A
+maintainer-approved **local candidate** built from this repository can also run
+the same first-run path for qualification; see
 [Local candidate qualification](#local-candidate-qualification). Do not invent a
 tag, digest, hostname or SQL step.
 
@@ -96,15 +98,15 @@ preflight path checks; stop writers and restore the mount before continuing.
 
 ```sh
 # External mode: retrieve images before real database validation.
-python3 scripts/system.py pull
-python3 scripts/system.py preflight
-python3 scripts/system.py install
+python3 scripts/system.py pull --candidate
+python3 scripts/system.py preflight --candidate
+python3 scripts/system.py install --candidate
 python3 scripts/system.py status
 ```
 
-Bundled mode may run `preflight` before `pull`; external mode validates with the
-actual API and client images, so pull first. `install` performs the complete
-first-run lifecycle and is safe to resume:
+Bundled mode may run `preflight --candidate` before `pull --candidate`; external
+mode validates with the actual API and client images, so pull first. `install`
+performs the complete first-run lifecycle and is safe to resume:
 
 1. Pull the pinned images (`docker compose pull`) and, in external mode, the
    configured PostgreSQL client image.
@@ -126,7 +128,8 @@ first-run lifecycle and is safe to resume:
    writable registered volume and a reachable database.
 8. Print the exact first-administrator command.
 
-After a partial failure, run `python3 scripts/system.py install --resume`. It
+After a partial failure, run
+`python3 scripts/system.py install --resume --candidate`. It
 re-applies migrations, re-runs the idempotent registration and reports an already
 registered volume instead of replacing it. `install` never deletes or adopts
 another project's containers, volumes or networks. Do not retry by deleting the
@@ -145,7 +148,7 @@ python3 scripts/system.py ready             # wait for /readyz
 Run in a private interactive terminal on the Docker host:
 
 ```sh
-python3 scripts/system.py bootstrap --name "Administrator"
+python3 scripts/system.py bootstrap --candidate --name "Administrator"
 ```
 
 The API prints a one-time challenge. Open
@@ -165,8 +168,8 @@ authorization or playback test.
 
 ## Local candidate qualification
 
-The distribution lock has no published pins. To qualify the current source
-without publishing:
+The candidate lock already pins published images. To build and qualify the
+current source without publishing a new image:
 
 ```sh
 python3 scripts/qualification.py prepare --run qa-1   # builds and records local candidate IDs
