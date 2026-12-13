@@ -88,9 +88,15 @@ elevated scope when the account lacks the matching capability.
   `/auth/account/compatibility`.
 * OpenSubsonic supports `apiKey=<secret>` or `u=<account>&p=<secret>`; token
   (`t`/`s`) auth is not offered by the API.
+* Jellyfin: set the server address to the public Melodee origin with **no path
+  prefix**, then use **manual sign-in** — `/Users/Public` intentionally returns an
+  empty user list. Username is the account UUID without hyphens; password is the
+  one-time secret. Clients may send `X-Emby-Token: <secret>` (or
+  `Authorization: Bearer`, or `api_key=`).
 * A revoked credential is denied immediately.
 * These credentials are not browser sessions. The public origin must proxy
-  `/rest/` (and other compatibility paths) to the API if players use it.
+  `/rest/` and the Jellyfin `/System`, `/Users`, `/Items`, `/Audio` paths to the
+  API if players use it.
 
 ## Bootstrap challenge rejected
 
@@ -111,9 +117,9 @@ revocation.
 
 The device client polls at the server-advertised interval. Wait one cycle, and
 ensure the CLI uses the same API origin and registered client id as the browser
-approval. The observed CLI pin predates API 1.1.0 and rejects it; use a
-1.0.x-compatible CLI build or the deterministic test client until the CLI adopts
-the remediation baseline.
+approval. The CLI now vendors contract `1.7.0`, so a CLI built from this
+repository should accept the current server; a stale pre-1.7.0 CLI must be
+rebuilt or the deterministic test client used instead.
 
 ## Where the evidence lives
 

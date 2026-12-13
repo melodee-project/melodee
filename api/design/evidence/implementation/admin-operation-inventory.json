@@ -1,16 +1,16 @@
 {
-  "contractVersion": "1.7.0",
-  "artifactSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
-  "totalAdminOperations": 114,
+  "contractVersion": "1.8.0",
+  "artifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+  "totalAdminOperations": 126,
   "byScope": {
-    "catalog.admin.read": 19,
-    "catalog.admin.write": 40,
-    "interactive-only": 25,
-    "operations.read": 7,
+    "catalog.admin.read": 22,
+    "catalog.admin.write": 43,
+    "interactive-only": 27,
+    "operations.read": 9,
     "operations.write": 11,
     "providers.read": 1,
     "providers.write": 1,
-    "reporting.read": 10
+    "reporting.read": 12
   },
   "operations": [
     {
@@ -124,6 +124,16 @@
       ]
     },
     {
+      "operationId": "reissueAdminAccountInvitation",
+      "method": "POST",
+      "path": "/api/v1/admin/accounts/{account_id}/invitations",
+      "scope": "interactive-only",
+      "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminGetAccountProfile",
       "method": "GET",
       "path": "/api/v1/admin/accounts/{account_id}/profile",
@@ -149,6 +159,26 @@
       "path": "/api/v1/admin/accounts/{account_id}/status",
       "scope": "interactive-only",
       "capability": "admin_accounts",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminListArtistMerges",
+      "method": "GET",
+      "path": "/api/v1/admin/artist-merges",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetArtistMerge",
+      "method": "GET",
+      "path": "/api/v1/admin/artist-merges/{merge_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
       "tags": [
         "admin"
       ]
@@ -227,6 +257,26 @@
       "operationId": "adminSetArtistLock",
       "method": "PUT",
       "path": "/api/v1/admin/artists/{artist_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMergeArtist",
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/merge",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewArtistMerge",
+      "method": "POST",
+      "path": "/api/v1/admin/artists/{artist_id}/merge/preview",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
@@ -324,6 +374,16 @@
       ]
     },
     {
+      "operationId": "adminGetConfiguration",
+      "method": "GET",
+      "path": "/api/v1/admin/configuration",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminExportCorrections",
       "method": "GET",
       "path": "/api/v1/admin/corrections/export",
@@ -339,6 +399,16 @@
       "path": "/api/v1/admin/corrections/import",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetDoctor",
+      "method": "GET",
+      "path": "/api/v1/admin/doctor",
+      "scope": "operations.read",
+      "capability": "admin_jobs",
       "tags": [
         "admin"
       ]
@@ -814,6 +884,16 @@
       ]
     },
     {
+      "operationId": "adminReportMissingArtistArtwork",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/artists/missing-artwork",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminReportCatalog",
       "method": "GET",
       "path": "/api/v1/admin/reports/catalog",
@@ -874,6 +954,16 @@
       ]
     },
     {
+      "operationId": "adminReportMissingReleaseArtwork",
+      "method": "GET",
+      "path": "/api/v1/admin/reports/releases/missing-artwork",
+      "scope": "reporting.read",
+      "capability": "admin_reports",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminListReportSnapshots",
       "method": "GET",
       "path": "/api/v1/admin/reports/snapshots",
@@ -918,6 +1008,16 @@
       "method": "GET",
       "path": "/api/v1/admin/reviews",
       "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminBulkDeleteReviews",
+      "method": "POST",
+      "path": "/api/v1/admin/reviews/bulk-delete",
+      "scope": "interactive-only",
       "capability": "admin_catalog",
       "tags": [
         "admin"
@@ -1148,6 +1248,26 @@
       "method": "GET",
       "path": "/api/v1/admin/tracks/{track_id}/quality",
       "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminTrackTags",
+      "method": "GET",
+      "path": "/api/v1/admin/tracks/{track_id}/tags",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminWriteTrackTags",
+      "method": "POST",
+      "path": "/api/v1/admin/tracks/{track_id}/tags/write",
+      "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
         "admin"

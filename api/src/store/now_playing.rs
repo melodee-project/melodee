@@ -5,7 +5,9 @@
 //! starting or continuing a Track and has not reported stopping. The row is keyed
 //! by account/device, is overwritten by the next playback on that device and is
 //! treated as "likely playing" only while the remaining Track duration plus a
-//! grace window has not elapsed.
+//! grace window has not elapsed. A Track whose preferred asset has no verified
+//! duration is still reported: its window falls back to the observation instant
+//! plus the grace period rather than hiding an otherwise live session.
 //!
 //! Presence is intentionally bounded operational state: no binary object, no
 //! copied Catalog identity, no permanent retention obligation. Catalog deletion
@@ -83,7 +85,7 @@ pub struct PresenceItem {
     pub last_seen_at_ms: i64,
     /// Reported playback position.
     pub position_ms: i64,
-    /// Verified preferred-asset duration.
+    /// Verified preferred-asset duration, or `0` when the Track has none.
     pub duration_ms: i64,
     /// `playing` or `paused`.
     pub state: String,
@@ -97,11 +99,18 @@ pub struct PresenceItem {
 /// interval.
 #[must_use]
 pub fn expected_end_ms(item: &PresenceItem, grace_ms: i64) -> i64 {
-    let duration = item.duration_ms.max(0);
+    let grace = grace_ms.max(0);
+    // A Track without verified duration cannot advertise a remaining time. It
+    // remains likely playing for the grace window after the last observation so
+    // an operator can see the session instead of a silent empty list.
+    if item.duration_ms <= 0 {
+        return item.last_seen_at_ms.saturating_add(grace);
+    }
+    let duration = item.duration_ms;
     let position = item.position_ms.clamp(0, duration);
     item.last_seen_at_ms
         .saturating_add(duration.saturating_sub(position))
-        .saturating_add(grace_ms.max(0))
+        .saturating_add(grace)
 }
 
 /// Whether a presence row is still likely playing at `now_ms`.
@@ -129,7 +138,7 @@ type RawPresence = (
     i64,
     i64,
     i64,
-    i64,
+    Option<i64>,
     String,
 );
 
@@ -165,7 +174,7 @@ fn row_to_item(row: RawPresence) -> PresenceItem {
         started_at_ms,
         last_seen_at_ms,
         position_ms,
-        duration_ms,
+        duration_ms: duration_ms.unwrap_or(0),
         state,
     }
 }
@@ -292,7 +301,6 @@ pub async fn list(
          LEFT JOIN artist ar ON ar.id = r.main_artist_id \
          LEFT JOIN media_asset m ON m.id = t.preferred_asset_id \
          WHERE t.retired_at IS NULL \
-           AND m.duration_ms IS NOT NULL AND m.duration_ms > 0 \
            AND ($1::uuid IS NULL OR a.public_id = $1) \
          ORDER BY p.last_seen_at DESC, p.device_key \
          LIMIT $2",
@@ -358,6 +366,14 @@ mod tests {
         let mut past_end = item("playing", 60_000, 30_000);
         past_end.last_seen_at_ms = 1_000;
         assert!(!is_likely_playing(&past_end, 2_000, 0));
+    }
+
+    #[test]
+    fn unknown_duration_falls_back_to_the_grace_window() {
+        let value = item("playing", 0, 0);
+        assert_eq!(expected_end_ms(&value, 120_000), 121_000);
+        assert!(is_likely_playing(&value, 120_000, 120_000));
+        assert!(!is_likely_playing(&value, 121_000, 120_000));
     }
 
     #[test]

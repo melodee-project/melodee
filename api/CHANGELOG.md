@@ -1,12 +1,111 @@
 # Changelog
 
-This file records release history. `1.0.0` is the first official API/application
-release baseline; it is prepared and verified but **not published and not
-production-qualified**. Earlier entries are retained as development-era
+This file records release history. The published baseline is `1.7.0` (tag
+`v1.7.0`); `1.8.0` is the current MINOR release over that published
+contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
 ## Unreleased
+
+## 1.8.0 — Artist merge, Track metadata editor, drop janitor, DSF ingest and the administrative surface (2026-12-13)
+
+### Added
+
+- ADR-0074 Artist merge: `POST /api/v1/admin/artists/{artist_id}/merge/preview`
+  returns both Artists' Release lists and title/year pairing suggestions;
+  `POST /api/v1/admin/artists/{artist_id}/merge` performs the explicit mapping,
+  quality-aware Track consolidation, addition placement, full reference/state
+  transfer and hard delete; `GET /api/v1/admin/artist-merges` and
+  `GET /api/v1/admin/artist-merges/{merge_id}` expose the persisted one-way
+  report. Migration `0104` adds the bounded report table. The source Artist and
+  absorbed Releases are hard-deleted with no redirect.
+- `GET /api/v1/admin/reviews` now also returns `reasonCounts` (open cases by
+  reason across the whole queue) and `openTotal`, and documents its `limit` and
+  `cursor` parameters. `POST /api/v1/admin/reviews/bulk-delete` removes 1–100
+  selected open cases, deletes a linked canonical Track through the ADR-0048
+  cascade and reports Releases that now fail the persisted-observation
+  completeness test (migrations 0101 queue indexes and 0103 evidence link;
+  ADR-0072 — Accepted 2026-12-12).
+- The catalog report adds `tracksWithoutPreferredAsset` so a zero
+  `unknownDurationTracks` cannot hide Tracks with no preferred asset.
+- `GET /api/v1/admin/reports/releases/missing-artwork` and
+  `GET /api/v1/admin/reports/artists/missing-artwork` list owners with no current
+  primary artwork, with cursor paging, a page count (not a catalog-wide total)
+  and CSV (ADR-0054, ADR-0066).
+- `GET /api/v1/admin/configuration` returns a redacted, read-only environment
+  projection. `GET /api/v1/admin/doctor` runs bounded connectivity and
+  configuration checks (database, migrations, clock, storage, jobs, SMTP,
+  providers, compatibility and environment warnings) with remediation
+  (ADR-0073 — Accepted 2026-12-12).
+- Migration 0102 gives existing administrators an in-app warning notification
+  subscription by default, and every account created through an invitation receives the
+  same default. Security-relevant authentication events and capability/session
+  changes now publish notifications; no secret or contact address is included
+  (ADR-0073 — Accepted 2026-12-12).
+- The Jellyfin-compatible surface adds `/Users/Public` and `/System/Info`,
+  accepts `Authorization: MediaBrowser …, Token=…`, and records presence without
+  a verified duration (ADR-0071 — Accepted 2026-12-12).
+- `POST /api/v1/admin/accounts/{account_id}/invitations` re-issues a one-time
+  enrollment invitation for an existing account that was provisioned but never
+  enrolled (ADR-0070). The account row, display name and capability grants are
+  unchanged; the operation supersedes any still-pending invitation so exactly
+  one live token exists, copies the account's current capabilities onto the new
+  invitation projection, and records `account.invitation_reissue` in the
+  operations audit. It requires `admin_accounts` plus a recent interactive
+  authentication and answers `409 sign_in_path_exists` for an account with a
+  verified contact, passkey or linked identity, and `409 account_not_active`
+  for a disabled account. Additive under `/api/v1`; no stored-schema change.
+- Full Track metadata editing (ADR-0069, migration `0100`): `PUT
+  /api/v1/admin/tracks/{track_id}` now accepts optional Track fields (`title`,
+  `sortTitle`, `comment`, `bpm`), a Release Membership placement correction and
+  a Release-context correction in one revision-checked transaction. Track detail
+  responses expose the new Track fields and each membership's Release year,
+  revision and main Artist. `GET .../tags` returns the deterministic ID3-style
+  projection, and `POST .../tags/write` performs a verified `ffmpeg` stream copy,
+  publishes a new content-addressed media asset revision, makes it preferred and
+  retains the previous asset. Track field locks now include `sort_title`,
+  `comment` and `bpm`.
+- DSF (DSD) source conversion (ADR-0068): `.dsf` joins the bounded release
+  audio extension list, so manual ingestion, automatic ingestion, the
+  per-release audio count and the drop janitor all recognize it. The existing
+  `ffprobe` plus bounded-decode inspection verifies it and normalizes it to the
+  stored MP3 320 kbps CBR/48 kHz profile; the four DSD codecs are classified as
+  verified lossless for preferred-audio comparison. No schema, OpenAPI or
+  stored-format change; existing MP3/FLAC/WAV/M4A/OGG/Opus behavior is
+  unchanged.
+- Drop janitor (ADR-0067, migration `0099`): an automatic-ingest child writes a
+  hidden `.melodee-processed.json` receipt recording the directory signature,
+  job, per-file digest and disposition; a per-volume `drop_janitor` job
+  classifies every drop directory and, only in owner-enabled enforce mode,
+  reclaims receipt/ledger-verified residue through the existing `.consumed`
+  mechanism. Report-only is the default and deletes nothing; every action is
+  audited as `ingest.janitor`; the ADR-0066 artist-artwork harvest runs before
+  reclaim; a corrupt receipt or unresolved digest fails closed.
+
+### Changed
+
+- Native authenticated stream activity refreshes Now Playing presence without
+  creating a listening play. OpenSubsonic `submission` parsing accepts `false`,
+  `0` and `no` case-insensitively and merges form-encoded POST parameters.
+  Presence reads fall back to the grace window when the Track duration is
+  unknown (ADR-0071 — Accepted 2026-12-12).
+
+### Fixed
+
+- Embedded-tag parsing now recognizes the release year when `ffprobe` reports it
+  under a raw ID3 frame key instead of a semantic name: `TYER` (ID3v2.2), `TYE`
+  (v2.3), `TDRC` (v2.4) and the original-release variants `TDOR`/`TORY`. Raw
+  `TRCK` and `TPOS` frame keys are recognized as Track/disc evidence in the same
+  way. A raw key whose value does not parse is still reported in `invalid` and
+  never fabricates a year. Release discovery also accepts the release directory's
+  `[YYYY]` prefix as the weakest year candidate, after CUE `REM DATE`, NFO and
+  embedded tags; it is applied with `.or()` so it neither overrides stronger
+  evidence nor creates a `release_year` contradiction. Sources that previously
+  opened `source.incomplete` for a missing year can now publish. This affects
+  future ingestion only: existing review cases are not closed by the fix.
+
+
 
 ## 1.7.0 — Legacy artwork capture and fair bounded scans (2026-12-11)
 

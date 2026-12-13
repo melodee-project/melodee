@@ -80,6 +80,37 @@ distribution status and each component's source version. Root release tags are
 baseline, not a publication or a production qualification: it must not publish
 component images or create an application release.
 
+## Changelogs
+
+Changelog entries are part of the change, not a release follow-up. A change
+that is not reflected in the changelogs is incomplete, whatever the gates say.
+
+| Changelog | Covers |
+| --- | --- |
+| `CHANGELOG.md` (root) | Product-level release notes for the whole distribution, including every user-visible change in `api/`, `admin-ui/`, `auth-ui/` and `cli/` |
+| `api/CHANGELOG.md` | API detail: contract, endpoint, behaviour, migration and compatibility changes |
+| `cli/CHANGELOG.md` | CLI surface: commands, flags, output and behaviour changes |
+
+- Any change that alters user-visible behaviour, the API contract, a CLI
+  command or output, a deployment or operational workflow, or removes a
+  documented limitation must add an entry under the `Unreleased` heading
+  (`## [Unreleased]` in the root file) of every applicable changelog **in the
+  same change**. This includes bug fixes and small behavioural tweaks, not
+  only features.
+- `admin-ui/` and `auth-ui/` have no dedicated changelog: their user-visible
+  changes are recorded in the root `CHANGELOG.md` only.
+- Write entries for users and operators, Keep a Changelog style
+  (`Added`/`Changed`/`Fixed`/...), and cite the governing ADR or decision ID
+  where the change implements one.
+- Never invent version numbers, never move `Unreleased` entries into a dated
+  section and never edit a released section. Version bumps and section dating
+  belong to the release process only (ADR-0016, ADR-0045).
+- A purely internal change (refactor, tests, CI, tooling, documentation
+  correction with no behavioural effect) may skip changelog entries, but the
+  work report must then state explicitly: "No changelog impact: <reason>".
+- Every work report must list the changelog files updated and summarise the
+  entries added. A completion claim without this is incomplete.
+
 ## Commands
 
 ```sh
@@ -120,6 +151,11 @@ Component gates can be run directly: `make -C api prechecks`,
 - Preserve working functionality. Report completed scope, changed files,
   commands, literal results, remaining defects and next steps. Do not claim a
   test passed if it did not run.
+- Update the changelogs in the same change as the code. Any change with
+  user-visible, contract, CLI or operational effect must add an entry under
+  the `Unreleased` section of every applicable changelog, or the work report
+  must explicitly state why no changelog impact applies. See
+  [Changelogs](#changelogs).
 - Do not suppress warnings, vulnerabilities, skipped checks or failures to make
   a gate green. A local partial gate is not runtime or release qualification.
 - Keep `design/STATUS.md` truthful. Existing independent-review defects are

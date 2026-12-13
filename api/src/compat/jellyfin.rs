@@ -165,8 +165,7 @@ async fn authenticate(
             headers
                 .get(header::AUTHORIZATION)
                 .and_then(|value| value.to_str().ok())
-                .and_then(|value| value.strip_prefix("Bearer "))
-                .map(str::to_owned)
+                .and_then(authorization_token)
         })
         .or_else(|| params.get("api_key").cloned())
         .or_else(|| params.get("apiKey").cloned())?;
@@ -174,6 +173,43 @@ async fn authenticate(
         .await
         .ok()
         .flatten()
+}
+
+/// Extract a token from a `Bearer` or Jellyfin `MediaBrowser` authorization.
+///
+/// Jellyfin/Emby clients send `Authorization: MediaBrowser Client="…",
+/// Device="…", Token="…"` rather than a bearer token. The token is the only
+/// value used here; client metadata is ignored and never persisted from this
+/// header.
+fn authorization_token(value: &str) -> Option<String> {
+    let value = value.trim();
+    if let Some(token) = value.strip_prefix("Bearer ") {
+        let token = token.trim();
+        return (!token.is_empty()).then(|| token.to_owned());
+    }
+    let scheme = value
+        .split_whitespace()
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if scheme != "mediabrowser" && scheme != "emby" {
+        return None;
+    }
+    let scheme_end = value.find(char::is_whitespace).unwrap_or(value.len());
+    for part in value[scheme_end..].split(',') {
+        let part = part.trim();
+        let Some((key, raw)) = part.split_once('=') else {
+            continue;
+        };
+        if !key.trim().eq_ignore_ascii_case("token") {
+            continue;
+        }
+        let token = raw.trim().trim_matches('"');
+        if !token.is_empty() {
+            return Some(token.to_owned());
+        }
+    }
+    None
 }
 
 fn user_dto(account: Uuid) -> Value {
@@ -626,18 +662,59 @@ fn library_query(params: &HashMap<String, String>, key: &str, default: i64) -> i
         .clamp(0, MAX_LIMIT)
 }
 
-/// `GET /System/Info/Public`
-#[allow(clippy::unused_async)] // axum requires an async handler
-pub async fn system_info_public(State(_state): State<AppState>) -> Response {
-    Json(json!({
+fn system_info_value() -> Value {
+    json!({
         "ServerName": "Melodee",
         "Version": env!("CARGO_PKG_VERSION"),
         "ProductName": "Melodee",
         "OperatingSystem": "Linux",
         "Id": MUSIC_LIBRARY_ID,
         "StartupWizardCompleted": true,
-    }))
-    .into_response()
+        "OperatingSystemDisplayName": "Linux",
+        "HasPendingRestart": false,
+        "IsShuttingDown": false,
+        "SupportsLibraryMonitor": false,
+        "WebSocketPortNumber": 0,
+        "LocalAddress": "",
+        "ServerId": MUSIC_LIBRARY_ID,
+    })
+}
+
+/// `GET /System/Info/Public`
+#[allow(clippy::unused_async)] // axum requires an async handler
+pub async fn system_info_public(State(_state): State<AppState>) -> Response {
+    Json(system_info_value()).into_response()
+}
+
+/// `GET /System/Info`
+///
+/// The Jellyfin client reads this after sign-in. It is an authenticated,
+/// read-only projection of the same bounded server metadata and exposes no
+/// account inventory.
+pub async fn system_info(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let Ok(api) = api(&state) else {
+        return fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "native API is not configured",
+        );
+    };
+    if authenticate(&api, &headers, &HashMap::new())
+        .await
+        .is_none()
+    {
+        return unauthorized();
+    }
+    Json(system_info_value()).into_response()
+}
+
+/// `GET /Users/Public`
+///
+/// Jellyfin's sign-in screen asks for a public user list. Melodee never
+/// enumerates accounts, so the adapter returns an empty list and the client
+/// offers manual sign-in with the compatibility credential.
+#[allow(clippy::unused_async)] // axum requires an async handler
+pub async fn users_public() -> Response {
+    Json(json!([])).into_response()
 }
 
 /// `POST /Users/AuthenticateByName`
@@ -1165,12 +1242,12 @@ async fn playback_progress(
     .await
     .ok()
     .flatten();
-    let Some(duration) = duration
+    // Presence is operational state and does not require a verified duration.
+    // A Track without a verified duration can still be likely playing; only the
+    // completed-play record below needs the duration.
+    let duration = duration
         .and_then(|(value,)| value)
-        .filter(|value| *value > 0)
-    else {
-        return StatusCode::NO_CONTENT.into_response();
-    };
+        .filter(|value| *value > 0);
     let device_key = format!("jellyfin:{}", identity.credential.to_hyphenated());
     if !stopped {
         // A start/progress request is operational presence only. It must never
@@ -1220,6 +1297,9 @@ async fn playback_progress(
     if position_ticks <= 0 {
         return StatusCode::NO_CONTENT.into_response();
     }
+    let Some(duration) = duration else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
     let played_ms = u64::try_from(position_ticks / 10_000).unwrap_or(0);
     let occurred_at = now();
     let key = PlaybackEventKey::new(
@@ -1689,5 +1769,30 @@ mod dynamic_playlist_fault_tests {
             dynamic_fault(&SessionError::Timeout).0,
             StatusCode::SERVICE_UNAVAILABLE
         );
+    }
+}
+
+#[cfg(test)]
+mod authorization_tests {
+    use super::authorization_token;
+
+    #[test]
+    fn bearer_and_mediabrowser_tokens_are_accepted() {
+        assert_eq!(
+            authorization_token("Bearer abc123").as_deref(),
+            Some("abc123")
+        );
+        assert_eq!(
+            authorization_token(
+                r#"MediaBrowser Client="Jellyfin", Device="Phone", Token="def456", Version="10""#
+            )
+            .as_deref(),
+            Some("def456")
+        );
+        assert_eq!(
+            authorization_token(r#"Emby Token=ghi789, Client="x""#).as_deref(),
+            Some("ghi789")
+        );
+        assert_eq!(authorization_token("Basic abc"), None);
     }
 }

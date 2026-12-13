@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.1</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This page is operator guidance for the Melodee Auth UI. It assumes the API owns
@@ -143,6 +143,23 @@ and revoked in `/auth/account/compatibility`. These are **not** interactive
 sessions. The shipped proxy forwards the compatibility protocol paths to the API;
 if your front door does not, players must use an origin that does.
 
+### Jellyfin client setup
+
+- Enter the public Melodee origin as the Jellyfin **server address** with **no
+  path prefix** (for example `https://music.example.test`). Do not append
+  `/jellyfin`, `/api`, or `/auth`.
+- `/Users/Public` deliberately returns an **empty user list** (Melodee never
+  enumerates accounts). Choose **manual sign-in** on the client's user screen
+  rather than picking a user.
+- Use the generated compatibility credential: username = the account UUID
+  without hyphens, password = the one-time secret shown by the reveal dialog.
+- Clients that send a token header use `MediaBrowser`-style authorization:
+  `X-Emby-Token: <secret>` (or `Authorization: Bearer <secret>`, or
+  `api_key=<secret>`). An interactive Melodee session bearer is rejected.
+- `/System/Info/Public` is unauthenticated; `/System/Info` is authenticated and
+  read-only. Video, transcoding, live TV, plugins and user administration are
+  deliberately unsupported.
+
 ## Sessions, recovery and revocation
 
 * Browser sessions are HttpOnly cookies; the UI refreshes once on `401` and
@@ -155,8 +172,9 @@ if your front door does not, players must use an origin that does.
 
 ## Versioning and release metadata
 
-The application version is CalVer `YYYY.M.PATCH` (current candidate
-`2026.11.0-rc.0`). The API contract range is declared separately in
+The application version is CalVer `YYYY.M.PATCH` (current `2026.12.0`,
+`initial-release`); no tagged application release is published, and the candidate
+Auth UI image is pinned in the distribution lock. The API contract range is declared separately in
 `release-metadata.json` (`>=1.0.0 <2.0.0`). `/version.json` and the OCI labels
 report the application version, release status, contract range and source
 revision. The footer displays the application version and supported API range.
@@ -164,8 +182,8 @@ revision. The footer displays the application version and supported API range.
 Verify an image:
 
 ```sh
-docker inspect melodee-auth-ui:2026.11.0-rc.0 --format '{{json .Config.Labels}}'
-docker run --rm --entrypoint sh melodee-auth-ui:2026.11.0-rc.0 \
+docker inspect melodee-auth-ui:2026.12.0 --format '{{json .Config.Labels}}'
+docker run --rm --entrypoint sh melodee-auth-ui:2026.12.0 \
   -c 'cat /usr/share/nginx/html/version.json'
 ```
 

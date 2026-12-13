@@ -54,6 +54,47 @@ server URL; it passes the argument vector without shell interpolation. It does
 not mount the database, media, Docker socket, host keyring or home directory, and
 it is not a privilege boundary: Docker host operators are already trusted.
 
+## Administrative Artist merge
+
+The Artist merge is one-way: the source Artist and absorbed Releases are
+hard-deleted with no redirect, the source name remains a historical alias, and a
+saved mapping report is kept. Preview first, then supply one mapping for every
+live source Release. A mappings file is a JSON array of
+`{"sourceReleaseId": "...", "targetReleaseId": "..."}` objects; a
+`targetReleaseId` of `null` moves that Release under the target Artist.
+
+```sh
+./melodee admin catalog artist merge-preview ID --target-artist-id ID
+./melodee admin catalog artist merge ID --target-artist-id ID --reason TEXT --mappings-file FILE --yes
+./melodee admin catalog artist merges
+./melodee admin catalog artist merge-show ID
+```
+
+`artist merge` requires `--yes`, and `--reason` must be 3–500 characters. See
+[Operations](operations.md#administrative-artist-merge-adr-0074) for the merge
+semantics.
+
+## Inbound drop health
+
+`melodee admin drop-janitor` triggers the ADR-0067 drop janitor through the
+published admin job surface and prints its bounded dry-run report. It is
+report-only unless the server owner enabled enforce mode; the command never
+turns enforce on by itself.
+
+```sh
+# Trigger a run for the only active volume and print the report.
+./melodee admin drop-janitor
+
+# Choose a volume explicitly, or print the latest stored report without running.
+./melodee admin drop-janitor --volume <volume-id> --latest
+
+# Request enforce mode (requires the server switch and explicit --yes).
+./melodee admin drop-janitor --volume <volume-id> --enforce --yes
+```
+
+The first run records directory signatures; a second run classifies them as
+quiescent. See [Operations](operations.md#drop-cleanup-drop-janitor).
+
 ## Private certificate authority
 
 An installation whose HTTPS edge uses a private CA can give the CLI the CA bundle

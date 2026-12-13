@@ -46,8 +46,8 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PINNED_SHA = "9d76b81e2e7c508de793b31d4d4031c481a30d1ac106b8e84d38c291d1bb0a0b"
-PINNED_VERSION = "1.5.1"
+PINNED_SHA = "f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8"
+PINNED_VERSION = "1.7.0"
 PINNED_MAJOR = 1
 PINNED_API_REF = "HEAD"
 SEED_TEMPLATE = Path(__file__).with_name("seed_main.rs")

@@ -1,65 +1,71 @@
-# Downstream contract handoff — native API 1.7.0
+# Downstream contract handoff — native API 1.8.0
 
-## Current contract (1.7.0)
+## Current contract (1.8.0 release baseline)
 
-- **Contract:** OpenAPI 3.1.0, version `1.7.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.8.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c
-- **Artifact bytes:** 741,898
-- **Surface:** 222 paths / 275 operations / 114 administrative operations /
-  331 schemas
-- **Source development revision:** `294925e9db315931ddc3821f24ca4f26daef5ec7`
-- **Status:** minor release over 1.6.0 with **no wire-contract surface change**:
-  automatic-ingestion behavior (legacy artwork capture, fully-ingested directory
-  cleanup, fair bounded scans) and one additive storage-schema migration
-  (0098). Owner-authorized for production deployment 2026-12-11.
+- **SHA-256:** 37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7
+- **Artifact bytes:** 799,075
+- **Surface:** 234 paths / 287 operations / 126 administrative operations /
+  363 schemas
+- **Source development revision:** `62108aa` (the revision embedded in the
+  artifact's provenance; the release-baseline commit is created later by the
+  repository server)
+- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.8.0`,
+  `ETag: "openapi-1.8.0"`
+- **Status:** the **1.8.0 release baseline**, a MINOR additive release over the
+  published 1.7.0 contract (tag `v1.7.0`). It is published with the 1.8.0 release
+  (API tag `v1.8.0`, GHCR image, GitHub release). Production qualification remains
+  a separate gate.
+- **ADRs:** ADR-0069 through ADR-0074 are **Accepted** (2026-12-12)
 
-`1.4.0` adds `DELETE /api/v1/admin/artists/{artist_id}` (optional
-`deleteReleases`), `DELETE /api/v1/admin/releases/{release_id}` (optional
-`deleteTracks`) and `DELETE /api/v1/admin/tracks/{track_id}`; account profile
-editing and custom avatar upload/read/delete under
-`/api/v1/admin/accounts/{account_id}/avatar`; and `startedAtMillis` on
-`GET /healthz`. All are additive under `/api/v1`. `1.5.2` is a patch implementing
-ADR-0058 canonical release identity (edition-suffix folding) with no API surface
-change; `1.5.1` is a patch metadata/test correction; `1.5.0` added playback presence, the administrative Now Playing view (`GET
-/api/v1/admin/now-playing`, capability `admin_reports`) and self-or-admin account
-profiles (`GET /api/v1/profile`, `GET
-/api/v1/admin/accounts/{account_id}/profile`); `1.4.9` auto-resolves membership
-variant conflicts (ADR-0056); `1.4.4` added the auto-ingest quiescence gate (ADR-0051: enqueue only after two consecutive scans
-observe an unchanged content signature); `1.4.1` fixed ingest effect reporting
-for review-plus-effect runs. No contract-surface change over `1.4.0`. The deletion
-report is a count
-summary; shared Tracks are detached rather than deleted by a Release cascade.
-Account avatars are authenticated administrator resources, not public artwork.
-Clients that ignore unknown response fields need no code change; a strict decoder
-must tolerate the new optional `avatarRevision` field and the additional
-`startedAtMillis` property.
+The release adds twelve administrative operations under `/api/v1`:
 
-The remainder of this document preserves the 1.0.0/1.1.0 handoff and adoption
-guidance; version-specific claims below are historical unless they refer to the
-current contract above.
+| Operation | ADR | Migration |
+|---|---|---|
+| `POST /api/v1/admin/reviews/bulk-delete` | ADR-0072 (Accepted 2026-12-12) | 0101 indexes, 0103 evidence link |
+| `POST /api/v1/admin/artists/{artist_id}/merge/preview` | ADR-0074 | 0104 |
+| `POST /api/v1/admin/artists/{artist_id}/merge` | ADR-0074 | 0104 |
+| `GET /api/v1/admin/artist-merges` | ADR-0074 | 0104 |
+| `GET /api/v1/admin/artist-merges/{merge_id}` | ADR-0074 | 0104 |
+| `GET /api/v1/admin/reports/releases/missing-artwork` | ADR-0054/ADR-0066 | — |
+| `GET /api/v1/admin/reports/artists/missing-artwork` | ADR-0054/ADR-0066 | — |
+| `GET /api/v1/admin/configuration` | ADR-0073 (Accepted 2026-12-12) | 0102 |
+| `GET /api/v1/admin/doctor` | ADR-0073 (Accepted 2026-12-12) | 0102 |
+| `GET /api/v1/admin/tracks/{track_id}/tags` | ADR-0069 | 0100 |
+| `POST /api/v1/admin/tracks/{track_id}/tags/write` | ADR-0069 | 0100 |
+| `POST /api/v1/admin/accounts/{account_id}/invitations` | ADR-0070 | — |
 
-- **Authoritative artifact:** `openapi/v1/openapi.json`
-- **Contract:** OpenAPI 3.1.0, version `1.1.0`, URL major `1`
-- **SHA-256:** a4a46e0c855aa854ffffd60f41ea087935d0608f35e9634eca42dc7124e9b96f
-- **Artifact bytes:** 521,599
-- **Source development revision:** `f77dba9ea1b85bece26cb72b19088f3f41087371`
-- **Surface:** 179 paths / 204 operations / 90 administrative operations /
-  251 schemas
-- **Status:** independent-review remediation candidate for the unpublished
-  1.0.0 baseline — **not published, not production-qualified**
-- **Policy:** [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md) ·
-  [API versioning](api-versioning.md) · [release process](release-process.md)
-- **Comparison from the last development revision:**
-  [machine-readable](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json) ·
-  [summary](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
+Migrations `0100`–`0104` are forward-only: `0100` Track metadata editor
+(ADR-0069), `0101` open-review-queue indexes, `0102` default administrator
+notification subscriptions, `0103` review-to-Track/Release evidence link, and
+`0104` saved Artist merge report. The same candidate also carries the earlier
+additive Track metadata/tag-writeback operations (ADR-0069) and the
+re-issue-invitation operation (ADR-0070); all are additive under `/api/v1`.
 
-This is the contract every client must adopt before integrating with the released
-API. The 1.8.0 development-era artifact was an internal pre-release revision; it
-was never a supported public API version. The 1.0.0 reset changed only release
-metadata (version, description, licence metadata, contract status and
-provenance). 1.1.0 is the independent-audit corrective candidate; it restores request compatibility and documents additive surface; it changes
-only the public-share surface:
+The 1.8.0 baseline is a MINOR additive release; the next contract change that
+leaves it must be a MINOR (or a new URL major only if it is incompatible).
+`GET /api/v1/admin/reviews` also returns the optional `reasonCounts` and
+`openTotal` fields, and the catalog report adds `tracksWithoutPreferredAsset`;
+strict decoders must ignore unknown fields. The required-response-field additions
+(`TrackMembershipRef`, `ReportCatalog`) are recorded in the owner decision in
+`design/evidence/2026-12-13-contract-1.8.0-required-response-fields.md`.
+
+### Historical 1.4.0–1.5.2 context
+
+The 1.4.0–1.5.2 increments added administrative Artist/Release/Track deletion,
+account profile editing and avatars, the `/healthz` `startedAtMillis` field,
+playback presence and account profiles. They are additive history and were never
+published. This section is historical; the current surface is the 1.7.0 candidate
+above.
+
+### Historical development-era baseline
+
+An earlier internal 1.8.0 development artifact was a metadata-only pre-release
+revision; it was never a supported public API version. The 1.0.0 reset changed
+only release metadata (version, description, licence metadata, contract status and
+provenance). The 1.1.0 corrective candidate changed only the public-share
+surface:
 
 | Change | Direction | Consumer action |
 |---|---|---|
@@ -69,26 +75,28 @@ only the public-share surface:
 | `discNumber` added (nullable) | response | use for multi-disc display; ordering is already disc-major |
 
 No other path, operation, schema, authentication, authorization, error or
-streaming contract changed. See the
+streaming contract changed in that historical reset. See the
 [remediation report](../design/evidence/implementation/remediation-1.0.1.md).
+Both baselines remain unpublished history, not the current pin.
 
 ## 1. Read this before changing a version pin
 
-`1.0.0` is numerically lower than `1.8.0`. That is expected: the development-era
-series ended, and the official series starts at `1.0.0`. Clients must:
+Clients must adopt the current `1.8.0` baseline explicitly:
 
-1. Adopt the current artifact explicitly by digest/version (1.4.0; adopt a
-   preserved historical baseline only when reproducing that review).
-2. Not choose the numerically highest OpenAPI version when both are visible.
-3. Not reject the authoritative baseline because its version is lower.
+1. Adopt the current artifact explicitly by digest/version (the 1.8.0 release
+   baseline; adopt a preserved historical baseline only when reproducing that
+   review).
+2. Not choose the numerically highest OpenAPI version when several are visible.
+3. Not reject the authoritative baseline because its version is lower than a
+   development-era artifact.
 4. Not add a permanent "accept any lower version" or downgrade bypass. A single
    reviewed transition pin from a development-era revision to the current
    artifact is correct; an open-ended bypass is not.
 
 The served contract reports the same value in `info.version`, the
-`X-Melodee-API-Version` response header and the `"openapi-1.4.0"` ETag. The URL
+`X-Melodee-API-Version` response header and the `"openapi-1.8.0"` ETag. The URL
 major remains `/api/v1`, so the URL alone cannot distinguish a development-era
-pin from the release baseline.
+pin from the current baseline.
 
 ## 2. Authoritative artifact and provenance
 
@@ -96,30 +104,30 @@ pin from the release baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
-| Candidate provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.4.0` |
+| Source development revision | `62108aa` (the revision embedded in the artifact) |
+| Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
+| Contract version | `1.8.0` |
 | URL major | `1` |
-| SHA-256 | 997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded |
-| Previous candidate version | `1.3.3` |
-| Previous candidate SHA-256 | `e06ebdae602bbce28239d04efc923ef41d53732ea84f21d9989c695e7d0da8a6` |
-| Previous development version | `1.8.0` |
-| Previous development SHA-256 | `95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0` |
-| Previous source revision | `99148fd3fb5b76ea63e3c65ad60fe618e7037148` |
+| SHA-256 | 37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7 |
+| Artifact bytes | 799,075 |
+| Surface | 234 paths / 287 operations / 126 administrative / 363 schemas |
+| Previous published contract | `1.7.0`, SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c` (tag `v1.7.0`) |
+| Earlier development artifact | `1.8.0` metadata-only revision, SHA-256 `95ef6337…` (never published) |
 
-Acquire the artifact byte-for-byte from the committed revision once available:
+Acquire the artifact byte-for-byte from the recorded revision (or the
+repository-server commit that contains it):
 
 ```bash
-git show 99148fd3fb5b76ea63e3c65ad60fe618e7037148:openapi/v1/openapi.json \
+git show 62108aa14b49761b9bcaecf3bc7a197295bc3a74:api/openapi/v1/openapi.json \
   > contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# 98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34
+# 37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7
 ```
 
-The source development revision is the development baseline. The release commit
-that contains the final artifact is created by the repository server; use that
-commit once it exists and record both the commit and the digest. Never hand-edit
-the vendored artifact.
+The source development revision is the baseline embedded in the artifact. The
+release commit that contains the final artifact is created by the repository
+server; use that commit once it exists and record both the commit and the digest.
+Never hand-edit the vendored artifact.
 
 ## 3. Compatibility requirements
 
@@ -137,14 +145,14 @@ Each application must:
 * treat additive MINOR changes as compatible and MAJOR changes as requiring
   implementation work.
 
-A client pinned to `1.6.2`, `1.7.0` or `1.8.0` must adopt 1.0.0 explicitly. The
-previous pin remains in that client's Git history as engineering evidence; it is
-not a supported public API version.
+A client pinned to a development-era revision (for example `1.6.2`) or to a prior
+release must adopt the current `1.8.0` baseline explicitly. The previous pin
+remains in that client's Git history as engineering evidence.
 
 ## 4. Authentication and functional integration requirements
 
 These requirements are unchanged from the completed backend except where noted;
-they are repeated because all five clients must re-verify them against 1.0.0.
+they are repeated because all five clients must re-verify them against the current candidate.
 
 ### Browser applications (Auth UI, Admin UI)
 
@@ -184,7 +192,7 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 6. Automation credentials are scoped and revocable. Disabling an account
    immediately invalidates its automation credentials.
 
-## 5. Client-specific instructions
+## 5. Historical client-specific instructions (1.0.0-era)
 
 ### 5.1 `melodee-cli`
 
@@ -223,7 +231,8 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 5. Discover capabilities; do not offer disabled methods.
 6. Adopt CalVer `YYYY.M.PATCH` from the actual release month, and declare the
    supported contract/capabilities separately.
-7. Run the Auth UI contract check and its disposable live suite against 1.0.0,
+7. Run the Auth UI contract check and its disposable live suite against the
+   current candidate,
    including a replay and a foreign-origin refresh negative test.
 
 ### 5.3 `melodee-admin-ui`
@@ -284,15 +293,15 @@ they are repeated because all five clients must re-verify them against 1.0.0.
 5. Declare the supported API contract range and capabilities separately from the
    MeloAmp version.
 6. Re-run desktop playback, refresh/revocation and recovery tests against a
-   disposable 1.0.0 server. Real-device qualification remains external.
+   disposable current-candidate server. Real-device qualification remains external.
 
 ## 6. Required verification for every client
 
 Before declaring the integration complete:
 
 1. The vendored artifact SHA-256 equals
-   997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded and its
-   `info.version` is `1.4.0`.
+   37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7 and its
+   `info.version` is `1.8.0`.
 2. Every operation the client calls exists in the artifact with a concrete
    response schema; no client call targets an unpublished route.
 3. Response schemas are validated (or typed bindings generated) from the artifact.
@@ -300,16 +309,19 @@ Before declaring the integration complete:
 5. A disposable live API (not production) is used for authentication, refresh,
    streaming, playlist/history and negative authorization checks.
 6. The served `GET /api/v1/openapi.json` bytes equal the vendored artifact; the
-   `X-Melodee-API-Version: 1.4.0` header and `"openapi-1.4.0"` ETag are asserted.
+   `X-Melodee-API-Version: 1.8.0` header and `"openapi-1.8.0"` ETag are asserted.
 7. Browser clients never read a session bearer from a response; native clients
    never rely on cookies.
-8. `1.0.0` is adopted explicitly, with no permanent downgrade bypass.
+8. The `1.8.0` baseline is adopted explicitly, with no permanent downgrade bypass,
+   and recorded as the published release baseline.
+9. A client that consumes Artist merge accepts that the source Artist/Release IDs
+   are hard-deleted with no redirect (ADR-0074) and refreshes stored references
+   rather than retrying a `404`.
 
 ## 7. Versioning policy summary
 
-* `melodee-api`: Semantic Versioning; first baseline `1.0.0`; PATCH corrections,
-  MINOR compatible additions, MAJOR breaking contract changes; `/api/v1`
-  preserved.
+* `melodee-api`: Semantic Versioning; PATCH corrections, MINOR compatible
+  additions, MAJOR breaking contract changes; `/api/v1` preserved.
 * `melodee-cli`, `melodee-auth-ui`, `melodee-admin-ui`, `melodee-android-app`,
   `meloamp`: Calendar Versioning `YYYY.M.PATCH`, unpadded month, PATCH starting
   at zero each month, determined by the actual release date, independent of the
@@ -320,15 +332,15 @@ Before declaring the integration complete:
 * MeloAmp preserves its published upgrade identity and release history.
 * No future release date may be assigned in advance.
 
-## 8. Not yet available
+## 8. Release and qualification status
 
-* No published container image, binary, package, GitHub release or API tag.
-* No production deployment, real historical import (S6-04) or production cutover
-  (S6-05); both remain on HOLD.
+* The 1.8.0 release publishes the container images, the GitHub release and the API
+  tag `v1.8.0`; production deployment is a separate, owner-authorized step.
 * Real library/NAS/provider/Google/SMTP/Telegram/hardware-passkey and named
   compatibility-client qualification remain external.
-* The API stays headless; recipient pages, Admin UI and Auth UI are separate
-  applications in their own repositories.
+* The API stays headless; the Admin UI, Auth UI and CLI are separate applications
+  in this monorepo (with independent builds), and recipient share pages remain a
+  downstream surface.
 * Do not implement clients against unpublished routes merely because a similar
   route appears in design documents.
 
@@ -336,17 +348,17 @@ Before declaring the integration complete:
 
 * `1.6.0` → `1.6.2`: development-era formatting correction, queued storage move,
   self-revoke.
-* `1.6.2` → `1.7.0`: development-era administrative inventories, session refresh,
-  notification status, bounded subprocess output.
-* `1.7.0` → `1.8.0`: development-era authentication remediation, account
-  lifecycle, listener state/MQL/playlists/portability/history, sharing,
-  notifications, compatibility adapters and deployment candidate.
-* `1.8.0` → `1.0.0`: release-baseline reset with no functional wire-contract
-  change; the first supported baseline.
+* `1.6.2` → `1.7.0`: administrative inventories, session refresh, notification
+  status, bounded subprocess output. `1.7.0` was published as tag `v1.7.0`.
+* `1.7.0` → `1.8.0`: the Track metadata editor, Artist merge, review-queue bulk
+  deletion, missing-artwork reports, System Doctor, configuration projection,
+  invitation re-issue, drop janitor (ADR-0067), DSF ingest (ADR-0068) and
+  embedded-tag year recognition — a MINOR additive release.
 
 ## 10. Dynamic playlist consumer handoff (contract `1.3.0` candidate)
 
-Authoritative artifact SHA-256: `997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded`.
+Authoritative artifact SHA-256 for this historical 1.3.0 candidate:
+`997bd040bfa898b800e831d3752886d1b1c24ced785ca4b5c8d1f508075bfded`.
 
 Android/MeloAmp are independent repositories and were not modified. A client that
 adopts the dynamic playlist feature must:

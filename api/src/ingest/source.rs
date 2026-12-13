@@ -21,7 +21,14 @@
 //! | Performers | CUE > embedded tags |
 //! | Release title | CUE > NFO > embedded tags (majority) > directory |
 //! | Main artist | CUE > NFO > embedded album artist > the only tag artist |
-//! | Year | CUE `REM DATE` > NFO > embedded tags |
+//! | Year | CUE `REM DATE` > NFO > embedded tags > release-directory `[YYYY]` prefix |
+//!
+//! The release-directory prefix is the owner's `Artist [id]/[YYYY] Title`
+//! convention. It is deliberately the weakest year evidence: it supplies a
+//! candidate only when no CUE, NFO or embedded-tag year exists, it never joins
+//! the comparable [`choose`] evidence, and a disagreement with it is therefore
+//! not reported as a contradiction. The value is range-checked exactly like a
+//! sidecar year, so a malformed or implausible prefix contributes nothing.
 //!
 //! SFV is inventory/integrity evidence only: its CRC is not used to derive a
 //! title, Artist or year. A single-file CUE describing several segments is not
@@ -53,7 +60,7 @@ pub const MAX_PLAYLIST_ENTRIES: usize = 2_000;
 /// Largest single parsed line.
 pub const MAX_LINE_CHARS: usize = 4_096;
 
-const AUDIO_EXTENSIONS: [&str; 6] = ["mp3", "flac", "m4a", "ogg", "opus", "wav"];
+const AUDIO_EXTENSIONS: [&str; 7] = ["mp3", "flac", "m4a", "ogg", "opus", "wav", "dsf"];
 
 /// Extensions accepted as release audio, shared with the auto-ingest watcher.
 #[must_use]
@@ -665,12 +672,16 @@ fn describe_with_probe(
             main_artist_claims.push(first);
         }
     }
-    let directory_title = root
+    let directory_name = root
         .file_name()
         .and_then(|name| name.to_str())
         .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(ToOwned::to_owned);
+        .filter(|name| !name.is_empty());
+    let directory_title = directory_name.map(ToOwned::to_owned);
+    // Low-confidence fallback: the owner's release directories are named
+    // `[YYYY] Title`. It is applied with `.or()` below, so it never participates
+    // in conflict detection and never overrides a sidecar or tag year.
+    let directory_year = directory_name.and_then(parse_directory_year);
 
     let title = choose(
         "release_title",
@@ -702,7 +713,8 @@ fn describe_with_probe(
             ("tags", dominant(year_claims.clone())),
         ],
         &mut release_conflicts,
-    );
+    )
+    .or(directory_year);
     if let Some(year) = year
         && ReleaseYear::year_only(year, 2200).is_err()
     {
@@ -1344,6 +1356,22 @@ fn parse_year(value: &str) -> Option<u16> {
     (1877..=2200).contains(&year).then_some(year)
 }
 
+/// Parse the `[YYYY]` prefix of the owner's release-directory convention.
+///
+/// Accepted only as a leading bracket with exactly four ASCII digits and a
+/// closing bracket; the value is range-checked like any sidecar year. Anything
+/// else (a two-digit year, a bracketed word, a decorated date) is not year
+/// evidence.
+fn parse_directory_year(name: &str) -> Option<u16> {
+    let rest = name.trim().strip_prefix('[')?;
+    let (digits, _) = rest.split_once(']')?;
+    if digits.len() != 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let year: u16 = digits.parse().ok()?;
+    (1877..=2200).contains(&year).then_some(year)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1518,7 +1546,7 @@ FILE "album.flac" WAVE
                 .map_or(0, |duration| duration.as_nanos())
         ));
         std::fs::create_dir_all(&root).expect("root");
-        for name in ["01 - First.mp3", "02 - Second.mp3"] {
+        for name in ["01 - First.mp3", "02 - Second.mp3", "03 - Third.dsf"] {
             std::fs::write(root.join(name), b"fixture").expect("audio fixture");
         }
         let calls = std::cell::Cell::new(0_usize);
@@ -1537,12 +1565,104 @@ FILE "album.flac" WAVE
                 })
             };
         let source = describe_with_probe(&root, &probe).expect("describe");
-        assert_eq!(calls.get(), 2, "one probe per eligible source file");
-        assert_eq!(source.tracks.len(), 2);
+        assert_eq!(calls.get(), 3, "one probe per eligible source file");
+        assert_eq!(source.tracks.len(), 3);
+        assert!(
+            source
+                .tracks
+                .iter()
+                .any(|track| track.relative_path == "03 - Third.dsf"),
+            "DSF is discovered as release audio"
+        );
         assert_eq!(source.title.as_deref(), Some("Tagged Album"));
         assert_eq!(source.main_artist.as_deref(), Some("Tagged Artist"));
         let _ = std::fs::remove_dir_all(root);
     }
+
+    fn tagged(year: Option<u16>) -> tags::EmbeddedTags {
+        tags::EmbeddedTags {
+            title: Some("Tagged Title".to_owned()),
+            artist: Some("Tagged Artist".to_owned()),
+            album_artist: Some("Tagged Artist".to_owned()),
+            album: Some("Tagged Album".to_owned()),
+            track_number: Some(1),
+            year,
+            ..tags::EmbeddedTags::default()
+        }
+    }
+
+    fn temporary_root(prefix: &str) -> PathBuf {
+        std::env::temp_dir().join(format!(
+            "melodee-{prefix}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ))
+    }
+
+    #[test]
+    fn release_directory_year_prefix_is_a_low_confidence_fallback() {
+        let base = temporary_root("dir-year");
+        for (name, expected) in [
+            ("[2023] Title", Some(2023)),
+            ("[2023]", Some(2023)),
+            ("[23] Title", None),
+            ("[title] Title", None),
+            ("[20233] Title", None),
+            ("[2023-05-01] Title", None),
+            ("2023 Title", None),
+        ] {
+            let root = base.join(name);
+            std::fs::create_dir_all(&root).expect("root");
+            std::fs::write(root.join("01 - One.mp3"), b"fixture").expect("file");
+            let source = describe_with_probe(&root, &|_| Ok(tagged(None))).expect("describe");
+            assert_eq!(source.year, expected, "directory name {name:?}");
+            assert!(
+                !source.conflicts.contains(&"release_year"),
+                "a directory year must never create a contradiction: {name:?}"
+            );
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn authoritative_year_wins_over_the_directory_prefix_without_a_conflict() {
+        let root = temporary_root("dir-year-precedence").join("[2023] Title");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01 - One.mp3"), b"fixture").expect("file");
+        let source = describe_with_probe(&root, &|_| Ok(tagged(Some(1999)))).expect("describe");
+        assert_eq!(source.year, Some(1999));
+        assert!(
+            !source.conflicts.contains(&"release_year"),
+            "the low-confidence directory year is not comparable evidence: {:?}",
+            source.conflicts
+        );
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn directory_year_completes_a_source_with_no_other_year_evidence() {
+        let root = temporary_root("dir-year-complete").join("[2023] Title");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01 - One.mp3"), b"fixture").expect("file");
+        let source = describe_with_probe(&root, &|_| Ok(tagged(None))).expect("describe");
+        assert_eq!(source.year, Some(2023));
+        let input = source
+            .to_release_input(
+                OperationId::generate(),
+                SourceGeneration::first(),
+                "unit",
+                2026,
+                ArtistKind::Group,
+                ArtistKind::Group,
+            )
+            .expect("the directory year completes the required fields");
+        assert_eq!(input.year.year(), 2023);
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn verified_source_rejects_a_replaced_file_and_a_final_symlink() {

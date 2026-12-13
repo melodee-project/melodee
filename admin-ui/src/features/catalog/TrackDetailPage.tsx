@@ -21,7 +21,6 @@ import {
   replaceTrackCredits,
   setPreferredAsset,
   setTrackGenres,
-  updateTrack,
 } from "../../api/endpoints";
 import type { StorageAsset, TrackCredit, TrackDetail } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
@@ -47,6 +46,7 @@ import { TrackPreview } from "../../design-system/TrackPreview";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { CatalogDeleteDialog } from "./CatalogDeleteDialog";
+import { TrackMetadataEditor, TrackTagPanel } from "./TrackMetadataEditor";
 import { formatBytes, formatDuration, humanizeToken } from "../../shared/format";
 import { assetStatus } from "../../shared/status";
 
@@ -173,74 +173,6 @@ function GenresEditor({
         </Button>
         <span className="form-note">
           Sends the exact registry values; no server-side ranking is inferred.
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function TrackTitleEditor({
-  track,
-  disabledReason,
-  onSaved,
-}: {
-  track: TrackDetail;
-  disabledReason?: string;
-  onSaved: () => void;
-}) {
-  const [title, setTitle] = useState(track.title);
-  const mutation = useMutation((value: string) =>
-    updateTrack(track.id, { revision: track.revision ?? 0, title: value }),
-  );
-  const { notify } = useToast();
-  return (
-    <div className="stack-sm">
-      {disabledReason ? (
-        <Notice tone="warning" title="Editing is not available">
-          {disabledReason}
-        </Notice>
-      ) : null}
-      <div className="field">
-        <label htmlFor="track-edit-title">
-          Canonical title <span className="field-required">*</span>
-        </label>
-        <TextInput
-          id="track-edit-title"
-          value={title}
-          maxLength={1000}
-          onChange={(event) => setTitle(event.currentTarget.value)}
-          disabled={Boolean(disabledReason) || mutation.pending}
-        />
-      </div>
-      {mutation.error ? (
-        <MutationError error={mutation.error} onReRead={onSaved} />
-      ) : null}
-      <div className="button-row">
-        <Button
-          variant="primary"
-          icon={<IconCheck size={15} />}
-          pending={mutation.pending}
-          disabled={Boolean(disabledReason) || title.trim().length === 0}
-          onClick={async () => {
-            const result = await mutation.run(title.trim());
-            if (result) {
-              notify({
-                tone: "success",
-                title: "Track corrected",
-                message: `Server revision ${result.revision}.`,
-              });
-              onSaved();
-            }
-          }}
-        >
-          Save title
-        </Button>
-        <Button onClick={() => setTitle(track.title)} disabled={mutation.pending}>
-          Reset draft
-        </Button>
-        <span className="form-note">
-          Conditional on revision {track.revision}. A conflict is shown with a re-read
-          action instead of overwriting the newer edit.
         </span>
       </div>
     </div>
@@ -880,12 +812,9 @@ function TrackDetailView({ trackId }: { trackId: string }) {
 
                 {tab === "curation" ? (
                   <>
-                    <Panel
-                      title="Correct canonical title"
-                      icon={<IconCheck size={17} />}
-                    >
-                      <TrackTitleEditor
-                        key={`${track.data.revision}:${track.data.title}`}
+                    <Panel title="Track metadata" icon={<IconCheck size={17} />}>
+                      <TrackMetadataEditor
+                        key={`${track.data.revision}:${track.data.title}:${track.data.sortTitle ?? ""}:${track.data.memberships?.[0]?.id ?? ""}`}
                         track={track.data}
                         disabledReason={
                           catalogDenied
@@ -923,6 +852,18 @@ function TrackDetailView({ trackId }: { trackId: string }) {
                         onSaved={track.reload}
                       />
                     </Panel>
+
+                    <TrackTagPanel
+                      trackId={trackId}
+                      memberships={track.data.memberships ?? []}
+                      revision={track.data.revision ?? 0}
+                      disabledReason={
+                        catalogDenied
+                          ? "The server reports that this account lacks admin_catalog."
+                          : undefined
+                      }
+                      onWritten={track.reload}
+                    />
                   </>
                 ) : null}
 

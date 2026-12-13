@@ -42,7 +42,7 @@ const COMPONENTS = [
     sourcePath: 'api',
     version: componentVersion('api'),
     license: 'MIT',
-    status: 'implemented-and-automatically-verified candidate; not published, deployed or production-qualified',
+    status: `distribution ${componentVersion('api')} candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed`,
     compatibility: `Native contract ${contractVersion} (URL major /api/v${apiMajor}). CLI and browser clients in this distribution vendor the same contract; cross-version compatibility is not qualified.`,
     docs: [
       ['docs/api-versioning.md', 'versioning', 'Versioning'],
@@ -63,8 +63,8 @@ const COMPONENTS = [
     sourcePath: 'cli',
     version: componentVersion('cli'),
     license: 'MIT',
-    status: 'source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified',
-    compatibility: `Implements the native API ${contractVersion} client surface vendored from api/openapi/v1/openapi.json. It is not distributed as a stable package.`,
+    status: `source candidate ${componentVersion('cli')}; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified`,
+    compatibility: `Implements the native API ${contractVersion} client surface vendored from api/openapi/v1/openapi.json. Native release archives are not yet published as a stable package.`,
     docs: [
       ['README.md', 'overview', 'Overview'],
       ['docs/installation.md', 'installation', 'Installation'],
@@ -79,7 +79,7 @@ const COMPONENTS = [
     sourcePath: 'admin-ui',
     version: componentVersion('admin-ui'),
     license: 'MIT',
-    status: 'release candidate; not published, deployed, production-qualified or security-reviewed',
+    status: `release candidate ${componentVersion('admin-ui')}; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed`,
     compatibility: `Generated against native API ${contractVersion} from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.`,
     docs: [
       ['README.md', 'overview', 'Overview'],
@@ -96,8 +96,8 @@ const COMPONENTS = [
     sourcePath: 'auth-ui',
     version: componentVersion('auth-ui'),
     license: 'MIT',
-    status: 'A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed',
-    compatibility: `Vendors native API ${contractVersion} and is verified against a disposable stack. Live Google, physical/synchronized authenticators, publication and independent security approval remain external.`,
+    status: 'A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed',
+    compatibility: `Vendors native API ${contractVersion} and is verified against a disposable stack. Live Google, physical/synchronized authenticators and independent security approval remain external.`,
     docs: [
       ['README.md', 'overview', 'Overview'],
       ['docs/getting-started.md', 'getting-started', 'Getting started'],

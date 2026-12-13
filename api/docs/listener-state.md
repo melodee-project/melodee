@@ -144,19 +144,34 @@ reported.
 
 Presence is deliberately separate from listening history:
 
-* OpenSubsonic `scrobble` with `submission=false` and Jellyfin
-  `POST /Sessions/Playing` record presence only. They never create a
-  `listening_event` or count as a play.
+* An authenticated native `GET /api/v1/tracks/{id}/stream` refreshes the
+  account/device's presence (protocol `native_api`). It never creates a play.
+* OpenSubsonic `scrobble` with `submission=false`, `0` or `no`
+  (case-insensitive) and Jellyfin `POST /Sessions/Playing` record presence only.
+  They never create a `listening_event` or count as a play.
 * OpenSubsonic `scrobble` with `submission=true` (the protocol default) and
   Jellyfin `POST /Sessions/Playing/Stopped` record the qualified play and clear
-  that device's presence.
+  that device's presence. A Jellyfin stop records a canonical listening event
+  only when it carries a positive position and the Track has a verified positive
+  duration; otherwise it only clears presence. The central qualification policy
+  still decides whether the stored event is a play.
 * A row is keyed by account and device and is overwritten by the next playback on
   that device. It is reported only while the last observed position plus the
-  remaining verified duration plus a two-minute grace window has not elapsed; a
-  paused, retired-Track or expired row is not returned.
+  remaining verified duration plus a two-minute grace window has not elapsed.
+  A Track whose preferred asset has no verified duration (duration `0`) is still
+  reported: its window falls back to the last observation plus the grace window
+  instead of hiding a live session. A paused, retired-Track or expired row is not
+  returned.
+* Listening history is built only from qualified completed events; a stream,
+  presence report, prefetch or cache fill never becomes a play.
 * OpenSubsonic `getNowPlaying` returns only the caller's own active sessions. The
   administrative route is the only instance-wide view, and there is no admin
   bypass on the protocol adapter.
+
+Automated evidence:
+`tests/api_v1.rs::now_playing_uses_scrobble_presence_for_all_accounts_and_devices`
+and `tests/api_v1.rs::native_stream_records_now_playing_presence_without_a_play_fact`,
+plus the `store::now_playing` grace-window tests (including unknown duration).
 
 ## Account profile
 

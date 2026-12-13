@@ -26,6 +26,7 @@
 
 mod admin_accounts;
 mod admin_catalog;
+mod artist_merge;
 mod artist_relationships;
 mod artworks;
 mod auth_tokens;
@@ -34,11 +35,13 @@ mod catalog;
 mod charts;
 mod community_sharing;
 mod compat_credentials;
+mod configuration;
 mod contacts;
 mod cookies;
 mod corrections;
 mod deletion;
 mod device;
+mod doctor;
 mod dynamic_playlists;
 mod editing;
 mod favorites;
@@ -751,6 +754,8 @@ pub fn router() -> Router<AppState> {
             "/System/Info/Public",
             get(crate::compat::jellyfin::system_info_public),
         )
+        .route("/System/Info", get(crate::compat::jellyfin::system_info))
+        .route("/Users/Public", get(crate::compat::jellyfin::users_public))
         .route(
             "/Users/AuthenticateByName",
             post(crate::compat::jellyfin::authenticate_by_name),
@@ -975,6 +980,11 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/profile", get(profile::own))
         .route("/api/v1/plays", post(plays::record))
         .route("/api/v1/admin/metrics", get(metrics))
+        .route(
+            "/api/v1/admin/configuration",
+            get(configuration::configuration),
+        )
+        .route("/api/v1/admin/doctor", get(doctor::doctor))
         .route("/api/v1/admin/now-playing", get(now_playing::admin_list))
         .route("/api/v1/admin/accounts", get(admin_accounts::list))
         .route(
@@ -1010,6 +1020,10 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/admin/accounts/invitations/{invitation_id}",
             axum::routing::delete(provisioning::cancel_invitation),
+        )
+        .route(
+            "/api/v1/admin/accounts/{account_id}/invitations",
+            post(provisioning::reissue_invitation),
         )
         .route("/api/v1/admin/editing/vocabulary", get(editing::vocabulary))
         .route("/api/v1/admin/job-controls", get(operations::list_controls))
@@ -1069,6 +1083,10 @@ pub fn router() -> Router<AppState> {
             get(admin_catalog::review_detail),
         )
         .route(
+            "/api/v1/admin/reviews/bulk-delete",
+            post(admin_catalog::bulk_delete_reviews),
+        )
+        .route(
             "/api/v1/admin/reviews/{review_id}/resolve",
             post(admin_catalog::resolve_review),
         )
@@ -1079,6 +1097,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/admin/tracks/{track_id}/credits",
             put(editing::replace_track_credits),
+        )
+        .route(
+            "/api/v1/admin/tracks/{track_id}/tags",
+            get(editing::track_tags),
+        )
+        .route(
+            "/api/v1/admin/tracks/{track_id}/tags/write",
+            post(editing::write_track_tags),
         )
         .route(
             "/api/v1/admin/tracks/{track_id}/locks",
@@ -1123,6 +1149,19 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/admin/artists/{artist_id}/aliases",
             post(admin_catalog::create_alias),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/merge/preview",
+            post(artist_merge::preview),
+        )
+        .route(
+            "/api/v1/admin/artists/{artist_id}/merge",
+            post(artist_merge::merge),
+        )
+        .route("/api/v1/admin/artist-merges", get(artist_merge::list))
+        .route(
+            "/api/v1/admin/artist-merges/{merge_id}",
+            get(artist_merge::report),
         )
         .route(
             "/api/v1/admin/artists/{artist_id}/relationships",
@@ -1216,6 +1255,14 @@ pub fn router() -> Router<AppState> {
         .route(
             "/api/v1/admin/reports/completeness",
             get(reports::completeness),
+        )
+        .route(
+            "/api/v1/admin/reports/releases/missing-artwork",
+            get(reports::missing_release_artwork),
+        )
+        .route(
+            "/api/v1/admin/reports/artists/missing-artwork",
+            get(reports::missing_artist_artwork),
         )
         .route("/api/v1/admin/reports/storage", get(reports::storage))
         .route("/api/v1/admin/reports/providers", get(reports::providers))
@@ -1700,6 +1747,9 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // operations administration must not imply report-store authority.
         return (method == "GET").then_some("reporting.read");
     }
+    if path == "/api/v1/admin/configuration" || path == "/api/v1/admin/doctor" {
+        return (method == "GET").then_some("operations.read");
+    }
     if path == "/api/v1/admin/providers/circuits"
         || path.starts_with("/api/v1/admin/providers/circuits/")
     {
@@ -1734,6 +1784,11 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         // administration (operations scopes) must not imply either capability.
         return None;
     }
+    if path == "/api/v1/admin/reviews/bulk-delete" {
+        // Queue-driven catalog deletion is interactive-only; no automation scope
+        // delegates the destructive action.
+        return None;
+    }
     if path == "/api/v1/admin/artworks"
         || path.starts_with("/api/v1/admin/artworks/")
         || path.starts_with("/api/v1/admin/corrections/")
@@ -1742,6 +1797,7 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/releases/")
         || path.starts_with("/api/v1/admin/artists/")
         || path.starts_with("/api/v1/admin/artist-relationships/")
+        || path.starts_with("/api/v1/admin/artist-merges")
         || path.starts_with("/api/v1/admin/match-decisions")
         || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
@@ -1908,6 +1964,8 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/job-schedules")
         || path.starts_with("/api/v1/admin/notifications")
         || path == "/api/v1/admin/metrics"
+        || path == "/api/v1/admin/configuration"
+        || path == "/api/v1/admin/doctor"
     {
         return Some("admin_jobs");
     }
@@ -1932,6 +1990,7 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/releases/")
         || path.starts_with("/api/v1/admin/artists/")
         || path.starts_with("/api/v1/admin/artist-relationships/")
+        || path.starts_with("/api/v1/admin/artist-merges")
         || path.starts_with("/api/v1/admin/match-decisions")
         || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
@@ -1954,7 +2013,10 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
     if method == "GET" || method == "HEAD" {
         return false;
     }
-    if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+    if path.starts_with("/api/v1/admin/accounts")
+        || path.starts_with("/api/v1/admin/storage/")
+        || path == "/api/v1/admin/reviews/bulk-delete"
+    {
         return true;
     }
     if path == "/api/v1/admin/merges"
@@ -2000,6 +2062,9 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
 #[must_use]
 pub fn interactive_only_admin(method: &str, path: &str) -> bool {
     if path.starts_with("/api/v1/admin/accounts") || path.starts_with("/api/v1/admin/storage/") {
+        return true;
+    }
+    if path == "/api/v1/admin/reviews/bulk-delete" {
         return true;
     }
     if path == "/api/v1/admin/auth/mail-diagnostics" {
@@ -2190,6 +2255,18 @@ impl ApiError {
     pub fn unprocessable(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::UNPROCESSABLE_ENTITY,
+            code,
+            message: message.into(),
+            fields: Vec::new(),
+            retry_after_seconds: None,
+        }
+    }
+
+    /// 503 unavailable dependency with a stable machine code.
+    #[must_use]
+    pub fn unavailable_code(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::SERVICE_UNAVAILABLE,
             code,
             message: message.into(),
             fields: Vec::new(),

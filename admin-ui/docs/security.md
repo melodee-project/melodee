@@ -15,10 +15,12 @@ independent security review.
 - Continuations are same-origin administration paths only. Tracking and unknown
   query parameters are removed; external, malformed and non-allowlisted targets
   fall back to `/admin/`. No token, code or account value is placed in a URL.
-- Administrative authorization is established by the server through five
-  bounded read-only probes before any page mounts. Only the status code is
-  consumed; response bodies are cancelled without parsing. A failed probe cannot
-  be mistaken for a grant or a denial.
+- Administrative authorization is established by exactly one authenticated
+  `GET /api/v1/auth/principal` read before any page mounts. The response's
+  effective `capabilities` array is mapped in memory. Unknown capability names
+  are ignored; a missing, disabled or automation-scope principal is never treated
+  as an interactive administration grant. No `403`-based capability probes are
+  made, and a failed read cannot be mistaken for a grant or a denial.
 
 ## Transport and session
 
@@ -91,8 +93,10 @@ origin checks and rate limits. See [deployment](deployment.md).
 
 ## Known residual risks
 
-- `403`-based capability probing is authoritative but not a substitute for a
-  capability-discovery endpoint; five extra reads occur once per session.
+- Capability presentation comes from one authenticated principal read and is
+  revalidated on focus/visibility after 30 seconds. A grant removed while the tab
+  stays open is corrected on the next revalidation; the server still enforces
+  every request.
 - The Auth UI and Admin UI share an origin and a browser session, but they are
   independent releases. Their continuation allowlists must stay in sync; the
   automated tests cover the documented administration route families.

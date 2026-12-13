@@ -277,8 +277,7 @@ confirmation or durable approval artifact.
 
 This is not an as-built reconstruction; it records the accepted architectural
 direction. The implemented pipeline is reconstructed separately in
-[ADR-0018](0018-ingestion-pipeline-as-built.md), which is Proposed and awaits
-owner confirmation. Outstanding items:
+[ADR-0018](0018-ingestion-pipeline-as-built.md), which is Accepted (2026-12-05). Outstanding items:
 
 - Original approval authority and reference are not preserved (exception
   LEGACY-APPROVAL-0009).

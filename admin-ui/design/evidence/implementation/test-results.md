@@ -1,5 +1,10 @@
 # Test and verification results
 
+> **Historical run (2026-11-30/12-01).** These literal outputs were recorded against
+> the `1.0.0`/`1.0.1` era (`2026.11.0-rc.0`). The current pin is OpenAPI `1.7.0`
+> and application `2026.12.2` (`initial-release`, `not-published`); the counts below
+> are historical, not current gate results.
+
 Recorded against the working tree on 2026-11-30/12-01 (America/Chicago), Node
 22.23.1, pinned API 1.0.0 commit `f77dba9…`, frontend base revision
 `83ff2d3` plus the implementation working tree (dirty; not committed by the agent).

@@ -85,6 +85,14 @@ pub async fn record_event(
     .bind(reason_code)
     .execute(pool)
     .await?;
+    // Security-relevant credential/session/identity changes reach the
+    // administrators' in-app inbox. Delivery is best-effort and never fails the
+    // audit write; no secret or contact address is copied into the summary.
+    if let Some((event_kind, severity)) = crate::notify::security_event_for(kind, outcome) {
+        let summary = format!("Security event {kind} ({outcome})");
+        let dedupe = format!("security:{kind}:{outcome}:{actor}");
+        let _ = crate::notify::emit_security(pool, event_kind, severity, &summary, &dedupe).await;
+    }
     Ok(())
 }
 

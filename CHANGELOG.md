@@ -11,6 +11,112 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-13
+
+### Added
+
+- The Admin UI header now shows the signed-in account's custom avatar from the
+  existing account-avatar route, with accessible initials as the fallback. The
+  header never breaks when the avatar is missing or unreadable (ADR-0049).
+- The review queue now shows a queue-wide breakdown by reason code and open-case
+  total, independent of the current page and page filter (ADR-0016 additive
+  response fields). The queue supports multi-select and a confirmed **Delete
+  selected** action that removes the queue items, deletes a linked canonical
+  Track through the ADR-0048 cascade and reports any Release whose persisted
+  observation now makes it incomplete (ADR-0072, accepted 2026-12-12).
+- Artists can now be merged from the Artist page (ADR-0074). The dialog searches
+  for the target Artist and maps every source Release to a target Release or a
+  plain Artist move, with title/year suggestions. Same-title/same-position Tracks
+  are consolidated by preferred-audio quality and the loser retired; different
+  titles at the same position are appended as additions after the highest
+  occupied position on that disc. All credits, aliases, external IDs, artwork,
+  listener state and relationships move with target precedence, the source
+  Artist and absorbed Releases are hard-deleted without a redirect, the source
+  Artist name remains searchable as a historical alias on the target, and a
+  saved mapping report is available under Library → Artist merges.
+- Reports now include **Releases without artwork** and **Artists without an
+  artist image**, both paginated and CSV-capable, using the current primary
+  artwork role so the report agrees with what clients are served (ADR-0054,
+  ADR-0066).
+- **System → Doctor** shows bounded checks for database connectivity and pool,
+  migrations, clock skew, per-volume storage reachability, jobs, a live SMTP
+  handshake, provider circuits, compatibility credentials and configuration
+  warnings. **System → Configuration** shows the effective environment values
+  with every secret redacted. Configuration remains environment-only and a
+  change requires a restart (ADR-0073, accepted 2026-12-12).
+- Administrator accounts now receive an in-app warning notification by default.
+  Security-relevant authentication events (replay, revocation, recovery,
+  identity link/unlink, contact retirement and non-success outcomes) and
+  capability/session changes reach the inbox; the header bell shows the unread
+  count (ADR-0073, accepted 2026-12-12).
+- The Jellyfin-compatible surface now answers `/Users/Public` and `/System/Info`,
+  accepts the `MediaBrowser` authorization header, and records now-playing
+  presence without requiring a verified duration (ADR-0071, accepted 2026-12-12).
+- Administrators can now re-issue a one-time enrollment invitation for an
+  account that was provisioned but never enrolled a sign-in method, keeping the
+  same account, display name, imported listener state and capability grants.
+  The account-detail screen offers **Send sign-in invitation** when the server
+  reports no verified contact and no passkey; issuing supersedes any pending or
+  lost token and returns the replacement token once. An account that already
+  holds a verified contact, passkey or linked identity is refused with a
+  conflict, so an invitation can never become an administrative way into an
+  enrolled account (ADR-0070).
+- The Admin UI now provides a full Track metadata editor (ADR-0069). Editors can
+  change Track title, sort title, comment and BPM; the selected Release
+  membership's disc, position, display title and addition flag; and the
+  Release-wide album title, original year and main Artist under optimistic
+  revisions and editorial locks. Saving can write the resulting ID3-style tags
+  to the preferred media file through a verified stream copy; the API publishes
+  a new immutable media asset revision, makes it preferred and retains the
+  previous asset. A tag-write failure is reported separately and is retryable.
+- DSF (Direct Stream Digital) sources are now accepted release audio and
+  converted like FLAC and WAV: discovery, the automatic-ingest watcher and the
+  drop janitor recognize `.dsf`, the existing verified probe/decode path
+  normalizes it to the MP3 320 kbps/48 kHz profile, and DSD is classified as
+  verified lossless for preferred-audio comparison (ADR-0068).
+- Automatic ingestion now writes a hidden, signature-bound processing receipt
+  into each directory it fully processes, and a bounded per-volume drop janitor
+  reclaims verified processed residue, empty directories and sidecars through
+  the existing `.consumed` mechanism (ADR-0067). Report-only is the default and
+  deletes nothing; enforce mode is owner-gated after the dry-run report is
+  reviewed. `melodee admin drop-janitor` triggers a run and prints the report.
+
+- `scripts/ops/close_stale_source_reviews.py` closes open `source.incomplete`
+  review cases whose source directory no longer exists under the inbound root.
+  It is a dry-run by default; `--apply` writes the same audited `rejected`
+  closure as queue deletion, with one `operations_audit` row per closed case,
+  one transaction per batch, and a re-run-safe, idempotent result. Quarantined
+  trees are counted separately and never treated as ingestable sources.
+
+### Changed
+
+- "Unknown duration" on Tracks and the catalog report now states exactly what it
+  measures: live Tracks whose preferred asset has no verified duration. A new
+  "no preferred asset" count makes Tracks outside that population visible
+  instead of silently reporting a reassuring zero.
+- Now Playing is now populated for native clients from authenticated stream
+  activity, tolerates common OpenSubsonic `submission` spellings and form-encoded
+  POST bodies, and shows a Track without a verified duration for the grace
+  window instead of hiding the session (ADR-0071, accepted 2026-12-12).
+
+### Fixed
+
+- The Admin UI header is now labelled correctly for assistive technology. The
+  notification bell's accessible name contains the visible unread count, and the
+  account-menu trigger's accessible name contains the visible avatar initials, so
+  the controls satisfy WCAG 2.1 AA "Label in Name" (2.5.3).
+- A stopped Jellyfin session now clears presence even when the Track has no
+  verified duration, and the Now Playing duration is labelled unavailable rather
+  than rendered as `0:00`.
+- Ingestion now recognizes a release year reported only under raw ID3 frame keys
+  (`TYER`, `TYE`, `TDRC` and the original-release variants), and uses the release
+  directory's `[YYYY]` prefix as a last-resort fallback when no CUE, NFO or
+  embedded-tag year exists. A fully tagged drop whose only missing field was the
+  year no longer opens a `source.incomplete` review. The fallback is applied only
+  after stronger evidence and never overrides or contradicts it. This affects
+  future ingestion only; existing open review cases stay open until resolved
+  separately.
+
 ## [1.7.0] - 2026-12-11
 
 ### Added

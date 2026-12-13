@@ -1738,6 +1738,21 @@ pub async fn ingest_release_fenced(
             },
         )
         .await?;
+        // Evidence link for the administrative queue: an open review for this
+        // exact source now names the Track (and Release) it concerns. A linking
+        // failure is observational and never fails the committed ingest.
+        if let Err(error) = review::link_open_to_track(
+            pool,
+            input.operation,
+            input.generation,
+            &track.source.to_string_lossy(),
+            committed.track.id().raw(),
+            release_ref.id.raw(),
+        )
+        .await
+        {
+            tracing::warn!(%error, "review evidence link was not recorded");
+        }
         // Post-commit catalog effects must not be produced by an attempt whose
         // lease has been superseded. Each effect is fenced in its own transaction
         // at the write boundary, so a check cannot pass and then race a retry.
@@ -2327,11 +2342,27 @@ fn quality_format(facts: &MediaFacts) -> QualityFormat {
 }
 
 fn quality_lineage(step: &MediaStep) -> SourceLineage {
-    match step.source.codec.as_str() {
+    let codec = step.source.codec.as_str();
+    if is_dsd_codec(codec) {
+        return SourceLineage::VerifiedLossless;
+    }
+    match codec {
         "flac" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" => SourceLineage::VerifiedLossless,
         "mp3" | "aac" | "alac" | "vorbis" | "opus" => SourceLineage::VerifiedEncoded,
         _ => SourceLineage::Unknown,
     }
+}
+
+/// Whether an `ffprobe` codec name is Direct Stream Digital.
+///
+/// DSF and DSDIFF containers probe as one of the four DSD bit-order/layout
+/// codecs. DSD is a 1-bit lossless encoding, so it belongs in the lossless tier
+/// even though it is normalized to MP3 for storage.
+fn is_dsd_codec(codec: &str) -> bool {
+    matches!(
+        codec,
+        "dsd_lsbf" | "dsd_msbf" | "dsd_lsbf_planar" | "dsd_msbf_planar"
+    )
 }
 
 fn quality_audio_facts(step: &MediaStep) -> AudioFacts {
@@ -2364,6 +2395,9 @@ const LOSSLESS_TARGET_SAMPLE_RATE_HZ: u32 = 48_000;
 
 /// ADR-0056: lossless > lossy > unknown tier for audio quality comparison.
 fn quality_tier(token: &str) -> u8 {
+    if is_dsd_codec(token) {
+        return 2;
+    }
     match token {
         "flac" | "wav" | "alac" | "pcm" | "pcm_s16le" | "pcm_s24le" | "pcm_s32le" | "ape"
         | "wv" | "tta" => 2,
@@ -2403,7 +2437,7 @@ fn quality_of(facts: &MediaFacts) -> (u8, u32, u32) {
 ///
 /// `source_lineage = verified_lossless` is authoritative over the stored
 /// `media_format` because a normalized lossless source is published as `mp3`.
-fn incumbent_quality(asset: &ingest_store::TrackAssetQuality) -> (u8, u32, u32) {
+pub(crate) fn incumbent_quality(asset: &ingest_store::TrackAssetQuality) -> (u8, u32, u32) {
     let tier = if asset.source_lineage.as_deref() == Some("verified_lossless") {
         2
     } else {
@@ -2531,9 +2565,11 @@ fn format_of(facts: &MediaFacts) -> MediaFormat {
 
 #[cfg(test)]
 mod quality_comparison_tests {
-    use super::{incumbent_quality, quality_of};
-    use crate::media::MediaFacts;
+    use super::{incumbent_quality, quality_lineage, quality_of};
+    use crate::media::{MediaFacts, MediaStep};
+    use crate::storage::PublishedObject;
     use crate::store::ingest::TrackAssetQuality;
+    use melodee_domain::quality::SourceLineage;
 
     fn incoming(codec: &str, bitrate_kbps: Option<u16>, sample_rate_hz: Option<u32>) -> MediaFacts {
         MediaFacts {
@@ -2602,5 +2638,42 @@ mod quality_comparison_tests {
         let incoming = quality_of(&incoming("mp3", Some(128), Some(44_100)));
         let incumbent = incumbent_quality(&incumbent("mp3", Some("verified_encoded"), 320, 48_000));
         assert!(incoming < incumbent);
+    }
+
+    fn step_with_source_codec(codec: &str) -> MediaStep {
+        MediaStep {
+            source: incoming(codec, Some(5_645), Some(352_800)),
+            published_facts: incoming("mp3", Some(320), Some(48_000)),
+            published: PublishedObject {
+                relative_path: "objects/sha256/source.mp3".to_owned(),
+                byte_size: 1_024,
+                reused: false,
+            },
+            digest: "a".repeat(64),
+            source_digest: "b".repeat(64),
+            normalized: true,
+            elapsed_ms: 1,
+        }
+    }
+
+    #[test]
+    fn dsd_source_is_lossless_and_ties_other_lossless_sources() {
+        // DSF probes as a DSD codec at the DSD64 PCM-equivalent rate; it must
+        // compare in the lossless tier after normalization, like FLAC.
+        let incoming = quality_of(&incoming("dsd_lsbf_planar", Some(5_645), Some(352_800)));
+        assert_eq!(incoming, (2, 320, 48_000));
+        let incumbent_lossless =
+            incumbent_quality(&incumbent("mp3", Some("verified_lossless"), 320, 48_000));
+        assert_eq!(
+            incoming, incumbent_lossless,
+            "two lossless rips tie and the incumbent is kept"
+        );
+        assert!(
+            incoming > incumbent_quality(&incumbent("mp3", Some("verified_encoded"), 320, 48_000))
+        );
+        assert_eq!(
+            quality_lineage(&step_with_source_codec("dsd_lsbf_planar")),
+            SourceLineage::VerifiedLossless
+        );
     }
 }

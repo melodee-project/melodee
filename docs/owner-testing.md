@@ -4,13 +4,22 @@ This procedure is for isolated testing with a small, disposable copy of music
 files. It is **not** a production installation. Original music must stay outside
 Melodee's writable storage.
 
+> **Historical procedure (2026-12-03).** The revision and OpenAPI `1.1.0`
+> evidence below record a past `work/audit-remediation-102` candidate. They are
+> retained as history, not as the current baseline. The current baseline is
+> product and contract `1.8.0` on branch `sph.2026-12-11.01`, with contract
+> SHA-256 `37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7`
+> (234 paths / 287 operations / 126 administrative operations / 363 schemas) and
+> a lock whose six images are pinned and published. It is still not
+> production-qualified.
+
 Tested application revision: `84690a1154720a4cad191d92c74baaba72d834ab` on
 `work/audit-remediation-102` (OpenAPI 1.1.0, SHA-256
 `7ec27e49e48dc5babaff66cfb4d61e3a2675726fbde8a233b68afef28b3c3988`).
 The qualification candidate images were built clean from this revision in run
 `q102-final103`. The branch is not merged, pushed or released.
 
-## Verification status (2026-12-03)
+## Verification status (2026-12-03) — historical
 
 The final candidate revision above passed the API full gate (35/35), the Admin UI
 real-stack suite (17/17) and scale suite (3/3), and the Auth UI real-stack suite

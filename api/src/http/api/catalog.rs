@@ -183,6 +183,15 @@ pub struct TrackDetailDto {
     pub memberships_truncated: bool,
     /// Listener state for the authenticated account.
     pub listener_state: ListenerStateDto,
+    /// Optional editorial sort title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_title: Option<String>,
+    /// Optional editorial comment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    /// Optional editorial BPM.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bpm: Option<i16>,
 }
 
 /// One canonical Track credit.
@@ -223,6 +232,14 @@ pub struct TrackMembershipDto {
     /// Contextual display-title override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_title: Option<String>,
+    /// Owning Release canonical original year.
+    pub release_year: i16,
+    /// Owning Release optimistic revision.
+    pub release_revision: i64,
+    /// Owning Release main Artist public id.
+    pub release_main_artist_id: String,
+    /// Owning Release main Artist display name.
+    pub release_main_artist_name: String,
 }
 
 /// One Artist alias.
@@ -799,11 +816,18 @@ pub async fn track_detail(
                 position: membership.position,
                 is_addition: membership.is_addition,
                 display_title: membership.display_title,
+                release_year: membership.release_year,
+                release_revision: membership.release_revision,
+                release_main_artist_id: membership.release_main_artist_id.to_hyphenated(),
+                release_main_artist_name: membership.release_main_artist_name,
             })
             .collect(),
         membership_total,
         memberships_truncated,
         listener_state: listener_state.into(),
+        sort_title: detail.sort_title,
+        comment: detail.comment,
+        bpm: detail.bpm,
     }))
 }
 

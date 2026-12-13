@@ -1,30 +1,27 @@
 # Screen inventory and API operation mapping
 
-Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTML. `Core` means planned UI scope, not production qualification. `Core / gated` means keep the relevant mutation disabled until contract evidence is obtained. `Design-only` is a pattern, not a route. All operation IDs are from fetched OpenAPI 1.0.0; reconcile to the current pinned contract before coding.
+Design kit v1.0.0 · 2026-11-30 historical visual baseline. The kit retains 63 visual references; the current inventory has 76 entries (74 product/action views plus 2 design-only boards), including 13 post-baseline screens with no design-kit render. `Core` means UI scope, not production qualification. `Design-only` is a pattern, not a route. All operation IDs are reconciled to the current pinned OpenAPI `1.7.0` artifact; do not infer a route from the historical illustrations.
 
 | ID | Route / state | Scope | Operation IDs |
 |---|---|---|---|
 | [overview](../preview/overview.html) | `/` | Core | `healthz`, `getCapabilities`, `adminReportCatalog`, `adminReportJobs`, `adminReportStorage`, `adminReportQuality`, `adminReportIngestion`, `adminListJobs`, `adminListNotifications`, `adminListProviderCircuits` |
 | [search](../preview/search.html) | `/search?q=tidal+forms` | Core | `search`, `getTrack`, `getRelease` |
 | [tracks](../preview/tracks.html) | `/library/tracks` | Core | `listTracks`, `search`, `getTrack`, `adminReportCatalog` |
-| [track-detail](../preview/track-detail.html) | `/library/tracks/:trackId` | Core | `getTrack`, `adminListStorageAssets`, `adminTrackQuality`, `adminTrackLocks`, `adminSetPreferredAsset`, `setTrackGenres`, `adminMergeTrack` |
+| [track-detail](../preview/track-detail.html) | `/library/tracks/:trackId` | Core | `getTrack`, `adminListStorageAssets`, `adminTrackQuality`, `adminTrackLocks`, `adminSetPreferredAsset`, `setTrackGenres`, `adminMergeTrack`, `listGenres`, `adminUpdateTrack`, `adminTrackTags`, `adminWriteTrackTags`, `adminReplaceTrackCredits`, `deleteAdminTrack` |
 | [artists](../preview/artists.html) | `/library/artists` | Core | `listArtists`, `search`, `adminArtistLocks`, `adminCreateArtistAlias`, `adminReportCatalog` |
-| [artist-detail](../preview/artist-detail.html) | `/library/artists/:artistId` | Core | `listArtists`, `search`, `adminArtistLocks`, `adminSetArtistLock`, `adminReleaseArtistLock`, `adminCreateArtistAlias`, `adminRecordMatchDecision` |
+| [artist-detail](../preview/artist-detail.html) | `/library/artists/:artistId` | Core | `listArtists`, `search`, `adminArtistLocks`, `adminSetArtistLock`, `adminReleaseArtistLock`, `adminCreateArtistAlias`, `adminRecordMatchDecision`, `getArtist`, `adminUpdateArtist`, `deleteAdminArtist`, `adminListArtistRelationships`, `adminCreateArtistRelationship`, `adminUpdateArtistRelationship`, `adminDeleteArtistRelationship` |
+| `artist-merge` | `/library/artists/:artistId` (dialog action) | Core | `getArtist`, `search`, `adminPreviewArtistMerge`, `adminMergeArtist` |
+| `artist-merges` | `/library/artist-merges` | Core | `adminListArtistMerges`, `adminGetArtistMerge` |
 | [releases](../preview/releases.html) | `/library/releases` | Core | `listReleases`, `search`, `getRelease`, `adminReportCatalog` |
 | [release-detail](../preview/release-detail.html) | `/library/releases/:releaseId` | Core | `getRelease`, `adminSetReleaseClassification`, `adminReleaseLocks`, `adminSetReleaseLock`, `adminReleaseReleaseLock`, `adminUploadArtwork` |
 | [virtual-releases](../preview/virtual-releases.html) | `/library/releases/virtual` | Core / limited | `listReleases`, `getRelease`, `search` |
-| dynamic-playlists | `/library/playlists` | Core | `adminListDynamicPlaylists`, `listDynamicPlaylistDefinitions`, `adminSetDynamicPlaylistActive`, `setDynamicPlaylistActive`, `adminDeleteDynamicPlaylist`, `retirePlaylist`, `adminExportDynamicPlaylistDefinition`, `exportDynamicPlaylistDefinition`, `createPlaylistEvaluation`, `getPlaylistEvaluation`, `deletePlaylistEvaluation`, `exportPlaylistEvaluationSnapshot` |
-| dynamic-playlist-detail | `/library/playlists/:playlistId` | Core | `getPlaylistMetadata`, `createPlaylistEvaluation`, `getPlaylistEvaluation`, `deletePlaylistEvaluation`, `exportPlaylistEvaluationSnapshot`, `adminSetDynamicPlaylistActive`, `setDynamicPlaylistActive`, `adminDeleteDynamicPlaylist`, `retirePlaylist`, `adminExportDynamicPlaylistDefinition`, `exportDynamicPlaylistDefinition` |
-| dynamic-playlist-editor | `/library/playlists/:playlistId/edit` | Core | `listMqlFields`, `validateMql`, `adminCreateDynamicPlaylist`, `createDynamicPlaylistDefinition`, `adminGetDynamicPlaylist`, `getPlaylistMetadata`, `adminUpdateDynamicPlaylist`, `updatePlaylist`, `adminPreviewDynamicPlaylist`, `previewDynamicPlaylist`, `deletePlaylistEvaluation` |
-| dynamic-playlist-import | `/library/playlists/import?scope=catalog-or-personal` | Core | `adminPreviewDynamicPlaylistImport`, `previewDynamicPlaylistImport`, `adminApplyDynamicPlaylistImport`, `applyDynamicPlaylistImport` |
-| dynamic-playlist-rating-sharing | `/library/playlists?action=sharing` | Core | `getCommunityPlaylistSharing`, `setCommunityPlaylistSharing` |
-| [reviews](../preview/reviews.html) | `/corrections/reviews` | Core | `adminListReviews`, `adminGetReview`, `adminReportQuality` |
+| [reviews](../preview/reviews.html) | `/corrections/reviews` | Core | `adminListReviews`, `adminGetReview`, `adminReportQuality`, `adminBulkDeleteReviews` |
 | [review-detail](../preview/review-detail.html) | `/corrections/reviews/:reviewId` | Core | `adminGetReview`, `adminRecordMatchDecision`, `adminResolveReview`, `adminTrackLocks` |
 | [metadata-locks](../preview/metadata-locks.html) | `/corrections/locks/:entityKind/:entityId` | Core | `adminTrackLocks`, `adminSetTrackLock`, `adminReleaseTrackLock`, `adminLockTrackAsset`, `adminReleaseTrackAsset`, `adminReleaseLocks`, `adminSetReleaseLock`, `adminReleaseReleaseLock`, `adminArtistLocks`, `adminSetArtistLock`, `adminReleaseArtistLock` |
 | [merge-track](../preview/merge-track.html) | `/corrections/merge?source=:trackId` | Core | `adminGetReview`, `getTrack`, `adminMergeTrack` |
-| [split-merge](../preview/split-merge.html) | `/corrections/split?mergeId=:mergeId` | Core | `adminSplitMerge`, `adminExportCorrections` |
+| [split-merge](../preview/split-merge.html) | `/corrections/split?mergeId=:mergeId` | Core | `adminSplitMerge`, `adminExportCorrections`, `adminListMerges`, `adminGetMerge` |
 | [track-quality](../preview/track-quality.html) | `/library/tracks/:trackId/quality` | Core | `adminTrackQuality`, `adminReassessQuality`, `adminQualityCalibration`, `getTrack` |
-| [correction-transfer](../preview/correction-transfer.html) | `/corrections/transfer` | Core / gated | `adminExportCorrections`, `adminImportCorrections` |
+| [correction-transfer](../preview/correction-transfer.html) | `/corrections/transfer` | Core | `adminExportCorrections`, `adminImportCorrections` |
 | [inbound](../preview/inbound.html) | `/ingest/inbound` | Core | `adminBrowseInbound`, `adminListStorageVolumes`, `enqueueIngest` |
 | [jobs](../preview/jobs.html) | `/operations/jobs` | Core | `adminListJobs`, `adminGetJob`, `adminJobEvents`, `adminCancelJob`, `adminRetryJob`, `enqueueIngest`, `enqueueNormalize`, `adminReportJobs` |
 | [job-detail](../preview/job-detail.html) | `/operations/jobs/:jobId` | Core | `adminListJobs`, `adminGetJob`, `adminJobEvents`, `adminCancelJob`, `adminRetryJob` |
@@ -34,27 +31,31 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 | [job-controls](../preview/job-controls.html) | `/operations/job-controls` | Core | `adminListJobControls`, `adminUpdateJobControl` |
 | [schedules](../preview/schedules.html) | `/operations/schedules` | Core | `adminListJobSchedules`, `adminCreateJobSchedule`, `adminUpdateJobSchedule`, `adminDeleteJobSchedule`, `adminRunDueJobSchedules` |
 | [schedule-editor](../preview/schedule-editor.html) | `/operations/schedules/new` | Core | `adminCreateJobSchedule`, `adminUpdateJobSchedule`, `adminListJobSchedules` |
-| [retire-schedule](../preview/retire-schedule.html) | `/operations/schedules/:scheduleId?action=retire` | Core / gated | `adminDeleteJobSchedule`, `adminListJobSchedules` |
+| [retire-schedule](../preview/retire-schedule.html) | `/operations/schedules/:scheduleId?action=retire` | Core | `adminDeleteJobSchedule`, `adminListJobSchedules` |
 | [storage-volumes](../preview/storage-volumes.html) | `/storage/volumes` | Core | `adminListStorageVolumes`, `adminUpdateStorageVolume`, `adminReportStorage` |
 | [volume-editor](../preview/volume-editor.html) | `/storage/volumes/:volumeId` | Core | `adminListStorageVolumes`, `adminUpdateStorageVolume` |
 | [storage-assets](../preview/storage-assets.html) | `/storage/assets` | Core | `adminListStorageAssets`, `getTrack` |
-| [asset-detail](../preview/asset-detail.html) | `/storage/assets/:assetId` | Core | `adminListStorageAssets`, `adminEnqueueStorageMove`, `adminMoveAsset`, `adminQuarantineAsset`, `adminReleaseAssetQuarantine`, `adminSetPreferredAsset` |
+| [asset-detail](../preview/asset-detail.html) | `/storage/assets/:assetId` | Core | `adminListStorageAssets`, `adminEnqueueStorageMove`, `adminMoveAsset`, `adminQuarantineAsset`, `adminReleaseAssetQuarantine`, `adminSetPreferredAsset`, `adminGetStorageAsset` |
 | [move-asset](../preview/move-asset.html) | `/storage/assets/:assetId?action=move` | Core | `adminEnqueueStorageMove`, `adminListStorageVolumes`, `adminListStorageAssets` |
 | [quarantine-asset](../preview/quarantine-asset.html) | `/storage/assets/:assetId?action=quarantine` | Core | `adminQuarantineAsset`, `adminReleaseAssetQuarantine`, `adminListStorageAssets` |
-| [artwork](../preview/artwork.html) | `/library/artwork/:ownerKind/:ownerId` | Core | `adminUploadArtwork`, `adminFetchProviderArtwork`, `getArtworkVariant`, `adminPruneArtwork`, `adminPruneArtworkCache` |
-| [artwork-prune](../preview/artwork-prune.html) | `/library/artwork/maintenance` | Gated | `adminPruneArtwork`, `adminPruneArtworkCache` |
+| [artwork](../preview/artwork.html) | `/library/artwork/:ownerKind/:ownerId` | Core | `adminUploadArtwork`, `adminFetchProviderArtwork`, `getArtworkVariant`, `adminPruneArtwork`, `adminPruneArtworkCache`, `adminListOwnerArtworks`, `adminGetOwnerArtwork` |
+| [artwork-prune](../preview/artwork-prune.html) | `/library/artwork/maintenance` | Core | `adminPruneArtwork`, `adminPruneArtworkCache` |
 | [report-catalog](../preview/report-catalog.html) | `/reports/catalog` | Core | `adminReportCatalog`, `adminCaptureReportSnapshot` |
 | [report-ingestion](../preview/report-ingestion.html) | `/reports/ingestion` | Core | `adminReportIngestion` |
 | [report-storage](../preview/report-storage.html) | `/reports/storage` | Core | `adminReportStorage`, `adminCaptureReportSnapshot` |
 | [report-quality](../preview/report-quality.html) | `/reports/quality` | Core | `adminReportQuality`, `adminQualityCalibration`, `adminCaptureReportSnapshot` |
 | [report-providers](../preview/report-providers.html) | `/reports/providers` | Core | `adminReportProviders`, `adminCaptureReportSnapshot` |
 | [report-jobs](../preview/report-jobs.html) | `/reports/jobs` | Core | `adminReportJobs`, `adminCaptureReportSnapshot` |
+| `report-release-missing-artwork` | `/reports/releases/missing-artwork` | Core | `adminReportMissingReleaseArtwork` |
+| `report-artist-missing-artwork` | `/reports/artists/missing-artwork` | Core | `adminReportMissingArtistArtwork` |
+| `now-playing` | `/reports/now-playing` | Core | `adminNowPlaying` |
 | [report-snapshots](../preview/report-snapshots.html) | `/reports/snapshots` | Core | `adminListReportSnapshots`, `adminCaptureReportSnapshot`, `adminGetReportSnapshot` |
 | [report-snapshot-detail](../preview/report-snapshot-detail.html) | `/reports/snapshots/:snapshotId` | Core | `adminGetReportSnapshot`, `adminListReportSnapshots` |
-| [accounts](../preview/accounts.html) | `/access/accounts` | Core | `listAdminAccounts`, `getAdminAccount`, `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions` |
+| [accounts](../preview/accounts.html) | `/access/accounts` | Core | `listAdminAccounts`, `getAdminAccount`, `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions`, `listAdminAccountInvitations`, `createAdminAccountInvitation`, `cancelAdminAccountInvitation`, `reissueAdminAccountInvitation`, `updateAdminAccount`, `uploadAdminAccountAvatar` |
 | [account-detail](../preview/account-detail.html) | `/access/accounts/:accountId` | Core | `getAdminAccount`, `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions` |
+| `account-profile` | `/access/accounts/:accountId/profile` | Core | `adminGetAccountProfile`, `getProfile` |
 | [account-action](../preview/account-action.html) | `/access/accounts/:accountId?action=disable` | Core | `setAdminAccountStatus`, `grantAdminAccountCapability`, `revokeAdminAccountCapability`, `revokeAdminAccountSessions` |
-| [devices](../preview/devices.html) | `/access/devices` | Core / limited | `listSessions`, `revokeOtherSessions`, `revokeSession`, `logoutSession`, `getAuthCapabilities`, `describeDeviceAuthorization` |
+| [devices](../preview/devices.html) | `/access/devices` | Core / limited | `listSessions`, `revokeOtherSessions`, `revokeSession`, `getAuthCapabilities`, `describeDeviceAuthorization`, `logoutSession` |
 | [session-revoke](../preview/session-revoke.html) | `/access/devices?action=revoke` | Core | `revokeOtherSessions`, `revokeSession`, `listSessions` |
 | [automation-credentials](../preview/automation-credentials.html) | `/integrations/automation` | Core | `listAutomationTokens`, `issueAutomationToken`, `revokeAutomationToken` |
 | [automation-issue](../preview/automation-issue.html) | `/integrations/automation/new` | Core | `issueAutomationToken`, `listAutomationTokens`, `getAuthCapabilities` |
@@ -68,10 +69,17 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 | [legacy](../preview/legacy.html) | `/system/legacy` | Core | `adminLegacyTrackFields`, `adminLegacyPreview`, `adminLegacyReconcile` |
 | [legacy-reconcile](../preview/legacy-reconcile.html) | `/system/legacy/reconcile` | Core | `adminLegacyReconcile`, `adminLegacyPreview` |
 | [system](../preview/system.html) | `/system/status` | Core | `healthz`, `getCapabilities`, `getAuthCapabilities`, `getMetrics`, `getOpenApi` |
-| [appearance](../preview/appearance.html) | `/settings/appearance` | Local | None |
-| [auth-handoff](../preview/auth-handoff.html) | `—` | Superseded | None |
-| [states](../preview/states.html) | `—` | Design-only | None |
-| [components](../preview/components.html) | `—` | Design-only | None |
+| `doctor` | `/system/doctor` | Core | `adminGetDoctor` |
+| `configuration` | `/system/configuration` | Core | `adminGetConfiguration` |
+| [appearance](../preview/appearance.html) | `/settings/appearance` | Local |  |
+| [auth-handoff](../preview/auth-handoff.html) | `—` | Superseded |  |
+| [states](../preview/states.html) | `—` | Design-only |  |
+| [components](../preview/components.html) | `—` | Design-only |  |
+| `dynamic-playlists` | `/library/playlists` | Core | `adminListDynamicPlaylists`, `listDynamicPlaylistDefinitions`, `adminSetDynamicPlaylistActive`, `setDynamicPlaylistActive`, `adminDeleteDynamicPlaylist`, `retirePlaylist`, `adminExportDynamicPlaylistDefinition`, `exportDynamicPlaylistDefinition`, `createPlaylistEvaluation`, `getPlaylistEvaluation`, `deletePlaylistEvaluation`, `exportPlaylistEvaluationSnapshot` |
+| `dynamic-playlist-detail` | `/library/playlists/:playlistId` | Core | `getPlaylistMetadata`, `createPlaylistEvaluation`, `getPlaylistEvaluation`, `deletePlaylistEvaluation`, `exportPlaylistEvaluationSnapshot`, `adminSetDynamicPlaylistActive`, `setDynamicPlaylistActive`, `adminDeleteDynamicPlaylist`, `retirePlaylist`, `adminExportDynamicPlaylistDefinition`, `exportDynamicPlaylistDefinition` |
+| `dynamic-playlist-editor` | `/library/playlists/:playlistId/edit` | Core | `listMqlFields`, `validateMql`, `adminCreateDynamicPlaylist`, `createDynamicPlaylistDefinition`, `adminGetDynamicPlaylist`, `getPlaylistMetadata`, `adminUpdateDynamicPlaylist`, `updatePlaylist`, `adminPreviewDynamicPlaylist`, `previewDynamicPlaylist`, `deletePlaylistEvaluation` |
+| `dynamic-playlist-import` | `/library/playlists/import` | Core | `adminPreviewDynamicPlaylistImport`, `previewDynamicPlaylistImport`, `adminApplyDynamicPlaylistImport`, `applyDynamicPlaylistImport` |
+| `dynamic-playlist-rating-sharing` | `/library/playlists?action=sharing` | Core | `getCommunityPlaylistSharing`, `setCommunityPlaylistSharing` |
 
 ## Per-screen mandatory behavior
 
@@ -100,21 +108,35 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/library/tracks/:trackId` · scope: **Core**
 - Purpose: Inspect canonical identity, Release memberships, preferred media and editorial controls.
 - Visual references: [light](../mockups/light/track-detail.png) · [dark](../mockups/dark/track-detail.png) · [HTML](../preview/track-detail.html).
-- Contract and interaction rule: Use actual TrackDetail schema and supported associations; no generic PATCH metadata or delete Track. Playback only if approved as admin audio preview; no qualified play fabricated.
+- Contract and interaction rule: Use the actual TrackDetail schema. The Curation tab edits Track/Release fields with revision checks; the Media tags panel previews and rewrites the deterministic tag projection; delete is a capability-gated catalog cascade with typed confirmation. Playback is the approved admin audio preview only; no qualified play is fabricated.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### artists — Library · Artists
 - Route: `/library/artists` · scope: **Core**
 - Purpose: Browse canonical Artist identities and curated aliases.
 - Visual references: [light](../mockups/light/artists.png) · [dark](../mockups/dark/artists.png) · [HTML](../preview/artists.html).
-- Contract and interaction rule: No dedicated Artist GET or artist release endpoint verified. Pass selected list/search object, rehydrate by supported search, do not invent relationship counts.
+- Contract and interaction rule: Use the list/search response for the list; open detail by id. Do not invent relationship counts that the API does not return.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### artist-detail — Artist · Blue District
 - Route: `/library/artists/:artistId` · scope: **Core**
-- Purpose: Manage canonical Artist name evidence, aliases and locks.
+- Purpose: Manage canonical Artist name evidence, aliases, locks and relationships.
 - Visual references: [light](../mockups/light/artist-detail.png) · [dark](../mockups/dark/artist-detail.png) · [HTML](../preview/artist-detail.html).
-- Contract and interaction rule: Do not expose a complete alias inventory if not returned; create is supported, list/delete not verified.
+- Contract and interaction rule: Loads `getArtist`; aliases, releases, locks and relationships are returned by the API. Create alias, scoped match decision, relationship verify/reject/remove, edit and delete are guarded. Merge is the separate ADR-0074 action below.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### artist-merge — Merge artist
+- Route: `/library/artists/:artistId` (dialog action; no URL state) · scope: **Core**
+- Purpose: Merge one Artist into another with explicit Release mapping (ADR-0074).
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: Search a distinct live target, map every source Release to a target Release or a plain move, require a reason and the exact phrase `MERGE <first 8 of the source id>`. Target metadata/primary artwork win, same-title/same-position Tracks resolve by preferred-audio quality, different-title position conflicts append as additions, and the source Artist plus absorbed Releases are hard-deleted with no redirect. Show the saved report; never present it as a restore.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### artist-merges — Artist merges
+- Route: `/library/artist-merges` · scope: **Core**
+- Purpose: Inspect saved one-way Artist merge reports.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: List `adminListArtistMerges` with cursor paging and read a selected `adminGetArtistMerge`. The report is audit evidence: it records the source/target identities, actor, reason, Release mapping and counts, and cannot undo the merge.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### releases — Library · Releases
@@ -205,21 +227,21 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/corrections/split?mergeId=:mergeId` · scope: **Core**
 - Purpose: Use an existing audited merge journal to request a split.
 - Visual references: [light](../mockups/light/split-merge.png) · [dark](../mockups/dark/split-merge.png) · [HTML](../preview/split-merge.html).
-- Contract and interaction rule: No merge journal list endpoint verified; navigate from known ID/export evidence. Handle conflicts without claiming reversal.
+- Contract and interaction rule: Merge journals are listed at `/corrections/merges` and read with `adminGetMerge`; a split still requires a known journal id, a reason and a typed phrase. Handle conflicts without claiming reversal.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### track-quality — Track Quality · MQS
 - Route: `/library/tracks/:trackId/quality` · scope: **Core**
 - Purpose: Inspect revisioned metadata and audio assessments and admission evidence.
 - Visual references: [light](../mockups/light/track-quality.png) · [dark](../mockups/dark/track-quality.png) · [HTML](../preview/track-quality.html).
-- Contract and interaction rule: Scores absent when missing coverage; do not convert missing to zero. Reassess body from verified schema/implementation; if under-specified, block action pending contract correction.
+- Contract and interaction rule: Scores absent when missing coverage; do not convert missing to zero. Reassessment is a bounded batch with an operator-chosen maximum; the server reports scanned/reassessed/failed counts.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### correction-transfer — Correction Import / Export
-- Route: `/corrections/transfer` · scope: **Core / gated**
+- Route: `/corrections/transfer` · scope: **Core**
 - Purpose: Transfer portable correction records without replaying merge journals.
 - Visual references: [light](../mockups/light/correction-transfer.png) · [dark](../mockups/dark/correction-transfer.png) · [HTML](../preview/correction-transfer.html).
-- Contract and interaction rule: Verified request schema does not establish dry-run input mechanism. Keep apply disabled until current OpenAPI documents explicit preview semantics; never fake dry-run.
+- Contract and interaction rule: The server dry run (`?dryRun=true`) validates a document; apply is bound to that exact reviewed result. Never fake a dry run.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### inbound — Inbound storage browser
@@ -289,7 +311,7 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/operations/schedules/:scheduleId?action=retire` · scope: **Core / gated**
 - Purpose: Confirm schedule removal from future execution while preserving history.
 - Visual references: [light](../mockups/light/retire-schedule.png) · [dark](../mockups/dark/retire-schedule.png) · [HTML](../preview/retire-schedule.html).
-- Contract and interaction rule: Earlier 1.6.x work reported retirement; fetched contract version 1.0.0 does not prove semantics. Verify implementation before enable.
+- Contract and interaction rule: Verified committed soft retire: future execution stops and occurrence/job/audit history is retained; the action is idempotent.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### storage-volumes — Storage Locations
@@ -317,7 +339,7 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/storage/assets/:assetId` · scope: **Core**
 - Purpose: Inspect immutable media attributes, location, verification and lifecycle.
 - Visual references: [light](../mockups/light/asset-detail.png) · [dark](../mockups/dark/asset-detail.png) · [HTML](../preview/asset-detail.html).
-- Contract and interaction rule: No separate GET asset detail verified; selected inventory result or track filter/rehydration; do not invent endpoint. Prefer durable move job; direct move remains API-only unless authorized.
+- Contract and interaction rule: Read with `adminGetStorageAsset`; the selected inventory row is only a fallback. Prefer the durable move job; direct move remains API-only unless authorized.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### move-asset — Move storage asset
@@ -338,14 +360,14 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/library/artwork/:ownerKind/:ownerId` · scope: **Core**
 - Purpose: Manage revisioned artwork through documented upload, fetch and prune operations.
 - Visual references: [light](../mockups/light/artwork.png) · [dark](../mockups/dark/artwork.png) · [HTML](../preview/artwork.html).
-- Contract and interaction rule: No global artwork list endpoint; entry from selected owner; constrain kind to actual enum. Fetch endpoint only allowlisted provider URL.
+- Contract and interaction rule: List current/retired/additional revisions for the selected owner with cursor pagination and open a revision's detail. Constrain kind to the actual enum; provider fetch accepts only an allowlisted URL.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### artwork-prune — Artwork maintenance
-- Route: `/library/artwork/maintenance` · scope: **Gated**
+- Route: `/library/artwork/maintenance` · scope: **Core**
 - Purpose: Confirm scoped derivative maintenance without deleting catalog identity.
 - Visual references: [light](../mockups/light/artwork-prune.png) · [dark](../mockups/dark/artwork-prune.png) · [HTML](../preview/artwork-prune.html).
-- Contract and interaction rule: Do not implement mutations from opaque object schemas; require verified bounds and safe semantics.
+- Contract and interaction rule: Keep 0–100 revisions per owner (default 2) and enforce a derivative-cache byte budget. Report only the server-returned removed/files-removed counts; never assume success.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### report-catalog — Reports · Catalog
@@ -390,6 +412,27 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Contract and interaction rule: Use counts returned; no latency percentiles or success rates unless exact denominator available.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
+### report-release-missing-artwork — Reports · Releases without artwork
+- Route: `/reports/releases/missing-artwork` · scope: **Core**
+- Purpose: List active Releases whose current primary artwork is missing.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: A row means no current primary artwork; retired revisions and additional imagery do not satisfy the requirement. Link to the owner artwork page and export CSV; do not fabricate artwork or count additional-only rows as covered.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### report-artist-missing-artwork — Reports · Artists without artwork
+- Route: `/reports/artists/missing-artwork` · scope: **Core**
+- Purpose: List active Artists whose current primary artwork is missing.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: Reserved system Artists are excluded; a retired or additional-only image does not satisfy the requirement. Link to the owner artwork page and export CSV.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### now-playing — Now Playing
+- Route: `/reports/now-playing` · scope: **Core**
+- Purpose: Show Tracks likely playing across accounts and devices, inferred from scrobble/stream presence.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: A session appears while the last reported position plus the remaining verified duration plus the server `graceMillis` window has not elapsed; an unknown duration falls back to the grace window. Paused and expired sessions are not returned and the view never creates a `listening_event`. Account/device identity is shown only on this `admin_reports` route; refresh every 15 seconds only while visible.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
 ### report-snapshots — Reports · Snapshots
 - Route: `/reports/snapshots` · scope: **Core**
 - Purpose: Capture and inspect immutable server-generated report snapshots.
@@ -416,6 +459,13 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Purpose: Inspect account capability grants and session lifecycle.
 - Visual references: [light](../mockups/light/account-detail.png) · [dark](../mockups/dark/account-detail.png) · [HTML](../preview/account-detail.html).
 - Contract and interaction rule: Capability registry from current contract/domain, not display roles. No self-lockout prevention assumed server-side; explicit warning, reconcile 403/409.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### account-profile — User profile
+- Route: `/access/accounts/:accountId/profile` · scope: **Core**
+- Purpose: Show one account's profile, all-time listening counts and a bounded 30-day statistics panel.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: Visible to platform administrators holding `admin_accounts` and, through the self route, to the account owner. Display-name (1–200 characters) and JPEG/PNG avatar (≤10 MiB) editing are guarded; no contact addresses, credential secrets or fabricated metrics.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### account-action — Account security action
@@ -478,7 +528,7 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/integrations/providers` · scope: **Core**
 - Purpose: Inspect circuit-breaker state and explicitly reset a provider circuit.
 - Visual references: [light](../mockups/light/provider-circuits.png) · [dark](../mockups/dark/provider-circuits.png) · [HTML](../preview/provider-circuits.html).
-- Contract and interaction rule: Use actual host returned; do not add arbitrary host or provider credentials. Confirmation requires exact host.
+- Contract and interaction rule: Requires `admin_providers`, which gates `/api/v1/admin/providers/*`. Use the actual host returned; do not add arbitrary hosts or provider credentials. Confirmation requires the exact host.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### notifications — Notification Deliveries
@@ -520,7 +570,21 @@ Design kit v1.0.0 · 2026-11-30. Each screen has light/dark PNGs and offline HTM
 - Route: `/system/status` · scope: **Core**
 - Purpose: Inspect verified liveness, service capabilities and bounded metrics.
 - Visual references: [light](../mockups/light/system.png) · [dark](../mockups/dark/system.png) · [HTML](../preview/system.html).
-- Contract and interaction rule: Liveness ≠ readiness. No server restart, update, log tail, audit feed, backup/restore control, or config mutation verified; defer.
+- Contract and interaction rule: Liveness ≠ readiness; compare the served OpenAPI SHA-256/version. Doctor and Configuration are separate read-only screens. No server restart, update, log tail, audit feed, backup/restore or configuration mutation exists.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### doctor — System Doctor
+- Route: `/system/doctor` · scope: **Core**
+- Purpose: Run bounded, read-only checks of database/pool, migration ledger, clock skew, storage reachability, job backlog, SMTP, providers, compatibility credentials and configuration.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: Requires `admin_jobs`. Each check is `ok`, `warn`, `fail` or `not_configured` with a remediation. Doctor never restarts a service, retries a job or changes configuration.
+- Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
+
+### configuration — Configuration
+- Route: `/system/configuration` · scope: **Core**
+- Purpose: Show the effective environment configuration grouped into sections.
+- Visual references: none yet (post-baseline screen; implementation coverage in `design/evidence/implementation/screen-coverage.md`).
+- Contract and interaction rule: Requires `admin_jobs`. Non-secret values are visible; a secret is shown only as configured or absent. Startup-validated, so a change requires a restart; there is no write control.
 - Required states: loading, ready, empty where applicable, recoverable read error, permission denied, stale data, validation/conflict for mutations. Preserve route, selected record, and filters on recoverable failures.
 
 ### appearance — Appearance & Preferences

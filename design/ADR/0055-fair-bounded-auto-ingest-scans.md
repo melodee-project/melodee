@@ -1,7 +1,7 @@
 ---
 id: ADR-0055
 title: "Fair bounded auto-ingest scans"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -12,13 +12,13 @@ categories:
 summary: "Watcher scan budgets bound per-scan work but truncate fairly instead of failing the whole scan, so a drop tree larger than one scan's budget keeps ingesting instead of stalling entirely."
 date_recorded: "2026-12-08"
 date_proposed: "2026-12-08"
-date_accepted: null
+date_accepted: "2026-12-12"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
 supersedes: []
 superseded_by: []
 amends: []
@@ -27,7 +27,7 @@ refines: []
 related_adrs:
   - ADR-0009
 legacy_ids: []
-qualification: "Behavior direction directed by the owner on 2026-12-08 after the all-or-nothing scan bounds stalled the whole-library migration overnight; implementation shipped in API 1.4.8 pending owner acceptance."
+qualification: "Accepted by the project owner on 2026-12-12. Fair truncating auto-ingest scan budgets are implemented and shipped in API 1.4.8; the owner directed this behavior after the all-or-nothing scan bounds stalled the library migration."
 ---
 
 # ADR 0055 — Fair bounded auto-ingest scans
@@ -71,8 +71,8 @@ every scan re-walks the entire tree.
 
 ## 4. Decision
 
-Proposed (owner-directed correction of the scalability defect; design details
-pending acceptance):
+Accepted (owner-approved correction of the scalability defect; the behavioral
+direction was owner-directed):
 
 1. Reaching `AUTO_INGEST_MAX_ALBUMS` or `AUTO_INGEST_MAX_ENTRIES` MUST NOT
    fail the scan. The scan emits the candidates found so far, records
@@ -161,8 +161,9 @@ schema change; rollback is reverting the commit. Shipped in API 1.4.8.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-08 | Proposed | Coding agent on owner instruction | Owner identified the fixed ceilings as a design problem after the migration stall; fair-truncation correction presented for acceptance |
+| 2026-12-12 | Accepted | Project owner | Owner instruction: all ADRs are approved. |
 
 ## 14. As-built reconstruction and outstanding decisions
 
-Not an as-built reconstruction. Outstanding: owner acceptance; possible future
-resumable-cursor refinement if scan cycle time ever matters.
+Not an as-built reconstruction. Accepted 2026-12-12; a possible future
+resumable-cursor refinement remains if scan cycle time ever matters.

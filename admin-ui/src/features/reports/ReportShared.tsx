@@ -11,6 +11,8 @@ import { useToast } from "../../design-system/Toast";
 export type ReportKind =
   | "catalog"
   | "completeness"
+  | "releases/missing-artwork"
+  | "artists/missing-artwork"
   | "storage"
   | "providers"
   | "jobs"

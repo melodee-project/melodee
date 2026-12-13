@@ -172,7 +172,16 @@ pub async fn lock_track_field(
     actor: &str,
     reason: &str,
 ) -> Result<RecordOutcome<i64>, StoreError> {
-    validate_field(field, &["title", "track_artist_credits"])?;
+    validate_field(
+        field,
+        &[
+            "title",
+            "track_artist_credits",
+            "sort_title",
+            "comment",
+            "bpm",
+        ],
+    )?;
     lock_field(
         pool,
         "track_field_lock",
@@ -309,7 +318,16 @@ pub async fn release_track_field_lock(
     track: PublicId<kind::Track>,
     field: &str,
 ) -> Result<(), StoreError> {
-    validate_field(field, &["title", "track_artist_credits"])?;
+    validate_field(
+        field,
+        &[
+            "title",
+            "track_artist_credits",
+            "sort_title",
+            "comment",
+            "bpm",
+        ],
+    )?;
     release_field_lock(
         pool,
         "track_field_lock",
@@ -727,9 +745,30 @@ async fn invalidate_affected_evaluations(
 /// # Errors
 /// Returns [`StoreError::MergeNotEligible`] for self/retired/already-merged/
 /// redirect-chain cases and [`StoreError`] for database failure.
-#[allow(clippy::too_many_lines)] // one transactional merge boundary, kept visible
 pub async fn merge_tracks(
     pool: &PgPool,
+    from: PublicId<kind::Track>,
+    to: PublicId<kind::Track>,
+    actor: &str,
+    reason: &str,
+) -> Result<TrackMergeSummary, StoreError> {
+    let mut tx = pool.begin().await?;
+    let summary = merge_tracks_in_tx(&mut tx, from, to, actor, reason).await?;
+    tx.commit().await?;
+    Ok(summary)
+}
+
+/// Merge one Track identity inside an existing transaction.
+///
+/// Callers that must keep a larger catalog change atomic (for example the
+/// Artist merge) share this boundary instead of opening a second transaction.
+///
+/// # Errors
+/// Returns [`StoreError::MergeNotEligible`] for self/retired/already-merged/
+/// redirect-chain cases and [`StoreError`] for database failure.
+#[allow(clippy::too_many_lines)] // one transactional merge boundary, kept visible
+pub(crate) async fn merge_tracks_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
     from: PublicId<kind::Track>,
     to: PublicId<kind::Track>,
     actor: &str,
@@ -740,10 +779,9 @@ pub async fn merge_tracks(
             "merge actor and reason must not be blank".to_owned(),
         ));
     }
-    let mut tx = pool.begin().await?;
-    merge_lock(&mut tx, from, to).await?;
-    let from_row = canonical_track(&mut tx, from).await?;
-    let to_row = canonical_track(&mut tx, to).await?;
+    merge_lock(tx, from, to).await?;
+    let from_row = canonical_track(tx, from).await?;
+    let to_row = canonical_track(tx, to).await?;
     if from_row.id == to_row.id {
         return Err(StoreError::MergeNotEligible {
             reason: "source and target resolve to the same Track".to_owned(),
@@ -754,12 +792,12 @@ pub async fn merge_tracks(
             reason: "source and target Tracks must both be live".to_owned(),
         });
     }
-    if active_merge_for(&mut tx, from_row.id).await? {
+    if active_merge_for(tx, from_row.id).await? {
         return Err(StoreError::MergeNotEligible {
             reason: "source Track already has an active merge".to_owned(),
         });
     }
-    if redirect_exists(&mut tx, from_row.id).await? {
+    if redirect_exists(tx, from_row.id).await? {
         return Err(StoreError::MergeNotEligible {
             reason: "source Track already redirects".to_owned(),
         });
@@ -779,18 +817,18 @@ pub async fn merge_tracks(
     .bind(to_row.preferred)
     .bind(actor)
     .bind(reason)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
 
     // The source must stop referencing its preferred asset before that asset can
     // move to the survivor under the composite same-track foreign key.
     sqlx::query("UPDATE track SET preferred_asset_id = NULL, updated_at = now() WHERE id = $1")
         .bind(from_row.id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     let memberships = journal_move(
-        &mut tx,
+        tx,
         merge_id,
         "membership",
         "UPDATE release_membership SET track_id = $2 WHERE track_id = $1 RETURNING id",
@@ -799,7 +837,7 @@ pub async fn merge_tracks(
     )
     .await?;
     let assets = journal_move(
-        &mut tx,
+        tx,
         merge_id,
         "asset",
         "UPDATE media_asset SET track_id = $2 WHERE track_id = $1 RETURNING id",
@@ -808,7 +846,7 @@ pub async fn merge_tracks(
     )
     .await?;
     let events = journal_move(
-        &mut tx,
+        tx,
         merge_id,
         "listening_event",
         "UPDATE listening_event SET track_id = $2 WHERE track_id = $1 RETURNING id",
@@ -816,12 +854,12 @@ pub async fn merge_tracks(
         to_row.id,
     )
     .await?;
-    let credits = move_credits(&mut tx, merge_id, from_row.id, to_row.id).await?;
-    let favorites = merge_favorites(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let credits = move_credits(tx, merge_id, from_row.id, to_row.id).await?;
+    let favorites = merge_favorites(tx, merge_id, from_row.id, to_row.id).await?;
     // Playlist occurrences follow canonical identity; occurrence ids and order are
     // preserved so a split can restore them exactly.
     let playlist_entries = journal_move(
-        &mut tx,
+        tx,
         merge_id,
         "playlist_entry",
         "UPDATE playlist_entry SET track_id = $2 WHERE track_id = $1 RETURNING id",
@@ -832,16 +870,16 @@ pub async fn merge_tracks(
     // Every later Track-keyed relationship carries an explicit disposition in
     // TRACK_REFERENCE_POLICY; move/reconcile the listener state and editorial
     // locks here so a merge cannot silently strand them on the retired identity.
-    let ratings = merge_ratings(&mut tx, merge_id, from_row.id, to_row.id).await?;
-    let dislikes = merge_dislikes(&mut tx, merge_id, from_row.id, to_row.id).await?;
-    let _pins = merge_track_pins(&mut tx, merge_id, from_row.id, to_row.id).await?;
-    let genres = merge_genres(&mut tx, merge_id, from_row.id, to_row.id).await?;
+    let ratings = merge_ratings(tx, merge_id, from_row.id, to_row.id).await?;
+    let dislikes = merge_dislikes(tx, merge_id, from_row.id, to_row.id).await?;
+    let _pins = merge_track_pins(tx, merge_id, from_row.id, to_row.id).await?;
+    let genres = merge_genres(tx, merge_id, from_row.id, to_row.id).await?;
     let historical_summaries =
-        merge_history_summaries(&mut tx, merge_id, from_row.id, to_row.id).await?;
-    let field_locks = merge_field_locks(&mut tx, merge_id, from_row.id, to_row.id).await?;
-    let asset_lock = merge_asset_lock(&mut tx, merge_id, from_row.id, to_row.id).await?;
+        merge_history_summaries(tx, merge_id, from_row.id, to_row.id).await?;
+    let field_locks = merge_field_locks(tx, merge_id, from_row.id, to_row.id).await?;
+    let asset_lock = merge_asset_lock(tx, merge_id, from_row.id, to_row.id).await?;
     let import_items = journal_move(
-        &mut tx,
+        tx,
         merge_id,
         "import_item",
         "UPDATE user_state_import_item SET target_track_id = $2 \
@@ -851,7 +889,7 @@ pub async fn merge_tracks(
     )
     .await?;
     let unresolved = journal_move(
-        &mut tx,
+        tx,
         merge_id,
         "unresolved_reference",
         "UPDATE user_state_unresolved SET resolved_track_id = $2 \
@@ -869,7 +907,7 @@ pub async fn merge_tracks(
         sqlx::query("UPDATE track SET preferred_asset_id = $1, updated_at = now() WHERE id = $2")
             .bind(preferred)
             .bind(to_row.id)
-            .execute(&mut *tx)
+            .execute(&mut **tx)
             .await?;
         preferred_changed = true;
     }
@@ -880,7 +918,7 @@ pub async fn merge_tracks(
     .bind(from_row.id)
     .bind(to_row.id)
     .bind(reason)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(|error| {
         if is_constraint(&error, &["track_redirect_pkey"]) {
@@ -893,15 +931,14 @@ pub async fn merge_tracks(
     })?;
     sqlx::query("UPDATE track SET retired_at = now(), updated_at = now() WHERE id = $1")
         .bind(from_row.id)
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     invalidate_affected_evaluations(
-        &mut tx,
+        tx,
         &[from_row.public_id.as_uuid(), to_row.public_id.as_uuid()],
     )
     .await?;
-    tx.commit().await?;
     Ok(TrackMergeSummary {
         merge: merge_public,
         from: from_row.public_id,
@@ -2053,6 +2090,12 @@ pub const TRACK_REFERENCE_POLICY: &[TrackReferencePolicy] = &[
         column: "track_id",
         disposition: TrackMergeDisposition::Retain,
         rationale: "Ephemeral now-playing presence is derived operational state, not reversible listener history; a merged source Track is retired and the row expires by inference.",
+    },
+    TrackReferencePolicy {
+        table: "ingestion_review",
+        column: "track_id",
+        disposition: TrackMergeDisposition::Retain,
+        rationale: "A review evidence link names the Track that was reviewed; merging retires the source rather than rewriting the evidence, and the queue action still resolves the linked row.",
     },
     TrackReferencePolicy {
         table: "playlist_entry",

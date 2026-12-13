@@ -2,20 +2,30 @@
 
 This package is for a separate security reviewer. Its existence is not approval.
 
-> **1.0.0 release-baseline note (2026-11-30):** the native API is now at contract
-> baseline `1.0.0` (SHA-256
+> **Current candidate note (1.7.0):** the current review input is the native
+> contract **1.7.0** feature candidate: SHA-256
+> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`,
+> 234 paths / 287 operations / 126 administrative operations / 363 schemas,
+> source revision `498505d`. It is **not published and not
+> production-qualified**. Refresh (`POST /api/v1/auth/refresh`), read-only
+> configuration/System Doctor and the new administrative review/Artist-merge/
+> artwork surfaces are in scope. ADR-0071, ADR-0072 and ADR-0073 are Accepted;
+> ADR-0074 is Accepted. The version-specific notes and addenda below retain their
+> historical labels.
+
+> **Historical 1.0.0 release-baseline note (2026-11-30):** the native API was
+> then at contract baseline `1.0.0` (SHA-256
 > `98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`). The reset
 > from the development-era 1.8.0 revision changed release metadata only; the
 > [contract comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
-> shows no functional change. Reviewers must use the 1.0.0 artifact; the scope
-> and addenda below remain the review input. Independent review is still
-> **outstanding**.
+> shows no functional change. Independent review is still **outstanding**.
 
 ## Candidate inputs
 
-- Source revision: the working candidate handed to the repository server.
-- OpenAPI: `openapi/v1/openapi.json`, contract **1.0.0**, SHA-256
-  `98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`, digest and
+- Source revision: the working candidate handed to the repository server
+  (`498505d` embedded in the current artifact).
+- OpenAPI: `openapi/v1/openapi.json`, contract **1.7.0**, SHA-256
+  `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`, digest and
   source revision in `openapi/v1/PROVENANCE.json`.
 - Gate: `bash scripts/dev-db.sh exec python3 scripts/do-prechecks.py --no-color`.
 - Self-assessment: `design/evidence/implementation/security-hardening.md`.
@@ -43,8 +53,10 @@ upload limits, subprocess lifecycle, audit/logging, Auth UI browser boundary.
 - No real browser/device/provider/production credentials.
 - Auth UI uses sessionStorage-free HttpOnly cookies but has no independent CSP
   review.
-- No refresh endpoint is published; long-duration playback authentication is an
-  open architectural gap.
+- Refresh is published (`POST /api/v1/auth/refresh`; 15-minute access window and
+  90-day refresh family, ADR-0017). Residual browser cookie/Origin handling,
+  deployed reverse-proxy behaviour and long-duration playback authentication
+  remain review questions, not an unimplemented endpoint.
 - Synthetic/disposable evidence only.
 
 

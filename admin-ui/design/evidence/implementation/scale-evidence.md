@@ -1,5 +1,11 @@
 # Synthetic scale evidence
 
+> **Historical measurement (2026-11-30, API 1.0.0).** This run predates the
+> current 1.7.0 pin. It remains evidence for bounded read behaviour, not for the
+> current contract surface. The measured navigation included the era's
+> capability probes; the current boundary makes one authenticated principal read
+> instead.
+
 Requirement: a synthetic library with at least 500,000 canonical Track
 identities (or a documented equivalent), with no full-catalog download, bounded
 cursor navigation, stable identity, aborted stale searches and missing/partial
@@ -28,7 +34,7 @@ integration: seeding 500000 scale Tracks (synthetic only)
 ```
 
 - First page Tracks: 50 data rows + header, 5,360-byte JSON response; 861 ms from
-  navigation to H1 (includes app boot and capability probes).
+  navigation to H1 (includes app boot and the era's capability probes).
 - Next page used a cursor and returned 5,363 bytes; the footer states
   “no total reported”.
 - DOM rows remained 51; JS heap ≈ 33 MB; no full-catalog response (all

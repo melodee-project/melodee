@@ -1,10 +1,10 @@
 # Start development — Melodee 0.2.0
 
-**Status:** Proposed executable work sequence within accepted design; no source code or deployment has been created by this package. This is the starting guide for the greenfield `melodee-api` repository. See [implementation](IMPLEMENTATION.md) for S0–S6 and [validation](VALIDATION.md) for evidence required to close a gate.
+**Status:** Historical S0 bootstrap work sequence within the accepted design. The consolidated `melodee-project/melodee` repository now contains the implemented Rust API, Admin UI, Auth UI and CLI; this file still defines the original S0 packet scope and is not a current implementation claim. See [implementation](IMPLEMENTATION.md) for S0–S6, the [implementation status](IMPLEMENTATION-STATUS.md) for the current candidate, and [validation](VALIDATION.md) for evidence required to close a gate.
 
 > **Working on implementation now?** The one-time bootstrap assignment in §3.1 is historical. Resumable delivery instructions live in [the execution guide](EXECUTION-GUIDE.md) and the mutable [implementation status](IMPLEMENTATION-STATUS.md): inspect the tree, select the next eligible packet, implement, verify, record and continue. This file still defines the original S0 packet scope.
 
-## 1. Establish the repository boundary
+## 1. Establish the repository boundary (historical)
 
 Create `melodee-api` as the authoritative home of ecosystem-wide design. Copy the contents of the packaged root into the repository root, including `AGENTS.md`, `design/`, `docs/`, and changelog/version information. Review before committing. Keep the original C# system and database untouched, preserve `melodee-rs` as a reference, and keep all private historical exports outside source control. The design version is not a server/API release version; server versioning is established independently.
 

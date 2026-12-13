@@ -1,5 +1,12 @@
 # Final candidate 103 — `work/audit-remediation-102`
 
+> **Historical candidate (2026-12-03, `work/audit-remediation-102`).** This is a
+> snapshot of a past locally qualified candidate (`1.0.0`/API `1.1.0`) when the
+> lock was `starter` and no image was published. It is retained as history and
+> is not the current source identity. The current baseline is product/contract
+> `1.7.0` on `sph.2026-12-11.01`, with `versions.lock.json` status `candidate`
+> and all six images pinned and published; still not production-qualified.
+
 Status: **locally qualified remediation candidate**. Not merged, pushed, tagged,
 published, deployed or independently accepted. `versions.lock.json` remains
 `starter`; no component image pin is qualified.

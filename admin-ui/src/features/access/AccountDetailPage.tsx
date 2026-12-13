@@ -35,6 +35,7 @@ import { Button, LinkButton } from "../../design-system/Button";
 import { ConfirmDialog } from "../../design-system/ConfirmDialog";
 import { formatCount, formatDateTime } from "../../shared/format";
 import { AccountAvatarPanel, AccountProfilePanel } from "./AccountProfilePanel";
+import { SignInInvitationPanel } from "./SignInInvitationPanel";
 import {
   accountStatus,
   CAPABILITY_LABELS,
@@ -311,6 +312,16 @@ export function AccountDetailPage() {
                   </div>
                 </Panel>
 
+                <SignInInvitationPanel
+                  account={account.data}
+                  disabledReason={
+                    accountsDenied
+                      ? "The server reports that this account lacks admin_accounts."
+                      : undefined
+                  }
+                  onChanged={account.reload}
+                />
+
                 <AccountProfilePanel
                   account={account.data}
                   disabledReason={
@@ -346,13 +357,11 @@ export function AccountDetailPage() {
                     minWidth={720}
                   />
                 </Panel>
-                <Notice
-                  tone="info"
-                  title="Provider access does not unlock provider screens"
-                >
-                  Provider permissions are recorded on the account, but the provider
-                  circuit screens are controlled by Catalog editing. Granting provider
-                  access alone does not enable those actions.
+                <Notice tone="info" title="Provider access controls provider screens">
+                  Provider permissions are recorded on the account, and the provider
+                  circuit routes enforce <span className="mono">admin_providers</span>.
+                  Granting provider access enables those operations without granting
+                  catalog editing.
                 </Notice>
               </div>
               <div className="stack">

@@ -169,10 +169,13 @@ function emptyReports() {
       memberships: 0,
       playableTracks: 0,
       unknownDurationTracks: 0,
+      tracksWithoutPreferredAsset: 0,
       totalDurationMs: 0,
       dictionaryVersion: 1,
       generatedAt: "2026-11-30T15:00:00Z",
     },
+    missingReleaseArtwork: { items: [], count: 0 },
+    missingArtistArtwork: { items: [], count: 0 },
     storage: {
       volumes: {},
       assetsByLifecycle: {},
@@ -537,6 +540,100 @@ const server = createServer(async (request, response) => {
       else respond(200, detail);
       return;
     }
+    if (method === "GET" && pathname === "/api/v1/admin/editing/vocabulary") {
+      respond(200, {
+        artistKinds: [
+          "person",
+          "group",
+          "ensemble",
+          "orchestra",
+          "choir",
+          "organization",
+          "system",
+        ],
+        releaseClassifications: [
+          "studio",
+          "live",
+          "compilation",
+          "soundtrack",
+          "original_cast",
+          "classical",
+          "spoken_word",
+          "other",
+        ],
+        creditRoles: [
+          "primary_artist",
+          "featured_artist",
+          "composer",
+          "lyricist",
+          "arranger",
+          "conductor",
+          "orchestra",
+          "ensemble",
+          "soloist",
+          "narrator",
+          "producer",
+          "remixer",
+          "other",
+        ],
+      });
+      return;
+    }
+    if (method === "GET" && /^\/api\/v1\/admin\/tracks\/[^/]+\/tags$/.test(pathname)) {
+      const trackId = pathname.split("/")[5];
+      const detail = data.trackDetails[trackId];
+      if (!detail) notFound();
+      else
+        respond(200, {
+          revision: detail.revision,
+          asset: detail.preferredAsset,
+          tags: {
+            title: detail.title,
+            sortTitle: detail.sortTitle ?? null,
+            artist: null,
+            albumArtist: null,
+            album: null,
+            year: null,
+            trackNumber: null,
+            discNumber: null,
+            genre: detail.genres?.[0] ?? null,
+            composer: null,
+            comment: detail.comment ?? null,
+            bpm: detail.bpm ?? null,
+          },
+        });
+      return;
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/tracks\/[^/]+\/tags\/write$/.test(pathname)
+    ) {
+      const trackId = pathname.split("/")[5];
+      const detail = data.trackDetails[trackId];
+      if (!detail) notFound();
+      else
+        respond(200, {
+          status: "written",
+          revision: detail.revision,
+          previousAssetId: detail.preferredAsset?.id ?? data.ids.assets[0],
+          assetId: detail.preferredAsset?.id ?? data.ids.assets[0],
+          tags: {
+            title: detail.title,
+            sortTitle: null,
+            artist: null,
+            albumArtist: null,
+            album: null,
+            year: null,
+            trackNumber: null,
+            discNumber: null,
+            genre: detail.genres?.[0] ?? null,
+            composer: null,
+            comment: null,
+            bpm: null,
+          },
+        });
+      return;
+    }
     if (method === "GET" && pathname === "/api/v1/artists") {
       respond(
         200,
@@ -784,18 +881,78 @@ const server = createServer(async (request, response) => {
       return;
     }
 
+    // --------------------------------------------------------------- system
+    if (method === "GET" && pathname === "/api/v1/admin/configuration") {
+      return respond(200, data.configurationReport);
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/doctor") {
+      return respond(200, data.doctorReport);
+    }
+
+    // --------------------------------------------------------------- artist merge
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/merge\/preview$/.test(pathname)
+    ) {
+      return respond(200, data.artistMergePreview);
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/artists\/[^/]+\/merge$/.test(pathname)
+    ) {
+      return respond(200, data.artistMergeReport);
+    }
+    if (method === "GET" && pathname === "/api/v1/admin/artist-merges") {
+      return respond(200, { items: data.artistMergeHistory });
+    }
+    if (method === "GET" && /^\/api\/v1\/admin\/artist-merges\/[^/]+$/.test(pathname)) {
+      return respond(200, data.artistMergeReport);
+    }
+
     // --------------------------------------------------------------- reviews
     if (method === "GET" && pathname === "/api/v1/admin/reviews") {
+      const open = state.reviews.filter((review) => review.state === "open");
+      const counts = new Map();
+      for (const review of open) {
+        counts.set(review.reasonCode, (counts.get(review.reasonCode) ?? 0) + 1);
+      }
+      const reasonCounts = [...counts.entries()]
+        .map(([reasonCode, count]) => ({ reasonCode, count }))
+        .sort(
+          (left, right) =>
+            right.count - left.count || left.reasonCode.localeCompare(right.reasonCode),
+        );
       respond(
         200,
         empty
-          ? { items: [] }
-          : pageOf(
-              state.reviews,
-              url.searchParams.get("limit"),
-              url.searchParams.get("cursor"),
-            ),
+          ? { items: [], reasonCounts: [], openTotal: 0 }
+          : {
+              ...pageOf(
+                state.reviews,
+                url.searchParams.get("limit"),
+                url.searchParams.get("cursor"),
+              ),
+              reasonCounts,
+              openTotal: open.length,
+            },
       );
+      return;
+    }
+    if (method === "POST" && pathname === "/api/v1/admin/reviews/bulk-delete") {
+      let queueItemsRemoved = 0;
+      let tracksDeleted = 0;
+      for (const id of body.reviewIds ?? []) {
+        const review = state.reviews.find((item) => item.id === id);
+        if (!review || review.state !== "open") continue;
+        review.state = "rejected";
+        queueItemsRemoved += 1;
+        if (review.trackId) tracksDeleted += 1;
+      }
+      respond(200, {
+        queueItemsRemoved,
+        tracksDeleted,
+        releasesMarkedIncomplete: [],
+      });
       return;
     }
     if (method === "GET" && /^\/api\/v1\/admin\/reviews\/[^/]+$/.test(pathname)) {
@@ -1142,6 +1299,16 @@ const server = createServer(async (request, response) => {
       const reports = empty ? emptyReports() : null;
       if (pathname === "/api/v1/admin/reports/catalog")
         return respond(200, reports?.catalog ?? data.reportCatalog);
+      if (pathname === "/api/v1/admin/reports/releases/missing-artwork")
+        return respond(
+          200,
+          reports?.missingReleaseArtwork ?? data.reportMissingReleaseArtwork,
+        );
+      if (pathname === "/api/v1/admin/reports/artists/missing-artwork")
+        return respond(
+          200,
+          reports?.missingArtistArtwork ?? data.reportMissingArtistArtwork,
+        );
       if (pathname === "/api/v1/admin/reports/storage")
         return respond(200, reports?.storage ?? data.reportStorage);
       if (pathname === "/api/v1/admin/reports/providers")
@@ -1203,6 +1370,48 @@ const server = createServer(async (request, response) => {
         invitation.status = "cancelled";
         respond(204, null);
       }
+      return;
+    }
+    if (
+      method === "POST" &&
+      /^\/api\/v1\/admin\/accounts\/[^/]+\/invitations$/.test(pathname)
+    ) {
+      const accountId = pathname.split("/")[5];
+      const account = state.accounts.find((item) => item.id === accountId);
+      if (!account) {
+        notFound();
+        return;
+      }
+      if (account.status !== "active") {
+        respond(409, errorBody("account_not_active", "the account is not active"));
+        return;
+      }
+      if (account.verifiedContacts > 0 || account.passkeys > 0) {
+        respond(
+          409,
+          errorBody(
+            "sign_in_path_exists",
+            "the account already has a verified contact, passkey or linked identity",
+          ),
+        );
+        return;
+      }
+      const created = {
+        id: "6d0f0af0-0000-4000-8000-000000001020",
+        accountId: account.id,
+        displayName: account.displayName,
+        accountStatus: account.status,
+        capabilities: [...account.capabilities],
+        invitedBy: "Library administrator",
+        createdAtMillis: Date.now(),
+        expiresAtMillis: Date.now() + (body.expiresInHours ?? 168) * 3_600_000,
+        status: "pending",
+        signInReady: false,
+        enrollmentToken: "fixture-reissued-enrollment-token",
+        enrollmentPath: "/auth/invite?token=fixture-reissued-enrollment-token",
+      };
+      state.invitations.unshift(created);
+      respond(201, created);
       return;
     }
     if (method === "GET" && pathname === "/api/v1/admin/accounts") {

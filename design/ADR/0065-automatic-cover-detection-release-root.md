@@ -201,7 +201,7 @@ releases ingested before the change remains the owner artwork upload path.
 |---|---|---|
 | Related | [ADR-0004](0004-automatic-ingest.md) | Watcher discovery and candidate granularity that produce nested candidates |
 | Related | [ADR-0018](0018-ingestion-pipeline-as-built.md) | As-built pipeline record; cover attachment stays a best-effort post-commit step |
-| Related | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | Proposed multi-image artwork record; its gallery scope is deliberately not widened here |
+| Related | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | multi-image artwork record (Accepted 2026-12-12); its gallery scope is deliberately not widened here |
 | Related | [ADR-0064](0064-auto-ingest-cleans-up-ingested-release-directories.md) | Ancestor cleanup removes the release root after consumption, making ingestion-time cover pickup necessary |
 | Related | [ADR-0009](0009-storage-and-ingestion.md) | Source custody and bounded, recoverable filesystem work |
 

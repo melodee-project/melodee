@@ -57,6 +57,10 @@ const ArtistDetailPage = lazyPage(
   () => import("../features/catalog/ArtistDetailPage"),
   "ArtistDetailPage",
 );
+const ArtistMergeHistoryPage = lazyPage(
+  () => import("../features/catalog/ArtistMergeHistoryPage"),
+  "ArtistMergeHistoryPage",
+);
 const ReleasesPage = lazyPage(
   () => import("../features/catalog/ReleasesPage"),
   "ReleasesPage",
@@ -158,6 +162,14 @@ const ReportCompletenessPage = lazyPage(
   () => import("../features/reports/ReportCompletenessPage"),
   "ReportCompletenessPage",
 );
+const ReportMissingReleaseArtworkPage = lazyPage(
+  () => import("../features/reports/ReportMissingReleaseArtworkPage"),
+  "ReportMissingReleaseArtworkPage",
+);
+const ReportMissingArtistArtworkPage = lazyPage(
+  () => import("../features/reports/ReportMissingArtistArtworkPage"),
+  "ReportMissingArtistArtworkPage",
+);
 const ReportStoragePage = lazyPage(
   () => import("../features/reports/ReportStoragePage"),
   "ReportStoragePage",
@@ -258,6 +270,14 @@ const SystemStatusPage = lazyPage(
   () => import("../features/system/SystemStatusPage"),
   "SystemStatusPage",
 );
+const ConfigurationPage = lazyPage(
+  () => import("../features/system/ConfigurationPage"),
+  "ConfigurationPage",
+);
+const DoctorPage = lazyPage(
+  () => import("../features/system/DoctorPage"),
+  "DoctorPage",
+);
 
 const basename = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -288,6 +308,7 @@ export const router = createBrowserRouter(
         { path: "library/tracks/:trackId/quality", element: <TrackQualityPage /> },
         { path: "library/artists", element: <ArtistsPage /> },
         { path: "library/artists/:artistId", element: <ArtistDetailPage /> },
+        { path: "library/artist-merges", element: <ArtistMergeHistoryPage /> },
         { path: "library/releases", element: <ReleasesPage /> },
         { path: "library/releases/virtual", element: <VirtualReleasesPage /> },
         { path: "library/releases/:releaseId", element: <ReleaseDetailPage /> },
@@ -318,6 +339,14 @@ export const router = createBrowserRouter(
         { path: "library/artwork/:ownerKind/:ownerId", element: <ArtworkPage /> },
         { path: "reports/catalog", element: <ReportCatalogPage /> },
         { path: "reports/completeness", element: <ReportCompletenessPage /> },
+        {
+          path: "reports/releases/missing-artwork",
+          element: <ReportMissingReleaseArtworkPage />,
+        },
+        {
+          path: "reports/artists/missing-artwork",
+          element: <ReportMissingArtistArtworkPage />,
+        },
         { path: "reports/storage", element: <ReportStoragePage /> },
         { path: "reports/providers", element: <ReportProvidersPage /> },
         { path: "reports/jobs", element: <ReportJobsPage /> },
@@ -352,6 +381,8 @@ export const router = createBrowserRouter(
         { path: "system/legacy/reconcile", element: <LegacyReconcilePage /> },
         { path: "system/legacy/user-state", element: <UserStateImportPage /> },
         { path: "system/status", element: <SystemStatusPage /> },
+        { path: "system/configuration", element: <ConfigurationPage /> },
+        { path: "system/doctor", element: <DoctorPage /> },
         { path: "settings/appearance", element: <AppearancePage /> },
         { path: "settings/profile", element: <ProfilePage /> },
         { path: "*", element: <NotFoundPage /> },

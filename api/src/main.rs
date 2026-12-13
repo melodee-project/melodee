@@ -80,6 +80,7 @@ async fn main() -> ExitCode {
             shutdown,
             settings.job_max_slots(),
             settings.auto_ingest_delete_videos(),
+            settings.drop_janitor().clone(),
         ))
     });
     let notifier = state.api().and_then(|api| {
@@ -308,8 +309,13 @@ async fn worker_loop(
     shutdown: melodee_api::cancel::CancellationToken,
     max_slots: usize,
     auto_ingest_delete_videos: bool,
+    drop_janitor: melodee_api::ingest::janitor::JanitorPolicy,
 ) {
-    let handlers = Arc::new(LibraryHandlers::new().with_delete_videos(auto_ingest_delete_videos));
+    let handlers = Arc::new(
+        LibraryHandlers::new()
+            .with_delete_videos(auto_ingest_delete_videos)
+            .with_janitor(drop_janitor),
+    );
     if let Err(error) = jobs_runtime::run_worker(
         pool,
         "api-worker",

@@ -1,6 +1,16 @@
 # Contract reconciliation and unresolved gaps
 
-Pinned authority: `melodee-api` commit `f77dba9ea1b85bece26cb72b19088f3f41087371`,
+> **Historical measurement.** Sections 1–4 and 8 record a reconciliation run
+> against OpenAPI `1.0.0`/`1.0.1`. The current pin is OpenAPI `1.7.0`, artifact
+> SHA-256
+> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`
+> (799,548 bytes; 234 paths, 287 operations, 363 schemas, 126 administrative
+> operations). Section 5 is updated to the implemented principal read; section 7
+> is updated to the resolved reads; section 11 lists what remains. Do not read the
+> historical counts below as current surface claims.
+
+Pinned authority for the historical reconciliation: `melodee-api` commit
+`f77dba9ea1b85bece26cb72b19088f3f41087371`,
 OpenAPI `1.0.0`, artifact SHA-256
 `98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`.
 The design kit's recorded discrepancy is resolved: the same artifact (git blob
@@ -46,63 +56,49 @@ actual `204`): `adminResolveReview`, `adminCreateArtistAlias`,
 `adminLockTrackAsset`, `adminSplitMerge`. The UI treats these as no-body
 mutations and re-reads state.
 
-## 2. Corrections import is dry-run only (gated apply)
+## 2. Corrections import dry run and apply
 
 - Operation: `adminImportCorrections` (`POST /api/v1/admin/corrections/import`).
-- Pinned contract: request body `CorrectionDocument`, no query parameters, no
-  documented preview semantics.
-- Committed implementation: accepts `?dryRun=true|false` (`corrections.rs`
-  `ImportQuery`), and returns `CorrectionImportReport.dryRun`.
-- UI state: **validation dry run enabled**, **apply disabled** with an explicit
-  notice. The dry run sends only the exact query parameter observed in the
-  committed source; no client-side fake dry run is performed.
-- Required correction: publish the query parameter, bounds and apply semantics
-  in the OpenAPI artifact, then enable apply.
+- Historical contract: request body `CorrectionDocument`, no query parameters.
+- Current contract: publishes the `dryRun` query parameter and
+  `CorrectionImportReport.dryRun`; the UI validates with the dry run and binds
+  apply to the exact reviewed document. Current UI state: **both enabled**.
+- Historical required correction published in 1.7.0.
 
-## 3. Artwork maintenance is gated
+## 3. Artwork maintenance
 
 - Operations: `adminPruneArtwork`, `adminPruneArtworkCache`.
-- Pinned contract: request body `{type: object}` with no properties, and no
-  documented success content.
-- Committed implementation: `keepRevisions` (default 2) and `maxBytes`.
-- UI state: **actions disabled** with the exact operation/field evidence. The
-  page displays the candidate controls but never sends a guessed destructive
-  maintenance request. Upload/fetch remain available on the owner artwork page.
-- Required correction: publish bounded request schemas, retention semantics and
-  success bodies.
+- Historical contract: request body `{type: object}` with no properties.
+- Current contract: publishes `keepRevisions` (0–100, default 2) and `maxBytes`
+  request bodies with bounded result schemas. Current UI state: **enabled** with
+  explicit confirmation and server-reported counts.
 
-## 4. Quality reassessment scope is under-specified
+## 4. Quality reassessment scope
 
 - Operation: `adminReassessQuality` (`POST /api/v1/admin/quality/reassess`).
-- Pinned contract: opaque `{type: object}` request body, no query parameters.
-- Committed implementation: optional `?limit=` and a **global bounded batch** of
-  stale assessments, not a per-Track reassessment.
-- UI state: **per-Track and batch reassessment are not exposed**; the Track
-  quality page carries an explicit disabled-state explanation. Read-only
-  assessment and calibration remain available.
-- Required correction: document the query parameter, scope, bounds and result
-  semantics; then add a batch control separate from the Track page.
+- Current contract: publishes the optional `?limit=` query parameter and the
+  bounded batch result. Current UI state: **enabled** as a bounded batch on the
+  Track Quality page; the server reports scanned/reassessed/failed counts and no
+  score is computed in the browser.
 
-## 5. Capability discovery has no endpoint
+## 5. Capability discovery is the authenticated principal read
 
-The API publishes no operation returning the signed-in account's capabilities.
-The UI discovers five capabilities with bounded, safe reads and treats the
-server's 200/403 result as authoritative:
+The API publishes the signed-in caller's effective authority at
+`GET /api/v1/auth/principal` (`getAuthPrincipal`). The UI makes exactly one
+authenticated read before any page mounts and maps the returned `capabilities`
+array to `granted`/`denied` in memory:
 
-| Capability | Probe |
-|---|---|
-| `admin_jobs` | `GET /admin/job-controls` |
-| `admin_catalog` | `GET /admin/reviews?limit=1` |
-| `admin_storage` | `GET /admin/storage/volumes` |
-| `admin_reports` | `GET /admin/reports/snapshots` |
-| `admin_accounts` | `GET /admin/accounts?limit=1` |
+- every known account capability is explicitly granted or denied;
+- unknown capability names are ignored, never treated as a grant;
+- `status != active` or a non-null `automationScopes` credential carries no
+  interactive administration authority;
+- no `403`-based capability probes are made, and no extra administrative reads
+  are spent on discovery.
 
-`admin_providers` has **no enforcing operation** in 1.0.0. Provider circuit
-routes require `admin_catalog`. The account UI can grant `admin_providers`, and
-the page documents that it currently grants no route access. The probes run only
-for an authenticated session, live in memory, and are never cached to storage.
-A page's own 200/403 also updates the map. The UI never treats a hidden control
-as authorization.
+`admin_providers` now gates `/api/v1/admin/providers/*` (the historical
+`admin_catalog` mismatch is resolved). The account UI grants it and the Provider
+Circuits page checks it. A page's own successful read or `403` still updates the
+same in-memory map. The UI never treats a hidden control as authorization.
 
 ## 6. Cross-application post-sign-in continuation is not supported
 
@@ -118,20 +114,28 @@ A seamless return requires an Auth UI change (or an owner-approved proxy landing
 page). This is an external integration blocker, not a reason to build a second
 sign-in form.
 
-## 7. Missing read operations and cold deep links
+## 7. Read operations and cold deep links
 
-| Data | Gap | Safe UI behavior |
+The 1.0.0-era read gaps are resolved in the current contract:
+
+| Data | Current operation | UI behavior |
 |---|---|---|
-| Artist detail | No Artist GET; no relationship-count endpoint | Rehydrate from the selected list/search object; cold deep link shows the id, not an invented name/count |
-| Storage asset detail | No asset GET and no asset-id filter | Rehydrate from selected inventory row or first bounded inventory page; otherwise explicit unavailable state |
-| Merge journal | No GET/list operation | Split requires a known journal id; contents are not previewed and reversal is not claimed |
-| Artwork for an owner | No owner-artwork lookup/list | Show only upload/fetch responses in this session; no fabricated existing artwork |
+| Artist detail | `getArtist` | Cold deep link loads the canonical Artist, aliases, releases, locks and relationships |
+| Storage asset detail | `adminGetStorageAsset` | Direct asset read; selected inventory row is only a fallback |
+| Track merge journal | `adminListMerges`, `adminGetMerge` | `/corrections/merges` lists saved journals and shows reference/dropped-credit detail |
+| Artwork for an owner | `adminListOwnerArtworks`, `adminGetOwnerArtwork` | Current/retired/additional revisions and derivative detail are listed |
+| Account invitations | `listAdminAccountInvitations`, `createAdminAccountInvitation`, `cancelAdminAccountInvitation`, `reissueAdminAccountInvitation` | List, create, cancel and re-issue; one-time enrollment token |
+| Track metadata and deletion | `adminUpdateTrack`, `deleteAdminTrack`, `adminTrackTags`, `adminWriteTrackTags` | Curation editor and capability-gated cascade delete |
+
+Remaining rehydration limits:
+
+| Data | Limit | Safe UI behavior |
+|---|---|---|
 | Job eligibility | `adminGetJob` has no `cancelEligible`/`retryEligible` | Read eligibility from the bounded inventory row; disable controls if the row is not found |
 | Job event history | SSE carries the current snapshot, not history | Show only snapshots; no inferred progression |
-| Virtual Releases | No virtual-release endpoint/filter | Bounded loaded-page filter with explicit coverage note |
-| Artist aliases | Create only; no list/delete | Create form only; no fabricated alias list |
+| Virtual Releases | No virtual-release endpoint/filter to enumerate the full set | Bounded loaded-page filter with explicit coverage note |
 | Review list filters | No published list filters | Current-page-only filter, explicitly labeled |
-| Track list filters/sort | Only `limit` and `cursor` | Current-page filter; global search for server queries; no fake total |
+| Track list filters/sort | Only `limit` and `cursor` for the native list | Current-page filter; global search for server queries; no fake total |
 
 ## 8. Field and query vocabulary verified from the implementation
 
@@ -162,11 +166,13 @@ tooltip; they are never mapped to a guessed success/danger state.
 
 No server restart/update, log tail, audit feed, backup/restore, volume
 create/delete, mount-path change, direct file delete, worker progress update,
-arbitrary metadata PATCH, Track delete, arbitrary media playback, bulk merge,
-bulk review resolution, notification retry/arbitrary text, webhook setup,
-protocol enable/disable, account invite/create, or global device-approval list is
-offered. The pinned contract does not authorize these actions. The UI does not
-stub them as if they existed.
+arbitrary metadata PATCH (beyond the documented Track/Release/Artist editors),
+arbitrary media playback, blind batch merge, blanket review resolution,
+notification retry/arbitrary text, webhook setup, protocol enable/disable,
+open account creation, or global device-approval list is offered. Review bulk
+deletion closes selected cases with an audit entry or a review-linked Track
+cascade; it is not a blanket "resolve all". The pinned contract does not
+authorize the other actions, and the UI does not stub them as if they existed.
 
 ## 10. Security and display decisions
 
@@ -184,16 +190,16 @@ stub them as if they existed.
 
 ## 11. Required upstream work
 
-1. Publish success-body schemas for the 28 referenced operations (or explicitly
-   mark no-content).
-2. Document the corrections dry-run query and preview semantics.
-3. Publish bounded artwork prune/cache request schemas.
-4. Document quality reassessment scope/query and add a batch contract.
-5. Add read operations for Artist, asset, merge journal and owner artwork, or
-   approve the documented rehydration limits.
-6. Align provider-circuit capability enforcement (`admin_catalog` vs registry
-   `admin_providers`).
-7. Add an Auth UI post-sign-in continuation for the administration origin/path.
-8. Provide an account-capability discovery endpoint (or publish a self-account
-   read) so the UI need not probe.
-9. Correct the 200/204 drift on the seven mutating operations.
+1. Document the corrections dry-run query and preview semantics.
+2. Publish bounded artwork prune/cache request schemas.
+3. Document quality reassessment scope/query and add a batch contract.
+4. Publish success-body schemas for the remaining referenced operations that
+   still have none (the historical count was 28 of 130; audit against the current
+   artifact before acting).
+5. Correct the 200/204 response drift on the seven mutating operations.
+6. Add an Auth UI post-sign-in continuation for the administration origin/path.
+
+Resolved in 1.7.0: Artist, asset, merge-journal and owner-artwork reads; account
+invitation list/cancel/re-issue; provider-circuit `admin_providers` enforcement;
+and the principal capability read. The UI no longer needs a separate
+capability-discovery endpoint or 403 probes.

@@ -1,9 +1,10 @@
 # Melodee Auth UI — product requirements
 
 **Design revision:** 2026-11-30 (America/Chicago). **Status:** implementation
-candidate against API `1.0.0`; A0–A10 implemented with automated disposable live
-evidence. Release candidate CalVer `2026.11.0-rc.0`. Not published, not
-production-qualified, not independently reviewed.
+candidate against API `1.7.0`; A0–A10 implemented with automated disposable live
+evidence recorded against `1.0.0`/`1.0.1`. Application CalVer `2026.12.0`
+(`initial-release`, `not-published`); not production-qualified and not
+independently reviewed.
 
 ## Purpose
 

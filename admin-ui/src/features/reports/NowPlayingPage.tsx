@@ -32,7 +32,11 @@ const COLUMNS: ReadonlyArray<Column<NowPlayingItem>> = [
     render: (item) => (
       <span className="id-cell">
         {item.trackTitle}
-        <span className="row-sub">{formatDuration(item.durationMillis)}</span>
+        <span className="row-sub">
+          {item.durationMillis > 0
+            ? formatDuration(item.durationMillis)
+            : "Duration unavailable"}
+        </span>
       </span>
     ),
   },
@@ -78,7 +82,9 @@ const COLUMNS: ReadonlyArray<Column<NowPlayingItem>> = [
     key: "position",
     header: "Position",
     render: (item) =>
-      `${formatDuration(item.positionMillis)} / ${formatDuration(item.durationMillis)}`,
+      `${formatDuration(item.positionMillis)} / ${
+        item.durationMillis > 0 ? formatDuration(item.durationMillis) : "unknown"
+      }`,
   },
   {
     key: "ends",
@@ -125,7 +131,7 @@ export function NowPlayingPage() {
     <>
       <PageHeader
         title="Now Playing"
-        description="Tracks likely playing across every account and device, inferred from scrobble start/stop notifications and verified Track duration. This view never creates a play and is not a history list."
+        description="Tracks likely playing across every account and device, inferred from scrobble start/stop notifications, authenticated stream activity and Track duration. This view never creates a play and is not a history list."
         actions={
           <Button
             icon={<IconRefresh size={15} />}
@@ -185,8 +191,11 @@ export function NowPlayingPage() {
               {items.length === 0 ? (
                 <EmptyState title="Nothing is likely playing right now">
                   A session appears after a player sends a scrobble start notification
-                  and disappears when it sends a stop, when its remaining Track duration
-                  plus the server grace window elapses, or when the Track is retired.
+                  or starts an authenticated stream, and disappears when it sends a
+                  stop, when its remaining Track duration plus the server grace window
+                  elapses, or when the Track is retired. A Track without a verified
+                  duration stays visible for the grace window after its last
+                  observation.
                 </EmptyState>
               ) : (
                 <DataTable
@@ -202,9 +211,10 @@ export function NowPlayingPage() {
               <p className="muted-block">
                 A Track is treated as still likely playing while the last reported
                 position plus its remaining verified duration, plus a{" "}
-                {formatDuration(data.graceMillis)} grace window, has not elapsed. Paused
-                and expired sessions are not returned. The server never fabricates a
-                play from this operational state:{" "}
+                {formatDuration(data.graceMillis)} grace window, has not elapsed. A
+                Track with no verified duration falls back to that grace window from its
+                last observation. Paused and expired sessions are not returned. The
+                server never fabricates a play from this operational state:{" "}
                 <code className="code-inline">listening_event</code> remains the
                 authoritative listening record.
               </p>

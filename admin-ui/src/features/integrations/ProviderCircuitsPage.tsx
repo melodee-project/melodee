@@ -75,7 +75,7 @@ const COLUMNS = (
 export function ProviderCircuitsPage() {
   usePageTitle("Provider Circuits");
   const capabilities = useCapabilities();
-  const catalogDenied = capabilities.check("admin_catalog") === "denied";
+  const providersDenied = capabilities.check("admin_providers") === "denied";
   const circuits = useApiResource(
     (signal) => listProviderCircuits(signal),
     "provider-circuits",
@@ -108,13 +108,13 @@ export function ProviderCircuitsPage() {
         icon={<IconActivity size={16} />}
         title="Provider circuit capability"
       >
-        Provider circuit operations require <span className="mono">admin_catalog</span>.
-        The <span className="mono">admin_providers</span> capability exists in the
-        account registry but has no enforcing operation in API 1.0.0. This page does not
-        add arbitrary hosts, provider credentials or budget controls.
+        Provider circuit operations require{" "}
+        <span className="mono">admin_providers</span>. The server enforces this
+        capability on every provider route. This page does not add arbitrary hosts,
+        provider credentials or budget controls.
       </Notice>
-      {catalogDenied ? (
-        <ForbiddenState capability="admin_catalog" retry={circuits.reload} />
+      {providersDenied ? (
+        <ForbiddenState capability="admin_providers" retry={circuits.reload} />
       ) : (
         <Panel title="Circuits" icon={<IconActivity size={17} />} flush>
           <AsyncBoundary
@@ -125,7 +125,7 @@ export function ProviderCircuitsPage() {
             isEmpty={(circuits.data?.length ?? 0) === 0 && circuits.status === "ready"}
             emptyTitle="No provider circuits"
             emptyBody="No provider circuit record was returned."
-            forbiddenCapability="admin_catalog"
+            forbiddenCapability="admin_providers"
             stale={circuits.stale}
             updatedAt={circuits.updatedAt}
           >
@@ -156,7 +156,7 @@ export function ProviderCircuitsPage() {
             items={[
               { term: "Operation", value: "adminResetProviderCircuit" },
               { term: "Path", value: "/api/v1/admin/providers/circuits/{host}" },
-              { term: "Capability", value: "admin_catalog" },
+              { term: "Capability", value: "admin_providers" },
               { term: "Body", value: "None" },
             ]}
           />

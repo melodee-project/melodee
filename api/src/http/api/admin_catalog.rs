@@ -11,10 +11,12 @@ use melodee_domain::public_id::{PublicId, kind};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Uuid;
 
-use super::{ApiError, Authenticated, ListResponse, PageQuery, path_id, require_capability};
+use super::{ApiError, Authenticated, PageQuery, path_id, require_capability};
 use crate::http::AppState;
+use crate::store::StoreError;
 use crate::store::catalog;
 use crate::store::correction;
+use crate::store::deletion;
 use crate::store::operations;
 use crate::store::review;
 
@@ -42,6 +44,12 @@ pub struct ReviewDto {
     pub missing_fields: Vec<String>,
     /// State.
     pub state: String,
+    /// Linked Track public id, when one was committed for the reviewed source.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_id: Option<String>,
+    /// Linked Release public id, when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub release_id: Option<String>,
 }
 
 /// Review resolution body.
@@ -54,17 +62,47 @@ pub struct ResolveReviewBody {
     pub note: String,
 }
 
+/// Queue-wide open review count for one reason.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewReasonCountDto {
+    /// Stable reason code.
+    pub reason_code: String,
+    /// Number of open cases with this reason.
+    pub count: i64,
+}
+
+/// One page of the review queue plus the queue-wide reason breakdown.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewPageDto {
+    /// Page items.
+    pub items: Vec<ReviewDto>,
+    /// Cursor for the next page, when the page was full.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<String>,
+    /// Open cases grouped by reason across the whole queue.
+    pub reason_counts: Vec<ReviewReasonCountDto>,
+    /// Total open cases across the whole queue.
+    pub open_total: i64,
+}
+
 /// `GET /api/v1/admin/reviews`
 pub async fn list_reviews(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
     Query(page): Query<PageQuery>,
-) -> Result<Json<ListResponse<ReviewDto>>, ApiError> {
+) -> Result<Json<ReviewPageDto>, ApiError> {
     let api = require_capability(&state, &authenticated, CAPABILITY).await?;
     let page = page.parse()?;
-    let rows = review::open_reviews_page(api.pool(), page.after, page.limit)
-        .await
-        .map_err(ApiError::from_store)?;
+    // The page and the queue-wide breakdown are independent reads; running them
+    // together keeps the report consistent with the page in one round trip.
+    let (rows, reason_counts, open_total) = tokio::try_join!(
+        review::open_reviews_page(api.pool(), page.after, page.limit),
+        review::open_review_reason_counts(api.pool()),
+        review::open_review_total(api.pool()),
+    )
+    .map_err(ApiError::from_store)?;
     let items: Vec<ReviewDto> = rows
         .into_iter()
         .map(|item| ReviewDto {
@@ -75,11 +113,122 @@ pub async fn list_reviews(
             reason_code: item.reason_code,
             missing_fields: item.missing_fields,
             state: item.state,
+            track_id: item.track.map(PublicId::to_hyphenated),
+            release_id: item.release.map(PublicId::to_hyphenated),
         })
         .collect();
-    Ok(Json(ListResponse::paginate(items, page.limit, |item| {
-        item.id.clone()
-    })))
+    let next_cursor = (i64::try_from(items.len()).unwrap_or(i64::MAX) >= page.limit)
+        .then(|| items.last().map(|item| item.id.clone()))
+        .flatten();
+    Ok(Json(ReviewPageDto {
+        items,
+        next_cursor,
+        reason_counts: reason_counts
+            .into_iter()
+            .map(|item| ReviewReasonCountDto {
+                reason_code: item.reason_code,
+                count: item.count,
+            })
+            .collect(),
+        open_total,
+    }))
+}
+
+/// Bulk review deletion body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkDeleteReviewsBody {
+    /// Review public ids to remove from the open queue.
+    pub review_ids: Vec<String>,
+    /// Delete the linked canonical Track as well. Defaults to `true`.
+    pub delete_tracks: Option<bool>,
+}
+
+/// Bulk review deletion result.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkDeleteReviewsResult {
+    /// Open queue items removed.
+    pub queue_items_removed: i64,
+    /// Canonical Tracks deleted through the reviewed link.
+    pub tracks_deleted: i64,
+    /// Releases that now report as incomplete under the persisted observation.
+    pub releases_marked_incomplete: Vec<String>,
+}
+
+/// `POST /api/v1/admin/reviews/bulk-delete`
+///
+/// Removes selected cases from the open queue. When a case is linked to a
+/// committed Track and `deleteTracks` is true, the Track is deleted with the
+/// same explicit cascade as `DELETE /api/v1/admin/tracks/{track_id}`. Deleting
+/// the Track removes its Release memberships, so a Release with a persisted
+/// source observation can become incomplete; the affected Release ids are
+/// returned for the operator.
+pub async fn bulk_delete_reviews(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Json(body): Json<BulkDeleteReviewsBody>,
+) -> Result<Json<BulkDeleteReviewsResult>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    if body.review_ids.is_empty() || body.review_ids.len() > 100 {
+        return Err(ApiError::bad_request(
+            "invalid_reviews",
+            "reviewIds must contain between 1 and 100 review ids",
+        ));
+    }
+    let delete_tracks = body.delete_tracks.unwrap_or(true);
+    let actor = authenticated.account.public_id().to_hyphenated();
+    let mut queue_items_removed = 0_i64;
+    let mut tracks_deleted = 0_i64;
+    let mut releases_marked_incomplete: Vec<String> = Vec::new();
+    for raw in &body.review_ids {
+        let Ok(public_id) = PublicId::<kind::Review>::parse(raw) else {
+            return Err(ApiError::bad_request(
+                "invalid_reviews",
+                "every reviewIds entry must be a review public id",
+            ));
+        };
+        let Some(link) = review::open_track_link(api.pool(), public_id)
+            .await
+            .map_err(ApiError::from_store)?
+        else {
+            // Already closed or unknown: the operation is idempotent.
+            continue;
+        };
+        if delete_tracks && let Some(track) = link.track {
+            match deletion::delete_track(api.pool(), track, &actor).await {
+                Ok(mut outcome) => {
+                    tracks_deleted =
+                        tracks_deleted.saturating_add(outcome.report.tracks_deleted.max(0));
+                    super::deletion::clean_storage(&api, &mut outcome).await;
+                }
+                Err(StoreError::NotFound) => {}
+                Err(error) => return Err(ApiError::from_store(error)),
+            }
+        }
+        if review::close_deleted_audited(api.pool(), public_id, &actor)
+            .await
+            .map_err(ApiError::from_store)?
+        {
+            queue_items_removed = queue_items_removed.saturating_add(1);
+        }
+        if let Some(release) = link.release
+            && review::release_incomplete(api.pool(), release)
+                .await
+                .map_err(ApiError::from_store)?
+                == Some(true)
+        {
+            let id = release.to_hyphenated();
+            if !releases_marked_incomplete.contains(&id) {
+                releases_marked_incomplete.push(id);
+            }
+        }
+    }
+    Ok(Json(BulkDeleteReviewsResult {
+        queue_items_removed,
+        tracks_deleted,
+        releases_marked_incomplete,
+    }))
 }
 
 /// `POST /api/v1/admin/reviews/{review_id}/resolve`

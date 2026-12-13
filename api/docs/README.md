@@ -2,15 +2,23 @@
 
 This directory contains user-facing and operator-facing instructions. The design
 baseline lives in [design](../design/SPEC.md); release and compatibility policy is
-in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md). The API **1.1.0**
-remediation candidate for the unpublished 1.0.0 baseline is prepared and verified
-but not published, deployed or production-qualified.
+in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md). The API **1.7.0**
+feature candidate is prepared and verified at packet scope. Its image is
+published to GHCR with a pinned digest, but the OpenAPI artifact is not published,
+the service is not deployed by this documentation, and it is not
+production-qualified.
 
 Start with [API versioning and the contract](api-versioning.md), the
 [downstream handoff](downstream-handoff.md) and the
 [release process](release-process.md). [Developing the Melodee API](development.md)
-documents the build, configuration, endpoints and test commands. These guides
-describe a deployment **candidate**, not a supported production installation.
+documents the build, configuration, endpoints and test commands. [Deployment](deployment.md)
+describes the local container candidate. The system Doctor and the read-only
+configuration view are delivered in the 1.7.0 candidate (see
+[administrative API](admin-api.md#system-adr-0073--proposed)); a standalone
+troubleshooting guide and sanitized support bundles remain future work.
+
+These guides describe a deployment **candidate**, not a supported production
+installation.
 
 The table below lists the guides to write as working behavior becomes available.
 
@@ -28,7 +36,7 @@ The table below lists the guides to write as working behavior becomes available.
 | Compatibility clients | Verified OpenSubsonic/Jellyfin client matrix and credential setup | Compatibility slice |
 | Jobs and notifications | Per-type concurrency, effective limits, pause/drain, SMTP, Telegram | Operations slice |
 | Backup, restore, and upgrade | Authoritative files, pending work, database consistency, keys, recovery exercises | Cutover gate |
-| Troubleshooting | Correlation IDs, reason codes, doctor, sanitized support bundles | Cutover gate |
+| Troubleshooting | Correlation IDs, reason codes, doctor, sanitized support bundles | Doctor delivered in 1.7.0; support bundles remain a cutover gate |
 
 Native UI and documentation use Artist, Release, and Track. Explain an external client's different field label only where users encounter that external protocol or application.
 

@@ -228,8 +228,8 @@ binding, until the owner confirms this reconstruction.
 
 ### Compatibility and product behavior
 
-This record does not change product behavior; it describes it. It is Proposed, so
-it does not authorize changes and does not supersede
+This record does not change product behavior; it describes it. It is Accepted
+(2026-12-05), so it does not authorize changes and does not supersede
 [ADR-0009](0009-storage-and-ingestion.md) or
 [ADR-0013](0013-quality-assessment.md). Where observed behavior conflicts with
 those Accepted records, the conflict must be reported as a discrepancy rather

@@ -173,7 +173,7 @@ The physical schema will be reviewed before implementation. These relationships 
 | Asset Location | Physical availability on a Storage Volume | Volume and relative path; health does not alter catalog identity. |
 | User Track State | Current user preference for a Track | Unique user and canonical Track; provenance sufficient for reconciliation. |
 | Listening Event | Accepted playback occurrence | Stable event identity and source namespace; deduplicate retry submissions. |
-| Identity Redirect | Merged public identity to surviving identity | Acyclic, type-preserving; resolution cannot form redirect loops. |
+| Identity Redirect | Merged public identity to surviving identity | Acyclic, type-preserving; resolution cannot form redirect loops. Track merge/split only; the ADR-0074 Artist merge creates no redirect. |
 | Editorial Decision | Scoped correction, lock, rejection, merge, or split | Actor, reason, affected identities, version, and compact evidence references. |
 
 Additional relations for taxonomy, artwork, playlists, users, and imports must follow the same separation of identity, relationships, and physical assets. Deliberate searchable projections can be added after measurement, with a clear owner, rebuild procedure, and invalidation rule. They are not a second source of truth.
@@ -203,7 +203,13 @@ The same principle applies to Track and Release creation. A source import's idem
 
 ## 7. Merge, split, and correction semantics
 
-A merge is a catalog operation, not deletion followed by best-effort reference repair. It must be previewable, authorized, transactional for database effects, and supported by a durable identity redirect. Asset cleanup follows the storage lifecycle separately.
+**Track merge and split (ADR-0007).** A Track merge is a catalog operation, not deletion
+followed by best-effort reference repair. It must be previewable, authorized,
+transactional for database effects, and supported by a durable identity redirect.
+Asset cleanup follows the storage lifecycle separately. A Track merge retains a
+compact journal so a supported reversal or a later split can restore the affected
+references within the documented window; redirects are bounded, type-correct and
+loop-free.
 
 A merge plan lists the surviving identity, affected credits and memberships, preference conflicts, playback attribution, playlist entries, share references, and asset decisions. Choosing the oldest row is not a sufficient merge policy. Existing manual decisions and conflicting identifiers can make a superficially identical pair ineligible.
 
@@ -217,6 +223,28 @@ Correction support has two distinct responsibilities:
 - **Split an identity later:** assign evidence-backed memberships, credits, assets, and listener state to the corrected identities; preserve unresolved historical attribution for review rather than inventing certainty.
 
 Exact automatic restoration of every downstream change forever would require retaining unbounded history. The design does not promise that. It requires durable canonical redirects, enough provenance for supported correction workflows, an explicit reversal guarantee, and honest handling of ambiguous old state. The retention and split-attribution contract must be fixed before merge functionality ships.
+
+### Administrative Artist merge is a one-way exception (ADR-0074)
+
+The owner-accepted administrative Artist merge is an **explicit exception** to the
+redirect-and-reversal model above. It is one-way and audited, not a Track-style
+merge:
+
+- the source Artist and every source Release mapped into a target Release are
+  **hard-deleted with no identity redirect**; there is no reversal and no split;
+- all source-Artist credits, aliases, external IDs, artwork, listener state and
+  relationships move to the target, and target metadata/artwork/values win
+  conflicts;
+- same-title/same-position Tracks are consolidated by preferred-audio quality
+  (the loser is merged and retired); different-title position conflicts are
+  appended as additions;
+- a saved mapping report records the source/target identities, the exact Release
+  mapping and the consolidation/addition counts. It is the audit record; the
+  deleted source IDs return `404` and clients must refresh stored references.
+
+Do not generalize this exception to Track merge/split, automatic reconciliation or
+any other entity. It is recorded in ADR-0074 and is the only Artist-merge
+semantics this repository implements.
 
 Redirect resolution must work in native API requests, playlist imports, compatibility adapters, and old shared links where their access grant remains valid. Resolved IDs must be type-correct, loop-free, and path-compressed or otherwise bounded in lookup cost.
 

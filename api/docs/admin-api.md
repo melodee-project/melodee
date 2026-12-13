@@ -1,9 +1,14 @@
-# Administrative API additions (development-era 1.7.0–1.8.0)
+# Administrative API additions (1.7.0 feature candidate)
 
-> These sections describe development-era revisions and retain their historical
-> version labels. The authoritative current contract is native API **1.4.0**
-> ([versioning](api-versioning.md)); the development-era reset changed metadata
-> only and did not remove or redefine these operations.
+> The current native contract is **1.7.0** (234 paths / 287 operations / 126
+> administrative operations / 363 schemas; SHA-256
+> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`). The
+> authoritative surface and provenance are
+> [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and
+> [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json); the contract is
+> **not published and not production-qualified**. Version labels in the
+> development-era headings below are historical. ADR-0071, ADR-0072 and ADR-0073
+> are **Accepted** (owner approved all ADRs on 2026-12-12).
 
 ## Jobs
 
@@ -16,7 +21,10 @@ counts are `null` when the schema has no such measurement.
 
 ## Storage Assets
 
-`GET /api/v1/admin/storage/assets` requires `admin_storage`. Filters include
+`GET /api/v1/admin/storage/assets` requires `admin_storage`. The storage family
+is **interactive-only**: automation credentials are rejected even with
+`operations.read`/`operations.write`, because storage administration can move or
+quarantine media. Filters include
 volume, format, availability, integrity state, preferred, quarantined, locked,
 track and creation range. Results expose safe relative paths, never mount paths.
 `available` reflects database/location state; it is not a live filesystem probe.
@@ -39,6 +47,85 @@ not identity proof. When no match exists they are empty and
 `candidateEvidenceAvailable=false`. Resolution remains
 state-gated and a second resolution is 404.
 
+### Review queue listing
+
+`GET /api/v1/admin/reviews?limit=&cursor=` requires `admin_catalog`. It returns
+an `items` page plus:
+
+- `reasonCounts`: open cases by `reasonCode` across the whole open queue, not
+  just the current page;
+- `openTotal`: the total open case count across the whole queue;
+- `nextCursor`: an opaque cursor, absent/null on the last page.
+
+`limit` is 1–100 (default 25); `cursor` is opaque and must be passed back
+verbatim. The queue-wide counts are served by the partial indexes added in
+migration 0101.
+
+### Bulk deletion (ADR-0072 — Accepted 2026-12-12)
+
+`POST /api/v1/admin/reviews/bulk-delete` requires `admin_catalog` **and recent
+interactive authentication**; automation credentials are rejected. The body is
+`{"reviewIds": ["<review uuid>", …], "deleteTracks": true|false}`:
+
+- `reviewIds` must contain 1–100 review public IDs; other lengths are
+  `400 invalid_reviews`.
+- `deleteTracks` defaults to `true`. When a selected open case is linked to a
+  committed Track, the Track is deleted through the same explicit cascade as
+  `DELETE /api/v1/admin/tracks/{track_id}`; its Release memberships are removed,
+  and a Release with a persisted source observation that is now short is
+  reported as incomplete. Set `deleteTracks=false` to remove only the queue
+  cases.
+- Each removed case is retained as `rejected` evidence with a
+  `review.delete` operations-audit entry; the reason is recorded as
+  `state=rejected reason=queue-delete`.
+- Replaying ids that are already closed or unknown is idempotent and does not
+  fail the batch.
+- The response is `{"queueItemsRemoved", "tracksDeleted",
+  "releasesMarkedIncomplete": ["<release uuid>", …]}`.
+
+Migration 0103 added the nullable review-to-Track/Release evidence link. ADR-0072
+is **Accepted** (2026-12-12).
+
+## Reports
+
+Both missing-artwork reports require `admin_reports`:
+
+- `GET /api/v1/admin/reports/releases/missing-artwork`
+- `GET /api/v1/admin/reports/artists/missing-artwork`
+
+They accept `cursor` (an opaque public-id cursor), `limit` (1–1000, default 100)
+and `format=json|csv`. JSON is `{"items": […], "count": n}` where `count` is the
+**returned page count**, not a catalog-wide total. There is no `total`,
+`nextCursor`, page-count or total-pages field; keep requesting pages with the
+`public_id` of the last item on the page as `cursor` until a page is shorter than
+`limit` or empty. CSV returns the same page and columns, with
+`hasAdditionalArtwork` included. Missing artwork means no current **primary**
+artwork; additional gallery imagery does not satisfy the report.
+
+The catalog report (`GET /api/v1/admin/reports/catalog`) additionally exposes
+`tracksWithoutPreferredAsset`, so a zero `unknownDurationTracks` cannot hide
+Tracks with no preferred asset.
+
+## System (ADR-0073 — Accepted 2026-12-12)
+
+Both routes are read-only and never mutate configuration, restart a service or
+expose a secret, connection string, token, contact address or binary object.
+They require the `admin_jobs` capability; an automation credential may call them
+with `operations.read` (the account capability is still enforced).
+
+- `GET /api/v1/admin/configuration` returns `generatedAtMillis`, `source`,
+  `restartRequired` and grouped `sections`. Non-secret environment values are
+  shown; secret entries report only whether the value is configured. A change
+  requires a process restart.
+- `GET /api/v1/admin/doctor` returns `generatedAtMillis`, `overall`
+  (`ok`, `degraded`, `failed`) and ordered checks with `key`, `title`, `status`
+  (`ok`, `warn`, `fail`, `not_configured`), `summary`, optional `detail`,
+  `remediation` and `latencyMs`. Checks cover version/contract, database
+  connectivity and pool, migration ledger, clock skew, storage reachability, job
+  backlog, SMTP handshake, provider circuits, compatibility-credential readiness
+  and configuration warnings. The live SMTP handshake depends on the deployment
+  environment.
+
 ## Notifications
 
 `GET /api/v1/admin/notifications` requires `admin_jobs` and lists bounded delivery
@@ -48,21 +135,25 @@ owner-authorized delivery check. See [telegram-notifications.md](telegram-notifi
 
 Inventory benchmark: [adm-inventory.md](../design/evidence/implementation/adm-inventory.md).
 
-## Account administration (1.8.0)
+## Account administration (historical 1.8.0 heading; current in 1.7.0)
 
-Capability `admin_accounts`, scopes `operations.read` (GET) and
-`operations.write` (mutations), and a cookie/bearer interactive session are all
-required. Automation credentials may call these operations only when they carry
-those scopes **and** the account holds the capability.
+Capability `admin_accounts` and an interactive session are required for every
+account operation, including reads. Mutations additionally require **recent
+interactive authentication**. This family is **interactive-only**: automation
+credentials are rejected even when they carry `operations.read`/`operations.write`,
+because the responses and mutations expose or change account lifecycle and
+credential state. No automation scope delegates the `admin_accounts` capability.
 
 | Operation | Notes |
 |---|---|
 | `GET /api/v1/admin/accounts?q=&limit=&cursor=` | Keyset page; `limit` 1–100 (default 25), `q` ≤100 chars |
 | `GET /api/v1/admin/accounts/{account_id}` | Lifecycle metadata only |
+| `PUT /api/v1/admin/accounts/{account_id}` | Display-name edit; duplicate-name rule and audit; recent auth required |
 | `PUT /api/v1/admin/accounts/{account_id}/status` | `{"status":"active"\|"disabled"}`; disabled revokes every session family and invalidates automation credentials; changing your own status is `409 cannot_change_own_status` |
 | `PUT /api/v1/admin/accounts/{account_id}/capabilities/{capability}` | Idempotent grant; unknown capability is `400 invalid_capability` |
 | `DELETE /api/v1/admin/accounts/{account_id}/capabilities/{capability}` | Revoke; removing the last `admin_accounts` grant is `409 last_account_administrator` |
 | `DELETE /api/v1/admin/accounts/{account_id}/sessions` | Revoke all families, returns `{"revoked":n}` |
+| `POST /api/v1/admin/accounts/{account_id}/invitations` | Re-issues a one-time enrollment invitation for an existing never-enrolled account (ADR-0070); interactive-only and audited |
 
 Responses intentionally exclude contact addresses, token digests, protected
 object paths and listener state. A disabled account cannot authenticate by
@@ -91,3 +182,27 @@ without collapsing identities, aliases, or credits.
 | `POST /api/v1/admin/artists/{artist_id}/relationships` | Creates a relationship with required `evidenceSummary`; resolves Artist redirects; canonicalizes symmetric `collaborates_with` ordering; validates calendar dates |
 | `PATCH /api/v1/admin/artist-relationships/{relationship_id}` | Updates partial dates/ended/notes or transitions `verificationStatus` |
 | `DELETE /api/v1/admin/artist-relationships/{relationship_id}` | Removes the relationship link only; never modifies either Artist's releases, artwork, metadata, or listener state |
+
+## Artist merge (ADR-0074)
+
+An administrator may merge one Artist into another with an explicit mapping for
+every live source Release. The operation is one-way and audited; the source
+Artist and any Release mapped into a target Release are hard-deleted with no
+redirect. Same-title/same-position Tracks are resolved by preferred-audio quality
+(the loser is merged and retired), different-title position conflicts are appended
+as additions, and target metadata/artwork win. All source-Artist credits, aliases,
+external IDs, artwork, listener state and relationships move to the target with
+target precedence.
+
+| Operation | Notes |
+|---|---|
+| `POST /api/v1/admin/artists/{artist_id}/merge/preview` | Read-only preview; body `{"targetArtistId":"…"}`; returns both Release lists and title/year suggestions |
+| `POST /api/v1/admin/artists/{artist_id}/merge` | Body `{targetArtistId, reason, mappings:[{sourceReleaseId,targetReleaseId|null}]}`; returns the saved report |
+| `GET /api/v1/admin/artist-merges?limit=&cursor=` | Newest-first saved report metadata |
+| `GET /api/v1/admin/artist-merges/{merge_id}` | Saved Release mapping and counts |
+
+All four require `admin_catalog`, and all four currently require recent
+interactive authentication: the preview is read-only but shares the merge path's
+step-up because it is a POST. A system, retired, redirected or self Artist is
+rejected.
+The source Artist and absorbed Releases return `404` after a successful merge.

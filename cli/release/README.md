@@ -5,10 +5,11 @@ a patch sequence starting at zero, per the ecosystem ADR-0016. The application
 version is independent of the native API contract; the supported API contract is
 declared separately in [`metadata.json`](metadata.json).
 
-Current candidate: **2026.11.0-rc.1** — truthful release-candidate metadata for the
-2026-11 build. It is **not published**. No crates.io, GitHub release, container
-image, package repository or production deployment has been created. The final
-`2026.11.0` version is assigned only by the actual release act.
+Current CLI source version: **2026.12.2** (see `VERSION` and
+`release/metadata.json`). Native release archives are **not published or signed**,
+and no crates.io, GitHub release or package repository publication exists for
+them. The CLI container image is published as part of the product distribution
+whose digests are recorded in `../versions.lock.json`.
 
 ## Artifacts
 
@@ -83,7 +84,8 @@ exists. The repository contains no signing key, token or channel credential.
 
 ## Stop rules
 
-Do not tag, push a release, publish to crates.io, upload a GitHub release, push a
-container image or deploy. Release execution requires explicit owner
-authorization and the actual release date; the candidate version must never be
-reused for a different artifact.
+Do not tag, push a native release, publish to crates.io, upload a GitHub release,
+push a component image or deploy unless the owner has explicitly authorized that
+act. Release execution requires the actual release date; a candidate version must
+never be reused for a different artifact. Published product image digests are
+recorded in `../versions.lock.json`.

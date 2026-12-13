@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.3</code>. License MIT. Status: source candidate 2026.12.3; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Profiles contain only connection URLs and the explicit unauthenticated HTTP opt-in. They do not contain credentials. By default the CLI uses `$XDG_CONFIG_HOME/melodee/config.toml` when XDG is absolute, otherwise `$HOME/.config/melodee/config.toml`. An explicit `--config /path/config.toml` overrides it. The first added profile becomes active.
@@ -96,16 +96,39 @@ qualification gates, not implementation claims.
 
 ### Scope boundary
 
-The 1.4.0 authorization table permits scoped automation credentials on catalog,
-favorite, play-back reporting, administrative, provider and listener routes. A
-device credential reaches playlists, MQL, listening history, personal
-notifications, shares and user-state portability only with `listener.read` or
-`listener.write`; the account boundary still applies to every handler. Provider
-circuit administration uses `providers.read|write` and administrative jobs use
-`operations.read|write` (including the bounded job collection). Account-security
-management, automation-token management and compatibility-credential management
-remain interactive-session-only; the CLI surfaces that as
+The 1.7.0 authorization table permits scoped automation credentials on catalog,
+favorite, playback-report, reporting, operations, provider, catalog-administration
+and listener routes. A device credential reaches playlists, MQL, listening
+history, personal notifications, shares and user-state portability only with
+`listener.read` or `listener.write`; the account boundary still applies to every
+handler. Reporting reads and `admin now-playing` use `reporting.read`; jobs,
+schedules, job events, metrics, configuration, Doctor and notifications use
+`operations.read|write`; provider circuits use `providers.read|write`; catalog
+edits and both merge journals use `catalog.admin.read|write`. Account, storage,
+report-snapshot creation, review bulk-delete and authentication-mail routes are
+interactive-session-only. Account-security management, automation-token
+management and compatibility-credential management also remain
+interactive-session-only; the CLI surfaces that as
 `INTERACTIVE_SESSION_REQUIRED` and never bypasses it.
+
+## TLS trust for private certificate authorities
+
+The CLI always verifies TLS certificates. To trust a private development CA, pass
+an additional PEM bundle; the roots are **added** to the bundled public roots and
+verification stays on:
+
+```bash
+melodee --ca-file ~/.config/melodee/private-ca.pem server status
+```
+
+The same bundle can be supplied with `MELODEE_CA_FILE`, `MELODEE_CA_BUNDLE` or
+`SSL_CERT_FILE` (in that precedence order after `--ca-file`). A bundle may contain
+several concatenated `CERTIFICATE` blocks; an unreadable or invalid bundle fails
+with a configuration error naming the file. There is deliberately no flag,
+environment variable or profile field that disables verification or accepts an
+invalid certificate. The Debian CLI container inherits these variables from its
+environment; mount the bundle read-only and pass `MELODEE_CA_FILE` (or the
+equivalent) to the container.
 
 ## C3 test/automation credential
 

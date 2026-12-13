@@ -280,6 +280,17 @@ async fn create_administrator(
         .execute(&mut **tx)
         .await?;
     }
+    // The first administrator receives the operational/security inbox by
+    // default. Every other channel stays opt-in.
+    sqlx::query(
+        "INSERT INTO notification_subscription \
+         (account_id, channel, minimum_severity, enabled) \
+         VALUES ($1, 'in_app', 'warning', TRUE) \
+         ON CONFLICT (account_id, channel) DO NOTHING",
+    )
+    .bind(account_key.0)
+    .execute(&mut **tx)
+    .await?;
     Ok(account_key.0)
 }
 

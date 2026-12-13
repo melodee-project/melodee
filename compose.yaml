@@ -28,6 +28,11 @@ x-api-common: &api-common
     MELODEE_LOG_FILTER: info
     MELODEE_JOB_MAX_SLOTS: ${MELODEE_JOB_MAX_SLOTS:-4}
     MELODEE_AUTO_INGEST_DELETE_VIDEOS: ${MELODEE_AUTO_INGEST_DELETE_VIDEOS:-true}
+    MELODEE_DROP_JANITOR_ENFORCE: ${MELODEE_DROP_JANITOR_ENFORCE:-false}
+    MELODEE_DROP_JANITOR_SETTLE_SECS: ${MELODEE_DROP_JANITOR_SETTLE_SECS:-300}
+    MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS: ${MELODEE_DROP_JANITOR_SIDECAR_EXTENSIONS:-nfo,sfv,m3u,m3u8,cue,log,url,ffp,md5,sha1,sha256,accurip,toc}
+    MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS: ${MELODEE_DROP_JANITOR_RESIDUE_EXTENSIONS:-jpg,jpeg,png,webp,gif,bmp,tif,tiff,heic,avif}
+    MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS: ${MELODEE_DROP_JANITOR_REPORT_ONLY_EXTENSIONS:-pdf,epub,mobi,azw3,djvu,doc,docx,odt,rtf,txt,html,htm,xml,csv,xls,xlsx,ppt,pptx,resume}
   security_opt: [no-new-privileges:true]
   read_only: true
   cap_drop: [ALL]

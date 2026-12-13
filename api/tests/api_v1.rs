@@ -485,6 +485,83 @@ impl Harness {
             .expect("count")
     }
 
+    /// Ingest one additional Release for an Artist merge scenario.
+    async fn add_release(
+        &self,
+        tag: &str,
+        title: &str,
+        artist: &str,
+        track_titles: &[&str],
+    ) -> (PublicId<kind::Release>, Vec<PublicId<kind::Track>>) {
+        let workspace = WorkDir::create(tag).expect("workspace");
+        let tracks: Vec<TrackInput> = track_titles
+            .iter()
+            .enumerate()
+            .map(|(index, track_title)| {
+                let position = u16::try_from(index + 1).expect("position");
+                let source = self.space.mp3(
+                    &format!("{tag}-{position}.mp3"),
+                    500 + u32::from(position) * 40,
+                    1,
+                );
+                TrackInput {
+                    source,
+                    source_identity: None,
+                    title: (*track_title).to_owned(),
+                    disc: DiscNumber::single(),
+                    position: TrackNumber::new(position).expect("position"),
+                    credits: vec![CreditLine {
+                        billing: artist.to_owned(),
+                        role: CreditRole::PrimaryArtist,
+                        kind: ArtistKind::Group,
+                    }],
+                    is_addition: false,
+                    display_title: None,
+                    source_edition: None,
+                }
+            })
+            .collect();
+        let input = ReleaseInput {
+            operation: OperationId::generate(),
+            generation: SourceGeneration::first(),
+            source_namespace: "api-suite".to_owned(),
+            title: title.to_owned(),
+            kind: ReleaseKind::Real,
+            classification: ReleaseClassification::Studio,
+            main_artist: MainArtistInput::Billing {
+                name: artist.to_owned(),
+                kind: ArtistKind::Group,
+            },
+            year: ReleaseYear::year_only(2024, 2026).expect("year"),
+            source_root: tracks
+                .first()
+                .expect("track")
+                .source
+                .parent()
+                .expect("source parent")
+                .to_path_buf(),
+            tracks,
+        };
+        let report = pipeline::ingest_release(
+            &self.db.pool,
+            &self.space.volume,
+            self.space.volume_id,
+            self.space.volume.owner_epoch(),
+            &input,
+            &workspace,
+            Timestamp::from_millis(1_700_000_000_000),
+        )
+        .await
+        .expect("additional release fixture");
+        let release = report.release.expect("release");
+        let track_ids = report
+            .tracks
+            .iter()
+            .filter_map(|track| track.track.as_ref().map(|track| track.public_id))
+            .collect();
+        (release.public_id, track_ids)
+    }
+
     async fn cleanup(self) {
         let _ = std::fs::remove_dir_all(&self.second_root);
         self.db.cleanup().await;
@@ -2013,6 +2090,1140 @@ async fn admin_catalog_reviews_locks_merge_and_classification_are_capability_gat
 }
 
 #[tokio::test]
+async fn review_queue_reports_global_reason_counts_independent_of_the_page() {
+    use melodee_api::store::reporting as reporting_store;
+    use melodee_api::store::review as review_store;
+
+    let harness = Harness::create("review-breakdown", 1, 1).await;
+    let token = harness.token_a.as_str();
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    let operation = OperationId::generate();
+    reporting_store::create_operation(
+        &harness.db.pool,
+        &reporting_store::NewOperation {
+            operation,
+            kind: "ingest",
+            source_namespace: "api-test",
+            generation: SourceGeneration::first(),
+            discovered_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("operation");
+    for (subject, reason_code, missing_fields) in [
+        (
+            "track 1: Api Song 1",
+            "required_field_missing",
+            &["track_title"][..],
+        ),
+        ("track 2: Api Song 2", "ambiguous_match", &[][..]),
+        ("track 3: Api Song 3", "ambiguous_match", &[][..]),
+    ] {
+        review_store::record_review(
+            &harness.db.pool,
+            &review_store::NewReview {
+                operation,
+                generation: SourceGeneration::first(),
+                subject,
+                source_path: Some("/inbound/review.flac"),
+                reason_code,
+                missing_fields,
+            },
+        )
+        .await
+        .expect("review");
+    }
+
+    // A one-row page still reports the global counts for every open reason.
+    let (status, reviews) = harness
+        .json("GET", "/api/v1/admin/reviews?limit=1", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reviews}");
+    assert_eq!(reviews["items"].as_array().expect("items").len(), 1);
+    assert!(reviews["nextCursor"].is_string(), "{reviews}");
+    let counts = reviews["reasonCounts"].as_array().expect("reason counts");
+    let count_for = |code: &str| {
+        counts
+            .iter()
+            .find(|item| item["reasonCode"] == code)
+            .and_then(|item| item["count"].as_i64())
+    };
+    assert_eq!(count_for("required_field_missing"), Some(1), "{reviews}");
+    assert_eq!(count_for("ambiguous_match"), Some(2), "{reviews}");
+    assert_eq!(reviews["openTotal"].as_i64(), Some(3), "{reviews}");
+    let counted: i64 = counts
+        .iter()
+        .map(|item| item["count"].as_i64().unwrap_or_default())
+        .sum();
+    assert_eq!(reviews["openTotal"].as_i64(), Some(counted), "{reviews}");
+
+    // Bulk delete removes the selected open case (no linked Track here) and is
+    // idempotent for an already-closed id.
+    let review_id = reviews["items"][0]["id"]
+        .as_str()
+        .expect("review id")
+        .to_owned();
+    let (status, deleted) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/reviews/bulk-delete",
+            Some(token),
+            Some(serde_json::json!({"reviewIds": [review_id.clone()], "deleteTracks": true})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["queueItemsRemoved"].as_i64(), Some(1), "{deleted}");
+    assert_eq!(deleted["tracksDeleted"].as_i64(), Some(0), "{deleted}");
+    let (status, reviews) = harness
+        .json("GET", "/api/v1/admin/reviews?limit=10", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reviews["openTotal"].as_i64(), Some(2), "{reviews}");
+    let (status, deleted) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/reviews/bulk-delete",
+            Some(token),
+            Some(serde_json::json!({"reviewIds": [review_id]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["queueItemsRemoved"].as_i64(), Some(0), "{deleted}");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn security_events_reach_a_subscribed_administrator_inbox() {
+    use melodee_api::notify::{Subscription, set_subscriptions};
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("security-inbox", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_jobs",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    set_subscriptions(
+        &harness.db.pool,
+        harness.account_a.as_uuid(),
+        &[Subscription {
+            channel: "in_app".to_owned(),
+            minimum_severity: "warning".to_owned(),
+            enabled: true,
+            event_kinds: Vec::new(),
+        }],
+    )
+    .await
+    .expect("subscription");
+    melodee_api::auth::management::record_event(
+        &harness.db.pool,
+        Some(melodee_api::auth::AccountId::from_public(harness.account_a)),
+        &harness.account_a.to_hyphenated(),
+        "auth.replay_detected",
+        None,
+        "success",
+        None,
+    )
+    .await
+    .expect("auth event");
+
+    let (status, inbox) = harness
+        .json(
+            "GET",
+            "/api/v1/notifications?limit=10&unreadOnly=true",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{inbox}");
+    let item = inbox["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["eventKind"] == "security.auth_event")
+        .expect("security notification");
+    assert_eq!(item["severity"].as_str(), Some("critical"), "{item}");
+    assert!(
+        item["summary"]
+            .as_str()
+            .is_some_and(|summary| summary.contains("auth.replay_detected")),
+        "{item}"
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn native_stream_records_now_playing_presence_without_a_play_fact() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("native-presence", 2, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_reports",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+    let track = harness.track_ids[0].to_hyphenated();
+    let (status, _, bytes) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/tracks/{track}/stream"),
+            Some(&harness.token_a),
+            None,
+            &[("range", "bytes=0-1023")],
+        )
+        .await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_ne!(bytes.len(), 0);
+
+    let (status, now) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/now-playing",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{now}");
+    let item = now["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["trackId"] == track.as_str())
+        .expect("native presence row");
+    assert_eq!(item["protocol"].as_str(), Some("native_api"), "{item}");
+    assert_eq!(item["state"].as_str(), Some("playing"), "{item}");
+    // Streaming never creates a listening play fact.
+    let plays: i64 = sqlx::query_scalar("SELECT count(*) FROM listening_event")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("listening events");
+    assert_eq!(plays, 0);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+async fn configuration_and_doctor_are_read_only_and_never_expose_secrets() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("system-doctor", 1, 1).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_jobs",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    let (status, configuration) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/configuration",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{configuration}");
+    let database = configuration["sections"]
+        .as_array()
+        .expect("sections")
+        .iter()
+        .flat_map(|section| section["values"].as_array().expect("values"))
+        .find(|value| value["key"] == "MELODEE_DATABASE_URL")
+        .expect("database value");
+    assert_eq!(database["secret"].as_bool(), Some(true));
+    assert!(database["value"].is_null(), "{database}");
+    let serialized = configuration.to_string();
+    assert!(!serialized.contains("postgres"), "{serialized}");
+
+    let (status, doctor) = harness
+        .json("GET", "/api/v1/admin/doctor", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{doctor}");
+    let checks = doctor["checks"].as_array().expect("checks");
+    for expected in [
+        "database",
+        "migrations",
+        "clock",
+        "storage",
+        "configuration",
+    ] {
+        assert!(
+            checks.iter().any(|check| check["key"] == expected),
+            "missing {expected}: {doctor}"
+        );
+    }
+    let database = checks
+        .iter()
+        .find(|check| check["key"] == "database")
+        .expect("database check");
+    assert_eq!(database["status"].as_str(), Some("ok"), "{database}");
+    assert!(doctor["overall"].is_string(), "{doctor}");
+
+    // No capability: the administrative surface is forbidden.
+    let (status, _) = harness
+        .json("GET", "/api/v1/admin/doctor", Some(&harness.token_b), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end linked-deletion scenario
+async fn review_bulk_delete_removes_linked_track_and_reports_incomplete_release() {
+    use melodee_api::store::reporting as reporting_store;
+    use melodee_api::store::review as review_store;
+
+    let harness = Harness::create("review-delete-track", 1, 2).await;
+    let token = harness.token_a.as_str();
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    let operation = OperationId::generate();
+    reporting_store::create_operation(
+        &harness.db.pool,
+        &reporting_store::NewOperation {
+            operation,
+            kind: "ingest",
+            source_namespace: "api-test",
+            generation: SourceGeneration::first(),
+            discovered_at: Timestamp::from_millis(1_700_000_000_000),
+        },
+    )
+    .await
+    .expect("operation");
+    review_store::record_review(
+        &harness.db.pool,
+        &review_store::NewReview {
+            operation,
+            generation: SourceGeneration::first(),
+            subject: "track 1: Api Song 1",
+            source_path: Some("review-target.mp3"),
+            reason_code: "required_field_missing",
+            missing_fields: &["track_title"],
+        },
+    )
+    .await
+    .expect("review");
+    let (track_key,): (i64,) = sqlx::query_as("SELECT id FROM track WHERE public_id = $1")
+        .bind(harness.track_ids[0].as_uuid())
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("track key");
+    let (release_key,): (i64,) = sqlx::query_as("SELECT id FROM release WHERE public_id = $1")
+        .bind(harness.release_id.as_uuid())
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("release key");
+    assert_eq!(
+        review_store::link_open_to_track(
+            &harness.db.pool,
+            operation,
+            SourceGeneration::first(),
+            "review-target.mp3",
+            track_key,
+            release_key,
+        )
+        .await
+        .expect("link"),
+        1
+    );
+
+    let (status, reviews) = harness
+        .json("GET", "/api/v1/admin/reviews?limit=10", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reviews}");
+    let review = reviews["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .find(|item| item["subject"] == "track 1: Api Song 1")
+        .expect("review row")
+        .clone();
+    assert_eq!(
+        review["trackId"].as_str(),
+        Some(harness.track_ids[0].to_hyphenated().as_str())
+    );
+    let review_id = review["id"].as_str().expect("id").to_owned();
+    let (status, deleted) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/reviews/bulk-delete",
+            Some(token),
+            Some(serde_json::json!({"reviewIds": [review_id]})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{deleted}");
+    assert_eq!(deleted["queueItemsRemoved"].as_i64(), Some(1), "{deleted}");
+    assert_eq!(deleted["tracksDeleted"].as_i64(), Some(1), "{deleted}");
+    assert!(
+        deleted["releasesMarkedIncomplete"]
+            .as_array()
+            .is_some_and(|items| items
+                .iter()
+                .any(|value| value == harness.release_id.to_hyphenated().as_str())),
+        "{deleted}"
+    );
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{}", harness.track_ids[0].to_hyphenated()),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, reviews) = harness
+        .json("GET", "/api/v1/admin/reviews?limit=10", Some(token), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reviews["openTotal"].as_i64(), Some(0), "{reviews}");
+
+    harness.cleanup().await;
+}
+
+async fn artist_public_for_release(
+    harness: &Harness,
+    release: &PublicId<kind::Release>,
+) -> PublicId<kind::Artist> {
+    let (public_id,): (sqlx::types::Uuid,) = sqlx::query_as(
+        "SELECT a.public_id FROM artist a JOIN release r ON r.main_artist_id = a.id \
+         WHERE r.public_id = $1",
+    )
+    .bind(release.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("artist public id");
+    PublicId::from_uuid(public_id)
+}
+
+async fn grant_catalog_merge(harness: &Harness) {
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end merge scenario
+async fn artist_merge_maps_releases_and_hard_deletes_source_artist() {
+    let harness = Harness::create("artist-merge-basic", 1, 2).await;
+    grant_catalog_merge(&harness).await;
+    let (target_release, target_tracks) = harness
+        .add_release(
+            "artist-merge-target",
+            "Target Album",
+            "Target Artist",
+            &["Api Song 1", "Api Song 2"],
+        )
+        .await;
+    let source_artist = artist_public_for_release(&harness, &harness.release_id).await;
+    let target_artist = artist_public_for_release(&harness, &target_release).await;
+    let token = harness.token_a.as_str();
+
+    let (status, preview) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge/preview",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({"targetArtistId": target_artist.to_hyphenated()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["sourceReleases"].as_array().expect("source").len(),
+        1
+    );
+    assert_eq!(
+        preview["targetReleases"].as_array().expect("target").len(),
+        1
+    );
+
+    // Artwork: the target keeps its primary; source primaries become additional.
+    for (owner, revision, role, path) in [
+        (target_release, 1, "primary", "objects/merge-target.jpg"),
+        (
+            harness.release_id,
+            1,
+            "primary",
+            "objects/merge-source-primary.jpg",
+        ),
+        (
+            harness.release_id,
+            2,
+            "additional",
+            "objects/merge-source-additional.jpg",
+        ),
+    ] {
+        sqlx::query(
+            "INSERT INTO artwork (public_id, owner_kind, owner_public_id, revision, source_kind, \
+             content_digest, width, height, media_type, storage_volume_id, relative_path, byte_size, role) \
+             SELECT $1, 'release', $2, $3, 'upload', repeat('a', 64), 100, 100, 'image/jpeg', \
+                    id, $4, 100, $5 FROM storage_volume ORDER BY id LIMIT 1",
+        )
+        .bind(PublicId::<kind::Artwork>::generate().as_uuid())
+        .bind(owner.as_uuid())
+        .bind(revision)
+        .bind(path)
+        .bind(role)
+        .execute(&harness.db.pool)
+        .await
+        .expect("artwork fixture");
+    }
+
+    // Release-level state must follow the surviving target Release.
+    sqlx::query(
+        "INSERT INTO release_credit (release_id, artist_id, role, position) \
+         SELECT r.id, a.id, 'producer', 1 FROM release r, artist a \
+         WHERE r.public_id = $1 AND a.public_id = $2",
+    )
+    .bind(harness.release_id.as_uuid())
+    .bind(source_artist.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("release credit");
+    sqlx::query(
+        "INSERT INTO release_favorite (account_id, release_id, source) \
+         SELECT ac.id, r.id, 'native' FROM account ac, release r \
+         WHERE ac.public_id = $1 AND r.public_id = $2",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(harness.release_id.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("release favorite");
+
+    let (status, report) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({
+                "targetArtistId": target_artist.to_hyphenated(),
+                "reason": "Duplicate Artist identity confirmed",
+                "mappings": [{
+                    "sourceReleaseId": harness.release_id.to_hyphenated(),
+                    "targetReleaseId": target_release.to_hyphenated()
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(report["sourceArtistName"], "Api Artist", "{report}");
+    assert_eq!(report["targetArtistName"], "Target Artist", "{report}");
+    assert_eq!(
+        report["counts"]["releasesMerged"].as_i64(),
+        Some(1),
+        "{report}"
+    );
+    assert_eq!(
+        report["counts"]["tracksMerged"].as_i64(),
+        Some(2),
+        "{report}"
+    );
+    assert_eq!(
+        report["releaseMappings"]
+            .as_array()
+            .expect("mappings")
+            .len(),
+        1
+    );
+
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{}", source_artist.to_hyphenated()),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{}", harness.release_id.to_hyphenated()),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, target_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{}", target_release.to_hyphenated()),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{target_detail}");
+    assert_eq!(target_detail["tracks"].as_array().expect("tracks").len(), 2);
+    for target_track in &target_tracks {
+        let rows: (Option<sqlx::types::Uuid>,) =
+            sqlx::query_as("SELECT retired_at FROM track WHERE public_id = $1")
+                .bind(target_track.as_uuid())
+                .fetch_one(&harness.db.pool)
+                .await
+                .expect("target track");
+        assert!(rows.0.is_none(), "target Track must survive the tie");
+    }
+
+    let (primary_count, additional_count): (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE role = 'primary'), \
+                count(*) FILTER (WHERE role = 'additional') \
+         FROM artwork WHERE owner_kind = 'release' AND owner_public_id = $1 \
+           AND retired_at IS NULL",
+    )
+    .bind(target_release.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("target artwork roles");
+    assert_eq!(primary_count, 1, "target primary artwork must survive");
+    assert_eq!(additional_count, 2, "source artwork must become additional");
+    let source_artwork: i64 = sqlx::query_scalar(
+        "SELECT count(*)::bigint FROM artwork \
+         WHERE owner_kind = 'release' AND owner_public_id = $1",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("source artwork moved");
+    assert_eq!(source_artwork, 0);
+
+    let (producer,): (String,) = sqlx::query_as(
+        "SELECT a.public_id::text FROM release_credit c JOIN artist a ON a.id = c.artist_id \
+         JOIN release r ON r.id = c.release_id \
+         WHERE r.public_id = $1 AND c.role = 'producer'",
+    )
+    .bind(target_release.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("release producer credit");
+    assert_eq!(producer, target_artist.to_hyphenated());
+    let release_favorite: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM release_favorite f JOIN release r ON r.id = f.release_id \
+         JOIN account a ON a.id = f.account_id \
+         WHERE r.public_id = $1 AND a.public_id = $2)",
+    )
+    .bind(target_release.as_uuid())
+    .bind(harness.account_a.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("release favorite");
+    assert!(
+        release_favorite,
+        "release favorite must follow the target Release"
+    );
+
+    let (status, target_artist_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{}", target_artist.to_hyphenated()),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{target_artist_detail}");
+    assert!(
+        target_artist_detail["aliases"]
+            .as_array()
+            .expect("aliases")
+            .iter()
+            .any(|alias| alias["name"] == "Api Artist"),
+        "source display name must become a target alias: {target_artist_detail}"
+    );
+
+    let report_id = report["id"].as_str().expect("report id");
+    let (status, saved) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/admin/artist-merges/{report_id}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["id"], report["id"]);
+    assert_eq!(saved["releaseMappings"].as_array().expect("saved").len(), 1);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one position-conflict scenario
+async fn artist_merge_appends_a_different_title_at_the_same_position() {
+    let harness = Harness::create("artist-merge-addition", 1, 1).await;
+    grant_catalog_merge(&harness).await;
+    let (target_release, _) = harness
+        .add_release(
+            "artist-merge-addition-target",
+            "Target Album",
+            "Target Artist",
+            &["Different Song"],
+        )
+        .await;
+    let source_artist = artist_public_for_release(&harness, &harness.release_id).await;
+    let target_artist = artist_public_for_release(&harness, &target_release).await;
+    let token = harness.token_a.as_str();
+    let (status, report) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({
+                "targetArtistId": target_artist.to_hyphenated(),
+                "reason": "Duplicate Artist identity confirmed",
+                "mappings": [{
+                    "sourceReleaseId": harness.release_id.to_hyphenated(),
+                    "targetReleaseId": target_release.to_hyphenated()
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        report["counts"]["tracksAppended"].as_i64(),
+        Some(1),
+        "{report}"
+    );
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{}", target_release.to_hyphenated()),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let tracks = detail["tracks"].as_array().expect("tracks");
+    assert_eq!(tracks.len(), 2, "{detail}");
+    let added = tracks
+        .iter()
+        .find(|track| track["track"]["title"] == "Api Song 1")
+        .expect("source Track added");
+    assert_eq!(added["position"].as_i64(), Some(2));
+    assert_eq!(added["isAddition"].as_bool(), Some(true));
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one quality-winner scenario
+async fn artist_merge_prefers_the_better_same_title_track() {
+    let harness = Harness::create("artist-merge-quality", 1, 1).await;
+    grant_catalog_merge(&harness).await;
+    let (target_release, target_tracks) = harness
+        .add_release(
+            "artist-merge-quality-target",
+            "Target Album",
+            "Target Artist",
+            &["Api Song 1"],
+        )
+        .await;
+    let source_artist = artist_public_for_release(&harness, &harness.release_id).await;
+    let target_artist = artist_public_for_release(&harness, &target_release).await;
+    // Mark the source asset as verified lossless; the target asset remains
+    // encoded MP3, so the source Track must win the same-title/position conflict.
+    sqlx::query(
+        "UPDATE media_asset SET source_lineage = 'verified_lossless', \
+                bitrate_kbps = 320, sample_rate_hz = 48000 \
+         WHERE track_id = (SELECT id FROM track WHERE public_id = $1)",
+    )
+    .bind(harness.track_ids[0].as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("quality fixture");
+    let (status, report) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge",
+                source_artist.to_hyphenated()
+            ),
+            Some(harness.token_a.as_str()),
+            Some(json!({
+                "targetArtistId": target_artist.to_hyphenated(),
+                "reason": "Duplicate Artist identity confirmed",
+                "mappings": [{
+                    "sourceReleaseId": harness.release_id.to_hyphenated(),
+                    "targetReleaseId": target_release.to_hyphenated()
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        report["counts"]["tracksMerged"].as_i64(),
+        Some(1),
+        "{report}"
+    );
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{}", target_release.to_hyphenated()),
+            Some(harness.token_a.as_str()),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let track = &detail["tracks"].as_array().expect("tracks")[0];
+    assert_eq!(
+        track["track"]["id"].as_str(),
+        Some(harness.track_ids[0].to_hyphenated().as_str()),
+        "better source Track must survive: {detail}"
+    );
+    let retired: bool =
+        sqlx::query_scalar("SELECT retired_at IS NOT NULL FROM track WHERE public_id = $1")
+            .bind(target_tracks[0].as_uuid())
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("target track");
+    assert!(retired, "losing target Track must be retired");
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn artist_merge_preview_suggests_title_year_and_rejects_invalid_requests() {
+    let harness = Harness::create("artist-merge-validation", 1, 1).await;
+    grant_catalog_merge(&harness).await;
+    let (target_release, _) = harness
+        .add_release(
+            "artist-merge-validation-target",
+            "Api Album",
+            "Target Artist",
+            &["Target Song"],
+        )
+        .await;
+    let source_artist = artist_public_for_release(&harness, &harness.release_id).await;
+    let target_artist = artist_public_for_release(&harness, &target_release).await;
+    let token = harness.token_a.as_str();
+    let (status, preview) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge/preview",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({"targetArtistId": target_artist.to_hyphenated()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    assert_eq!(
+        preview["suggestions"][0]["targetReleaseId"].as_str(),
+        Some(target_release.to_hyphenated().as_str())
+    );
+
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge/preview",
+                source_artist.to_hyphenated()
+            ),
+            Some(harness.token_b.as_str()),
+            Some(json!({"targetArtistId": target_artist.to_hyphenated()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let (system_public,): (sqlx::types::Uuid,) =
+        sqlx::query_as("SELECT public_id FROM artist WHERE system_key IS NOT NULL LIMIT 1")
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("system artist");
+    let system_artist = PublicId::<kind::Artist>::from_uuid(system_public);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge/preview",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({"targetArtistId": system_artist.to_hyphenated()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge/preview",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({"targetArtistId": source_artist.to_hyphenated()})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({
+                "targetArtistId": target_artist.to_hyphenated(),
+                "reason": "Duplicate Artist identity confirmed",
+                "mappings": []
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge",
+                source_artist.to_hyphenated()
+            ),
+            Some(token),
+            Some(json!({
+                "targetArtistId": target_artist.to_hyphenated(),
+                "reason": "Duplicate Artist identity confirmed",
+                "mappings": [{
+                    "sourceReleaseId": harness.release_id.to_hyphenated(),
+                    "targetReleaseId": harness.release_id.to_hyphenated()
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one unmapped-release/state scenario
+async fn artist_merge_moves_unmapped_release_and_transfers_artist_state() {
+    let harness = Harness::create("artist-merge-move", 1, 1).await;
+    grant_catalog_merge(&harness).await;
+    let (target_release, _) = harness
+        .add_release(
+            "artist-merge-move-target",
+            "Target Album",
+            "Target Artist",
+            &["Target Song"],
+        )
+        .await;
+    let source_artist = artist_public_for_release(&harness, &harness.release_id).await;
+    let target_artist = artist_public_for_release(&harness, &target_release).await;
+    sqlx::query(
+        "INSERT INTO artist_alias (artist_id, name, name_key, scope) \
+         SELECT id, 'Old Alias', 'old alias', 'editorial' FROM artist WHERE public_id = $1",
+    )
+    .bind(source_artist.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("alias");
+    sqlx::query(
+        "INSERT INTO artist_external_identifier \
+         (artist_id, namespace, value, status, evidence_ref) \
+         SELECT id, 'musicbrainz', 'source-mbid', 'accepted', 'test' \
+         FROM artist WHERE public_id = $1",
+    )
+    .bind(source_artist.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("external id");
+    sqlx::query(
+        "INSERT INTO artist_favorite (account_id, artist_id, source) \
+         SELECT ac.id, ar.id, 'native' FROM account ac, artist ar \
+         WHERE ac.public_id = $1 AND ar.public_id = $2",
+    )
+    .bind(harness.account_a.as_uuid())
+    .bind(source_artist.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("artist favorite");
+    sqlx::query(
+        "INSERT INTO release_credit (release_id, artist_id, role, position) \
+         SELECT r.id, a.id, 'producer', 1 FROM release r, artist a \
+         WHERE r.public_id = $1 AND a.public_id = $2",
+    )
+    .bind(harness.release_id.as_uuid())
+    .bind(source_artist.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("release credit");
+
+    let third_public = PublicId::<kind::Artist>::generate();
+    sqlx::query(
+        "INSERT INTO artist (public_id, display_name, name_key, kind) \
+         VALUES ($1, 'Third Artist', 'third artist', 'group')",
+    )
+    .bind(third_public.as_uuid())
+    .execute(&harness.db.pool)
+    .await
+    .expect("third artist");
+    for (source, target) in [(source_artist, third_public), (target_artist, third_public)] {
+        sqlx::query(
+            "INSERT INTO artist_relationship (public_id, source_artist_id, target_artist_id, \
+             relationship_type, verification_status) \
+             SELECT $1, a.id, b.id, 'member_of', 'verified' \
+             FROM artist a, artist b WHERE a.public_id = $2 AND b.public_id = $3",
+        )
+        .bind(PublicId::<kind::Merge>::generate().as_uuid())
+        .bind(source.as_uuid())
+        .bind(target.as_uuid())
+        .execute(&harness.db.pool)
+        .await
+        .expect("relationship");
+    }
+
+    let (status, report) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/artists/{}/merge",
+                source_artist.to_hyphenated()
+            ),
+            Some(harness.token_a.as_str()),
+            Some(json!({
+                "targetArtistId": target_artist.to_hyphenated(),
+                "reason": "Duplicate Artist identity confirmed",
+                "mappings": [{
+                    "sourceReleaseId": harness.release_id.to_hyphenated(),
+                    "targetReleaseId": null
+                }]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{report}");
+    assert_eq!(
+        report["counts"]["releasesMoved"].as_i64(),
+        Some(1),
+        "{report}"
+    );
+    assert_eq!(
+        report["counts"]["releasesMerged"].as_i64(),
+        Some(0),
+        "{report}"
+    );
+    let (status, moved_release) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{}", harness.release_id.to_hyphenated()),
+            Some(harness.token_a.as_str()),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved_release}");
+    assert_eq!(
+        moved_release["mainArtist"]["id"].as_str(),
+        Some(target_artist.to_hyphenated().as_str())
+    );
+    let (status, _) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{}", source_artist.to_hyphenated()),
+            Some(harness.token_a.as_str()),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, target_detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/artists/{}", target_artist.to_hyphenated()),
+            Some(harness.token_a.as_str()),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{target_detail}");
+    let aliases = target_detail["aliases"].as_array().expect("aliases");
+    assert!(aliases.iter().any(|alias| alias["name"] == "Old Alias"));
+    assert!(aliases.iter().any(|alias| alias["name"] == "Api Artist"));
+    let external: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM artist_external_identifier e JOIN artist a ON a.id = e.artist_id \
+         WHERE a.public_id = $1 AND e.namespace = 'musicbrainz' AND e.value = 'source-mbid')",
+    )
+    .bind(target_artist.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("external id moved");
+    assert!(external);
+    let relationship_target: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM artist_relationship r \
+         JOIN artist a ON a.id = r.source_artist_id \
+         JOIN artist b ON b.id = r.target_artist_id \
+         WHERE a.public_id = $1 AND b.public_id = $2 AND r.relationship_type = 'member_of')",
+    )
+    .bind(target_artist.as_uuid())
+    .bind(third_public.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("relationship retargeted");
+    assert!(relationship_target);
+    assert_eq!(
+        report["counts"]["relationshipsDeduplicated"].as_i64(),
+        Some(1),
+        "{report}"
+    );
+
+    let favorite: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM artist_favorite f JOIN artist a ON a.id = f.artist_id \
+         JOIN account ac ON ac.id = f.account_id \
+         WHERE a.public_id = $1 AND ac.public_id = $2)",
+    )
+    .bind(target_artist.as_uuid())
+    .bind(harness.account_a.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("artist favorite");
+    assert!(favorite);
+    let producer: String = sqlx::query_scalar(
+        "SELECT a.public_id::text FROM release_credit c JOIN artist a ON a.id = c.artist_id \
+         WHERE c.release_id = (SELECT id FROM release WHERE public_id = $1) AND c.role = 'producer'",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("release producer");
+    assert_eq!(producer, target_artist.to_hyphenated());
+    harness.cleanup().await;
+}
+
+#[tokio::test]
 #[allow(clippy::too_many_lines)]
 async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
     use melodee_api::ingest::{self, CaptureContext};
@@ -2108,6 +3319,8 @@ async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
     assert_eq!(catalog["tracks"], 1);
     assert_eq!(catalog["releases"], 1);
     assert_eq!(catalog["playableTracks"], 1);
+    assert_eq!(catalog["unknownDurationTracks"], 0);
+    assert_eq!(catalog["tracksWithoutPreferredAsset"], 0);
     assert_eq!(catalog["dictionaryVersion"], 1);
     let (status, csv_headers, csv_bytes) = harness
         .call(
@@ -2125,6 +3338,10 @@ async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
     let catalog_csv = String::from_utf8_lossy(&csv_bytes);
     assert!(catalog_csv.starts_with("metric,value\n"), "{catalog_csv}");
     assert!(catalog_csv.contains("tracks,1"), "{catalog_csv}");
+    assert!(
+        catalog_csv.contains("tracksWithoutPreferredAsset,0"),
+        "{catalog_csv}"
+    );
 
     let (status, storage) = harness
         .json(
@@ -2449,6 +3666,204 @@ async fn reports_cover_catalog_storage_and_idempotent_ingestion_rollups() {
         )
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end artwork lifecycle scenario
+async fn missing_artwork_reports_clear_after_primary_artwork_upload() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("missing-artwork", 1, 1).await;
+    for capability in ["admin_reports", "admin_catalog"] {
+        operations::grant_capability(
+            &harness.db.pool,
+            harness.account_a,
+            capability,
+            "test-bootstrap",
+        )
+        .await
+        .expect("capability");
+    }
+    let token = harness.token_a.as_str();
+    let release = harness.release_id.to_hyphenated();
+
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/releases/{release}"),
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let artist = detail["mainArtist"]["id"]
+        .as_str()
+        .expect("main artist")
+        .to_owned();
+
+    // The harness ingests a release and tracks but no artwork, so both reports
+    // list the new catalog rows with hasAdditionalArtwork=false.
+    let (status, releases) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/releases/missing-artwork",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{releases}");
+    let release_items = releases["items"].as_array().expect("release items");
+    let release_row = release_items
+        .iter()
+        .find(|row| row["publicId"] == release.as_str())
+        .expect("release row");
+    assert_eq!(release_row["title"], "Api Album");
+    assert_eq!(release_row["artist"], "Api Artist");
+    assert_eq!(release_row["artistId"], artist.as_str());
+    assert_eq!(release_row["releaseKind"], "real");
+    assert_eq!(release_row["trackCount"], 1);
+    assert_eq!(release_row["hasAdditionalArtwork"], false);
+    assert_eq!(
+        releases["count"].as_u64(),
+        Some(u64::try_from(release_items.len()).unwrap_or(u64::MAX))
+    );
+
+    let (status, artists) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/artists/missing-artwork",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{artists}");
+    let artist_items = artists["items"].as_array().expect("artist items");
+    let artist_row = artist_items
+        .iter()
+        .find(|row| row["publicId"] == artist.as_str())
+        .expect("artist row");
+    assert_eq!(artist_row["displayName"], "Api Artist");
+    assert!(
+        artist_row["releaseCount"].as_i64().unwrap_or_default() >= 1,
+        "{artists}"
+    );
+    assert_eq!(artist_row["hasAdditionalArtwork"], false);
+
+    // CSV headers are the stable report contract.
+    let (status, headers, bytes) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/reports/releases/missing-artwork?format=csv",
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "text/csv; charset=utf-8");
+    let release_csv = String::from_utf8_lossy(&bytes);
+    assert!(
+        release_csv.starts_with(
+            "release_public_id,title,artist,artist_id,year,release_kind,track_count,has_additional_artwork\n"
+        ),
+        "{release_csv}"
+    );
+    let (status, headers, bytes) = harness
+        .call(
+            "GET",
+            "/api/v1/admin/reports/artists/missing-artwork?format=csv",
+            Some(token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "text/csv; charset=utf-8");
+    let artist_csv = String::from_utf8_lossy(&bytes);
+    assert!(
+        artist_csv.starts_with(
+            "artist_public_id,display_name,kind,release_count,has_additional_artwork\n"
+        ),
+        "{artist_csv}"
+    );
+
+    let source = std::env::temp_dir().join(format!(
+        "melodee-missing-artwork-{}-{}.png",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos()
+    ));
+    let generated = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=blue:s=600x600:d=1",
+        ])
+        .args(["-frames:v", "1"])
+        .arg(&source)
+        .status()
+        .expect("ffmpeg");
+    assert!(generated.success());
+    let image = std::fs::read(&source).expect("source");
+    let _ = std::fs::remove_file(&source);
+    for (owner_kind, owner) in [("release", release.as_str()), ("artist", artist.as_str())] {
+        let (status, _, body) = harness
+            .call_raw(
+                "POST",
+                &format!("/api/v1/admin/artworks/{owner_kind}/{owner}"),
+                Some(token),
+                "image/png",
+                image.clone(),
+            )
+            .await;
+        assert_eq!(
+            status,
+            StatusCode::CREATED,
+            "{owner_kind}: {}",
+            String::from_utf8_lossy(&body)
+        );
+    }
+
+    let (status, releases) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/releases/missing-artwork",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{releases}");
+    assert!(
+        releases["items"]
+            .as_array()
+            .expect("release items")
+            .is_empty(),
+        "{releases}"
+    );
+    let (status, artists) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/reports/artists/missing-artwork",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{artists}");
+    assert!(
+        artists["items"]
+            .as_array()
+            .expect("artist items")
+            .is_empty(),
+        "{artists}"
+    );
 
     harness.cleanup().await;
 }
@@ -13086,6 +14501,14 @@ async fn c6_admin_and_reporting_responses_validate_against_published_schemas() {
             "/api/v1/admin/reports/catalog",
         ),
         (
+            "/api/v1/admin/reports/releases/missing-artwork",
+            "/api/v1/admin/reports/releases/missing-artwork",
+        ),
+        (
+            "/api/v1/admin/reports/artists/missing-artwork",
+            "/api/v1/admin/reports/artists/missing-artwork",
+        ),
+        (
             "/api/v1/admin/reports/storage",
             "/api/v1/admin/reports/storage",
         ),
@@ -13102,6 +14525,8 @@ async fn c6_admin_and_reporting_responses_validate_against_published_schemas() {
             "/api/v1/admin/reports/snapshots",
             "/api/v1/admin/reports/snapshots",
         ),
+        ("/api/v1/admin/configuration", "/api/v1/admin/configuration"),
+        ("/api/v1/admin/doctor", "/api/v1/admin/doctor"),
         ("/api/v1/admin/job-controls", "/api/v1/admin/job-controls"),
         ("/api/v1/admin/job-schedules", "/api/v1/admin/job-schedules"),
         (
@@ -15338,6 +16763,231 @@ async fn account_invitations_provision_one_time_enrollment_and_are_capability_ga
 }
 
 // ------------------------------------------------------------------------- //
+// PROD-01 — a provisioned-but-never-enrolled account receives a new invite
+// ------------------------------------------------------------------------- //
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn invitation_reissue_targets_the_existing_never_enrolled_account() {
+    let harness = Harness::create("reinvite", 1, 1).await;
+    let token = harness.token_a.as_str();
+    melodee_api::store::operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    // Provision an account the recipient has never signed in to, with listener
+    // state already imported into it and one non-administrative grant.
+    let (status, created) = harness
+        .json(
+            "POST",
+            "/api/v1/admin/accounts/invitations",
+            Some(token),
+            Some(json!({
+                "displayName": "Angie Imported",
+                "capabilities": ["admin_reports"]
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let account_id = created["accountId"]
+        .as_str()
+        .expect("account id")
+        .to_owned();
+    let account_uuid = sqlx::types::Uuid::parse_str(&account_id).expect("account uuid");
+    let first_token = created["enrollmentToken"]
+        .as_str()
+        .expect("first token")
+        .to_owned();
+    let first_invitation = created["id"].as_str().expect("invitation id").to_owned();
+
+    // An unknown account is a not-found, not a silent provision.
+    let (status, unknown) = harness
+        .json(
+            "POST",
+            &format!(
+                "/api/v1/admin/accounts/{}/invitations",
+                PublicId::<kind::Account>::generate().as_uuid()
+            ),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{unknown}");
+
+    // An out-of-range lifetime is refused before any token is minted.
+    let (status, invalid) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({ "expiresInHours": 721 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{invalid}");
+
+    // Re-issuing keeps the same account and supersedes the pending invitation.
+    let (status, reissued) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({ "expiresInHours": 24 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{reissued}");
+    assert_eq!(reissued["accountId"], account_id);
+    assert_eq!(reissued["displayName"], "Angie Imported");
+    assert_eq!(reissued["status"], "pending");
+    assert_eq!(reissued["signInReady"], false);
+    assert_eq!(reissued["capabilities"], json!(["admin_reports"]));
+    let second_token = reissued["enrollmentToken"]
+        .as_str()
+        .expect("second token")
+        .to_owned();
+    assert_ne!(second_token, first_token, "a replacement secret is issued");
+    assert_eq!(
+        reissued["enrollmentPath"],
+        format!("/auth/invite?token={second_token}")
+    );
+
+    // Exactly one live token exists for the account; the superseded one is dead.
+    let (live,): (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM account_invitation i JOIN account a ON a.id = i.account_id \
+         WHERE a.public_id = $1 AND i.consumed_at IS NULL AND i.cancelled_at IS NULL",
+    )
+    .bind(account_uuid)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("live invitations");
+    assert_eq!(live, 1, "one live invitation at a time");
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/invitations/accept",
+            None,
+            Some(json!({ "token": first_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "superseded token is dead");
+    let (status, superseded_row) = harness
+        .json(
+            "GET",
+            "/api/v1/admin/accounts/invitations",
+            Some(token),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{superseded_row}");
+    let rows = superseded_row["items"].as_array().expect("items");
+    let old = rows
+        .iter()
+        .find(|row| row["id"] == first_invitation.as_str())
+        .expect("superseded invitation row");
+    assert_eq!(old["status"], "cancelled");
+    // The listing never re-exposes a secret, including the replacement one.
+    assert!(!superseded_row.to_string().contains(&second_token));
+
+    // The replacement token signs the same account in and keeps its grants.
+    let (status, accepted) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/invitations/accept",
+            None,
+            Some(json!({ "token": second_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(accepted["accountId"], account_id);
+    let listener = accepted["token"].as_str().expect("native token").to_owned();
+    let (status, principal) = harness
+        .json("GET", "/api/v1/auth/principal", Some(&listener), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(principal["accountId"], account_id);
+    assert_eq!(principal["capabilities"], json!(["admin_reports"]));
+
+    // Accepting an invitation is not enrollment: a recipient who loses the
+    // session before adding a passkey or verified contact can still be reissued.
+    let (status, again) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{again}");
+    let third_token = again["enrollmentToken"].as_str().expect("token").to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/invitations/accept",
+            None,
+            Some(json!({ "token": third_token })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A verified sign-in path makes the account ineligible: an invitation must
+    // never act as an administrative way into an enrolled account.
+    sqlx::query(
+        "INSERT INTO auth_contact (public_id, account_id, kind, address, verified_at, created_at) \
+         SELECT $1, a.id, 'email', 'angie@example.test', now(), now() \
+         FROM account a WHERE a.public_id = $2",
+    )
+    .bind(PublicId::<kind::Account>::generate().as_uuid())
+    .bind(account_uuid)
+    .execute(&harness.db.pool)
+    .await
+    .expect("verified contact");
+    let (status, enrolled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{enrolled}");
+    assert_eq!(enrolled["error"]["code"], "sign_in_path_exists");
+
+    // A disabled account is refused as well.
+    sqlx::query("UPDATE account SET status = 'disabled' WHERE public_id = $1")
+        .bind(account_uuid)
+        .execute(&harness.db.pool)
+        .await
+        .expect("disable account");
+    let (status, disabled) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{account_id}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{disabled}");
+    assert_eq!(disabled["error"]["code"], "account_not_active");
+
+    // Every reissue is audit-recorded against the existing account.
+    let (audited,): (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM operations_audit \
+         WHERE action = 'account.invitation_reissue' AND target = $1",
+    )
+    .bind(&account_id)
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("audit count");
+    assert_eq!(audited, 2, "each successful reissue is audited once");
+
+    harness.cleanup().await;
+}
+
+// ------------------------------------------------------------------------- //
 // PROD-02/PROD-03 — canonical edits, cold Artist detail, Track relationships
 // ------------------------------------------------------------------------- //
 
@@ -16172,6 +17822,25 @@ async fn prod_administration_responses_validate_against_published_schemas() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     validate("/api/v1/admin/accounts/invitations", "post", 201, &body);
+    let invited_account = body["accountId"]
+        .as_str()
+        .expect("invited account id")
+        .to_owned();
+    let (status, body) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/admin/accounts/{invited_account}/invitations"),
+            Some(token),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    validate(
+        "/api/v1/admin/accounts/{account_id}/invitations",
+        "post",
+        201,
+        &body,
+    );
     let (status, body) = harness
         .json(
             "GET",
@@ -17567,6 +19236,347 @@ async fn random_tracks_returns_bounded_distinct_playable_eligible_tracks() {
     assert!(
         observed.len() > 1,
         "random selection did not vary across repeated calls: {observed:?}"
+    );
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)]
+async fn admin_track_editor_edits_all_metadata_and_writes_id3_tags() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("track-editor", 1, 1).await;
+    let track = harness.track_ids[0].to_hyphenated();
+    let track_uri = format!("/api/v1/tracks/{track}");
+    let tags_uri = format!("/api/v1/admin/tracks/{track}/tags");
+    let write_uri = format!("/api/v1/admin/tracks/{track}/tags/write");
+
+    // Capability gating applies before any projection or write.
+    let (status, error) = harness
+        .json("GET", &tags_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_catalog",
+        "test-bootstrap",
+    )
+    .await
+    .expect("capability");
+
+    let (status, detail) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let membership_id = detail["memberships"][0]["id"]
+        .as_str()
+        .expect("membership id")
+        .to_owned();
+    let release_id = detail["memberships"][0]["releaseId"]
+        .as_str()
+        .expect("release id")
+        .to_owned();
+    assert_eq!(detail["memberships"][0]["releaseYear"], 2024);
+    assert_eq!(detail["memberships"][0]["releaseRevision"], 1);
+    assert_eq!(
+        detail["memberships"][0]["releaseMainArtistName"],
+        "Api Artist"
+    );
+
+    // A new field-lock scope protects the sort title.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/locks/sort_title"),
+            Some(&harness.token_a),
+            Some(json!({ "value": "Locked Sort", "reason": "editorial sort confirmed" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, locked) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "sortTitle": "Another Sort" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{locked}");
+    assert_eq!(locked["error"]["code"], "lock_conflict");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/tracks/{track}/locks/sort_title"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The projection before the edit is derived from canonical state.
+    let tags_uri_with_membership = format!("{tags_uri}?membershipId={membership_id}");
+    let (status, before) = harness
+        .json(
+            "GET",
+            &tags_uri_with_membership,
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{before}");
+    assert_eq!(before["tags"]["title"], "Api Song 1");
+    assert_eq!(before["tags"]["album"], "Api Album");
+    assert_eq!(before["tags"]["year"], 2024);
+    assert_eq!(before["tags"]["trackNumber"], 1);
+    assert_eq!(before["tags"]["discNumber"], 1);
+    assert_eq!(before["tags"]["artist"], "Api Artist");
+    assert_eq!(before["tags"]["albumArtist"], "Api Artist");
+    assert!(before["asset"]["id"].is_string(), "{before}");
+
+    // A stale Track revision writes nothing.
+    let (status, conflict) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 9, "title": "Stale" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+
+    // One aggregate save covers Track fields, Release context and placement.
+    let (status, edited) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({
+                "revision": 1,
+                "title": "Corrected Song",
+                "sortTitle": "Song, Corrected",
+                "comment": "Editorial note",
+                "bpm": 128,
+                "membership": {
+                    "id": membership_id,
+                    "discNumber": 2,
+                    "position": 3,
+                    "displayTitle": "Corrected Display",
+                    "isAddition": true
+                },
+                "release": {
+                    "id": release_id,
+                    "revision": 1,
+                    "title": "Corrected Album",
+                    "originalYear": 1999,
+                    "classification": "live"
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert_eq!(edited["revision"], 2);
+    assert_eq!(edited["releaseRevision"], 2);
+
+    let (status, detail) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["title"], "Corrected Song");
+    assert_eq!(detail["sortTitle"], "Song, Corrected");
+    assert_eq!(detail["comment"], "Editorial note");
+    assert_eq!(detail["bpm"], 128);
+    assert_eq!(detail["revision"], 2);
+    assert_eq!(detail["memberships"][0]["discNumber"], 2);
+    assert_eq!(detail["memberships"][0]["position"], 3);
+    assert_eq!(
+        detail["memberships"][0]["displayTitle"],
+        "Corrected Display"
+    );
+    assert_eq!(detail["memberships"][0]["isAddition"], true);
+    assert_eq!(detail["memberships"][0]["releaseYear"], 1999);
+    assert_eq!(detail["memberships"][0]["releaseRevision"], 2);
+    assert_eq!(detail["memberships"][0]["releaseTitle"], "Corrected Album");
+
+    // A stale Release revision aborts the whole aggregate save, including the
+    // Track fields in the same request.
+    let (status, conflict) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}"),
+            Some(&harness.token_a),
+            Some(json!({
+                "revision": 2,
+                "title": "Must Not Persist",
+                "release": {
+                    "id": release_id,
+                    "revision": 1,
+                    "originalYear": 2001
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+    let (status, unchanged) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{unchanged}");
+    assert_eq!(unchanged["title"], "Corrected Song");
+    assert_eq!(unchanged["revision"], 2);
+    assert_eq!(unchanged["memberships"][0]["releaseYear"], 1999);
+
+    // The projection now reflects every edited owner.
+    let (status, projected) = harness
+        .json(
+            "GET",
+            &tags_uri_with_membership,
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{projected}");
+    assert_eq!(projected["tags"]["title"], "Corrected Song");
+    assert_eq!(projected["tags"]["sortTitle"], "Song, Corrected");
+    assert_eq!(projected["tags"]["comment"], "Editorial note");
+    assert_eq!(projected["tags"]["bpm"], 128);
+    assert_eq!(projected["tags"]["album"], "Corrected Album");
+    assert_eq!(projected["tags"]["year"], 1999);
+    assert_eq!(projected["tags"]["trackNumber"], 3);
+    assert_eq!(projected["tags"]["discNumber"], 2);
+
+    // A stale revision cannot write tags.
+    let (status, conflict) = harness
+        .json(
+            "POST",
+            &write_uri,
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "membershipId": membership_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{conflict}");
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+
+    let before_assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("asset count");
+    let (status, written) = harness
+        .json(
+            "POST",
+            &write_uri,
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "membershipId": membership_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{written}");
+    assert_eq!(written["status"], "written");
+    assert_eq!(written["revision"], 2);
+    assert_eq!(written["tags"]["title"], "Corrected Song");
+    let previous_asset = written["previousAssetId"]
+        .as_str()
+        .expect("previous asset")
+        .to_owned();
+    let new_asset = written["assetId"].as_str().expect("asset").to_owned();
+    assert_ne!(previous_asset, new_asset);
+
+    // A new immutable asset exists and the previous asset is retained.
+    let after_assets: i64 = sqlx::query_scalar("SELECT count(*) FROM media_asset")
+        .fetch_one(&harness.db.pool)
+        .await
+        .expect("asset count");
+    assert_eq!(after_assets, before_assets + 1);
+    let previous_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM media_asset WHERE public_id = $1)")
+            .bind(previous_asset.parse::<sqlx::types::Uuid>().expect("uuid"))
+            .fetch_one(&harness.db.pool)
+            .await
+            .expect("previous asset");
+    assert!(previous_exists, "the previous asset must remain registered");
+
+    let (location, digest): (String, String) = sqlx::query_as(
+        "SELECT l.relative_path, a.content_digest FROM media_asset a \
+         JOIN asset_location l ON l.asset_id = a.id AND l.state IN ('published', 'verified') \
+         WHERE a.public_id = $1 ORDER BY l.generation DESC LIMIT 1",
+    )
+    .bind(new_asset.parse::<sqlx::types::Uuid>().expect("uuid"))
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("new asset location");
+    assert!(
+        location.contains(&digest),
+        "the content-addressed object path must carry its digest"
+    );
+    let bytes = harness
+        .space
+        .volume
+        .read_object(&location)
+        .expect("read tagged object");
+
+    let temp = std::env::temp_dir().join(format!(
+        "melodee-track-editor-{}-{}.mp3",
+        std::process::id(),
+        new_asset
+    ));
+    std::fs::write(&temp, &bytes).expect("write tagged fixture");
+    let tags = melodee_api::media::tags::probe(&temp).expect("probe tagged media");
+    let _ = std::fs::remove_file(&temp);
+    assert_eq!(tags.title.as_deref(), Some("Corrected Song"));
+    assert_eq!(tags.sort_title.as_deref(), Some("Song, Corrected"));
+    assert_eq!(tags.comment.as_deref(), Some("Editorial note"));
+    assert_eq!(tags.bpm, Some(128));
+    assert_eq!(tags.album.as_deref(), Some("Corrected Album"));
+    assert_eq!(tags.album_artist.as_deref(), Some("Api Artist"));
+    assert_eq!(tags.artist.as_deref(), Some("Api Artist"));
+    assert_eq!(tags.year, Some(1999));
+    assert_eq!(tags.track_number, Some(3));
+    assert_eq!(tags.disc_number, Some(2));
+
+    // An active asset lock refuses a tag write that would change preferred media.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/admin/tracks/{track}/asset-lock"),
+            Some(&harness.token_a),
+            Some(json!({ "reason": "accepted physical asset is protected" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, locked) = harness
+        .json(
+            "POST",
+            &write_uri,
+            Some(&harness.token_a),
+            Some(json!({ "revision": 2, "membershipId": membership_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{locked}");
+    assert_eq!(locked["error"]["code"], "lock_conflict");
+    let (status, _, _) = harness
+        .call(
+            "DELETE",
+            &format!("/api/v1/admin/tracks/{track}/asset-lock"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The database correction survived and is reflected in the public detail.
+    let (status, detail) = harness
+        .json("GET", &track_uri, Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["title"], "Corrected Song");
+    assert_eq!(detail["revision"], 2);
+    assert_eq!(detail["favorite"], false);
+    assert_eq!(
+        detail["preferredAsset"]["id"].as_str(),
+        Some(new_asset.as_str())
     );
 
     harness.cleanup().await;

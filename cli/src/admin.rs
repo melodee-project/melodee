@@ -56,6 +56,31 @@ pub enum Command {
         #[command(subcommand)]
         command: NotificationsCommand,
     },
+    /// Inspect inbound drop health and trigger the ADR-0067 drop janitor.
+    ///
+    /// The janitor is report-only unless the server owner enabled enforce mode;
+    /// this command never turns enforce on. The first enforce run is an owner
+    /// decision after reviewing the dry-run report.
+    DropJanitor {
+        /// Storage Volume public id; required when more than one volume is active.
+        #[arg(long)]
+        volume: Option<String>,
+        /// Inbound drop directory below the inbound root.
+        #[arg(long, default_value = "incoming")]
+        drop_directory: String,
+        /// Request enforce mode; the server's owner switch must also be enabled.
+        #[arg(long)]
+        enforce: bool,
+        /// Confirm an enforce-mode request.
+        #[arg(long, requires = "enforce")]
+        yes: bool,
+        /// Print the latest dry-run report without triggering a run.
+        #[arg(long, conflicts_with = "enforce")]
+        latest: bool,
+        /// Seconds to wait for a triggered run (default 300).
+        #[arg(long, default_value_t = 300)]
+        timeout_seconds: u64,
+    },
     /// Runtime metrics (Prometheus text exposition).
     Metrics,
     /// List likely-playing Tracks across accounts and devices.
@@ -85,6 +110,10 @@ pub enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Read-only effective configuration (secrets redacted).
+    Configuration,
+    /// Run bounded System Doctor checks and print the report.
+    Doctor,
     /// Print the generated operation/CLI coverage matrix.
     Coverage,
 }
@@ -100,6 +129,10 @@ pub enum ReportsCommand {
     /// Release completeness gaps between observed source counts and committed
     /// catalog memberships (ADR-0053).
     Completeness(CompletenessArgs),
+    /// Releases with no current primary artwork.
+    MissingReleaseArtwork(ReportArgs),
+    /// Artists with no current artist image.
+    MissingArtistArtwork(ReportArgs),
     /// List retained report snapshots.
     Snapshots,
     /// Show one retained report snapshot.
@@ -416,6 +449,13 @@ pub enum CatalogCommand {
     },
     /// List open reviews.
     Reviews,
+    /// Remove review cases and any linked canonical Track.
+    ReviewsDelete {
+        /// Review public ids (1-100).
+        ids: Vec<String>,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Show one review with evidence and candidate actions.
     ReviewShow { id: String },
     /// Resolve or reject a review.
@@ -526,6 +566,34 @@ pub enum ArtistCommand {
         #[arg(long)]
         yes: bool,
     },
+    /// List the Artist merge journal.
+    Merges {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one Artist merge journal entry.
+    MergeShow { id: String },
+    /// Preview an Artist merge against a target Artist; no write occurs.
+    MergePreview {
+        id: String,
+        #[arg(long)]
+        target_artist_id: String,
+    },
+    /// Merge a source Artist into a target Artist with reviewed Release mappings.
+    Merge {
+        id: String,
+        #[arg(long)]
+        target_artist_id: String,
+        #[arg(long)]
+        reason: String,
+        /// JSON array of {"sourceReleaseId": UUID, "targetReleaseId": UUID|null}.
+        #[arg(long)]
+        mappings_file: PathBuf,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -633,13 +701,57 @@ pub enum TrackCommand {
         #[arg(long)]
         yes: bool,
     },
-    /// Edit Track title with an expected revision.
+    /// Edit Track metadata with an expected revision.
     Update {
         id: String,
         #[arg(long)]
         revision: i64,
         #[arg(long)]
-        title: String,
+        title: Option<String>,
+        #[arg(long)]
+        sort_title: Option<String>,
+        #[arg(long)]
+        comment: Option<String>,
+        #[arg(long)]
+        bpm: Option<i16>,
+        #[arg(long)]
+        membership_id: Option<String>,
+        #[arg(long)]
+        disc_number: Option<i16>,
+        #[arg(long)]
+        position: Option<i16>,
+        #[arg(long)]
+        display_title: Option<String>,
+        #[arg(long)]
+        addition: bool,
+        #[arg(long)]
+        no_addition: bool,
+        #[arg(long)]
+        release_id: Option<String>,
+        #[arg(long)]
+        release_revision: Option<i64>,
+        #[arg(long)]
+        release_title: Option<String>,
+        #[arg(long)]
+        release_year: Option<i16>,
+        #[arg(long)]
+        release_main_artist: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Read the deterministic ID3-style tag projection.
+    Tags {
+        id: String,
+        #[arg(long)]
+        membership_id: Option<String>,
+    },
+    /// Write the tag projection into the preferred media file.
+    WriteTags {
+        id: String,
+        #[arg(long)]
+        revision: i64,
+        #[arg(long)]
+        membership_id: Option<String>,
         #[arg(long)]
         yes: bool,
     },
@@ -737,6 +849,17 @@ pub enum AccountsCommand {
     /// Cancel a pending account invitation.
     CancelInvitation {
         id: String,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Re-issue an enrollment invitation for an existing never-enrolled account.
+    Reinvite {
+        id: String,
+        #[arg(long)]
+        expires_in_hours: Option<u32>,
+        /// Private file that receives the one-time enrollment response.
+        #[arg(long)]
+        out: PathBuf,
         #[arg(long)]
         yes: bool,
     },
@@ -1010,6 +1133,55 @@ fn public_id(value: &str) -> Result<&str> {
     Ok(value)
 }
 
+/// Load and validate the explicit Release mapping list for an Artist merge.
+///
+/// The server requires one mapping per live source Release; `null` moves that
+/// Release under the target Artist. Values are validated locally so a malformed
+/// document never reaches a destructive request.
+fn artist_merge_mappings(path: &Path) -> Result<Vec<Value>> {
+    let value = read_json_file(path, 1024 * 1024)?;
+    let items = value.as_array().ok_or_else(|| {
+        CliError::input(
+            "mappings file must be a JSON array of sourceReleaseId/targetReleaseId objects",
+        )
+    })?;
+    if items.len() > 2_000 {
+        return Err(CliError::input(
+            "at most 2,000 Release mappings are accepted",
+        ));
+    }
+    let mut mappings = Vec::with_capacity(items.len());
+    for item in items {
+        let object = item
+            .as_object()
+            .ok_or_else(|| CliError::input("each mapping must be a JSON object"))?;
+        if object
+            .keys()
+            .any(|key| !matches!(key.as_str(), "sourceReleaseId" | "targetReleaseId"))
+        {
+            return Err(CliError::input("mapping contains an unknown field"));
+        }
+        let source = object
+            .get("sourceReleaseId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| CliError::input("each mapping requires sourceReleaseId"))?;
+        let target = match object.get("targetReleaseId") {
+            None | Some(Value::Null) => Value::Null,
+            Some(Value::String(target)) => Value::String(public_id(target)?.to_owned()),
+            Some(_) => {
+                return Err(CliError::input(
+                    "targetReleaseId must be a Release UUID or null",
+                ));
+            }
+        };
+        mappings.push(json!({
+            "sourceReleaseId": public_id(source)?,
+            "targetReleaseId": target
+        }));
+    }
+    Ok(mappings)
+}
+
 fn relative_path(value: &str) -> Result<&str> {
     let path = Path::new(value);
     if value.trim().is_empty()
@@ -1188,6 +1360,36 @@ pub fn run(command: &Command, client: &ApiClient, output: Output) -> Result<Outc
         Command::Providers { command } => run_providers(command, client),
         Command::Accounts { command } => run_accounts(command, client),
         Command::Notifications { command } => run_notifications(command, client),
+        Command::DropJanitor {
+            volume,
+            drop_directory,
+            enforce,
+            yes,
+            latest,
+            timeout_seconds,
+        } => run_drop_janitor(
+            client,
+            volume.as_deref(),
+            drop_directory,
+            *enforce,
+            *yes,
+            *latest,
+            *timeout_seconds,
+        ),
+        Command::Configuration => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/configuration",
+            &[],
+            None,
+        )?)),
+        Command::Doctor => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            "api/v1/admin/doctor",
+            &[],
+            None,
+        )?)),
         Command::Metrics => run_metrics(client),
         Command::NowPlaying { limit } => {
             let mut query = Vec::new();
@@ -1243,6 +1445,18 @@ fn run_reports(command: &ReportsCommand, client: &ApiClient, output: Output) -> 
             report(client, "api/v1/admin/reports/quality", args, output)
         }
         ReportsCommand::Completeness(args) => completeness(client, args, output),
+        ReportsCommand::MissingReleaseArtwork(args) => report(
+            client,
+            "api/v1/admin/reports/releases/missing-artwork",
+            args,
+            output,
+        ),
+        ReportsCommand::MissingArtistArtwork(args) => report(
+            client,
+            "api/v1/admin/reports/artists/missing-artwork",
+            args,
+            output,
+        ),
         ReportsCommand::Snapshots => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -1922,6 +2136,57 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     None,
                 )?))
             }
+            ArtistCommand::Merges { limit, cursor } => {
+                let query = page_query(*limit, cursor.as_deref())?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    "api/v1/admin/artist-merges",
+                    &query,
+                    None,
+                )?))
+            }
+            ArtistCommand::MergeShow { id } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/artist-merges/{}", public_id(id)?),
+                &[],
+                None,
+            )?)),
+            ArtistCommand::MergePreview {
+                id: artist,
+                target_artist_id,
+            } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!("api/v1/admin/artists/{}/merge/preview", public_id(artist)?),
+                &[],
+                Some(&json!({"targetArtistId": public_id(target_artist_id)?})),
+            )?)),
+            ArtistCommand::Merge {
+                id: artist,
+                target_artist_id,
+                reason,
+                mappings_file,
+                yes,
+            } => {
+                if !(3..=500).contains(&reason.chars().count()) {
+                    return Err(CliError::input("merge reason must be 3–500 characters"));
+                }
+                let mappings = artist_merge_mappings(mappings_file)?;
+                confirm("merge Artist", artist, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/artists/{}/merge", public_id(artist)?),
+                    &[],
+                    Some(&json!({
+                        "targetArtistId": public_id(target_artist_id)?,
+                        "reason": reason,
+                        "mappings": mappings
+                    })),
+                )?))
+            }
         },
         CatalogCommand::Release { command } => match command {
             ReleaseCommand::Classify {
@@ -2173,15 +2438,132 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                 id: track,
                 revision,
                 title,
+                sort_title,
+                comment,
+                bpm,
+                membership_id,
+                disc_number,
+                position,
+                display_title,
+                addition,
+                no_addition,
+                release_id,
+                release_revision,
+                release_title,
+                release_year,
+                release_main_artist,
                 yes,
             } => {
                 confirm("edit Track", track, *yes)?;
+                let mut body = serde_json::Map::new();
+                body.insert("revision".to_owned(), json!(revision));
+                if let Some(title) = title {
+                    body.insert("title".to_owned(), json!(title));
+                }
+                if let Some(sort_title) = sort_title {
+                    body.insert("sortTitle".to_owned(), json!(sort_title));
+                }
+                if let Some(comment) = comment {
+                    body.insert("comment".to_owned(), json!(comment));
+                }
+                if let Some(bpm) = bpm {
+                    body.insert("bpm".to_owned(), json!(bpm));
+                }
+                if let Some(membership_id) = membership_id {
+                    let mut membership = serde_json::Map::new();
+                    membership.insert("id".to_owned(), json!(membership_id));
+                    if let Some(disc_number) = disc_number {
+                        membership.insert("discNumber".to_owned(), json!(disc_number));
+                    }
+                    if let Some(position) = position {
+                        membership.insert("position".to_owned(), json!(position));
+                    }
+                    if let Some(display_title) = display_title {
+                        membership.insert("displayTitle".to_owned(), json!(display_title));
+                    }
+                    if *addition {
+                        membership.insert("isAddition".to_owned(), json!(true));
+                    } else if *no_addition {
+                        membership.insert("isAddition".to_owned(), json!(false));
+                    }
+                    body.insert("membership".to_owned(), Value::Object(membership));
+                } else if disc_number.is_some()
+                    || position.is_some()
+                    || display_title.is_some()
+                    || *addition
+                    || *no_addition
+                {
+                    return Err(CliError::input("membership fields require --membership-id"));
+                }
+                if let Some(release_revision) = release_revision {
+                    let Some(release_id) = release_id else {
+                        return Err(CliError::input("Release context requires --release-id"));
+                    };
+                    let mut release = serde_json::Map::new();
+                    release.insert("id".to_owned(), json!(release_id));
+                    release.insert("revision".to_owned(), json!(release_revision));
+                    if let Some(release_title) = release_title {
+                        release.insert("title".to_owned(), json!(release_title));
+                    }
+                    if let Some(release_year) = release_year {
+                        release.insert("originalYear".to_owned(), json!(release_year));
+                    }
+                    if let Some(release_main_artist) = release_main_artist {
+                        release.insert("mainArtistId".to_owned(), json!(release_main_artist));
+                    }
+                    body.insert("release".to_owned(), Value::Object(release));
+                } else if release_id.is_some()
+                    || release_title.is_some()
+                    || release_year.is_some()
+                    || release_main_artist.is_some()
+                {
+                    return Err(CliError::input(
+                        "Release context fields require --release-revision",
+                    ));
+                }
                 Ok(Outcome::Report(call(
                     client,
                     "PUT",
                     &format!("api/v1/admin/tracks/{}", public_id(track)?),
                     &[],
-                    Some(&json!({"revision": revision, "title": title})),
+                    Some(&Value::Object(body)),
+                )?))
+            }
+            TrackCommand::Tags {
+                id: track,
+                membership_id,
+            } => {
+                let query = membership_id
+                    .as_ref()
+                    .map(|value| format!("?membershipId={value}"))
+                    .unwrap_or_default();
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    &format!("api/v1/admin/tracks/{}/tags{query}", public_id(track)?),
+                    &[],
+                    None,
+                )?))
+            }
+            TrackCommand::WriteTags {
+                id: track,
+                revision,
+                membership_id,
+                yes,
+            } => {
+                confirm("write Track media tags", track, *yes)?;
+                let body = match membership_id {
+                    Some(membership_id) => {
+                        json!({"revision": revision, "membershipId": membership_id})
+                    }
+                    None => json!({"revision": revision}),
+                };
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/tracks/{}/tags/write", public_id(track)?),
+                    &[],
+                    Some(&body),
                 )?))
             }
             TrackCommand::Credits {
@@ -2223,6 +2605,26 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
             &[],
             None,
         )?)),
+        CatalogCommand::ReviewsDelete { ids, yes } => {
+            if ids.is_empty() || ids.len() > 100 {
+                return Err(CliError::input("pass between 1 and 100 review ids"));
+            }
+            for id in ids {
+                public_id(id)?;
+            }
+            confirm(
+                "delete review cases and linked tracks",
+                &ids.join(","),
+                *yes,
+            )?;
+            Ok(Outcome::Report(call(
+                client,
+                "POST",
+                "api/v1/admin/reviews/bulk-delete",
+                &[],
+                Some(&json!({"reviewIds": ids, "deleteTracks": true})),
+            )?))
+        }
         CatalogCommand::ReviewShow { id } => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2808,7 +3210,344 @@ fn run_accounts(command: &AccountsCommand, client: &ApiClient) -> Result<Outcome
                 value
             }))
         }
+        AccountsCommand::Reinvite {
+            id,
+            expires_in_hours,
+            out,
+            yes,
+        } => {
+            if let Some(hours) = expires_in_hours
+                && !(1..=720).contains(hours)
+            {
+                return Err(CliError::input(
+                    "invitation expiry must be between 1 and 720 hours",
+                ));
+            }
+            confirm("re-issue account invitation", id, *yes)?;
+            let mut body = serde_json::Map::new();
+            if let Some(hours) = expires_in_hours {
+                body.insert("expiresInHours".to_owned(), json!(hours));
+            }
+            let mut value = call(
+                client,
+                "POST",
+                &format!("api/v1/admin/accounts/{}/invitations", public_id(id)?),
+                &[],
+                Some(&Value::Object(body)),
+            )?;
+            // The replacement token is a one-time credential: it goes to a
+            // private file, never to stdout or an argument.
+            write_value_file(out, &value, Output::Json)?;
+            if let Some(object) = value.as_object_mut() {
+                object.remove("enrollmentToken");
+                object.remove("enrollmentPath");
+                object.insert(
+                    "enrollment_token_file".to_owned(),
+                    json!(out.display().to_string()),
+                );
+            }
+            Ok(Outcome::Report(value))
+        }
     }
+}
+
+/// Trigger and report the ADR-0067 inbound drop janitor.
+///
+/// The command is API-only. It queues the existing internal `drop_janitor` job
+/// through the published job-schedule surface as a transient one-off schedule,
+/// waits for the bounded run, prints the bounded dry-run report the janitor
+/// persisted as an existing report snapshot, and retires the schedule. It never
+/// enables enforce mode; an `--enforce` request only narrows the server policy
+/// and still requires the owner-controlled server switch.
+fn run_drop_janitor(
+    client: &ApiClient,
+    volume: Option<&str>,
+    drop_directory: &str,
+    enforce: bool,
+    yes: bool,
+    latest: bool,
+    timeout_seconds: u64,
+) -> Result<Outcome> {
+    let (volume_id, volume_name) = resolve_janitor_volume(client, volume)?;
+    if latest {
+        return latest_drop_janitor_report(client, &volume_id);
+    }
+    if relative_path(drop_directory).is_err() {
+        return Err(CliError::input(
+            "drop directory must be nonempty, relative and free of traversal components",
+        ));
+    }
+    if enforce {
+        confirm("request drop-janitor enforce mode", &volume_id, yes)?;
+    }
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| {
+            u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+        });
+    // A transient, one-off schedule uses the published schedule surface. The
+    // payload names the volume instead of pinning its id so it never matches
+    // the per-volume janitor seeding query and cannot suppress the periodic
+    // janitor; the CLI retires it after the run.
+    let payload = json!({
+        "action": "dropJanitor",
+        "volumeName": volume_name,
+        "dropDirectory": drop_directory,
+        "enforce": enforce,
+    })
+    .to_string();
+    let schedule = call(
+        client,
+        "POST",
+        "api/v1/admin/job-schedules",
+        &[],
+        Some(&json!({
+            "kind": "drop_janitor",
+            "intervalMs": 31_536_000_000_i64,
+            "nextRunAtMillis": now_ms,
+            "overlapPolicy": "coalesce",
+            "payload": payload,
+        })),
+    )?;
+    let schedule_id = schedule
+        .get("id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| CliError::contract("the schedule response did not include id"))?;
+    let outcome = trigger_drop_janitor(client, schedule_id, &volume_id, timeout_seconds);
+    // Retire the transient schedule even when the wait failed, so an
+    // interrupted command cannot leave a recurring janitor behind.
+    if let Ok(schedule) = public_id(schedule_id) {
+        let _ = call(
+            client,
+            "DELETE",
+            &format!("api/v1/admin/job-schedules/{}", schedule),
+            &[],
+            None,
+        );
+    }
+    outcome
+}
+
+/// Run due schedules, wait for the transient janitor job, and fetch its report.
+fn trigger_drop_janitor(
+    client: &ApiClient,
+    schedule_id: &str,
+    volume_id: &str,
+    timeout_seconds: u64,
+) -> Result<Outcome> {
+    let deadline =
+        std::time::Instant::now() + std::time::Duration::from_secs(timeout_seconds.clamp(1, 3_600));
+    call(
+        client,
+        "POST",
+        "api/v1/admin/job-schedules/run-due",
+        &[],
+        Some(&json!({})),
+    )?;
+    let mut delay = std::time::Duration::from_millis(250);
+    let job_id = loop {
+        let jobs = call(
+            client,
+            "GET",
+            "api/v1/admin/jobs",
+            &[
+                ("kind".to_owned(), "drop_janitor".to_owned()),
+                ("schedule".to_owned(), public_id(schedule_id)?.to_owned()),
+                ("limit".to_owned(), "10".to_owned()),
+            ],
+            None,
+        )?;
+        let found = jobs
+            .get("items")
+            .and_then(Value::as_array)
+            .and_then(|items| items.first())
+            .and_then(|job| job.get("id"))
+            .and_then(Value::as_str);
+        if let Some(job_id) = found {
+            break job_id.to_owned();
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(CliError::new(
+                "TIMEOUT",
+                6,
+                "the janitor run was not queued in time; the transient schedule was retired",
+            ));
+        }
+        std::thread::sleep(delay);
+        delay = (delay * 2).min(std::time::Duration::from_secs(2));
+    };
+    eprintln!(
+        "drop-janitor: queued job {} for volume {}",
+        output::safe_text(&job_id),
+        output::safe_text(volume_id)
+    );
+    let state = loop {
+        let snapshot = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/jobs/{}", public_id(&job_id)?),
+            &[],
+            None,
+        )?;
+        let state = snapshot
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+            .to_owned();
+        if matches!(state.as_str(), "succeeded" | "failed" | "cancelled") {
+            break state;
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(CliError::new(
+                "TIMEOUT",
+                6,
+                format!(
+                    "drop-janitor job {} did not finish within {timeout_seconds}s; it continues \
+                     on the server and its report will be available when it completes",
+                    output::safe_text(&job_id)
+                ),
+            ));
+        }
+        std::thread::sleep(delay);
+        delay = (delay * 2).min(std::time::Duration::from_secs(2));
+    };
+    let report = loop {
+        if let Some(report) = find_drop_janitor_report(client, Some(&job_id))? {
+            break report;
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(CliError::contract(format!(
+                "drop-janitor job {} finished ({state}) but its report was not found",
+                output::safe_text(&job_id)
+            )));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    };
+    if state != "succeeded" {
+        return Err(CliError::new(
+            "JOB_FAILED",
+            6,
+            format!(
+                "drop-janitor job {} finished {state}; its partial report was not printed",
+                output::safe_text(&job_id)
+            ),
+        ));
+    }
+    Ok(Outcome::Report(report))
+}
+
+/// Resolve the target Storage Volume to its public id and display name.
+fn resolve_janitor_volume(client: &ApiClient, requested: Option<&str>) -> Result<(String, String)> {
+    let volumes = call(client, "GET", "api/v1/admin/storage/volumes", &[], None)?;
+    let items = volumes
+        .as_array()
+        .ok_or_else(|| CliError::contract("the volumes response was not an array"))?;
+    let describe = |item: &Value| -> Option<(String, String)> {
+        let id = item.get("id").and_then(Value::as_str)?;
+        let name = item.get("name").and_then(Value::as_str)?;
+        Some((id.to_owned(), name.to_owned()))
+    };
+    if let Some(requested) = requested {
+        let requested = public_id(requested)?;
+        let item = items
+            .iter()
+            .find(|item| item.get("id").and_then(Value::as_str) == Some(requested))
+            .ok_or_else(|| CliError::input("the requested Storage Volume does not exist"))?;
+        if item.get("status").and_then(Value::as_str) != Some("active") {
+            return Err(CliError::input(
+                "the requested Storage Volume is not active",
+            ));
+        }
+        return describe(item)
+            .ok_or_else(|| CliError::contract("the volume response omitted id or name"));
+    }
+    let active: Vec<&Value> = items
+        .iter()
+        .filter(|item| item.get("status").and_then(Value::as_str) == Some("active"))
+        .collect();
+    match active.as_slice() {
+        [only] => describe(only)
+            .ok_or_else(|| CliError::contract("the volume response omitted id or name")),
+        [] => Err(CliError::input(
+            "no active Storage Volume is registered; register one before running the janitor",
+        )),
+        _ => Err(CliError::input(
+            "more than one active Storage Volume is registered; pass --volume <id>",
+        )),
+    }
+}
+
+/// Fetch the janitor report snapshot, newest first, optionally matching one job.
+fn find_drop_janitor_report(client: &ApiClient, job_id: Option<&str>) -> Result<Option<Value>> {
+    let snapshots = call(
+        client,
+        "GET",
+        "api/v1/admin/reports/snapshots",
+        &[("limit".to_owned(), "100".to_owned())],
+        None,
+    )?;
+    let items = match snapshots.as_array() {
+        Some(items) => items,
+        None => return Ok(None),
+    };
+    for item in items {
+        if item.get("kind").and_then(Value::as_str) != Some("drop_janitor") {
+            continue;
+        }
+        let Some(id) = item.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let payload = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reports/snapshots/{}", public_id(id)?),
+            &[],
+            None,
+        )?;
+        match job_id {
+            Some(wanted) if payload.get("jobId").and_then(Value::as_str) != Some(wanted) => {
+                continue;
+            }
+            _ => return Ok(Some(payload)),
+        }
+    }
+    Ok(None)
+}
+
+/// Print the latest dry-run report for a Volume without triggering a run.
+fn latest_drop_janitor_report(client: &ApiClient, volume: &str) -> Result<Outcome> {
+    let snapshots = call(
+        client,
+        "GET",
+        "api/v1/admin/reports/snapshots",
+        &[("limit".to_owned(), "100".to_owned())],
+        None,
+    )?;
+    let items = snapshots
+        .as_array()
+        .ok_or_else(|| CliError::contract("the snapshots response was not an array"))?;
+    for item in items {
+        if item.get("kind").and_then(Value::as_str) != Some("drop_janitor") {
+            continue;
+        }
+        let Some(id) = item.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let payload = call(
+            client,
+            "GET",
+            &format!("api/v1/admin/reports/snapshots/{}", public_id(id)?),
+            &[],
+            None,
+        )?;
+        if payload.get("volume").and_then(Value::as_str) == Some(volume) {
+            return Ok(Outcome::Report(payload));
+        }
+    }
+    Err(CliError::input(format!(
+        "no drop-janitor report exists for volume {}; run `melodee admin drop-janitor` first",
+        output::safe_text(volume)
+    )))
 }
 
 fn run_notifications(command: &NotificationsCommand, client: &ApiClient) -> Result<Outcome> {
@@ -2946,6 +3685,17 @@ fn coverage_command(id: &str) -> &'static str {
         "listAdminAccounts" => "admin accounts list ...",
         "adminGetAccountProfile" => "admin accounts profile ID ...",
         "adminNowPlaying" => "admin now-playing ...",
+        "adminGetConfiguration" => "admin configuration",
+        "adminGetDoctor" => "admin doctor",
+        "adminReportMissingReleaseArtwork" => "admin reports missing-release-artwork ...",
+        "adminReportMissingArtistArtwork" => "admin reports missing-artist-artwork ...",
+        "adminBulkDeleteReviews" => "admin catalog reviews-delete ID ... --yes",
+        "adminPreviewArtistMerge" => "admin catalog artist merge-preview ID --target-artist-id ID",
+        "adminMergeArtist" => {
+            "admin catalog artist merge ID --target-artist-id ID --reason ... --mappings-file FILE --yes"
+        }
+        "adminListArtistMerges" => "admin catalog artist merges ...",
+        "adminGetArtistMerge" => "admin catalog artist merge-show ID",
         "getAdminAccount" => "admin accounts show ID",
         "setAdminAccountStatus" => "admin accounts status ID ... --yes",
         "grantAdminAccountCapability" => "admin accounts grant ID ... --yes",
@@ -2997,7 +3747,11 @@ fn coverage_command(id: &str) -> &'static str {
         "adminFetchProviderArtwork" => "admin artwork fetch KIND ID --url ... --yes",
         "adminUpdateArtist" => "admin catalog artist update ID --revision N ... --yes",
         "adminUpdateRelease" => "admin catalog release update ID --revision N ... --yes",
-        "adminUpdateTrack" => "admin catalog track update ID --revision N --title ... --yes",
+        "adminUpdateTrack" => "admin catalog track update ID --revision N [--title ...] --yes",
+        "adminTrackTags" => "admin catalog track tags ID [--membership-id ID]",
+        "adminWriteTrackTags" => {
+            "admin catalog track write-tags ID --revision N [--membership-id ID] --yes"
+        }
         "adminReplaceTrackCredits" => {
             "admin catalog track credits ID --revision N --credits-file FILE --yes"
         }
@@ -3023,6 +3777,9 @@ fn coverage_command(id: &str) -> &'static str {
             "admin accounts invite --display-name NAME --out FILE --yes"
         }
         "cancelAdminAccountInvitation" => "admin accounts cancel-invitation ID --yes",
+        "reissueAdminAccountInvitation" => {
+            "admin accounts reinvite ID --out FILE [--expires-in-hours N] --yes"
+        }
         "adminListDynamicPlaylists" => "playlist list --scope catalog ...",
         "adminCreateDynamicPlaylist" => "playlist create --scope catalog ...",
         "adminPreviewDynamicPlaylistImport" => {
@@ -3121,6 +3878,17 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "getMetrics"
         | "adminListNotifications"
         | "adminTestNotification" => "verified (C6 live)",
+        // Added after the recorded disposable-live baseline: deterministic
+        // loopback mock tests only, no live exercise yet.
+        "adminGetConfiguration"
+        | "adminGetDoctor"
+        | "adminReportMissingReleaseArtwork"
+        | "adminReportMissingArtistArtwork"
+        | "adminBulkDeleteReviews"
+        | "adminPreviewArtistMerge"
+        | "adminMergeArtist"
+        | "adminListArtistMerges"
+        | "adminGetArtistMerge" => "mock-verified",
         _ => "not exercised",
     }
 }
@@ -3161,6 +3929,9 @@ fn coverage_limitation(id: &str) -> &'static str {
         }
         "deleteAdminArtist" | "deleteAdminRelease" | "deleteAdminTrack" => {
             "permanent deletion; the optional cascade is explicit and shared Tracks are detached, not deleted"
+        }
+        "adminPreviewArtistMerge" | "adminMergeArtist" => {
+            "one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled"
         }
         "updateAdminAccount"
         | "uploadAdminAccountAvatar"

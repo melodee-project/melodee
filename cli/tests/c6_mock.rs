@@ -20,11 +20,11 @@ fn request_text(requests: &[Vec<u8>], index: usize) -> String {
 fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
     let out = run(&["-o", "json", "admin", "coverage"]);
     let value = json_stdout(&out);
-    assert_eq!(value["contract"], "1.7.0");
-    assert_eq!(value["operation_count"], 275);
-    assert_eq!(value["admin_operation_count"], 114);
+    assert_eq!(value["contract"], "1.8.0");
+    assert_eq!(value["operation_count"], 287);
+    assert_eq!(value["admin_operation_count"], 126);
     let rows = value["rows"].as_array().unwrap();
-    assert_eq!(rows.len(), 114);
+    assert_eq!(rows.len(), 126);
     for row in rows {
         let command = row["cli_command"].as_str().unwrap();
         assert!(
@@ -37,7 +37,8 @@ fn coverage_is_offline_complete_and_every_admin_operation_has_a_command() {
         let interactive_only = path.starts_with("/api/v1/admin/accounts")
             || path.starts_with("/api/v1/admin/storage/")
             || path == "/api/v1/admin/auth/mail-diagnostics"
-            || (path.starts_with("/api/v1/admin/reports/") && method != "GET");
+            || (path.starts_with("/api/v1/admin/reports/") && method != "GET")
+            || path == "/api/v1/admin/reviews/bulk-delete";
         if interactive_only {
             assert!(
                 row["required_scope"].is_null(),
@@ -1284,6 +1285,49 @@ fn account_invitation_commands_cover_the_lifecycle_without_leaking_the_token() {
     assert!(request_text(&mock.requests(), 0).starts_with(&format!(
         "DELETE /api/v1/admin/accounts/invitations/{INVITATION} HTTP/1.1"
     )));
+
+    // Re-issuing targets the existing account and keeps the replacement token
+    // out of stdout, stderr and the process arguments.
+    let replacement = "b".repeat(64);
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"id":"{INVITATION}","accountId":"{ARTIST}","displayName":"Invitee","accountStatus":"active","capabilities":["admin_reports"],"invitedBy":"{ARTIST}","createdAtMillis":1,"expiresAtMillis":2,"status":"pending","signInReady":false,"enrollmentToken":"{replacement}","enrollmentPath":"/auth/invitations"}}"#
+    )));
+    let out_path = dir.path().join("reissued.json");
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "accounts",
+            "reinvite",
+            ARTIST,
+            "--expires-in-hours",
+            "12",
+            "--out",
+            out_path.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    let value = json_stdout(&out);
+    assert_eq!(value["accountId"], ARTIST);
+    assert_eq!(value["enrollment_token_file"], out_path.to_str().unwrap());
+    assert!(!stdout(&out).contains(&replacement));
+    assert!(!stderr(&out).contains(&replacement));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/accounts/{ARTIST}/invitations HTTP/1.1"
+    )));
+    assert!(request.contains(r#""expiresInHours":12"#));
+    assert!(
+        std::fs::read_to_string(&out_path)
+            .unwrap()
+            .contains(&replacement),
+        "the replacement token is in the private file"
+    );
 }
 
 #[test]
@@ -1327,4 +1371,319 @@ fn new_admin_edit_denials_keep_scope_and_capability_codes() {
         let error: Value = serde_json::from_str(line).unwrap();
         assert_eq!(error["code"], expected, "{error}");
     }
+}
+
+#[test]
+fn drop_janitor_reuses_schedule_and_report_surfaces() {
+    let volume = "22222222-2222-4222-8222-222222222222";
+    let schedule = "33333333-3333-4333-8333-333333333333";
+    let snap = "44444444-4444-4444-8444-444444444444";
+    let mock = serve(vec![
+        Response::json(&format!(
+            r#"[{{"id":"{volume}","name":"Main","status":"active"}}]"#
+        )),
+        Response::json(&format!(
+            r#"{{"id":"{schedule}","kind":"drop_janitor","hasPayload":true}}"#
+        )),
+        Response::json(r#"{"enqueued":1}"#),
+        Response::json(&format!(
+            r#"{{"items":[{{"id":"{JOB}","state":"queued"}}]}}"#
+        )),
+        Response::json(r#"{"state":"succeeded"}"#),
+        Response::json(&format!(
+            r#"[{{"id":"{snap}","kind":"drop_janitor","generatedAt":"2026-12-11T00:00:00Z","dictionaryVersion":1}}]"#
+        )),
+        Response::json(&format!(
+            r#"{{"schemaVersion":1,"volume":"{volume}","jobId":"{JOB}","enforce":false,"counts":{{"reclaim":1}},"entries":[]}}"#
+        )),
+        Response::json(r#"{}"#),
+    ]);
+    let out = run_with_env(
+        &["--server", &mock.url, "-o", "json", "admin", "drop-janitor"],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["jobId"], JOB);
+    assert_eq!(value["enforce"], false);
+    let requests = mock.requests();
+    assert!(request_text(&requests, 0).starts_with("GET /api/v1/admin/storage/volumes"));
+    let created = request_text(&requests, 1);
+    assert!(created.starts_with("POST /api/v1/admin/job-schedules"));
+    assert!(created.contains(r#""kind":"drop_janitor""#));
+    assert!(created.contains("volumeName"));
+    assert!(created.contains("Main"));
+    assert!(created.contains(r#"\"enforce\":false"#));
+    // The account payload must not pin the volume id, because the per-volume
+    // seeding query would then believe a periodic janitor already exists.
+    assert!(!created.contains(volume));
+    assert!(request_text(&requests, 2).starts_with("POST /api/v1/admin/job-schedules/run-due"));
+    assert!(request_text(&requests, 3).starts_with("GET /api/v1/admin/jobs?"));
+    assert!(request_text(&requests, 3).contains("kind=drop_janitor"));
+    assert!(request_text(&requests, 3).contains(&format!("schedule={schedule}")));
+    assert!(request_text(&requests, 4).starts_with(&format!("GET /api/v1/admin/jobs/{JOB}")));
+    assert!(request_text(&requests, 5).starts_with("GET /api/v1/admin/reports/snapshots?"));
+    assert!(
+        request_text(&requests, 6)
+            .starts_with(&format!("GET /api/v1/admin/reports/snapshots/{snap}"))
+    );
+    assert!(
+        request_text(&requests, 7)
+            .starts_with(&format!("DELETE /api/v1/admin/job-schedules/{schedule}"))
+    );
+}
+
+#[test]
+fn track_metadata_editor_commands_use_the_published_paths_and_fields() {
+    let membership = "66666666-6666-4666-8666-666666666666";
+    let mock = serve_one(Response::json(r#"{"revision":3,"releaseRevision":4}"#));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "update",
+            TRACK,
+            "--revision",
+            "2",
+            "--title",
+            "Corrected Song",
+            "--sort-title",
+            "Song, Corrected",
+            "--comment",
+            "Editorial note",
+            "--bpm",
+            "128",
+            "--membership-id",
+            membership,
+            "--position",
+            "3",
+            "--release-id",
+            RELEASE,
+            "--release-revision",
+            "4",
+            "--release-year",
+            "1999",
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["revision"], 3);
+    assert_eq!(value["releaseRevision"], 4);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("PUT /api/v1/admin/tracks/"));
+    assert!(request.contains(r#""title":"Corrected Song""#));
+    assert!(request.contains(r#""sortTitle":"Song, Corrected""#));
+    assert!(request.contains(r#""comment":"Editorial note""#));
+    assert!(request.contains(r#""bpm":128"#));
+    assert!(request.contains(r#""membership":{"id":"66666666-6666-4666-8666-666666666666""#));
+    assert!(request.contains(r#""position":3"#));
+    assert!(request.contains(r#""release":{"id":"44444444-4444-4444-8444-444444444444""#));
+    assert!(request.contains(r#""revision":4"#));
+    assert!(request.contains(r#""originalYear":1999"#));
+}
+
+#[test]
+fn track_tag_read_and_write_commands_use_the_published_paths() {
+    let membership = "66666666-6666-4666-8666-666666666666";
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"revision":3,"membershipId":"{membership}","tags":{{"title":"Corrected Song","year":1999}}}}"#
+    )));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "tags",
+            TRACK,
+            "--membership-id",
+            membership,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["tags"]["year"], 1999);
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/tracks/"));
+    assert!(request.contains(&format!("/tags?membershipId={membership}")));
+
+    let mock = serve_one(Response::json(&format!(
+        r#"{{"status":"written","revision":3,"previousAssetId":"{ASSET}","assetId":"{ASSET}","tags":{{"title":"Corrected Song"}}}}"#
+    )));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "track",
+            "write-tags",
+            TRACK,
+            "--revision",
+            "3",
+            "--membership-id",
+            membership,
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let value = json_stdout(&out);
+    assert_eq!(value["status"], "written");
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("POST /api/v1/admin/tracks/"));
+    assert!(request.contains("/tags/write"));
+    assert!(request.contains(r#""revision":3"#));
+    assert!(request.contains(&format!(r#""membershipId":"{membership}""#)));
+}
+
+#[test]
+fn artist_merge_commands_use_published_paths_and_bodies() {
+    let dir = tempfile::tempdir().unwrap();
+    let mappings = dir.path().join("mappings.json");
+    std::fs::write(
+        &mappings,
+        format!(r#"[{{"sourceReleaseId":"{RELEASE}","targetReleaseId":null}}]"#),
+    )
+    .unwrap();
+    let target = "77777777-7777-4777-8777-777777777777";
+
+    // A merge without --yes sends no request.
+    let unconfirmed = run_with_env(
+        &[
+            "--server",
+            "http://127.0.0.1:1",
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge",
+            ARTIST,
+            "--target-artist-id",
+            target,
+            "--reason",
+            "duplicate artist",
+            "--mappings-file",
+            mappings.to_str().unwrap(),
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(unconfirmed.status.code(), Some(4));
+    assert!(stderr(&unconfirmed).contains("CONFIRMATION_REQUIRED"));
+
+    // Preview is a read-only POST and needs no confirmation.
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge-preview",
+            ARTIST,
+            "--target-artist-id",
+            target,
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/artists/{ARTIST}/merge/preview HTTP/1.1"
+    )));
+    assert!(request.contains(&format!(r#""targetArtistId":"{target}""#)));
+
+    // The confirmed merge posts the reviewed mapping list.
+    let mock = serve_one(admin_ok());
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge",
+            ARTIST,
+            "--target-artist-id",
+            target,
+            "--reason",
+            "duplicate artist",
+            "--mappings-file",
+            mappings.to_str().unwrap(),
+            "--yes",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with(&format!(
+        "POST /api/v1/admin/artists/{ARTIST}/merge HTTP/1.1"
+    )));
+    assert!(request.contains(r#""reason":"duplicate artist""#));
+    assert!(request.contains(&format!(r#""sourceReleaseId":"{RELEASE}""#)));
+    assert!(request.contains(r#""targetReleaseId":null"#));
+
+    // The merge journal is listed and shown through the published read paths.
+    let mock = serve_one(Response::json(r#"{"items":[],"nextCursor":null}"#));
+    let out = run_with_env(
+        &[
+            "--server", &mock.url, "-o", "json", "admin", "catalog", "artist", "merges", "--limit",
+            "5",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    let request = request_text(&mock.requests(), 0);
+    assert!(request.starts_with("GET /api/v1/admin/artist-merges?"));
+    assert!(request.contains("limit=5"));
+
+    let mock = serve_one(Response::json(
+        r#"{"id":"88888888-8888-4888-8888-888888888888"}"#,
+    ));
+    let out = run_with_env(
+        &[
+            "--server",
+            &mock.url,
+            "-o",
+            "json",
+            "admin",
+            "catalog",
+            "artist",
+            "merge-show",
+            "88888888-8888-4888-8888-888888888888",
+        ],
+        &env(),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr(&out));
+    assert!(request_text(&mock.requests(), 0).starts_with(
+        "GET /api/v1/admin/artist-merges/88888888-8888-4888-8888-888888888888 HTTP/1.1"
+    ));
 }

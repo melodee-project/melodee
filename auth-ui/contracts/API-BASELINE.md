@@ -1,5 +1,16 @@
 # API contract baseline — Melodee native API 1.0.1
 
+> **Historical baseline — not regenerated.** This file records the `1.0.1`
+> independent-review remediation candidate. The current Auth UI pin is API
+> `1.7.0`, artifact SHA-256
+> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8` (799,548
+> bytes; 234 paths / 287 operations / 126 administrative / 363 schemas), and the
+> application version is CalVer `2026.12.0` (`initial-release`, `not-published`).
+> Two rows below are stale as current claims: contacts now have a removal
+> operation (`DELETE /api/v1/auth/contacts/{id}`, recent auth, last-usable-path
+> protected) and the CLI now vendors `1.7.0`. The live evidence referenced here is
+> the `1.0.0`/`1.0.1` qualification; `1.7.0` re-qualification is pending.
+
 The Auth UI is pinned to the `1.0.1` independent-review remediation candidate for
 the Melodee API. This file records exactly what was verified, what the UI relies
 on, and which upstream limitations remain. It is evidence, not a second source of

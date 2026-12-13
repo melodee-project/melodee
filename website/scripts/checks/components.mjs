@@ -29,6 +29,7 @@ function walk(directory) {
 
 export function validateComponents({siteDir = site} = {}) {
   const problems = [];
+  const repositoryRoot = path.dirname(siteDir);
   if (!fs.existsSync(MANIFEST)) return {problems: ['components/manifest.json is missing'], docs: 0, components: 0};
   const manifest = readJson(MANIFEST);
   if (manifest.schema !== 1) problems.push('component manifest schema must be 1');
@@ -64,6 +65,19 @@ export function validateComponents({siteDir = site} = {}) {
       if (doc.source !== null) {
         if (!/^[a-f0-9]{64}$/.test(doc.sourceSha256 ?? '')) problems.push(`${component.id}: source hash missing for ${doc.source}`);
         if (/^(?:design|evidence|fixtures)\//.test(doc.source ?? '') || /(?:^|\/)(?:design|evidence)\//.test(doc.source ?? '')) problems.push(`${component.id}: internal engineering material cannot be imported (${doc.source})`);
+        // Re-hash the current source, not just the manifest record. A manifest
+        // regenerated from stale content must fail here so the published copy
+        // cannot drift from the authoritative component document.
+        if (Object.hasOwn(BUNDLED, component.id)) {
+          const sourceRelative = path.posix.normalize(doc.source);
+          if (sourceRelative.startsWith('..') || path.posix.isAbsolute(sourceRelative)) {
+            problems.push(`${component.id}: unsafe source path ${doc.source}`);
+          } else {
+            const sourceAbsolute = path.join(repositoryRoot, BUNDLED[component.id], sourceRelative);
+            if (!fs.existsSync(sourceAbsolute)) problems.push(`${component.id}: missing source document ${BUNDLED[component.id]}/${doc.source}`);
+            else if (sha256(fs.readFileSync(sourceAbsolute)) !== doc.sourceSha256) problems.push(`${component.id}: source hash mismatch for ${doc.source}; rerun npm run import:components`);
+          }
+        }
       }
       for (const asset of doc.assets ?? []) {
         if (!asset.target?.startsWith('assets/')) problems.push(`${component.id}: unsafe asset target ${asset.target}`);

@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-cli" data-source-path="cli">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: source candidate; complete gate and disposable live suite are the qualification authority; not published and not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/cli">melodee-project/melodee</a> under <code>cli/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.3</code>. License MIT. Status: source candidate 2026.12.3; container image published to GHCR with a pinned digest; native release archives remain unpublished and unsigned; complete gate and disposable live suite are the qualification authority; not production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 The CLI is a native Rust binary named `melodee`. Linux `x86_64` (GNU libc) is
@@ -21,11 +21,11 @@ Each release archive contains `bin/melodee`, documentation, the release metadata
 `SHA256SUMS`, and shell completions for bash, zsh, fish, elvish and PowerShell.
 
 ```bash
-archive=melodee-cli-2026.11.0-rc.1-linux-x86_64.tar.gz
+archive=melodee-cli-2026.12.2-linux-x86_64.tar.gz
 # Acquire the archive and its .sha256 from the release channel you trust.
 sha256sum -c "${archive}.sha256"
 tar -xzf "$archive"
-install -D -m 0755 "melodee-cli-2026.11.0-rc.1/bin/melodee" ~/.local/bin/melodee
+install -D -m 0755 "melodee-cli-2026.12.2/bin/melodee" ~/.local/bin/melodee
 melodee --version
 melodee version -o json
 ```

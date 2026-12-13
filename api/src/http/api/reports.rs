@@ -117,6 +117,10 @@ pub async fn catalog(
         ("memberships", summary.memberships),
         ("playableTracks", summary.playable_tracks),
         ("unknownDurationTracks", summary.unknown_duration_tracks),
+        (
+            "tracksWithoutPreferredAsset",
+            summary.tracks_without_preferred_asset,
+        ),
         ("totalDurationMs", summary.total_duration_ms),
         ("dictionaryVersion", i64::from(summary.dictionary_version)),
     ] {
@@ -223,6 +227,175 @@ pub async fn completeness(
     }
     Ok(timed(
         csv_response("release-completeness.csv", csv),
+        started,
+        domain,
+    ))
+}
+
+/// Missing-artwork report query parameters.
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct MissingArtworkQuery {
+    /// Public-id cursor: only rows after this one.
+    pub cursor: Option<String>,
+    /// Page size (default 100, max 1000).
+    pub limit: Option<i64>,
+    /// `json` (default) or `csv`.
+    pub format: Option<String>,
+}
+
+/// One serialized missing release-artwork row.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MissingReleaseArtworkRow {
+    /// Release public id.
+    public_id: String,
+    /// Release title.
+    title: String,
+    /// Main Artist display name.
+    artist: String,
+    /// Main Artist public id.
+    artist_id: String,
+    /// Original year.
+    year: i16,
+    /// `real` or `virtual`.
+    release_kind: String,
+    /// Release membership count.
+    track_count: i64,
+    /// Whether non-retired additional artwork still exists.
+    has_additional_artwork: bool,
+}
+
+/// One serialized missing artist-artwork row.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MissingArtistArtworkRow {
+    /// Artist public id.
+    public_id: String,
+    /// Artist display name.
+    display_name: String,
+    /// Artist kind.
+    kind: String,
+    /// Active releases whose main Artist is this artist.
+    release_count: i64,
+    /// Whether non-retired additional artwork still exists.
+    has_additional_artwork: bool,
+}
+
+fn missing_artwork_cursor(query: &MissingArtworkQuery) -> Result<Option<Uuid>, ApiError> {
+    query
+        .cursor
+        .as_deref()
+        .map(|value| {
+            Uuid::parse_str(value)
+                .map_err(|_| ApiError::bad_request("invalid_cursor", "cursor must be a public id"))
+        })
+        .transpose()
+}
+
+/// `GET /api/v1/admin/reports/releases/missing-artwork`
+pub async fn missing_release_artwork(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<MissingArtworkQuery>,
+) -> Result<Response, ApiError> {
+    let started = Instant::now();
+    let domain = "missing-release-artwork";
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let after = missing_artwork_cursor(&query)?;
+    let limit = query.limit.unwrap_or(100).clamp(1, 1000);
+    let items = reports::missing_release_artwork_page(api.pool(), after, limit)
+        .await
+        .map_err(ApiError::from_store)?;
+    let rows: Vec<MissingReleaseArtworkRow> = items
+        .iter()
+        .map(|item| MissingReleaseArtworkRow {
+            public_id: item.public_id.to_string(),
+            title: item.title.clone(),
+            artist: item.artist.clone(),
+            artist_id: item.artist_id.to_string(),
+            year: item.year,
+            release_kind: item.release_kind.clone(),
+            track_count: item.track_count,
+            has_additional_artwork: item.has_additional_artwork,
+        })
+        .collect();
+    if query.format.as_deref() != Some("csv") {
+        return Ok(timed(
+            Json(serde_json::json!({ "items": rows, "count": rows.len() })).into_response(),
+            started,
+            domain,
+        ));
+    }
+    let mut csv = String::from(
+        "release_public_id,title,artist,artist_id,year,release_kind,track_count,has_additional_artwork\n",
+    );
+    for item in &items {
+        let _ = writeln!(
+            csv,
+            "{},{},{},{},{},{},{},{}",
+            item.public_id,
+            reports::csv_cell(&item.title),
+            reports::csv_cell(&item.artist),
+            item.artist_id,
+            item.year,
+            reports::csv_cell(&item.release_kind),
+            item.track_count,
+            item.has_additional_artwork
+        );
+    }
+    Ok(timed(
+        csv_response("releases-missing-artwork.csv", csv),
+        started,
+        domain,
+    ))
+}
+
+/// `GET /api/v1/admin/reports/artists/missing-artwork`
+pub async fn missing_artist_artwork(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(query): Query<MissingArtworkQuery>,
+) -> Result<Response, ApiError> {
+    let started = Instant::now();
+    let domain = "missing-artist-artwork";
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let after = missing_artwork_cursor(&query)?;
+    let limit = query.limit.unwrap_or(100).clamp(1, 1000);
+    let items = reports::missing_artist_artwork_page(api.pool(), after, limit)
+        .await
+        .map_err(ApiError::from_store)?;
+    let rows: Vec<MissingArtistArtworkRow> = items
+        .iter()
+        .map(|item| MissingArtistArtworkRow {
+            public_id: item.public_id.to_string(),
+            display_name: item.display_name.clone(),
+            kind: item.kind.clone(),
+            release_count: item.release_count,
+            has_additional_artwork: item.has_additional_artwork,
+        })
+        .collect();
+    if query.format.as_deref() != Some("csv") {
+        return Ok(timed(
+            Json(serde_json::json!({ "items": rows, "count": rows.len() })).into_response(),
+            started,
+            domain,
+        ));
+    }
+    let mut csv =
+        String::from("artist_public_id,display_name,kind,release_count,has_additional_artwork\n");
+    for item in &items {
+        let _ = writeln!(
+            csv,
+            "{},{},{},{},{}",
+            item.public_id,
+            reports::csv_cell(&item.display_name),
+            reports::csv_cell(&item.kind),
+            item.release_count,
+            item.has_additional_artwork
+        );
+    }
+    Ok(timed(
+        csv_response("artists-missing-artwork.csv", csv),
         started,
         domain,
     ))

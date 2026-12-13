@@ -1,5 +1,15 @@
 # API design baseline and reconciliation gate
 
+> **Historical baseline (2026-11-30).** This records the OpenAPI `1.0.0`
+> artifact retrieved for the original design kit. The current Admin UI pin is
+> OpenAPI `1.7.0`, SHA-256
+> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`, 799,548
+> bytes, 234 paths / 287 operations / 363 schemas / 126 administrative
+> operations. The gaps below were the 1.0.0 state; Artist/asset/merge-journal/
+> owner-artwork/invitation reads, `admin_providers` enforcement and the
+> authenticated principal capability read are resolved in the current contract.
+> Keep this file as provenance for the visual baseline, not as current behavior.
+
 Retrieved 2026-11-30 from [melodee-project/melodee api/ OpenAPI](https://github.com/melodee-project/melodee/blob/main/api/openapi/v1/openapi.json).
 
 - Retrieved file: `openapi/v1/openapi.json`

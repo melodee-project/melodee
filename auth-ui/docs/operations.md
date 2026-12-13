@@ -134,6 +134,23 @@ and revoked in `/auth/account/compatibility`. These are **not** interactive
 sessions. The shipped proxy forwards the compatibility protocol paths to the API;
 if your front door does not, players must use an origin that does.
 
+### Jellyfin client setup
+
+- Enter the public Melodee origin as the Jellyfin **server address** with **no
+  path prefix** (for example `https://music.example.test`). Do not append
+  `/jellyfin`, `/api`, or `/auth`.
+- `/Users/Public` deliberately returns an **empty user list** (Melodee never
+  enumerates accounts). Choose **manual sign-in** on the client's user screen
+  rather than picking a user.
+- Use the generated compatibility credential: username = the account UUID
+  without hyphens, password = the one-time secret shown by the reveal dialog.
+- Clients that send a token header use `MediaBrowser`-style authorization:
+  `X-Emby-Token: <secret>` (or `Authorization: Bearer <secret>`, or
+  `api_key=<secret>`). An interactive Melodee session bearer is rejected.
+- `/System/Info/Public` is unauthenticated; `/System/Info` is authenticated and
+  read-only. Video, transcoding, live TV, plugins and user administration are
+  deliberately unsupported.
+
 ## Sessions, recovery and revocation
 
 * Browser sessions are HttpOnly cookies; the UI refreshes once on `401` and
@@ -146,8 +163,9 @@ if your front door does not, players must use an origin that does.
 
 ## Versioning and release metadata
 
-The application version is CalVer `YYYY.M.PATCH` (current candidate
-`2026.11.0-rc.0`). The API contract range is declared separately in
+The application version is CalVer `YYYY.M.PATCH` (current `2026.12.0`,
+`initial-release`); no tagged application release is published, and the candidate
+Auth UI image is pinned in the distribution lock. The API contract range is declared separately in
 `release-metadata.json` (`>=1.0.0 <2.0.0`). `/version.json` and the OCI labels
 report the application version, release status, contract range and source
 revision. The footer displays the application version and supported API range.
@@ -155,8 +173,8 @@ revision. The footer displays the application version and supported API range.
 Verify an image:
 
 ```sh
-docker inspect melodee-auth-ui:2026.11.0-rc.0 --format '{{json .Config.Labels}}'
-docker run --rm --entrypoint sh melodee-auth-ui:2026.11.0-rc.0 \
+docker inspect melodee-auth-ui:2026.12.0 --format '{{json .Config.Labels}}'
+docker run --rm --entrypoint sh melodee-auth-ui:2026.12.0 \
   -c 'cat /usr/share/nginx/html/version.json'
 ```
 

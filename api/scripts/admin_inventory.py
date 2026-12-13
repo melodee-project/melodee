@@ -17,6 +17,11 @@ ARTIFACT = ROOT / "openapi" / "v1" / "openapi.json"
 
 
 def classify(path: str, method: str) -> tuple[str, str]:
+    if path == "/api/v1/admin/reviews/bulk-delete":
+        return ("interactive-only", "admin_catalog")
+    if path in ("/api/v1/admin/configuration", "/api/v1/admin/doctor"):
+        return (("operations.read", "admin_jobs") if method == "GET"
+                else ("interactive-only", "admin_jobs"))
     if path == "/api/v1/admin/now-playing":
         return ("reporting.read", "admin_reports")
     if path.startswith("/api/v1/admin/reports/"):

@@ -1,55 +1,34 @@
 {
   "schema": "melodee-openapi-provenance/2",
   "source": "melodee-api",
-  "contractVersion": "1.7.0",
-  "contractStatus": "feature-candidate",
+  "contractVersion": "1.8.0",
+  "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
-  "artifactBytes": 741898,
-  "sourceDevelopmentRevision": "294925e9db315931ddc3821f24ca4f26daef5ec7",
-  "sourceDevelopmentRevisionShort": "294925e",
+  "artifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+  "artifactBytes": 799075,
+  "sourceDevelopmentRevision": "62108aa14b49761b9bcaecf3bc7a197295bc3a74",
+  "sourceDevelopmentRevisionShort": "62108aa",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
-  "releaseBaseline": false,
+  "releaseBaseline": true,
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "supportedPublicVersions": [],
   "previousDevelopmentContract": {
-    "contractVersion": "1.8.0",
-    "artifactSha256": "95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0",
-    "sourceRevision": "99148fd3fb5b76ea63e3c65ad60fe618e7037148",
-    "status": "internal development-era pre-release contract revision; never published as a supported public API version"
+    "contractVersion": "1.7.0",
+    "artifactSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
+    "sourceRevision": "37279fc2d324265b92ed00c577dd82e300381fa3",
+    "status": "published 1.7.0 release contract (tag v1.7.0); supported public API version"
   },
   "counts": {
-    "paths": 222,
-    "operations": 275,
-    "administrativeOperations": 114,
-    "schemas": 331
+    "paths": 234,
+    "operations": 287,
+    "administrativeOperations": 126,
+    "schemas": 363
   },
-  "note": "Minor 1.7.0 captures legacy drop artwork during automatic ingestion (release-root covers for multi-disc releases, numbered band photographs as artist artwork and gallery imagery, migration 0098), cleans up fully ingested release directories, and runs fair bounded auto-ingest scans. No wire-contract surface change over 1.6.0.",
+  "note": "Minor 1.8.0 captures the administrative operations surface (Track metadata editor with verified tag write-back, one-way Artist merge, review-queue bulk deletion, missing-artwork reports, System Doctor and redacted configuration projection, enrollment invitation re-issue), Jellyfin compatibility additions, default administrator notifications, the report-only drop janitor with processing receipts (ADR-0067), DSF source ingest (ADR-0068) and embedded-tag year recognition over the published 1.7.0 contract. Twelve additive operations; additive response fields; no removed or redefined operations. The resolve operation's documented success status is corrected from 200 to 204 to match the wire behavior its handler has emitted since the operation was introduced. Owner-directed release; component images pending republication from the release tag.",
   "comparison": {
-    "machine": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json",
-    "human": "design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md"
-  },
-  "previousReleaseContract": {
-    "contractVersion": "1.6.0",
-    "artifactSha256": "6990fd53df470d09e22a5d3ae2c8d36cba4a3d6e559eabff908ee8126193c98e",
-    "status": "Minor: ADR-0063 Artist Relationships (five additive /api/v1 operations, migration 0097) and bounded 1-hop relationship-aware Artist search; superseded by 1.7.0 legacy artwork capture and fair bounded scans"
-  },
-  "sourceRepository": "melodee-project/melodee",
-  "sourcePath": "api/openapi/v1/openapi.json",
-  "consolidation": {
-    "consolidated": true,
-    "repository": "melodee-project/melodee",
-    "componentPath": "api",
-    "baselineTag": "v1.0.0",
-    "note": "Git history was consolidated on 2026-12-01: the four component repositories were replaced by one repository and one initial commit. The upstream revision identifiers retained in this file are the historical content-origin record of the vendored bytes; they are not reachable in this repository. The authoritative artifact now lives at api/openapi/v1/openapi.json in melodee-project/melodee."
-  },
-  "previousArtifactVersion": "1.4.3",
-  "previousArtifactSha256": "915e1a1529502f3d298c2477c34ccbf50982a6c1f8f8a348663e2979d36be00a",
-  "previousPreparedBaseline": {
-    "contractVersion": "1.0.0",
-    "artifactSha256": "98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34",
-    "status": "release baseline prepared but never published; superseded by this remediation candidate"
+    "machine": "design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.json",
+    "human": "design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.md"
   }
 }

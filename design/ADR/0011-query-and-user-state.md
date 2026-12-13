@@ -184,7 +184,7 @@ management scope, [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md) adds
 bounded evaluation sessions, [ADR-0022](0022-community-rating-membership.md) adds
 consent-based community membership and
 [ADR-0023](0023-dynamic-playlist-interchange.md) adds definition interchange.
-They are Proposed and do not alter this Accepted decision until accepted.
+They are Accepted (2026-12-05) and do not alter this Accepted decision.
 
 ## 8. Security, privacy and data integrity
 
@@ -286,8 +286,7 @@ confirmation or durable approval artifact.
 
 This is not an as-built reconstruction; it records the accepted direction. The
 implemented MQL engine is reconstructed separately in
-[ADR-0019](0019-mql-engine-as-built.md), which is Proposed and awaits owner
-confirmation. Outstanding items:
+[ADR-0019](0019-mql-engine-as-built.md), which is Accepted (2026-12-05). Outstanding items:
 
 - Original approval authority and reference are not preserved (exception
   LEGACY-APPROVAL-0011).
@@ -298,7 +297,7 @@ confirmation. Outstanding items:
   ([ADR-0020](0020-dynamic-playlist-definitions-and-authority.md),
   [ADR-0021](0021-bounded-dynamic-playlist-evaluations.md),
   [ADR-0022](0022-community-rating-membership.md) and
-  [ADR-0023](0023-dynamic-playlist-interchange.md)) are Proposed and do not
-  change this record until accepted.
+  [ADR-0023](0023-dynamic-playlist-interchange.md)) are Accepted (2026-12-05) and
+  do not change this record.
 - Validation V08–V09, V14–V15 and V18 and acceptance A13–A23, A47–A49 have no
   recorded execution evidence here.

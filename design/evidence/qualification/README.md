@@ -1,5 +1,13 @@
 # Disposable qualification evidence — remediation branch
 
+> **Historical evidence (2026-12-01, `work/audit-remediation-102`).** This page
+> records a past local, disposable qualification run when the lock was `starter`
+> with no image pins. It is retained as history and is not the current
+> distribution status. The current `versions.lock.json` is `candidate` with all
+> six images pinned and the first-party images published; production
+> qualification is still outstanding. Do not read the pins, counts or versions
+> below as current.
+
 All results below are from **local, disposable** qualification on
 `work/audit-remediation-102` at source revision `b07b9d7` **plus a dirty
 working tree**. The four first-party images were built from immutable copied

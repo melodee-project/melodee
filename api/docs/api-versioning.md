@@ -1,12 +1,25 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.7.0`**
-(minor capturing legacy drop artwork during automatic ingestion, cleaning up fully
-ingested release directories and running fair bounded auto-ingest scans; no
-wire-contract surface change over 1.6.0; 1.0.0, 1.1.0, 1.2.0 and 1.3.0 were never
-published). The ecosystem policy is recorded in
-[ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
+Versioning for release and contract metadata. The current contract is **`1.8.0`**,
+a MINOR additive release over the published 1.7.0 contract (ADR-0016). The 1.8.0
+release increment carries the additive administrative surface through
+ADR-0069–ADR-0074 and migrations 0100–0104:
+
+| 1.8.0 addition | ADR | Migration | Status |
+|---|---|---|---|
+| Track metadata editor and media tag write-back | ADR-0069 | 0100 | Accepted |
+| Existing-account invitation re-issue | ADR-0070 | — | Accepted |
+| Native playback presence and unknown-duration grace | ADR-0071 | 0091 | Accepted |
+| Review-queue bulk deletion with linked Track evidence | ADR-0072 | 0103 | Accepted |
+| Read-only configuration, System Doctor and default administrator inbox | ADR-0073 | 0102 | Accepted |
+| Administrative Artist merge with explicit Release mapping | ADR-0074 | 0104 | Accepted |
+
+Migration 0101 adds the open-review-queue indexes used by the review list and
+bulk-delete surfaces. All of these are additive under `/api/v1`. The earlier
+`1.0.0`–`1.3.0` revisions were internal development artifacts; `1.7.0` was
+published as tag `v1.7.0` and is a supported public API version. The ecosystem
+policy is recorded in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
 
@@ -14,47 +27,47 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.7.0`
-- `ETag: "openapi-1.7.0"`
+- `X-Melodee-API-Version: 1.8.0`
+- `ETag: "openapi-1.8.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.7.0` |
+| Contract version | `1.8.0` |
 | URL major | `1` |
-| SHA-256 | 2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c |
-| Artifact bytes | 741,898 |
-| Paths / operations | 222 / 275 |
-| Administrative operations | 114 |
-| Schemas | 331 |
-| Source development revision | `294925e9db315931ddc3821f24ca4f26daef5ec7` |
+| SHA-256 | 37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7 |
+| Artifact bytes | 799,075 |
+| Paths / operations | 234 / 287 |
+| Administrative operations | 126 |
+| Schemas | 363 |
+| Source development revision | `62108aa` (the revision embedded in the artifact; the release-baseline commit is created later by the repository server) |
 
-1.0.0 is preserved as the first prepared release baseline and was never
-published. 1.3.0 is the additive catalog-detail listener-state feature candidate
-over the unpublished 1.2.0 Dynamic Playlist candidate and 1.1.0 corrective
-candidate. It adds one `listenerState` object (`favorite`, `rating` 1–5 or
-`null`, `disliked`, `pinned`) to the Artist, Release and Track detail responses.
-All three detail routes remain authenticated: anonymous requests receive the
-existing `401 unauthenticated` envelope, and the account is taken only from the
-bearer token or session cookie. The `listenerState` property is additive and
-optional in the schema for strict-consumer compatibility; the current server
-always emits it on an authenticated detail response. The URL major remains
-`/api/v1`; this MINOR bump records additive surface and behavior, not a published
-release. The same unpublished candidate also adds the explicit
-`GET /api/v1/tracks/random` operation, a bounded uniformly random selection over
-the automatic-playback eligibility set (playable preferred asset, no caller
-excluded genre, caller dislike policy, canonical genre and Release original-year
-filters). It reuses the existing listener authorization and the persisted genre
-exclusions. Production qualification remains separate.
+The 1.8.0 baseline is a MINOR additive release over the published 1.7.0 contract:
+twelve new administrative operations (Track metadata editor and verified tag
+write-back, one-way Artist merge, review-queue bulk deletion, missing-artwork
+reports, System Doctor and redacted configuration projection, enrollment
+invitation re-issue), additive response fields, the Jellyfin compatibility
+additions, default administrator notifications, the report-only drop janitor with
+processing receipts (ADR-0067), DSF source ingest (ADR-0068) and embedded-tag year
+recognition. No operation was removed or redefined; the `resolve` operation's
+documented success status is corrected from 200 to 204 to match the wire behavior
+its handler has emitted since introduction. The machine-readable comparison
+against 1.7.0 is
+[openapi-diff-1.7.0-to-1.8.0.json](../design/evidence/implementation/openapi-diff-1.7.0-to-1.8.0.json),
+and the required-response-field additions are recorded in the owner decision in
+[design/evidence](../../design/evidence/2026-12-13-contract-1.8.0-required-response-fields.md).
+Production qualification remains a separate gate.
 
 Full provenance is recorded in
 [`openapi/v1/PROVENANCE.json`](../openapi/v1/PROVENANCE.json). The runtime version
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release baseline is **not published and not production-qualified**. No
-container image, package, GitHub release or API release tag has been created for
-it. `openapi/v1/PROVENANCE.json` records that state explicitly.
+The release baseline is published with the 1.8.0 release: the API release tag
+`v1.8.0`, the container image on GHCR and the GitHub release are created from the
+release tag (see [release process](release-process.md)). Production qualification
+remains a separate gate. `openapi/v1/PROVENANCE.json` records the baseline
+provenance and the previous published 1.7.0 contract.
 
 ## Versioning rules
 
@@ -70,32 +83,25 @@ version:
 
 `x-melodee-api-major` is the URL major (`1`). The `/api/v1` namespace is preserved.
 
-A release candidate may be built as an artifact version `1.0.0-rc.N` for
-verification; the OpenAPI contract baseline remains `1.0.0`. An RC is not a
-supported release and is not published as one.
+A release candidate may be built as an artifact version `<version>-rc.N` for
+verification; the OpenAPI contract baseline remains the released baseline version.
+An RC is not a supported release and is not published as one.
 
 ## Development-era history
 
-Before the first official release, the native contract was revised repeatedly
-while the backend was implemented: `1.1.0`, `1.1.0`, `1.6.0`–`1.6.2`, `1.7.0` and
-finally `1.8.0`. These were **internal pre-release engineering revisions**. They
-were never published as supported public API versions, and no API release tag
-exists for them. They remain preserved in Git history, the changelog,
-`design/evidence/implementation/` and the comparison below.
-
-The 1.8.0 development artifact (source revision
-`99148fd3fb5b76ea63e3c65ad60fe618e7037148`, SHA-256
-`95ef6337e5167d46989d2ada9ac82481e40fa85f7dfdd51914991e43d7ae05b0`) is not the
-authoritative baseline. The reset changes only release metadata:
-
-- [human-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.md)
-- [machine-readable comparison](../design/evidence/implementation/openapi-diff-1.8.0-to-1.0.0.json)
-
-The comparison proves that all 179 paths, 204 operations, 251 schemas, security,
-pagination, error and streaming behavior are unchanged. Clients pinned to a
-development-era revision must adopt the 1.0.0 artifact explicitly. A client must
-not auto-select the numerically highest version, reject 1.0.0 because
-`1.0.0 < 1.8.0`, or add a permanent arbitrary downgrade bypass.
+Before the published 1.7.0 baseline, the native contract was revised repeatedly
+while the backend was implemented (`1.0.1` through `1.6.2`). Those were internal
+pre-release engineering revisions, never published as supported public API
+versions; they remain preserved in Git history, the changelog and
+`design/evidence/implementation/`. The published `1.7.0` baseline (tag `v1.7.0`,
+SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) is the
+previous supported public API version, and `1.8.0` is the current MINOR release
+over it. An earlier internal `1.8.0` development artifact (source revision
+`99148fd`, SHA-256 `95ef6337…`) was a metadata-only pre-release revision and is
+not the authoritative baseline; the authoritative 1.8.0 baseline is the artifact
+described above. Clients pinned to a development-era revision must adopt the
+current artifact explicitly and must not auto-select the numerically highest
+version or add a permanent arbitrary downgrade bypass.
 
 ## Compatibility and client negotiation
 

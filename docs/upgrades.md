@@ -22,11 +22,11 @@ python3 scripts/recovery.py verify --backup /backups/pre-upgrade-...
 # 2. Compatibility check against a COPY of the database before touching the
 #    live one. `migrate --check` never writes; it refuses an edited migration
 #    (checksum mismatch) and any applied version the target binary does not know.
-python3 scripts/system.py preflight
+python3 scripts/system.py preflight --candidate
 docker compose run --rm --no-deps api migrate --check
 
 # 3. Pull the selected distribution's immutable images.
-python3 scripts/system.py pull
+python3 scripts/system.py pull --candidate
 
 # 4. Apply migrations with the API writer stopped, then prove current schema.
 docker compose stop api
@@ -34,7 +34,7 @@ docker compose run --rm --no-deps api migrate
 docker compose run --rm --no-deps api migrate --check --require-current
 
 # 5. Start and verify the product.
-python3 scripts/system.py start
+python3 scripts/system.py start --candidate
 python3 scripts/system.py ready
 python3 scripts/system.py smoke
 ```
@@ -125,8 +125,8 @@ downgrade.
 A PostgreSQL major-version change is not covered by the migration runner. In
 bundled mode it requires a separate dump/restore procedure into a new cluster,
 schema compatibility verification with the same API version and a full
-qualification run. It is not part of 1.0.0. In external mode it is an owner
-operation on the existing external server, subject to the owner's own
+qualification run. It is not automated by the distribution. In external mode it
+is an owner operation on the existing external server, subject to the owner's own
 maintenance, backup and compatibility checks.
 
 ## Qualification evidence and limits
@@ -134,10 +134,10 @@ maintenance, backup and compatibility checks.
 The remediation branch qualified migration locking and interruption on a
 disposable PostgreSQL 17.6 cluster with 200,000 synthetic listening events
 (stated size, not production scale). The same candidate image and embedded
-migration set were used. The prior *published* candidate is unavailable because
-no images are published for this baseline; the pending-migration path was
-therefore exercised by re-applying the embedded `0057` migration and is labelled
-as such. Do not present a same-candidate no-op upgrade as a previous-to-next
-release qualification. See
+migration set were used. The prior candidate used for this evidence was a local,
+unpublished build rather than a published prior release; the pending-migration
+path was therefore exercised by re-applying the embedded `0057` migration and is
+labelled as such. Do not present a same-candidate no-op upgrade as a
+previous-to-next release qualification. See
 `design/evidence/qualification/` for the
 literal measurements and replay commands.

@@ -87,8 +87,12 @@ export function ReportCatalogPage() {
                   dictionaryVersion={data.dictionaryVersion}
                   extra={[
                     {
-                      term: "Unknown-duration Tracks",
+                      term: "Preferred asset · duration unknown",
                       value: formatCount(data.unknownDurationTracks),
+                    },
+                    {
+                      term: "No preferred asset",
+                      value: formatCount(data.tracksWithoutPreferredAsset),
                     },
                     {
                       term: "Generated (local)",
@@ -97,9 +101,11 @@ export function ReportCatalogPage() {
                   ]}
                 />
                 <p className="muted-block" style={{ marginTop: 10 }}>
-                  Unknown duration is reported separately and is never treated as zero.
-                  Playable Tracks require an available preferred asset with a verified
-                  location.
+                  Duration unknown counts only Tracks with a preferred asset; ingest
+                  rejects zero-duration audio, so 0 is normal and does not mean every
+                  Track is playable. Tracks with no preferred asset are counted
+                  separately, and Playable Tracks still require an available preferred
+                  asset with a verified location.
                 </p>
               </Panel>
               <Panel title="No historical chart">

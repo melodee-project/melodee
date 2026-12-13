@@ -18,7 +18,7 @@ do not implement their own authentication redirect.
 | Session validation pending     | Minimal branded loading screen only.                                                                                                       |
 | Unauthenticated                | Immediate document navigation to the dedicated Auth UI (`/auth/login?...`) with a validated same-origin continuation. No button, no shell. |
 | Authenticated and authorized   | The administration application.                                                                                                            |
-| Authenticated but unauthorized | Standalone branded Access Denied page without administrative navigation.                                                                   |
+| Authenticated but unauthorized | Standalone branded **Access restricted** page without administrative navigation.                                                           |
 | API unavailable                | Standalone branded service-unavailable page with an explicit retry action.                                                                 |
 | Session expired or revoked     | One bounded cookie refresh is attempted by the transport; if it fails, the boundary replaces the document with the Auth UI.                |
 
@@ -29,9 +29,12 @@ accepts the one-time bootstrap challenge itself.
 ## Browser session
 
 1. The operator navigates to a protected administration route.
-2. The boundary verifies the API session with one authenticated
-   `GET /api/v1/capabilities` read. A `401` triggers exactly one cookie refresh
-   attempt; a second `401` is an anonymous session.
+2. The boundary establishes the anonymous/authenticated distinction from the
+   API: public auth-capability discovery chooses the correct entry (bootstrap
+   versus sign-in), and `GET /api/v1/capabilities` is read to confirm a browser
+   session. A `401` triggers exactly one cookie refresh attempt; a second `401`
+   is an anonymous session. Only then does the boundary make the single
+   authenticated `GET /api/v1/auth/principal` read described below.
 3. The API sets an HttpOnly, same-origin browser session cookie and a
    `melodee_csrf` cookie. No session token is returned to JavaScript.
 4. Unsafe requests send `X-CSRF-Token` read from the non-HttpOnly
@@ -46,23 +49,26 @@ or analytics.
 
 ## Administrative authorization
 
-The pinned API publishes no endpoint that returns the caller's administrative
-capabilities. The boundary therefore performs five bounded, read-only probes
-(`job-controls`, one review, volumes, snapshots, one account) **before** any
-page mounts. Only the HTTP status is consumed: every response body is cancelled
-without parsing, so no protected payload enters application state. A `200`
-proves a grant; `403` proves a denial; any other result is an unavailable check,
-never a grant or a denial. `admin_providers` has no enforcing operation in
-contract 1.1.0 and stays unknown.
+The API publishes the caller's effective authority at the authenticated
+`GET /api/v1/auth/principal` operation. The boundary makes exactly one such read
+before any page mounts. It never guesses authority from `403` responses on
+administrative resource endpoints and makes no capability probes.
 
-- At least one granted capability authorizes the shell; capability-aware
-  controls and page-level `403` states still distinguish the permitted subsets.
-- All five denied means authenticated but unauthorized: the standalone Access
-  Denied page is shown and no administration data is loaded.
-- A transport or server failure without any grant means authorization cannot be
-  established: the service-unavailable page is shown. A failed probe is never
+- `capabilities` is an arbitrary string array. Each known account capability is
+  mapped to `granted` or `denied` in memory; unknown capability names are ignored
+  rather than treated as a grant.
+- Any granted capability authorizes the shell; capability-aware controls and
+  page-level `403` states still distinguish the permitted subsets.
+- A `status` other than `active`, or a non-`null` `automationScopes` credential,
+  carries no interactive administration authority.
+- `401` (after the single refresh) is anonymous. `403` is authenticated but not
+  permitted: the standalone **Access restricted** page is shown and no
+  administration data is loaded.
+- A transport or server failure without a principal means authorization cannot be
+  established: the service-unavailable page is shown. A failed read is never
   interpreted as a denial or as a grant.
-- Results live only in memory and can be rechecked from the Access Denied page,
+- Results live only in memory and are revalidated on window focus/visibility
+  after 30 seconds. They can also be rechecked from the Access restricted page,
   the session menu or a page refresh.
 
 The server remains the authorization boundary. A hidden or disabled control is
@@ -93,9 +99,9 @@ inside the Auth UI.
 - `401` after the single refresh: the session is expired or revoked. The
   boundary redirects to the Auth UI with the sanitized current destination. The
   UI does not retry indefinitely and does not show a fake login form.
-- `403`: authenticated but not permitted. During authorization probing it means
-  no administration access; on a page it means the account lacks that specific
-  capability. Neither case enters a login loop or triggers a redirect.
+- `403`: authenticated but not permitted. When the principal read is forbidden it
+  means no administration access; on a page it means the account lacks that
+  specific capability. Neither case enters a login loop or triggers a redirect.
 - `404`: missing record with a safe back action.
 - `409/412`: revision conflict; re-read and compare, never auto-overwrite.
 - `429`: respect the cooldown; mutations are never retried automatically.

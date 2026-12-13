@@ -57,13 +57,28 @@ String serialization is the proposed public-ID representation. It avoids couplin
 
 A Track response provides its canonical identity and essential metadata independently from any Release. Release responses provide ordered memberships referencing those Tracks, plus appropriate Release-level artwork and display context. Client convenience fields must not silently make one membership the only identity a Track can have.
 
-### Merges and canonical redirects
+### Track merges, canonical redirects and the Artist-merge exception
 
-Reads using a retired identifier resolve through a bounded canonical redirect map or return an explicit replacement result. Mutations similarly resolve to the canonical object before applying authorization and revision checks. Native clients update stored references when told an identifier has changed. Redirect chains are compressed; cycles are rejected.
+For a **Track merge/split** (ADR-0007), reads using a retired identifier
+resolve through a bounded canonical redirect map or return an explicit replacement
+result. Mutations similarly resolve to the canonical object before applying
+authorization and revision checks. Native clients update stored references when
+told an identifier has changed. Redirect chains are compressed; cycles are
+rejected. A Track merge retains a compact journal and a supported reversal/split
+path.
+
+The **administrative Artist merge** (ADR-0074, Accepted) is an explicit,
+owner-accepted exception: it is one-way and audited and hard-deletes the source
+Artist and absorbed source Releases **with no redirect**. There is no canonical
+redirect, no reversal and no split for that operation; old source IDs return
+`404`, and the saved merge report is the mapping/audit record. Clients that call
+the merge must refresh stored Artist/Release references instead of retrying the
+old ID. Do not apply this exception to Track merge/split or to automatic
+reconciliation.
 
 An idempotency record binds to the logical operation, actor, and request fingerprint. If a request retries after reconciliation, it must not create a second favorite, playlist entry batch, import, or playback event. Canonical redirect resolution and idempotency validation need a defined order so a legitimate retry remains the same request even when its original identifier is now an alias.
 
-If a previous merge is split, the service exposes the repaired identities explicitly. It does not pretend that every historic reference can be reassigned perfectly without evidence. The Catalog's correction rules govern which user state and events can be restored automatically.
+If a previous **Track** merge is split, the service exposes the repaired identities explicitly. It does not pretend that every historic reference can be reassigned perfectly without evidence. The Catalog's correction rules govern which user state and events can be restored automatically. The ADR-0074 Artist merge has no split/reversal path.
 
 ## 4. Text, punctuation, and serialization
 

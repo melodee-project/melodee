@@ -6,7 +6,7 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-api" data-source-path="api">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.7.0</code>. License MIT. Status: implemented-and-automatically-verified candidate; not published, deployed or production-qualified. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/api">melodee-project/melodee</a> under <code>api/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>1.8.0</code>. License MIT. Status: distribution 1.8.0 candidate; container image published to GHCR with a registry-confirmed pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 Operational notifications are **sanitized summaries**, never raw provider output,
@@ -18,7 +18,7 @@ stored.
 
 | Channel | Routing | Requirements |
 |---|---|---|
-| `in_app` | per account, listed at `GET /api/v1/notifications` | interactive session |
+| `in_app` | per account, listed at `GET /api/v1/notifications` | interactive session, or an automation credential with `listener.read` (read) / `listener.write` (mark read) |
 | `email` | per account, sent to the account's first **verified** contact | verified contact + configured SMTP relay |
 | `telegram` | one configured operational chat (`MELODEE_TELEGRAM_*`) | bot token + chat id |
 
@@ -27,8 +27,11 @@ Webhooks, Discord and mobile push remain backlog and are not advertised.
 ## Subscriptions
 
 `GET|PUT /api/v1/auth/notification-subscriptions` replaces the caller's complete
-subscription set (interactive sessions only; automation credentials cannot manage
-notifications). Each subscription is:
+subscription set. Subscription management is **interactive-only**: it is under an
+`/auth/` route and no automation scope reaches it. Reading and marking delivered
+in-app items (`/api/v1/notifications*`) remains reachable by an interactive
+session or an automation credential with `listener.read`/`listener.write`. Each
+subscription is:
 
 ```json
 {
@@ -46,10 +49,24 @@ notifications). Each subscription is:
 * Telegram is a single configured operational chat; per-account Telegram routing is
   not supported. Subscribing a channel does not bypass the global delay/rate limit.
 
+Administrators receive a default `in_app` subscription at `warning` severity.
+Bootstrap creates it for the first administrator, migration `0102` backfills every
+existing active administrator that has an administrative capability, and every
+account created through an invitation receives one when the invitation is created
+(including an invitee with no administrative capability). It is
+a default, not a policy lock: the administrator may disable it or raise the
+threshold. These per-account defaults do not alter the global Telegram chat.
+
 Event kinds are published in `notify::EVENT_KINDS` and include `test`,
 `job.failure`, ingestion/normalize failures, storage unavailability/capacity,
-quarantine/review backlogs, provider circuit open/recovered, backup failure and
-`notifications.recovered`.
+quarantine/review backlogs, provider circuit open/recovered, backup failure,
+`notifications.recovered`, `security.auth_event` and
+`security.capability_changed`. Authentication/session/credential and identity
+changes publish `security.auth_event` at `warning`; replay detection, recovery and
+administrator session revocation publish it at `critical`. Capability grant/revoke
+publishes `security.capability_changed` at `warning`. Security notifications never
+include passwords, tokens, token digests, contact addresses, protected-object
+paths, listener state or other secret material.
 
 ## Inbox
 

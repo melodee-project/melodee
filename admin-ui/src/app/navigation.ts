@@ -105,6 +105,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     leaves: [
       { label: "Tracks", to: "/library/tracks", match: ["/library/tracks"] },
       { label: "Artists", to: "/library/artists", match: ["/library/artists"] },
+      {
+        label: "Artist merges",
+        to: "/library/artist-merges",
+        match: ["/library/artist-merges"],
+      },
       { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
       { label: "Shares", to: "/library/shares", match: ["/library/shares"] },
       {
@@ -263,6 +268,16 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: "/reports/completeness",
         match: ["/reports/completeness"],
       },
+      {
+        label: "Releases without artwork",
+        to: "/reports/releases/missing-artwork",
+        match: ["/reports/releases/missing-artwork"],
+      },
+      {
+        label: "Artists without artwork",
+        to: "/reports/artists/missing-artwork",
+        match: ["/reports/artists/missing-artwork"],
+      },
       { label: "Ingestion", to: "/reports/ingestion", match: ["/reports/ingestion"] },
       { label: "Storage", to: "/reports/storage", match: ["/reports/storage"] },
       { label: "Quality", to: "/reports/quality", match: ["/reports/quality"] },
@@ -280,6 +295,18 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     match: ["/system", "/settings"],
     leaves: [
       { label: "Status", to: "/system/status", match: ["/system/status"] },
+      {
+        label: "Doctor",
+        to: "/system/doctor",
+        match: ["/system/doctor"],
+        requires: ["admin_jobs"],
+      },
+      {
+        label: "Configuration",
+        to: "/system/configuration",
+        match: ["/system/configuration"],
+        requires: ["admin_jobs"],
+      },
       {
         label: "Notifications",
         to: "/system/notifications",

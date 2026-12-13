@@ -4,7 +4,26 @@
 **Initial snapshot:** 2026-11-29, seeded from the owner's pasted S0-01 implementation report. This file is mutable; it is not an acceptance certificate or the design version. Do not reinitialize it on subsequent sessions. See [EXECUTION-GUIDE.md](EXECUTION-GUIDE.md) for packet scope, dependencies, verification and authorization policy.
 
 
-## Current milestone — 1.0.1 independent-review remediation (verified)
+## Current milestone — API 1.7.0 feature candidate (2026-12-12)
+
+| Work package | Status | Evidence |
+|---|---|---|
+| ADR-0071 native playback presence and unknown-duration grace | VERIFIED implementation + automated tests; **ADR Accepted 2026-12-12** | migration 0091 bounded `playback_presence`; native stream, OpenSubsonic falsey `submission` and Jellyfin start/stop tests; store grace tests |
+| ADR-0072 review-queue bulk deletion with linked Track evidence | VERIFIED implementation + automated tests; **ADR Accepted 2026-12-12** | migration 0103 links review to Track/Release; `POST /admin/reviews/bulk-delete`; queue list `reasonCounts`/`openTotal`; migration 0101 open-queue indexes |
+| ADR-0073 read-only configuration, System Doctor and default administrator inbox | VERIFIED implementation + automated tests; **ADR Accepted 2026-12-12** | migration 0102 backfills active administrators and invitation defaults; `GET /admin/configuration`, `GET /admin/doctor`, security-event fan-out |
+| ADR-0074 administrative Artist merge with explicit Release mapping | VERIFIED implementation + automated tests; **ADR Accepted** | migration 0104 saved merge report; preview/merge/list/detail; quality-aware consolidation, state transfer and one-way hard delete with no redirect |
+| Migrations 0101–0104 | FORWARD-ONLY, APPLIED in disposable test databases | 0101 review queue indexes; 0102 notification defaults; 0103 linked review Track; 0104 Artist merge report |
+| OpenAPI contract 1.7.0 candidate | VERIFIED artifact + generated consumers | 234 paths / 287 operations / 126 administrative operations / 363 schemas; SHA-256 `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`; source development revision `498505d`; `PROVENANCE.json` records `not-published` / `not-qualified` |
+| Component image publication | PUBLISHED (candidate) | `api:1.7.0` image published to GHCR from `main` (publish-images run 48884134150, source `5d68cb8`) and pinned by digest in `versions.lock.json`; the OpenAPI artifact remains `not-published`, and no tagged API release or hosted CI certification exists |
+| Production deployment | OWNER-AUTHORIZED 2026-12-11; QUALIFICATION OPEN | deployment authorized for the pinned candidate; production qualification and the external ledger remain open |
+| Production qualification | OPEN | external ledger unchanged |
+
+The 1.7.0 candidate is owner-authorized to proceed toward deployment but is
+**not production-qualified**; the OpenAPI artifact is not published, while the
+candidate image is published and pinned. ADR-0071, ADR-0072 and ADR-0073 were
+**Accepted** by the project owner on 2026-12-12, as was ADR-0074.
+
+## Previous milestone — 1.0.1 independent-review remediation (verified)
 
 | Work package | Status | Evidence |
 |---|---|---|
@@ -22,7 +41,7 @@
 remediation candidate; its OpenAPI cursor and playback-window changes are
 documented in the remediation report.
 
-## Current milestone — API 1.0.0 release baseline (2026-11-30)
+## Previous milestone — API 1.0.0 release baseline (2026-11-30)
 
 | Work package | Status | Evidence |
 |---|---|---|
@@ -112,31 +131,29 @@ open. See `AGENTS.md` "Implementation, verification and qualification".
 
 ## Resume cursor
 
-- **Stage:** 1.0.1 independent-review remediation candidate implemented and
-  covered by new deterministic regressions; the full gate is the remaining
-  in-session check before handoff. 1.0.0 remains the prepared, unpublished
-  baseline. Neither version is published, deployed or production-qualified.
-- **Next eligible:** repository-server review/commit of the 1.0.1 candidate
-  (no commit is created by the agent), downstream application adoption in the
-  sibling repositories (separate authorization), then the external qualification
-  items in `external-qualification-ledger.md`. S6-04/05 remain HOLD.
+- **Stage:** API 1.7.0 feature candidate implemented and verified at packet scope,
+  including native presence, review bulk deletion, configuration/System Doctor
+  and Artist merge. ADR-0071, ADR-0072 and ADR-0073 are Accepted (2026-12-12). The
+  contract is not published, deployed or production-qualified.
+- **Next eligible:** repository-server
+  review/commit of the 1.7.0 candidate (no commit is created by the agent),
+  downstream application adoption, then the external qualification items in
+  `external-qualification-ledger.md`. S6-04/05 remain HOLD.
 - See
   [MASTER-COMPLETION-AUDIT.md](evidence/implementation/master-completion-audit.md)
   section 9 and the external ledger.
-- **Repository:** `~/src/melodee-project/melodee/api`.
-- **Branch/revision:** `main`; the last verified packet tree is the S0-02 working
-  tree (see [its record](evidence/implementation/s0-02.md)). Check `git log` and
-  `git status` before layering work.
-- **Working state:** S0-01 through S0-07 verified at packet scope; S0 exit
-  record is PARTIAL with limits. S1-01/02/03/04 and S1-05 are VERIFIED at packet
-  scope (canonical ingestion, bounded source discovery, fingerprint evidence and
-  the secured native API v1). The current candidate is prepared for the
-  repository server; the agent does not create commits, per the root `AGENTS.md`.
-- **Last full gate (1.0.1 candidate):** `scripts/dev-db.sh exec python3
-  scripts/do-prechecks.py` — exit 0, `33 checks: 33 passed, 0 failed, 0 skipped,
-  0 warnings`, `RESULT: PASS`, including the new `release-workflow` check and every
-  configured PostgreSQL/API/ingest/security/soak suite. Real endurance, hosted CI
-  and production qualification remain external.
+- **Repository:** `~/src/melodee-project/melodee`.
+- **Branch/revision:** `main`; HEAD `498505d` (audited Artist merge) at the time
+  of this update. Check `git log` and `git status` before layering work.
+- **Working state:** S0–S5 are implemented and verified at packet scope for the
+  independently executable scope. The current candidate carries the additive
+  ADR-0069–ADR-0074 surfaces and migrations 0100–0104; the agent does not create
+  commits, per the root `AGENTS.md`.
+- **Last full gate (historical 1.0.1 candidate):** `scripts/dev-db.sh exec
+  python3 scripts/do-prechecks.py` — exit 0, `33 checks: 33 passed, 0 failed, 0
+  skipped, 0 warnings`, `RESULT: PASS`, including the `release-workflow` check and
+  every configured PostgreSQL/API/ingest/security/soak suite. This is historical;
+  rerun the gate against the final candidate before handoff.
 - **Authorization:** local implementation, disposable development tests and local
   Git commits in `melodee-api` plus the three new sibling repositories when their
   packets become eligible. No push, publish, deploy, production or legacy access.
@@ -541,21 +558,27 @@ responsibilities, not claimed here.
 Additive implementation of the approved parity gap GAP-LSN-001 within the
 reporting architecture of ADR-0014 and the private-listener-state boundary of
 ADR-0011. Migration 0091 adds bounded `playback_presence` keyed by account and
-device. OpenSubsonic `scrobble` with `submission=false` and Jellyfin
-`POST /Sessions/Playing` write operational presence; a completed scrobble,
-Jellyfin `POST /Sessions/Playing/Stopped`, a retired Track or the duration/grace
-window ends it. `GET /api/v1/admin/now-playing` is instance-wide and gated by
-`admin_reports`; OpenSubsonic `getNowPlaying` returns only the caller's own
-sessions. Listening history (`listening_event`) remains authoritative.
+device. An authenticated native stream request refreshes presence (protocol
+`native_api`) without recording a play, OpenSubsonic `scrobble` with
+`submission=false` and Jellyfin `POST /Sessions/Playing` write operational
+presence; a completed scrobble, Jellyfin `POST /Sessions/Playing/Stopped`, a
+retired Track or the duration/grace window ends it. A Track whose preferred asset
+has no verified duration (duration `0`) is still reported: its window falls back
+to the last observation plus the two-minute grace rather than being hidden.
+`GET /api/v1/admin/now-playing` is instance-wide and gated by `admin_reports`;
+OpenSubsonic `getNowPlaying` returns only the caller's own sessions. Listening
+history (`listening_event`) remains authoritative and is created only by a
+qualified completed event, never by a stream or a presence report.
 
 Automated evidence:
 `tests/api_v1.rs::now_playing_uses_scrobble_presence_for_all_accounts_and_devices`,
-the focused Jellyfin playback test, the database Track-reference policy test and
-the API precheck gate. Known pre-existing blocker:
-`tests/ingest.rs::occupied_membership_slot_with_a_different_title_variant_is_reviewed_then_subsumed`
-still asserts the superseded ADR-0052 review behavior even though ADR-0056 now
-auto-resolves that conflict. It is outside this packet and remains failing; the
-rest of the disposable-database gate passes.
+`tests/api_v1.rs::native_stream_records_now_playing_presence_without_a_play_fact`,
+the focused Jellyfin playback test, the `store::now_playing` grace-window tests
+(including unknown duration) and the API precheck gate. The previously recorded
+ingest-test blocker was corrected in 1.5.1:
+`tests/ingest.rs::occupied_membership_slot_with_a_different_title_variant_auto_resolves_as_addition`
+now asserts the ADR-0056 auto-resolution and passes; no known failing ingest case
+remains.
 
 ## Account profile (2026-12-09)
 

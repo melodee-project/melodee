@@ -5,16 +5,17 @@ deployed browser client for the authoritative `melodee-api`; interactive sign-in
 device consent and recent-auth step-up belong to the separately served
 `melodee-auth-ui`.
 
-**Release status:** release candidate `2026.11.0-rc.0`, pinned to the native API
-contract **1.4.0** (`api/openapi/v1/openapi.json`, SHA-256 `997bd040bfa8…`) in this
-consolidated repository. Not published, deployed, production qualified or
-security-reviewed. Read [Readiness](#readiness-and-known-blockers)
-before making availability claims.
+**Release status:** initial release `2026.12.2`, pinned to the native API
+contract **1.7.0** (`api/openapi/v1/openapi.json`, SHA-256 `f7e61d55f9c4…`,
+799,548 bytes) in this consolidated repository. No tagged application release is
+published; the candidate image is pinned in the distribution lock. Not production
+qualified or independently security-reviewed. Read
+[Readiness](#readiness-and-known-blockers) before making availability claims.
 
-Design authority: Melodee Operations design system **1.0.0** retained unchanged
-under [`design/design-kit`](design/design-kit). The application ports the
-approved tokens and component family; it does not embed preview screenshots or
-serve the preview gallery as product UI.
+Design authority: Melodee Operations design system **1.0.0**, a historical design
+baseline retained unchanged under [`design/design-kit`](design/design-kit). The
+application ports the approved tokens and component family; it does not embed
+preview screenshots or serve the preview gallery as product UI.
 
 ## Stack
 
@@ -131,17 +132,21 @@ suite; `--allow-missing-tools` records a missing browser as a gap instead.
 
 ## Contract pin and drift gate
 
-`contracts/openapi/v1/openapi.json` is vendored verbatim from the upstream
-commit. `contracts/openapi/PROVENANCE.json` records the commit, git blob, SHA-256,
-size, version and surface. The gate fails on artifact drift, missing inventory
+`contracts/openapi/v1/openapi.json` is vendored verbatim from the authoritative
+API artifact at contract `1.7.0` (SHA-256
+`f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`, 799,548
+bytes; 234 paths, 287 operations, 363 schemas, 126 administrative operations).
+`contracts/openapi/PROVENANCE.json` records the digest, size, version and
+surface. Re-vendor with `cp ../api/openapi/v1/openapi.json
+contracts/openapi/v1/openapi.json`, then regenerate types, validators and the
+matrix. The gate fails on artifact drift, missing or changed inventory
 operations, a stale generated type file, version mismatch or a claimed
 publication/production state.
 
-The artifact version discrepancy recorded by the design kit is resolved: the
-design kit recorded OpenAPI `1.0.0` with blob
-`83f7ea2bbf113a10ab1d6c9bba334416aaed7017`; the current upstream commit ships the
-same blob and version. `1.6.2`/`1.8.0` were internal development revisions.
-The full reconciliation and unresolved gaps are in
+The design kit's recorded OpenAPI `1.0.0` (git blob
+`83f7ea2bbf113a10ab1d6c9bba334416aaed7017`) is a historical baseline, not the
+current contract. `1.6.2`/`1.8.0` were internal development revisions. The full
+reconciliation is in
 [`design/evidence/implementation/contract-gaps.md`](design/evidence/implementation/contract-gaps.md).
 
 ## Security boundaries
@@ -154,7 +159,7 @@ The full reconciliation and unresolved gaps are in
   CSRF/origin enforcement. The application never stores a bearer token.
 - `403` is a permission state, `401` a session expiry, `404` a missing record.
   A `403` does not trigger a login loop; an authenticated non-administrator sees
-  a standalone Access Denied page.
+  a standalone Access restricted page.
 - Post-sign-in continuation is a validated `/admin/…` path with functional query
   state only. Tracking parameters and non-allowlisted destinations are removed.
 - One-time automation/compatibility secrets are shown once, held in component
@@ -172,13 +177,18 @@ and [`docs/operations.md`](docs/operations.md).
 
 ## Screens and evidence
 
-The design kit contains 68 references: 66 route/action-state views, two
-design-only boards. Five DP-06/DP-07 Dynamic Playlist screens were added to
-the inventory and are covered by component tests; their visual capture is
-pending. The implementation covers every applicable product route;
-design-only boards are mapped to the shared components/state patterns rather
-than served as routes. Coverage, contract constraints and disabled states are
-recorded in:
+The design kit contains **63 visual references**: 61 route/action-state views and
+two design-only boards, retained as the historical `1.0.0` baseline. The
+implementation inventory has **76 entries** (74 product/action views plus the two
+design-only boards). The **13 post-baseline screens** are the five DP-06/DP-07
+Dynamic Playlist screens, Now Playing, the account profile, the Artist merge
+action, Artist merges, the two missing-artwork reports, Doctor and Configuration;
+they have dedicated component tests for the merge, diagnostics and missing-artwork
+screens; Now Playing and the account profile currently have no dedicated test.
+Visual capture for all 13 is pending.
+The implementation covers every applicable product route; design-only boards are
+mapped to the shared components/state patterns rather than served as routes.
+Coverage, contract constraints and disabled states are recorded in:
 
 - [`design/evidence/implementation/route-operation-capability.md`](design/evidence/implementation/route-operation-capability.md)
 - [`design/evidence/implementation/operation-contracts.json`](design/evidence/implementation/operation-contracts.json)
@@ -188,25 +198,31 @@ recorded in:
 ## Readiness and known blockers
 
 Implemented and independently exercisable with the deterministic fixture and
-test suite: shell/theme/responsive behaviour, catalog browse/detail, editorial
-locks/merge/split, corrections review/transfer, ingest enqueue and inbound
-browse, jobs/SSE/controls/schedules, storage volumes/assets/move/quarantine,
-reports and snapshots, accounts/capabilities/sessions, automation and
-compatibility credentials, provider circuits, notifications, legacy preview and
-system status.
+test suite: shell/theme/responsive behaviour, catalog browse/detail, the Track
+metadata/tag editor, editorial locks/merge/split with the saved Track merge
+journal, the audited one-way Artist merge and merge history, corrections
+review/bulk delete/transfer, ingest enqueue and inbound browse,
+jobs/SSE/controls/schedules, storage volumes/assets/move/quarantine, reports
+(including completeness, missing artwork and Now Playing) and snapshots,
+accounts/capability grants/invitations/profile/avatar/sessions, automation and
+compatibility credentials, provider circuits, notifications, legacy preview,
+System Status, Doctor and read-only Configuration.
 
 Externally blocked or intentionally gated (see the contract-gaps document for
 exact evidence):
 
-- Corrections import **apply** is disabled until preview semantics are published.
-- Artwork cache/derivative pruning is disabled until bounded request schemas are
-  published.
-- Quality reassessment is disabled per-Track and as an undocumented global batch.
-- Artist, asset, merge-journal and owner-artwork reads are absent upstream;
-  documented rehydration limits apply.
-- `admin_providers` has no enforcing operation in 1.0.0.
 - A production deployment, publication and independent security review are not
   authorized/performed here.
+- Real-corpus, NAS/NFS, live provider, SMTP/Telegram and physical-authenticator
+  qualification remain outside the disposable synthetic scope.
+
+Correction import apply, artwork prune/cache prune and bounded quality
+reassessment are implemented against the 1.7.0 contract; they are no longer
+disabled placeholders.
+
+The Artist, asset, Track merge-journal, owner-artwork and account-invitation reads
+and the `admin_providers` gating mismatch are resolved in 1.7.0; no current
+blocker depends on them.
 
 Outcome classification for the authorized scope:
 **PARTIALLY COMPLETE — EXTERNAL BLOCKERS**.

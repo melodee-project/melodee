@@ -6,12 +6,13 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-admin-ui" data-source-path="admin-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.2</code>. License MIT. Status: release candidate; not published, deployed, production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/admin-ui">melodee-project/melodee</a> under <code>admin-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.3</code>. License MIT. Status: release candidate 2026.12.3; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 This document describes a supportable deployment shape. It does **not** authorize
-a deployment: the release candidate has not been published, production-qualified
-or security-reviewed.
+a deployment: no tagged `2026.12.2` application release is published; the candidate
+Admin UI image is pinned in the distribution lock, but it is not deployed,
+production-qualified or independently security-reviewed.
 
 ## Same-origin shape
 
@@ -80,8 +81,8 @@ After a candidate deployment:
 2. `/admin/` loads with assets and no console errors.
 3. Unauthenticated access redirects to the Auth UI handoff; no sign-in form is
    rendered by the admin app.
-4. Sign in through the Auth UI, return to `/admin/`, and verify the session
-   status and capability probes.
+4. Sign in through the Auth UI, return to `/admin/`, and verify the session,
+   the single authenticated principal read and the resulting capability map.
 5. Open System Status; the served OpenAPI hash/version must match the pinned
    artifact. Treat a mismatch as a release blocker.
 6. Verify a safe read and a non-destructive mutation in a disposable environment.
@@ -99,6 +100,5 @@ contract independently of the pinned artifact without re-running the drift gate.
 
 - Independent security review and production qualification remain outstanding
   for every Melodee application.
-- Independent security review and production qualification are outstanding.
 - No publication, registry push, image publication or deployment is authorized by
   the repository state.

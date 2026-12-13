@@ -99,7 +99,10 @@ test.describe("shell, search and themes", () => {
       ["/library/tracks", "Library · Tracks"],
       ["/operations/jobs", "Ingest Operations"],
       ["/reports/ingestion", "Reports · Ingestion"],
+      ["/library/artist-merges", "Artist merges"],
       ["/system/status", "System Status"],
+      ["/system/configuration", "Configuration"],
+      ["/system/doctor", "System Doctor"],
     ] as const) {
       await go(page, path);
       await expect(
@@ -478,14 +481,20 @@ test.describe("authentication boundary", () => {
     const adminRequests: string[] = [];
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname;
-      if (path.startsWith("/api/v1/admin/")) adminRequests.push(path);
+      // The header reads the signed-in account's own avatar after authorization
+      // (the route's published `admin_accounts` authorization); it is the same
+      // single-account read the unit boundary test permits, not a probe.
+      if (path.startsWith("/api/v1/admin/") && !path.endsWith("/avatar")) {
+        adminRequests.push(path);
+      }
     });
     await go(page, "/settings/appearance");
     await expect(
       page.getByRole("heading", { name: "Appearance & Preferences" }),
     ).toBeVisible();
     // The settings page reads no administrative resource; the only
-    // authorization call was GET /api/v1/auth/principal.
+    // authorization call was GET /api/v1/auth/principal and the account's own
+    // avatar read.
     expect(adminRequests).toEqual([]);
   });
 

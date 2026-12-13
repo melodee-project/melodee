@@ -1489,12 +1489,13 @@ dependencies = [
 
 [[package]]
 name = "melodee-api"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
  "ciborium",
  "ed25519-dalek",
+ "form_urlencoded",
  "futures-util",
  "getrandom 0.4.3",
  "jsonschema",
@@ -1518,7 +1519,7 @@ dependencies = [
 
 [[package]]
 name = "melodee-domain"
-version = "1.7.0"
+version = "1.8.0"
 dependencies = [
  "serde_json",
  "unicode-normalization",

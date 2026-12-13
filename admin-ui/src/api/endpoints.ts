@@ -23,6 +23,9 @@ import type {
   MergeJournalDetail,
   EditResult,
   ArtistDetail,
+  ArtistMergePreview,
+  ArtistMergeReport,
+  ArtistMergeReportMeta,
   AdminEditingVocabulary,
   AdminInvitationPage,
   AdminInvitationCreated,
@@ -85,11 +88,16 @@ import type {
   ReportCatalog,
   ReportCompletenessPage,
   ReportIngestion,
+  ReportMissingArtistArtwork,
+  ReportMissingReleaseArtwork,
   ReportJobs,
   ReportProviders,
   ReportQuality,
   ReportSnapshotMeta,
   ReportStorage,
+  ReviewBulkDeleteResult,
+  ConfigurationReport,
+  DoctorReport,
   ReviewDetail,
   ReviewPage,
   Revision,
@@ -105,6 +113,8 @@ import type {
   StorageAsset,
   StorageVolume,
   TrackDetail,
+  TrackTags,
+  TrackTagWriteResult,
   ReleaseFavorite,
   ReleaseListenerState,
   TrackLocks,
@@ -206,6 +216,49 @@ export const listArtists = (
   signal?: AbortSignal,
 ): Promise<PageArtist> =>
   getJson("listArtists", `/api/v1/artists${query({ limit, cursor })}`, signal);
+
+export const previewArtistMerge = (
+  sourceArtistId: string,
+  targetArtistId: string,
+  signal?: AbortSignal,
+): Promise<ArtistMergePreview> =>
+  postJson(
+    "adminPreviewArtistMerge",
+    `/api/v1/admin/artists/${enc(sourceArtistId)}/merge/preview`,
+    { targetArtistId },
+    { signal },
+  );
+
+export const mergeArtist = (
+  sourceArtistId: string,
+  body: {
+    targetArtistId: string;
+    reason: string;
+    mappings: { sourceReleaseId: string; targetReleaseId: string | null }[];
+  },
+): Promise<ArtistMergeReport> =>
+  postJson(
+    "adminMergeArtist",
+    `/api/v1/admin/artists/${enc(sourceArtistId)}/merge`,
+    body,
+  );
+
+export const listArtistMerges = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<{ items: ArtistMergeReportMeta[]; nextCursor?: string | null }> =>
+  getJson(
+    "adminListArtistMerges",
+    `/api/v1/admin/artist-merges${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const getArtistMerge = (
+  mergeId: string,
+  signal?: AbortSignal,
+): Promise<ArtistMergeReport> =>
+  getJson("adminGetArtistMerge", `/api/v1/admin/artist-merges/${enc(mergeId)}`, signal);
 
 export const listReleases = (
   limit: number,
@@ -441,6 +494,23 @@ export const resolveReview = (
   state: "resolved" | "rejected",
   note: string,
 ) => postNoContent(`/api/v1/admin/reviews/${enc(reviewId)}/resolve`, { state, note });
+
+export const bulkDeleteReviews = (
+  reviewIds: string[],
+  deleteTracks = true,
+): Promise<ReviewBulkDeleteResult> =>
+  postJson("adminBulkDeleteReviews", "/api/v1/admin/reviews/bulk-delete", {
+    reviewIds,
+    deleteTracks,
+  });
+
+export const getAdminConfiguration = (
+  signal?: AbortSignal,
+): Promise<ConfigurationReport> =>
+  getJson("adminGetConfiguration", "/api/v1/admin/configuration", signal);
+
+export const getAdminDoctor = (signal?: AbortSignal): Promise<DoctorReport> =>
+  getJson("adminGetDoctor", "/api/v1/admin/doctor", signal);
 
 export const getTrackQuality = (
   trackId: string,
@@ -795,6 +865,24 @@ export const getReportCompleteness = (
     signal,
   );
 
+export const getReportMissingReleaseArtwork = (
+  signal?: AbortSignal,
+): Promise<ReportMissingReleaseArtwork> =>
+  getJson(
+    "adminReportMissingReleaseArtwork",
+    `/api/v1/admin/reports/releases/missing-artwork${query({ format: "json" })}`,
+    signal,
+  );
+
+export const getReportMissingArtistArtwork = (
+  signal?: AbortSignal,
+): Promise<ReportMissingArtistArtwork> =>
+  getJson(
+    "adminReportMissingArtistArtwork",
+    `/api/v1/admin/reports/artists/missing-artwork${query({ format: "json" })}`,
+    signal,
+  );
+
 export const getReportStorage = (signal?: AbortSignal): Promise<ReportStorage> =>
   getJson(
     "adminReportStorage",
@@ -860,6 +948,8 @@ export const fetchReportCsv = (
   kind:
     | "catalog"
     | "completeness"
+    | "releases/missing-artwork"
+    | "artists/missing-artwork"
     | "storage"
     | "providers"
     | "jobs"
@@ -1264,11 +1354,14 @@ export type {
   ReportCatalog,
   ReportCompletenessPage,
   ReportIngestion,
+  ReportMissingArtistArtwork,
+  ReportMissingReleaseArtwork,
   ReportJobs,
   ReportProviders,
   ReportQuality,
   ReportSnapshotMeta,
   ReportStorage,
+  ReviewBulkDeleteResult,
   ReviewDetail,
   ReviewPage,
   Revision,
@@ -1348,6 +1441,22 @@ export const createAccountInvitation = (body: {
 export const cancelAccountInvitation = (invitationId: string): Promise<void> =>
   deleteNoContent(`/api/v1/admin/accounts/invitations/${enc(invitationId)}`);
 
+/**
+ * Issue a replacement enrollment invitation for an account that was provisioned
+ * but never enrolled a verified contact, passkey or linked identity. The account
+ * keeps its id, profile and capability grants; the server refuses an account
+ * that already has a verified sign-in path with `409 sign_in_path_exists`.
+ */
+export const reissueAccountInvitation = (
+  accountId: string,
+  body: { expiresInHours?: number } = {},
+): Promise<AdminInvitationCreated> =>
+  postJson(
+    "reissueAdminAccountInvitation",
+    `/api/v1/admin/accounts/${enc(accountId)}/invitations`,
+    body,
+  );
+
 // ---------------------------------------------------------------------------
 // PROD-02 — canonical metadata corrections
 // ---------------------------------------------------------------------------
@@ -1380,11 +1489,55 @@ export const updateRelease = (
 ): Promise<EditResult> =>
   putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);
 
+export type TrackEditInput = {
+  revision: number;
+  title?: string;
+  sortTitle?: string;
+  comment?: string;
+  bpm?: number | null;
+  membership?: {
+    id: string;
+    discNumber?: number;
+    position?: number;
+    displayTitle?: string;
+    isAddition?: boolean;
+  };
+  release?: {
+    id: string;
+    revision: number;
+    title?: string;
+    originalYear?: number;
+    mainArtistId?: string;
+    classification?: string;
+  };
+};
+
 export const updateTrack = (
   trackId: string,
-  body: { revision: number; title: string },
+  body: TrackEditInput,
 ): Promise<EditResult> =>
   putJson("adminUpdateTrack", `/api/v1/admin/tracks/${enc(trackId)}`, body);
+
+export const getTrackTags = (
+  trackId: string,
+  membershipId?: string,
+  signal?: AbortSignal,
+): Promise<TrackTags> =>
+  getJson(
+    "adminTrackTags",
+    `/api/v1/admin/tracks/${enc(trackId)}/tags${query({ membershipId })}`,
+    signal,
+  );
+
+export const writeTrackTags = (
+  trackId: string,
+  body: { revision: number; membershipId?: string },
+): Promise<TrackTagWriteResult> =>
+  postJson(
+    "adminWriteTrackTags",
+    `/api/v1/admin/tracks/${enc(trackId)}/tags/write`,
+    body,
+  );
 
 export const deleteAdminArtist = (
   artistId: string,

@@ -83,6 +83,89 @@ pub struct EditResult {
     pub revision: i64,
 }
 
+/// The result of a full Track editor save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrackEditResult {
+    /// New Track revision.
+    pub revision: i64,
+    /// New Release revision, when Release context was edited.
+    pub release_revision: Option<i64>,
+}
+
+/// Optional Release-context correction submitted from the Track editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseContextEdit<'a> {
+    /// Release public id.
+    pub release_id: PublicId<kind::Release>,
+    /// Revision the editor read for the Release.
+    pub expected_revision: i64,
+    /// New title, when changed.
+    pub title: Option<&'a str>,
+    /// New canonical original year, when changed.
+    pub original_year: Option<i16>,
+    /// New main Artist public id, when changed.
+    pub main_artist_id: Option<PublicId<kind::Artist>>,
+    /// New classification, when changed.
+    pub classification: Option<&'a str>,
+}
+
+/// Optional Release Membership placement correction from the Track editor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MembershipPlacementEdit<'a> {
+    /// Membership public id.
+    pub membership_id: PublicId<kind::Membership>,
+    /// New disc number, when changed.
+    pub disc_number: Option<i16>,
+    /// New position, when changed.
+    pub position: Option<i16>,
+    /// New display title; an empty string clears it.
+    pub display_title: Option<&'a str>,
+    /// New accepted-addition flag, when changed.
+    pub is_addition: Option<bool>,
+}
+
+/// A full Track editor save.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrackMetadataEdit<'a> {
+    /// Revision the editor read for the Track.
+    pub revision: i64,
+    /// New title, when changed.
+    pub title: Option<&'a str>,
+    /// New sort title; an empty string clears it.
+    pub sort_title: Option<&'a str>,
+    /// New comment; an empty string clears it.
+    pub comment: Option<&'a str>,
+    /// New BPM; `Some(None)` clears it.
+    #[allow(clippy::option_option)]
+    pub bpm: Option<Option<i16>>,
+    /// Optional Release placement correction.
+    pub membership: Option<MembershipPlacementEdit<'a>>,
+    /// Optional Release context correction.
+    pub release: Option<ReleaseContextEdit<'a>>,
+}
+
+fn validate_optional_text(
+    value: &str,
+    field: &str,
+    limit: usize,
+) -> Result<Option<String>, StoreError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().count() > limit {
+        return Err(StoreError::InvalidInput(format!(
+            "{field} must be at most {limit} characters"
+        )));
+    }
+    if trimmed.contains('\0') {
+        return Err(StoreError::InvalidInput(format!(
+            "{field} must not contain NUL"
+        )));
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
 fn validate_title(value: &str, field: &str) -> Result<String, StoreError> {
     let trimmed = value.trim();
     if trimmed.is_empty() || trimmed.chars().count() > 1_000 {
@@ -302,6 +385,35 @@ pub async fn update_release(
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
+    let mut tx = pool.begin().await?;
+    let result = apply_release_edit(
+        &mut tx,
+        release,
+        expected_revision,
+        title,
+        original_year,
+        main_artist,
+        classification,
+        actor,
+        reason,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(result)
+}
+
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+async fn apply_release_edit(
+    tx: &mut Transaction<'_, Postgres>,
+    release: PublicId<kind::Release>,
+    expected_revision: i64,
+    title: Option<&str>,
+    original_year: Option<i16>,
+    main_artist: Option<PublicId<kind::Artist>>,
+    classification: Option<&str>,
+    actor: &str,
+    reason: &str,
+) -> Result<EditResult, StoreError> {
     if actor.trim().is_empty() || reason.trim().is_empty() {
         return Err(StoreError::InvalidInput(
             "actor and reason must not be blank".to_owned(),
@@ -338,7 +450,6 @@ pub async fn update_release(
         ));
     }
 
-    let mut tx = pool.begin().await?;
     let row: Option<(i64, String, i16, i64, Uuid, String, i64)> = sqlx::query_as(
         "SELECT r.id, r.title, r.original_year, r.main_artist_id, a.public_id, \
                 r.classification, r.revision \
@@ -346,7 +457,7 @@ pub async fn update_release(
          WHERE r.public_id = $1 AND r.retired_at IS NULL FOR UPDATE OF r",
     )
     .bind(release.as_uuid())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((
         release_key,
@@ -367,7 +478,7 @@ pub async fn update_release(
         "SELECT id, display_name FROM artist WHERE public_id = $1 AND retired_at IS NULL",
     )
     .bind(next_artist_public.as_uuid())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
     let Some((next_artist_key, next_artist_name)) = next_artist else {
         return Err(StoreError::NotFound);
@@ -379,19 +490,13 @@ pub async fn update_release(
         });
     }
     if next_title != current_title {
-        let locked = locked_value(
-            &mut tx,
-            "release_field_lock",
-            "release_id",
-            release_key,
-            "title",
-        )
-        .await?;
+        let locked =
+            locked_value(tx, "release_field_lock", "release_id", release_key, "title").await?;
         check_lock(locked.as_deref(), &next_title, "release.title")?;
     }
     if next_year != current_year {
         let locked = locked_value(
-            &mut tx,
+            tx,
             "release_field_lock",
             "release_id",
             release_key,
@@ -406,7 +511,7 @@ pub async fn update_release(
     }
     if next_artist_key != current_artist_key {
         let locked = locked_value(
-            &mut tx,
+            tx,
             "release_field_lock",
             "release_id",
             release_key,
@@ -424,7 +529,7 @@ pub async fn update_release(
     }
     if next_class != current_class {
         let locked = locked_value(
-            &mut tx,
+            tx,
             "release_field_lock",
             "release_id",
             release_key,
@@ -446,10 +551,10 @@ pub async fn update_release(
     .bind(next_year)
     .bind(next_artist_key)
     .bind(&next_class)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut **tx)
     .await?;
     audit(
-        &mut tx,
+        tx,
         actor,
         "release.edit",
         &release.to_hyphenated(),
@@ -461,7 +566,6 @@ pub async fn update_release(
         ),
     )
     .await?;
-    tx.commit().await?;
     Ok(EditResult { revision: next })
 }
 
@@ -480,39 +584,237 @@ pub async fn update_track(
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
+    let result = update_track_metadata(
+        pool,
+        track,
+        &TrackMetadataEdit {
+            revision: expected_revision,
+            title: Some(title),
+            sort_title: None,
+            comment: None,
+            bpm: None,
+            membership: None,
+            release: None,
+        },
+        actor,
+        reason,
+    )
+    .await?;
+    Ok(EditResult {
+        revision: result.revision,
+    })
+}
+
+type RawTrackEditorRow = (
+    i64,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<i16>,
+    i64,
+);
+
+/// Apply a full Track editor save.
+///
+/// Track display fields, an optional Release Membership placement and an
+/// optional Release context are validated and written in one transaction. The
+/// Track revision always increments when the request supplies at least one
+/// edit; a stale Track or Release revision aborts the whole transaction.
+///
+/// # Errors
+/// Returns [`StoreError::NotFound`] for an unknown Track, membership, Release
+/// or Artist, [`StoreError::RevisionConflict`] for a stale revision,
+/// [`StoreError::LockConflict`] for a protected field,
+/// [`StoreError::MembershipPositionTaken`] for an occupied slot and
+/// [`StoreError::InvalidInput`] for invalid input.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
+pub async fn update_track_metadata(
+    pool: &PgPool,
+    track: PublicId<kind::Track>,
+    edit: &TrackMetadataEdit<'_>,
+    actor: &str,
+    reason: &str,
+) -> Result<TrackEditResult, StoreError> {
     if actor.trim().is_empty() || reason.trim().is_empty() {
         return Err(StoreError::InvalidInput(
             "actor and reason must not be blank".to_owned(),
         ));
     }
-    let title = validate_title(title, "title")?;
+    let title = edit
+        .title
+        .map(|value| validate_title(value, "title"))
+        .transpose()?;
+    let sort_title = edit
+        .sort_title
+        .map(|value| validate_optional_text(value, "sortTitle", 1_000))
+        .transpose()?;
+    let comment = edit
+        .comment
+        .map(|value| validate_optional_text(value, "comment", 4_000))
+        .transpose()?;
+    if let Some(Some(bpm)) = edit.bpm
+        && !(1..=1_000).contains(&bpm)
+    {
+        return Err(StoreError::InvalidInput(
+            "bpm must be between 1 and 1000".to_owned(),
+        ));
+    }
+    let has_track_fields =
+        title.is_some() || sort_title.is_some() || comment.is_some() || edit.bpm.is_some();
+    if !has_track_fields && edit.membership.is_none() && edit.release.is_none() {
+        return Err(StoreError::InvalidInput(
+            "at least one Track field must be supplied".to_owned(),
+        ));
+    }
+
     let mut tx = pool.begin().await?;
-    let row: Option<(i64, String, i64)> = sqlx::query_as(
-        "SELECT id, title, revision FROM track WHERE public_id = $1 AND retired_at IS NULL \
-         FOR UPDATE",
+    let row: Option<RawTrackEditorRow> = sqlx::query_as(
+        "SELECT id, title, sort_title, comment, bpm, revision FROM track \
+         WHERE public_id = $1 AND retired_at IS NULL FOR UPDATE",
     )
     .bind(track.as_uuid())
     .fetch_optional(&mut *tx)
     .await?;
-    let Some((track_key, _current_title, revision)) = row else {
+    let Some((
+        track_key,
+        current_title,
+        current_sort_title,
+        current_comment,
+        current_bpm,
+        revision,
+    )) = row
+    else {
         return Err(StoreError::NotFound);
     };
-    if revision != expected_revision {
+    if revision != edit.revision {
         return Err(StoreError::RevisionConflict {
             scope: "track".to_owned(),
         });
     }
-    let locked = locked_value(&mut tx, "track_field_lock", "track_id", track_key, "title").await?;
-    check_lock(locked.as_deref(), &title, "track.title")?;
-    let title_key = search_key(&title)
+
+    let next_title = title.clone().unwrap_or_else(|| current_title.clone());
+    let next_sort_title = match sort_title {
+        Some(value) => value,
+        None => current_sort_title.clone(),
+    };
+    let next_comment = match comment {
+        Some(value) => value,
+        None => current_comment.clone(),
+    };
+    let next_bpm = match edit.bpm {
+        Some(value) => value,
+        None => current_bpm,
+    };
+    let title_changed = next_title != current_title;
+    let sort_title_changed = next_sort_title != current_sort_title;
+    let comment_changed = next_comment != current_comment;
+    let bpm_changed = next_bpm != current_bpm;
+
+    if title_changed {
+        let locked =
+            locked_value(&mut tx, "track_field_lock", "track_id", track_key, "title").await?;
+        check_lock(locked.as_deref(), &next_title, "track.title")?;
+    }
+    if sort_title_changed {
+        let locked = locked_value(
+            &mut tx,
+            "track_field_lock",
+            "track_id",
+            track_key,
+            "sort_title",
+        )
+        .await?;
+        check_lock(
+            locked.as_deref(),
+            next_sort_title.as_deref().unwrap_or(""),
+            "track.sort_title",
+        )?;
+    }
+    if comment_changed {
+        let locked = locked_value(
+            &mut tx,
+            "track_field_lock",
+            "track_id",
+            track_key,
+            "comment",
+        )
+        .await?;
+        check_lock(
+            locked.as_deref(),
+            next_comment.as_deref().unwrap_or(""),
+            "track.comment",
+        )?;
+    }
+    if bpm_changed {
+        let locked =
+            locked_value(&mut tx, "track_field_lock", "track_id", track_key, "bpm").await?;
+        check_lock(
+            locked.as_deref(),
+            &next_bpm.map_or_else(String::new, |value| value.to_string()),
+            "track.bpm",
+        )?;
+    }
+
+    let membership_changed = match &edit.membership {
+        Some(placement) => apply_membership_placement(&mut tx, track_key, placement).await?,
+        None => false,
+    };
+    let release_revision = match &edit.release {
+        Some(context) => {
+            let has_release_fields = context.title.is_some()
+                || context.original_year.is_some()
+                || context.main_artist_id.is_some()
+                || context.classification.is_some();
+            if has_release_fields {
+                let associated: Option<(i64,)> = sqlx::query_as(
+                    "SELECT r.id FROM release r \
+                     JOIN release_membership m ON m.release_id = r.id \
+                     WHERE r.public_id = $1 AND m.track_id = $2 AND r.retired_at IS NULL",
+                )
+                .bind(context.release_id.as_uuid())
+                .bind(track_key)
+                .fetch_optional(&mut *tx)
+                .await?;
+                if associated.is_none() {
+                    return Err(StoreError::InvalidInput(
+                        "the Release is not a membership of this Track".to_owned(),
+                    ));
+                }
+                Some(
+                    apply_release_edit(
+                        &mut tx,
+                        context.release_id,
+                        context.expected_revision,
+                        context.title,
+                        context.original_year,
+                        context.main_artist_id,
+                        context.classification,
+                        actor,
+                        reason,
+                    )
+                    .await?
+                    .revision,
+                )
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+
+    let title_key = search_key(&next_title)
         .ok_or_else(|| StoreError::InvalidInput("title has no usable key".to_owned()))?;
     let (next,): (i64,) = sqlx::query_as(
-        "UPDATE track SET title = $2, title_key = $3, revision = revision + 1, updated_at = now() \
+        "UPDATE track SET title = $2, title_key = $3, sort_title = $4, comment = $5, \
+                bpm = $6, revision = revision + 1, updated_at = now() \
          WHERE id = $1 RETURNING revision",
     )
     .bind(track_key)
-    .bind(&title)
+    .bind(&next_title)
     .bind(title_key.as_str())
+    .bind(next_sort_title.as_deref())
+    .bind(next_comment.as_deref())
+    .bind(next_bpm)
     .fetch_one(&mut *tx)
     .await?;
     audit(
@@ -520,11 +822,95 @@ pub async fn update_track(
         actor,
         "track.edit",
         &track.to_hyphenated(),
-        &format!("revision={next} title={title} reason={reason}"),
+        &format!(
+            "revision={next} title={next_title} title_changed={title_changed} \
+             sort_title_changed={sort_title_changed} comment_changed={comment_changed} \
+             bpm_changed={bpm_changed} membership_changed={membership_changed} \
+             release_revision={release_revision:?} reason={reason}"
+        ),
     )
     .await?;
     tx.commit().await?;
-    Ok(EditResult { revision: next })
+    Ok(TrackEditResult {
+        revision: next,
+        release_revision,
+    })
+}
+
+#[allow(clippy::too_many_lines)]
+async fn apply_membership_placement(
+    tx: &mut Transaction<'_, Postgres>,
+    track_key: i64,
+    placement: &MembershipPlacementEdit<'_>,
+) -> Result<bool, StoreError> {
+    let row: Option<(i64, i64, i16, i16, bool, Option<String>)> = sqlx::query_as(
+        "SELECT m.id, m.release_id, m.disc_number, m.position, m.is_addition, m.display_title \
+         FROM release_membership m JOIN track t ON t.id = m.track_id \
+         WHERE m.public_id = $1 AND t.id = $2 AND t.retired_at IS NULL FOR UPDATE OF m",
+    )
+    .bind(placement.membership_id.as_uuid())
+    .bind(track_key)
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some((membership_key, release_key, disc, position, is_addition, display_title)) = row
+    else {
+        return Err(StoreError::NotFound);
+    };
+    let next_disc = placement.disc_number.unwrap_or(disc);
+    let next_position = placement.position.unwrap_or(position);
+    if !(1..=1_000).contains(&next_disc) {
+        return Err(StoreError::InvalidInput(
+            "discNumber must be between 1 and 1000".to_owned(),
+        ));
+    }
+    if !(1..=5_000).contains(&next_position) {
+        return Err(StoreError::InvalidInput(
+            "position must be between 1 and 5000".to_owned(),
+        ));
+    }
+    let next_display_title = match placement.display_title {
+        Some(value) => validate_optional_text(value, "displayTitle", 1_000)?,
+        None => display_title.clone(),
+    };
+    let next_addition = placement.is_addition.unwrap_or(is_addition);
+    if next_disc != disc || next_position != position {
+        let occupant: Option<(i64,)> = sqlx::query_as(
+            "SELECT id FROM release_membership WHERE release_id = $1 AND disc_number = $2 \
+             AND position = $3 AND id <> $4",
+        )
+        .bind(release_key)
+        .bind(next_disc)
+        .bind(next_position)
+        .bind(membership_key)
+        .fetch_optional(&mut **tx)
+        .await?;
+        if occupant.is_some() {
+            return Err(StoreError::MembershipPositionTaken {
+                release_id: release_key,
+                disc_number: next_disc,
+                position: next_position,
+            });
+        }
+    }
+    if next_disc == disc
+        && next_position == position
+        && next_display_title == display_title
+        && next_addition == is_addition
+    {
+        return Ok(false);
+    }
+    sqlx::query(
+        "UPDATE release_membership SET disc_number = $2, position = $3, display_title = $4, \
+                is_addition = $5 WHERE id = $1",
+    )
+    .bind(membership_key)
+    .bind(next_disc)
+    .bind(next_position)
+    .bind(next_display_title.as_deref())
+    .bind(next_addition)
+    .execute(&mut **tx)
+    .await?;
+    Ok(true)
 }
 
 /// Replace a Track's structured credit set.

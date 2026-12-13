@@ -23,8 +23,10 @@ and invoked on demand by `./melodee`; user-installed native CLI remains valid.
   and includes a security-header file vendored in this repository, so startup
   cannot fail on a missing path inside an unverified image. This is an explicit
   adapter to verify against actual images, not a new upstream guarantee.
-- Admin UI needs an image serving `/admin/` and its assets on internal HTTP 8080;
-  not currently verified or published. Do not invent an image's port or entrypoint.
+- Admin UI is a published, digest-pinned candidate image serving `/admin/` and
+  its assets on internal HTTP 8080. The candidate lock pins the image and its
+  port/entrypoint; coordinated runtime qualification is still outstanding. Do
+  not invent a different image's port or entrypoint.
 - The CLI uses the public HTTPS origin with a Docker DNS alias. Its workspace is
   the only host bind. The ordinary container may not support upstream encrypted
   credentials. Do not relax TLS or credential requirements to make it pass.
@@ -33,7 +35,9 @@ and invoked on demand by `./melodee`; user-installed native CLI remains valid.
   bind paths for inbound and library; no binary blobs in the Catalog DB. Additional volumes require actual
   mount and identity verification, not guessed storage configuration.
 - DecentDB reference data is an artifact; no daemon included without API contract
-  evidence. SMTP/provider services external; Telegram configuration is planned.
+  evidence. SMTP/provider services external; Telegram notifications are
+  implemented (bot token, chat id, severity/event filters and rate limit) and
+  remain an opt-in delivery channel on top of the in-app inbox.
 
 ## Startup semantics
 
@@ -79,6 +83,6 @@ proxy, additional Storage Volumes, Portainer, Unraid/TrueNAS instructions and
 possibly Helm can remain separate tested deployment profiles. A Compose override
 for a second volume would add a read/write bind at a stable
 `/media/volume-two`, with `create_host_path: false` and API registration; no
-override is loaded by the starter helpers. Do not add Kubernetes or platform
-specific code before single-host qualification. Consider an operator-owned
+override is loaded by the distribution helpers. Do not add Kubernetes or
+platform-specific code before single-host qualification. Consider an operator-owned
 private CA trust and credential-store strategy with component maintainers.

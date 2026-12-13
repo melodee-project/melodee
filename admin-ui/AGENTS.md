@@ -64,6 +64,9 @@ authorization.
 - Keep `docs/authentication.md`, `docs/security.md`, the design-kit acceptance
   criteria and `design/evidence/` truthful. A static/mock pass is not a
   real-browser or production qualification.
+- Record every user-visible Admin UI change in the root `CHANGELOG.md`
+  `Unreleased` section in the same change: the Admin UI has no dedicated
+  changelog, and a change missing its changelog entry is not complete.
 - Run the repository gate and real-browser checks before reporting completion.
   Do not claim publication, deployment, production readiness or independent
   security review.

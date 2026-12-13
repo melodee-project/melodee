@@ -34,7 +34,7 @@ related_adrs:
   - ADR-0064
   - ADR-0065
 legacy_ids: []
-qualification: "Accepted on owner direction the same day it was recorded. Activates the ADR-0054 attachment path for watcher-created jobs; ADR-0054 itself remains Proposed pending owner acceptance of that record."
+qualification: "Accepted on owner direction the same day it was recorded. Activates the ADR-0054 attachment path for watcher-created jobs; ADR-0054 is Accepted (owner approved all ADRs on 2026-12-12)."
 ---
 
 # ADR 0066 — Automatic ingestion attaches numbered band photographs as artist artwork
@@ -253,7 +253,7 @@ ingested before the change remains the owner artwork upload path.
 | Relationship | Reference | Explanation |
 |---|---|---|
 | Amends | [ADR-0065](0065-automatic-cover-detection-release-root.md) | Replaces the artist-artwork source-root scope clause (ADR-0065-C05) with cover-root artist-image search; all other ADR-0065 provisions stand |
-| Related | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | Defines the primary/additional roles, gallery conventions and dedup semantics this record activates for watcher jobs; that record remains Proposed |
+| Related | [ADR-0054](0054-legacy-multi-image-artwork-ingestion.md) | Defines the primary/additional roles, gallery conventions and dedup semantics this record activates for watcher jobs; that record is Accepted (2026-12-12) |
 | Related | [ADR-0004](0004-automatic-ingest.md) | Watcher discovery and candidate granularity that produce the discography candidates |
 | Related | [ADR-0018](0018-ingestion-pipeline-as-built.md) | As-built pipeline record; artist-artwork attachment stays a best-effort post-commit step |
 | Related | [ADR-0064](0064-auto-ingest-cleans-up-ingested-release-directories.md) | Ancestor cleanup removes the discography root after consumption, making ingestion-time imagery pickup necessary |

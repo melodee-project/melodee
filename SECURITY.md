@@ -1,8 +1,11 @@
 # Security
 
-The consolidated 1.0.0 baseline is **not security-reviewed, qualified or
-supported for production**. Do not expose it to the internet. A successful build
-does not invalidate any open finding in the private independent-review backlog.
+The current 1.7.0 candidate is **not security-reviewed, qualified or supported
+for production**. Do not expose it to the internet. The owner authorized
+production deployment of the pinned candidate on 2026-12-11, but that deployment
+authorization is not a security review or a qualification claim. Publication of
+the pinned images does not change that, and a successful build does not
+invalidate any open finding in the private independent-review backlog.
 
 ## Reporting a vulnerability privately
 
@@ -39,12 +42,15 @@ or publishes anything. Evidence: `design/evidence/security-reporting.md`.
 
 ## Supported versions
 
-Only an explicitly qualified distribution release is supported. The current
-`versions.lock.json` status is `starter`; no image is published and no
-production support, response SLA or coordinated-disclosure deadline is claimed.
-The supported source baseline is the single `1.0.0` product version with API
-`1.0.1`; component CalVer values are not a support commitment. Older commits,
-unpublished local candidates and the legacy C# implementation are unsupported.
+Only an explicitly qualified distribution release is supported. No release is
+qualified yet. The current `versions.lock.json` status is `candidate`: all six
+images are pinned by digest and the four first-party images are published to
+GHCR, but publication is not support and no production support, response SLA or
+coordinated-disclosure deadline is claimed. The current source baseline is the
+`1.7.0` product and contract version (API `1.7.0`, Admin UI `2026.12.2`, Auth UI
+`2026.12.0`, CLI `2026.12.2`); component CalVer values are not a support
+commitment. Older commits, other candidates and the legacy C# implementation are
+unsupported.
 
 Reports should include the affected component, the exact source revision from the
 image/API build identity and a minimal reproduction that contains no credentials

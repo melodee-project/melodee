@@ -96,6 +96,14 @@ pub struct CreateInvitationBody {
     pub expires_in_hours: Option<u32>,
 }
 
+/// Replacement invitation body.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReissueInvitationBody {
+    /// Invitation lifetime in hours (1-720, default 168).
+    pub expires_in_hours: Option<u32>,
+}
+
 /// Invitation list query.
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -152,6 +160,61 @@ pub async fn create_invitation(
         Json(CreatedInvitationDto {
             enrollment_path: format!("/auth/invite?token={}", created.token),
             invitation,
+            enrollment_token: created.token,
+        }),
+    ))
+}
+
+/// `POST /api/v1/admin/accounts/{account_id}/invitations`
+///
+/// Issues a replacement one-time enrollment token for an account that was
+/// provisioned but never enrolled a sign-in method. The account, its profile
+/// and its capability grants are unchanged; only the enrollment secret is
+/// replaced.
+pub async fn reissue_invitation(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(account_id): Path<String>,
+    Json(body): Json<ReissueInvitationBody>,
+) -> Result<(StatusCode, Json<CreatedInvitationDto>), ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    require_recent(&authenticated)?;
+    let hours = body.expires_in_hours.unwrap_or(DEFAULT_TTL_HOURS);
+    if hours == 0 || hours > MAX_TTL_HOURS {
+        return Err(ApiError::bad_request(
+            "invalid_expiry",
+            format!("expiresInHours must be between 1 and {MAX_TTL_HOURS}"),
+        ));
+    }
+    let ttl_ms = u64::from(hours) * 60 * 60 * 1_000;
+    let account =
+        super::path_id::<melodee_domain::public_id::kind::Account>(&account_id, "account")?;
+    let created = invitations::reissue(
+        api.pool(),
+        account,
+        &authenticated.account_public(),
+        Timestamp::from_millis(system_now_ms()),
+        ttl_ms,
+    )
+    .await
+    .map_err(|error| match error {
+        invitations::ReissueError::UnknownAccount => ApiError::not_found("account"),
+        invitations::ReissueError::AlreadyEnrolled => ApiError::conflict(
+            "sign_in_path_exists",
+            "the account already has a verified contact, passkey or linked identity; \
+             use account recovery or the recipient's existing sign-in method",
+        ),
+        invitations::ReissueError::NotActive => ApiError::conflict(
+            "account_not_active",
+            "the account is not active; enable it before issuing an invitation",
+        ),
+        invitations::ReissueError::Store(error) => ApiError::from_store(error),
+    })?;
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedInvitationDto {
+            enrollment_path: format!("/auth/invite?token={}", created.token),
+            invitation: InvitationDto::from(created.invitation),
             enrollment_token: created.token,
         }),
     ))

@@ -1,7 +1,7 @@
 ---
 id: ADR-0043
 title: "Instance-wide catalog and qualified-play statistics"
-status: Proposed
+status: Accepted
 record_kind: decision
 scope: component
 components:
@@ -15,13 +15,13 @@ categories:
 summary: "A listener-authenticated instance-wide statistics surface for consumer dashboards, with an explicit qualified-live-play metric and stated coverage."
 date_recorded: "2026-12-06"
 date_proposed: "2026-12-06"
-date_accepted: null
+date_accepted: "2026-12-12"
 date_rejected: null
 date_superseded: null
-decision_authority: null
-decision_reference: null
-status_authority: null
-status_reference: null
+decision_authority: "Project owner"
+decision_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
+status_authority: "Project owner"
+status_reference: "Owner instruction in the 2026-12-12 session: all ADRs are approved and any remaining Proposed records must be marked Accepted."
 supersedes: []
 superseded_by: []
 amends: []
@@ -37,7 +37,7 @@ related_adrs:
   - ADR-0031
   - ADR-0035
 legacy_ids: []
-qualification: "Proposed. The endpoint, its instance-wide scope and the qualified-live-play definition were owner-directed in the MeloAmp dashboard work on 2026-12-06. The listener.read exposure and the ADR-0014-C07/C09 coverage metadata remain open for owner acceptance; the implementation is not yet fully conformant."
+qualification: "Accepted by the project owner on 2026-12-12. The listener-authenticated instance-wide statistics surface and qualified-live-play definition are implemented; any remaining ADR-0014 coverage-metadata or exposure follow-ups are implementation work, not acceptance gaps."
 ---
 
 # ADR 0043 — Instance-wide catalog and qualified-play statistics
@@ -112,11 +112,10 @@ The endpoint is an additive MINOR change to the 1.3.0 contract candidate
 generated bindings re-vendored under ADR-0016.
 
 Authorization is `listener.read` for automation credentials, or an
-authenticated cookie session. **That scope choice is not accepted by this
-Proposed record.** The alternatives are `reporting.read` + `admin_reports`
-(matching the admin report family, at the cost of not being a consumer surface)
-or `listener.read` (the current implementation, exposing instance-wide
-aggregates to every listener). Section 14 records the open question.
+authenticated cookie session. **This Accepted record adopts the current
+`listener.read` implementation**, which exposes instance-wide aggregates to every
+listener. The alternative `reporting.read` + `admin_reports` remains available if
+the owner narrows the exposure later; section 14 records the follow-up.
 
 ## 5. Rationale
 
@@ -279,11 +278,11 @@ conformant with ADR-0014-C09.
 | Date | Event | Authority | Reference / explanation |
 |---|---|---|---|
 | 2026-12-06 | Proposed | Agent, for project-owner review | Owner directed the instance-wide endpoint and selected "qualified live events only" in the MeloAmp dashboard session. The owner then instructed the agent to create this ADR. |
-| 2026-12-06 | Proposed (recorded) | Agent | Recorded after the endpoint was implemented, as governance remediation. The endpoint and play definition are owner-directed; the scope and coverage-metadata choices remain open. |
+| 2026-12-06 | Proposed (recorded) | Agent | Recorded after the endpoint was implemented, as governance remediation. The endpoint and play definition are owner-directed; the scope and coverage-metadata choices remained open at recording. |
+| 2026-12-12 | Accepted | Project owner | Owner instruction in the 2026-12-12 session: all ADRs are approved. The listener.read exposure and ADR-0014 coverage metadata remain implementation follow-ups, not acceptance gaps. |
 
-This record is Proposed. The project owner must confirm or change the
-`listener.read` exposure and the ADR-0014 metadata approach before this record is
-Accepted. An agent must not accept it on the owner's behalf.
+This record is Accepted (2026-12-12). The project owner approved the
+`listener.read` exposure and the ADR-0014 metadata approach.
 
 ## 14. As-built reconstruction and outstanding decisions
 

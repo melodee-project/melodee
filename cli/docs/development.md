@@ -29,23 +29,28 @@ tests require no PostgreSQL, production API, real export or credential material.
 ## Contract pinning
 
 The authoritative OpenAPI 3.1 artifact is vendored at
-`contracts/openapi/v1/openapi.json`, pinned to the `1.1.0` remediation candidate
-from the consolidated candidate (no release tag), contract `1.1.0`, SHA-256
-`ac886a26…a8b`. The previous `v1.0.0` baseline (`f77dba9e…`, SHA-256
-`98abbf13…2f34`) is history and was never published. Do not hand-edit it.
+`contracts/openapi/v1/openapi.json`, pinned to the `1.7.0` feature candidate
+(SHA-256 `f7e61d55…c589156e`, 799,548 bytes; 234 paths / 287 operations / 126
+administrative operations / 363 schemas) and matching
+`api/openapi/v1/PROVENANCE.json`. It is a feature candidate, not a published or
+production-qualified release. Do not hand-edit it.
+
 The generated operation catalog is checked by
 `python3 scripts/generate-openapi-client.py --check`.
 `scripts/check-openapi.py` fails on digest/version/major/namespace/operation
 drift and on scope/report/artwork contract regressions; `src/contract.rs` embeds
-the same version/digest expectations. `scripts/openapi-diff.py --api-dir
+the same version/digest expectations, and its display test keeps
+`melodee --version` aligned with the pin. `scripts/openapi-diff.py --api-dir
 ../melodee-api --from REV --to REV ...` produces the deterministic structural
-delta used in evidence. The `1.1.0` candidate is a deliberate re-pin from the
-never-published `1.0.0` baseline, itself a re-pin from development-era `1.6.2`;
-the client never selects the numerically highest contract version. Public-share
-pagination uses opaque composite string cursors, and a metadata open starts a
-bounded playback-authorization window reported as `playbackExpiresAtMillis`. A refresh must update the artifact, both expectations,
-`contracts/openapi/README.md`, `contracts/api-v1.observed.md`, the generated
-operation/scope catalog, and rerun unit + live tests. See
+delta used in evidence.
+
+The `1.7.0` candidate supersedes the earlier development-era `1.6.x` pins and the
+`v1.0.0` remediation baseline; the client never selects the numerically highest
+contract version. Public-share pagination uses opaque composite string cursors,
+and a metadata open starts a bounded playback-authorization window reported as
+`playbackExpiresAtMillis`. A refresh must update the artifact, both
+expectations, `contracts/openapi/README.md`, `contracts/api-v1.observed.md`, the
+generated operation/scope catalog, and rerun unit + live tests. See
 [contract boundary](../contracts/README.md) and
 [ADR-0029](../../design/ADR/0029-openapi-client.md).
 
@@ -61,9 +66,9 @@ python3 scripts/c3/live.py --skip-upstream
 python3 scripts/c6-perf.py
 ```
 
-It archives the exact **`1.1.0` candidate commit** (`--api-ref` can name another
-committed ref for development), verifies the artifact digest against the CLI pin,
-builds the real API and helper, creates an isolated PostgreSQL
+It checks out the pinned API revision (`HEAD` by default; `--api-ref` can name
+another committed ref for development), verifies the artifact digest against the
+CLI pin, builds the real API and helper, creates an isolated PostgreSQL
 cluster, two temporary Storage Volumes and synthetic media, starts the API with the
 documented disposable test credential, drives the compiled CLI over HTTP only,
 approves a device login with an upstream-issued recent test session, checks
@@ -82,7 +87,9 @@ tests, measures resources,
 writes `design/evidence/C3-LIVE-REPORT.json`, and cleans up. It requires `ffmpeg`,
 `ffprobe`, `fpcalc`, PostgreSQL server binaries, `git` and a Cargo registry
 cache/network. A missing prerequisite is a failure, not a skip. Tokens are never
-printed or written to the report. See [C3 live harness](../design/evidence/C3-LIVE.md).
+printed or written to the report. The recorded report used the `v1.0.0`
+baseline; re-qualification against the 1.7.0 pin is pending. See
+[C3 live harness](../design/evidence/C3-LIVE.md).
 
 ## Real schema-1 qualification
 

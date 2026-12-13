@@ -1,17 +1,24 @@
 # Readiness audit and acceptance matrix
 
+> **Historical audit.** The phase results and reproduced commands below were
+> recorded against the `1.0.0`/`1.0.1` era. The current pin is OpenAPI `1.7.0`,
+> artifact SHA-256
+> `f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8`, application
+> `2026.12.2` (`initial-release`, `not-published`). Counts in the command log and
+> screen-coverage row are historical measurements; see `screen-coverage.md` for
+> the current 76-entry/63-reference inventory.
+
 **Outcome: PARTIALLY COMPLETE — EXTERNAL BLOCKERS.**
 
 All independently executable implementation and verification for the authorized
-scope is complete. Remaining items require an upstream contract/Auth UI change,
-an independent security review, real external resources, or release
-authorization that the owner has not given. No production change, commit, push,
-publication or deployment was performed.
+scope is complete. Remaining items require an external resource, an independent
+security review, or release authorization that the owner has not given. No
+production change, commit, push, publication or deployment was performed.
 
-Pinned authority: OpenAPI `1.0.0`, artifact SHA-256
+Historical authority: OpenAPI `1.0.0`, artifact SHA-256
 `98abbf13982c2ee9bcfccc3a0848b0002308467edefa169c4c79e952cf462f34`,
 `melodee-api` commit `f77dba9ea1b85bece26cb72b19088f3f41087371`. Design
-authority: Melodee Operations v1.0.0.
+authority: Melodee Operations v1.0.0 (historical design baseline).
 
 ## Phase status (IMPLEMENTATION.md)
 
@@ -29,7 +36,7 @@ authority: Melodee Operations v1.0.0.
 | Gate | Result | Evidence / limitation |
 |---|---|---|
 | Contract provenance | **PASS** | Pinned commit/blob/SHA/version; generated types; drift check; served-contract SHA comparison exercised on real stack |
-| Screen coverage | **PASS** | All 68 references accounted in `screen-coverage.md`; 66 product/action views implemented, 2 design-only boards mapped; gated actions explicit. The five DP-06/DP-07 screens are covered by component tests; visual capture for them remains pending |
+| Screen coverage | **PASS** | Historical 68 references accounted; the current inventory has 76 entries (74 product/action views, 2 design-only boards), with 63 design-kit visual references. Gated actions explicit. The five DP-06/DP-07 screens and several other post-baseline screens have component/route tests; Now Playing and the account profile do not yet, and visual capture remains pending |
 | Visual parity | **PASS with documented deviations** | 1440×1080 light/dark screenshots for 62 states; `visual-review.md`; no screenshots embedded as app UI |
 | Responsive | **PASS** | 61 states × 3 viewports (183 checks) with 0 overflow/page errors; representative 12 routes × 5 viewports; internal table scroll; mobile drawer; stacked inspectors/forms; dialogs usable |
 | Theme | **PASS** | System default, light/dark persisted, pre-paint application, OS change listener, identical state mapping, dark axe/screenshot coverage |
@@ -71,26 +78,23 @@ The detailed outcomes are in `test-results.md`.
 
 ## Unresolved external blockers
 
-1. **Auth UI continuation.** `melodee-auth-ui/src/api/continuation.ts` allowlists
-   only its own account/device routes, not `/admin/...`. Seamless post-sign-in
-   return requires an Auth UI/proxy change. The admin UI links honestly and keeps
-   a safe internal continuation.
-2. **Corrections import apply.** OpenAPI does not document the dry-run/preview
-   semantics. Apply stays disabled; the server dry run is used only for
-   validation.
-3. **Artwork pruning.** Prune/prune-cache request bodies are opaque objects with
-   no published bounds/success semantics. Actions are unavailable.
-4. **Quality reassessment.** The body is opaque and the implementation performs
-   an undocumented global stale batch. Per-Track/global reassessment is not
-   exposed.
-5. **Missing reads.** Artist GET, asset GET/id filter, merge-journal GET/list and
-   owner-artwork lookup do not exist. Documented rehydration limits apply.
-6. **Undocumented success bodies.** 28 referenced operations lack published 2xx
-   content. Five supplemental schemas derive from committed Rust types and are
-   verified by integration; the rest are no-content or code-drift cases. A
-   contract correction is required.
-7. **`admin_providers` mismatch.** Provider circuit routes enforce
-   `admin_catalog`; `admin_providers` has no enforcing operation in 1.0.0.
+1. **Auth UI continuation.** Resolved: the Auth UI now accepts documented
+   `/admin/…` route families and follows an admin destination with a document
+   navigation. Keep both allowlists in sync.
+2. **Corrections import apply.** Implemented against the published `dryRun`
+   query and bound to the exact reviewed document.
+3. **Artwork pruning.** Implemented against the published bounded
+   `keepRevisions`/`maxBytes` schemas.
+4. **Quality reassessment.** Implemented as the published bounded `?limit=`
+   batch; no per-Track reassessment is offered.
+5. **Missing reads.** Resolved in 1.7.0: Artist GET, asset GET, merge-journal
+   list/detail, owner-artwork list/detail, invitation list/cancel/re-issue and
+   Track metadata/delete exist.
+6. **Undocumented success bodies.** Some referenced operations still lack
+   published 2xx content; five supplemental schemas derive from committed Rust
+   types and are verified by integration. A contract correction is still useful.
+7. **`admin_providers` mismatch.** Resolved: provider circuit routes enforce
+   `admin_providers`, and the UI checks that capability.
 8. **Independent security review and production qualification** remain
    outstanding and are release gates, not UI implementation tasks.
 9. **Real external resources.** No real corpus/media, NAS/NFS, provider
@@ -105,9 +109,9 @@ The detailed outcomes are in `test-results.md`.
 
 ## Risks
 
-- Capability discovery via 200/403 probes adds five reads per session and can
-  show "unknown" during an intermittent 5xx; it never grants access from a hidden
-  control.
+- Authorization uses one authenticated principal read and an in-memory capability
+  map; unknown capabilities are ignored and no 403 probes are made. An
+  intermittent failure shows unavailable, never a grant.
 - SSE progress is a snapshot stream, not history; a stale disconnect is surfaced
   and polling is bounded.
 - Live-action eligibility is not in the job detail schema; a job outside the first
@@ -131,9 +135,10 @@ The detailed outcomes are in `test-results.md`.
 
 ## Recommended next steps
 
-1. Owner/upstream: publish the contract corrections in section 11 of
-   `contract-gaps.md`; then enable apply, pruning, reassessment and direct reads.
-2. Auth UI: add an owner-approved administration continuation.
+1. Owner/upstream: publish any remaining missing success-body schemas and correct
+   the documented/observed response-code drift.
+2. Auth UI: the administration continuation is already implemented; keep the
+   allowlists in sync.
 3. Run an independent security review and production-like CSP/proxy verification.
 4. Qualify against a representative real corpus, NAS and delivery/provider
    configuration in a disposable environment.

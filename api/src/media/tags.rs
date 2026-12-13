@@ -37,6 +37,12 @@ pub struct EmbeddedTags {
     pub year: Option<u16>,
     /// Composer credit claim.
     pub composer: Option<String>,
+    /// Sort-title claim.
+    pub sort_title: Option<String>,
+    /// Comment claim.
+    pub comment: Option<String>,
+    /// Beats-per-minute claim.
+    pub bpm: Option<u16>,
     /// Genre claim (retained as evidence, not an identity key).
     pub genre: Option<String>,
     /// Named fields whose value was present but unusable.
@@ -55,6 +61,9 @@ impl EmbeddedTags {
             && self.disc_number.is_none()
             && self.year.is_none()
             && self.composer.is_none()
+            && self.sort_title.is_none()
+            && self.comment.is_none()
+            && self.bpm.is_none()
             && self.genre.is_none()
             && self.invalid.is_empty()
     }
@@ -151,19 +160,38 @@ fn apply_tags(tags: &mut EmbeddedTags, object: &serde_json::Map<String, Value>) 
             "album_artist" | "albumartist" => set(&mut tags.album_artist, value.to_owned()),
             "album" => set(&mut tags.album, value.to_owned()),
             "composer" => set(&mut tags.composer, value.to_owned()),
+            "sort_title" | "titlesort" | "title_sort" => {
+                set(&mut tags.sort_title, value.to_owned());
+            }
+            "comment" => set(&mut tags.comment, value.to_owned()),
+            "bpm" => match parse_leading_u16(value, 1_000) {
+                Some(number) => set(&mut tags.bpm, number),
+                None => tags.invalid.push("bpm"),
+            },
             "genre" => set(&mut tags.genre, value.to_owned()),
-            "track" | "tracknumber" => match parse_leading_u16(value, 5_000) {
+            // `ffprobe` reports a translated semantic name for most ID3 frames
+            // but passes some raw ID3v2 frame identifiers through unchanged. In
+            // particular an ID3v2.2 source exposes its year as `TYER`, which the
+            // semantic arms below missed entirely. Accept the raw frame keys for
+            // the same fields, lowercased: `TRCK`, `TPOS`, and the year frames
+            // `TYER` (v2.2), `TYE` (v2.3 release year), `TDRC` (v2.4 recording
+            // time), plus the original-release variants `TDOR`/`TORY` that the
+            // existing `originalyear` arm already models. A raw key whose value
+            // does not parse still reports `invalid` and never fabricates a year.
+            "track" | "tracknumber" | "trck" => match parse_leading_u16(value, 5_000) {
                 Some(number) => set(&mut tags.track_number, number),
                 None => tags.invalid.push("track_number"),
             },
-            "disc" | "discnumber" => match parse_leading_u16(value, 1_000) {
+            "disc" | "discnumber" | "tpos" => match parse_leading_u16(value, 1_000) {
                 Some(number) => set(&mut tags.disc_number, number),
                 None => tags.invalid.push("disc_number"),
             },
-            "date" | "year" | "originalyear" => match parse_year(value) {
-                Some(year) => set(&mut tags.year, year),
-                None => tags.invalid.push("year"),
-            },
+            "date" | "year" | "originalyear" | "tyer" | "tye" | "tdrc" | "tdor" | "tory" => {
+                match parse_year(value) {
+                    Some(year) => set(&mut tags.year, year),
+                    None => tags.invalid.push("year"),
+                }
+            }
             _ => {}
         }
     }
@@ -214,7 +242,9 @@ mod tests {
                     "DATE": "2001-05-06",
                     "composer": "Composer",
                     "genre": "Rock",
-                    "comment": "ignored, not an accepted field"
+                    "sort_title": "Title, Sorted",
+                    "comment": "An editorial note",
+                    "bpm": "128"
                 }
             }
         });
@@ -225,6 +255,9 @@ mod tests {
         assert_eq!(tags.disc_number, Some(1));
         assert_eq!(tags.year, Some(2001));
         assert_eq!(tags.genre.as_deref(), Some("Rock"));
+        assert_eq!(tags.sort_title.as_deref(), Some("Title, Sorted"));
+        assert_eq!(tags.comment.as_deref(), Some("An editorial note"));
+        assert_eq!(tags.bpm, Some(128));
         assert_eq!(tags.invalid.len(), 0);
     }
 
@@ -263,5 +296,55 @@ mod tests {
         let tags = from_document(&document);
         assert_eq!(tags.title, None);
         assert!(tags.invalid.contains(&"tag_value_too_long"));
+    }
+
+    fn document_with_tags(pairs: &[(&str, &str)]) -> Value {
+        let mut object = serde_json::Map::new();
+        for (key, value) in pairs {
+            object.insert((*key).to_owned(), Value::String((*value).to_owned()));
+        }
+        serde_json::json!({"format": {"tags": object}})
+    }
+
+    #[test]
+    fn raw_id3_year_frames_are_recognized() {
+        // `ffprobe` leaves raw ID3v2 frame keys in place for some containers;
+        // production exposed the year only as `TYER`, so the semantic arms
+        // missed it. The raw keys are matched case-insensitively.
+        for (key, value, expected) in [
+            ("TYER", "2026", 2026),
+            ("tye", "2026", 2026),
+            ("TDRC", "2026", 2026),
+            ("TYER", "2026-05-01", 2026),
+            ("TYE", "2026-05-01", 2026),
+            ("TDRC", "2026-05-01", 2026),
+            ("TDOR", "1999-01-01", 1999),
+            ("TORY", "1999", 1999),
+        ] {
+            let tags = from_document(&document_with_tags(&[(key, value)]));
+            assert_eq!(tags.year, Some(expected), "{key} = {value}");
+            assert!(
+                !tags.invalid.contains(&"year"),
+                "{key} = {value} must not be reported invalid"
+            );
+        }
+    }
+
+    #[test]
+    fn raw_id3_track_and_disc_frames_are_recognized() {
+        let tags = from_document(&document_with_tags(&[("TRCK", "03/12"), ("TPOS", "1/2")]));
+        assert_eq!(tags.track_number, Some(3));
+        assert_eq!(tags.disc_number, Some(1));
+        assert!(!tags.invalid.contains(&"track_number"));
+        assert!(!tags.invalid.contains(&"disc_number"));
+    }
+
+    #[test]
+    fn unparseable_raw_id3_year_frames_do_not_fabricate_a_year() {
+        for key in ["TYER", "TYE", "TDRC"] {
+            let tags = from_document(&document_with_tags(&[(key, "unknown")]));
+            assert_eq!(tags.year, None, "{key}");
+            assert!(tags.invalid.contains(&"year"), "{key}");
+        }
     }
 }

@@ -18,8 +18,17 @@ or resending a verification requires a recent sign-in and sends a one-time link.
 Opening `/auth/contacts/verify?token=...` removes the token from the URL and
 requires an explicit **Verify this email address** action.
 
-The published API has no contact-removal operation, so the page says so. Do not
-invent a delete endpoint.
+Each contact can be removed with `DELETE /api/v1/auth/contacts/{id}` after a
+recent interactive authentication. Removal retires the contact and its pending
+sign-in, recovery and verification links. The API refuses removal when it would
+leave the account with no usable sign-in/recovery path (`409 last_usable_path`);
+add or verify another contact, passkey or linked identity first. A contact owned
+by another account is handled as an unknown id.
+
+The bootstrap administrator and every invited account (administrator or ordinary
+listener) start with an enabled `in_app` subscription at `warning` severity;
+existing administrators received the same default through migration `0102`.
+Adjust it in Notification Preferences.
 
 ## Linked identities
 

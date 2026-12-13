@@ -12,6 +12,7 @@
 //! S1-05 work, once there is an authorized contract to serve.
 
 pub mod accounts;
+pub mod artist_merge;
 pub mod artist_relationships;
 pub mod artworks;
 pub mod auto_ingest;
@@ -28,6 +29,7 @@ pub mod fingerprint;
 pub mod history;
 pub mod ingest;
 pub mod invitations;
+pub mod janitor;
 pub mod jobs;
 pub mod legacy;
 pub mod listener;
@@ -49,6 +51,7 @@ pub mod reports;
 pub mod review;
 pub mod shares;
 pub mod storage;
+pub mod tags;
 
 use sqlx::PgPool;
 

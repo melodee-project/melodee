@@ -266,9 +266,11 @@ mod tests {
         assert!(ensure_compatible(&version(1, 5, 0)).is_err());
         assert!(ensure_compatible(&version(1, 5, 1)).is_err());
         assert!(ensure_compatible(&version(1, 6, 0)).is_err());
-        assert!(ensure_compatible(&version(1, 7, 0)).is_ok());
-        assert!(ensure_compatible(&version(1, 7, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 7, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 7, 1)).is_err());
         assert!(ensure_compatible(&version(1, 8, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 8, 1)).is_ok());
+        assert!(ensure_compatible(&version(1, 9, 0)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }
@@ -284,9 +286,9 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 275);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 287);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
-        assert_eq!(admin.len(), 114);
+        assert_eq!(admin.len(), 126);
         // The API route policy scopes job, provider, catalog and reporting
         // reads. Account, storage, mail-diagnostics and report-store mutations
         // are deliberately interactive-only, so they must be unscoped here.
@@ -294,14 +296,15 @@ mod generated_tests {
             .iter()
             .filter(|operation| operation.scope.is_none())
             .collect();
-        assert_eq!(unscoped.len(), 25);
+        assert_eq!(unscoped.len(), 27);
         for operation in &unscoped {
             assert!(
                 operation.path.starts_with("/api/v1/admin/accounts")
                     || operation.path.starts_with("/api/v1/admin/storage/")
                     || operation.path == "/api/v1/admin/auth/mail-diagnostics"
                     || (operation.path.starts_with("/api/v1/admin/reports/")
-                        && operation.method != "GET"),
+                        && operation.method != "GET")
+                    || operation.path == "/api/v1/admin/reviews/bulk-delete",
                 "unexpected unscoped admin operation {} {}",
                 operation.method,
                 operation.path
@@ -342,6 +345,22 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 275);
+        assert_eq!(ids.len(), 287);
+    }
+}
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+
+    #[test]
+    fn displayed_pinned_contract_matches_the_artifact() {
+        // `melodee --version` prints a compile-time literal; keep it equal to
+        // the generated pin so the user-facing version report cannot drift.
+        let source = include_str!("main.rs");
+        assert!(
+            source.contains(&format!("Pinned contract: {CONTRACT_VERSION}")),
+            "the long version string must print the pinned contract version"
+        );
     }
 }

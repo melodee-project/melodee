@@ -10,16 +10,15 @@ place. Install one product, not four source repositories. The distribution suppl
 a single-host Docker Compose deployment, configuration, administration tools,
 documentation and system qualification.
 
-> **Consolidated 1.0.0 engineering baseline — not production-qualified.**
-> `1.0.0` is the source-control baseline for the consolidated repository, not a
-> public release. No component image is published for this revision. The
-> remediation branch adds immutable **local candidate** builds, first-run storage
-> registration, backup/restore and migration qualification evidence, but a
-> published/qualified release, compatible published runtime contracts and the
-> remaining independent-review backlog are still blockers. See
-> [status](design/STATUS.md) and
-> [qualification evidence](design/evidence/qualification/) before attempting deployment.
-> The established C# implementation remains at [melodee-net](https://github.com/melodee-project/melodee-net).
+> **Current distribution: 1.8.0 — published images.**
+> `1.8.0` is the current product and contract version, a MINOR additive release
+> over the published 1.7.0 contract (tag `v1.7.0`). `versions.lock.json` pins all
+> six images by immutable digest, and the four first-party images are published to
+> GHCR from the `v1.8.0` release tag. The owner authorized production deployment
+> of the 1.8.0 images on 2026-12-13. See [status](design/STATUS.md) and
+> [qualification evidence](design/evidence/qualification/) for the qualification
+> state. The established C# implementation remains at
+> [melodee-net](https://github.com/melodee-project/melodee-net).
 > Do not use this repository to upgrade a legacy database or media library in place.
 
 ## The product
@@ -28,6 +27,15 @@ Melodee's Canonical Music Architecture manages Artists, Releases and Tracks,
 normalizes and ingests audio, maintains canonical listener state, and exposes
 music through native APIs and compatible players. These are component objectives;
 the distribution makes no claim of system-level feature parity or qualification yet.
+
+## Administration surface
+
+The Admin UI covers day-to-day operations: one-way Artist merge with explicit
+Release mapping and a saved report, review-queue cleanup with queue-wide reason
+counts and bulk deletion, Releases-without-artwork and Artists-without-artwork
+reports, a read-only System Doctor, a read-only effective Configuration view
+(secrets are shown only as configured or absent, and changes need a restart),
+and the in-app notification bell for security and operations events.
 
 | Component | Versioning | Responsibility | Docs |
 | --- | --- | --- | --- |
@@ -54,31 +62,35 @@ flowchart TD
     API --> Media[(Storage Volumes)]
 ```
 
-## Intended installation experience
+## Installation experience
 
-After a qualified distribution release is available, the following workflow is
-intended to install it on a single Linux host. **The starter intentionally
-blocks at preflight.** Do not fill missing pins with `latest` or use legacy images.
+The current 1.8.0 release installs on a single Linux host with the following
+workflow. Deploy actions need `--candidate` because `versions.lock.json` is a
+fully pinned candidate lock, not a qualified release. Do not fill pins with
+`latest` or use legacy images.
 
 ```sh
 git clone https://github.com/melodee-project/melodee.git
 cd melodee
 python3 scripts/system.py configure --hostname music.example.test
 # Review .env; configure DNS, a trusted TLS certificate and mounted storage.
-python3 scripts/system.py preflight
-python3 scripts/system.py install
-python3 scripts/system.py bootstrap --name 'Administrator'
+python3 scripts/system.py pull --candidate
+python3 scripts/system.py preflight --candidate
+python3 scripts/system.py install --candidate
+python3 scripts/system.py bootstrap --candidate --name 'Administrator'
 ```
 
 `status` and `stop` are deliberately outside the qualification gate: they work
-without a qualified lock, image pins or readable TLS material so a broken
-installation can be inspected and shut down. `install --resume` continues a
-partially created project instead of adopting or deleting existing resources.
+without a qualified lock, a candidate opt-in or readable TLS material so a broken
+installation can be inspected and shut down. `install --resume --candidate`
+continues a partially created project instead of adopting or deleting existing
+resources.
 
 **Bundled PostgreSQL is the default.** An existing PostgreSQL server is also a
 first-class option: configure
 `MELODEE_DATABASE_MODE=external` with `MELODEE_DB_ADMIN_URL` and
-`MELODEE_DB_APP_URL`, then run `pull`, `preflight` and `install`. Melodee connects
+`MELODEE_DB_APP_URL`, then run `pull --candidate`, `preflight --candidate` and
+`install --candidate`. Melodee connects
 to that database, owns only its schema and application data, and never creates,
 starts, stops or deletes the external server, its roles or unrelated databases.
 The same API image, schema and forward-only migrations are used in both modes.
@@ -131,7 +143,7 @@ release installation.
 | --- | --- |
 | [Installation](docs/installation.md) | [Design entry point](design/README.md) |
 | [Local development](docs/development-local.md) | [Local dev qualification](design/evidence/local-dev/qualification-2026-12-01.md) |
-| [Candidate / recovery / migration qualification](design/evidence/qualification/) |
+| [Candidate / recovery / migration qualification](design/evidence/qualification/) | [Owner testing](docs/owner-testing.md) |
 | [Configuration and storage](docs/configuration.md) | [Architecture](design/ARCHITECTURE.md) |
 | [Command line](docs/cli.md) | [Runtime contracts](design/COMPONENT-CONTRACTS.md) |
 | [Operations and troubleshooting](docs/operations.md) | [Roadmap and acceptance](design/ROADMAP.md) |

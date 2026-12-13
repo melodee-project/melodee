@@ -6,23 +6,25 @@ custom_edit_url: null
 ---
 
 <div class="component-provenance" data-component="melodee-auth-ui" data-source-path="auth-ui">
-<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.0</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; not published, tagged or deployed. This is the component's documentation, not proof of a distribution release or production qualification.
+<strong>Imported component documentation.</strong> Source: <a href="https://github.com/melodee-project/melodee/tree/main/auth-ui">melodee-project/melodee</a> under <code>auth-ui/</code>. No source commit is pinned; the exact imported content is recorded by SHA-256 in the component manifest. Version <code>2026.12.1</code>. License MIT. Status: A0–A10 implemented and verified on a disposable real API stack; container image published to GHCR with a pinned digest; not independently security-reviewed. This is the component's documentation, not proof of a distribution release or production qualification.
 </div>
 
 ## Versioning
 
 The Auth UI uses Calendar Versioning `YYYY.M.PATCH` (unpadded month, patch from
-zero), independently of the API's Semantic Versioning. The current truthful
-candidate is `2026.11.0-rc.0`; no release date is assigned until an actual release
-is authorized. The supported API contract is declared separately in
+zero), independently of the API's Semantic Versioning. The current application
+version is `2026.12.0` with release status `initial-release`; no tagged
+application release is published, the candidate image is pinned in the
+distribution lock, and no tag, push or deploy is authorized by this document. The supported API contract is declared separately in
 `release-metadata.json`:
 
 ```json
 "supportedApiContract": ">=1.0.0 <2.0.0"
 ```
 
-Required capabilities are declared in the same file. Do not infer API
-compatibility from the CalVer value.
+Required capabilities are declared in the same file. The vendored contract
+baseline is `1.7.0` (SHA-256 `f7e61d55…`). Do not infer API compatibility from the
+CalVer value.
 
 ## Candidate build
 

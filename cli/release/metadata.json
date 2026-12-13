@@ -2,14 +2,14 @@
   "schema": "melodee-cli-release-metadata/1",
   "application": "melodee-cli",
   "binary": "melodee",
-  "version": "2026.12.2",
+  "version": "2026.12.3",
   "versioning": "CalVer YYYY.M.PATCH",
   "releaseChannel": "patch-release",
   "published": false,
   "supportedApiContract": ">=1.0.0 <2.0.0",
   "apiUrlMajor": 1,
-  "pinnedApiContract": "1.7.0",
-  "pinnedApiContractSha256": "2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c",
+  "pinnedApiContract": "1.8.0",
+  "pinnedApiContractSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
   "requiredCapabilities": {
     "base": [
       "catalog.read",
@@ -77,6 +77,6 @@
   "publication": {
     "status": "not-published",
     "channels": [],
-    "note": "No crates.io, GitHub release, container image or package publication has been performed."
+    "note": "No native CLI release archive, crates.io package or GitHub release has been published; the CLI container image is part of the product distribution recorded in ../versions.lock.json."
   }
 }

@@ -1,14 +1,20 @@
 # Developing the Melodee API
 
-Status: **S1 canonical vertical slice (secured native API v1 implemented, auth enrollment pending S3).** This guide documents only commands and
-behavior that were executed and verified in this repository. A Catalog schema,
-pure domain contracts, media inspection/normalization, storage publication,
-authentication mechanics, durable jobs, a CMA/MQS ingestion pipeline and an
-ingestion review queue exist. HTTP Catalog/streaming endpoints, authentication
-flows, the admin/auth web applications and deployment do not. No command below
-should be read as evidence for them.
+Status: **1.7.0 feature candidate.** This guide documents commands and
+behavior that were executed and verified in this repository. The API implements
+the canonical Catalog, the secured native API v1, media inspection/normalization
+and storage publication, CMA/MQS ingestion, durable jobs and the worker runtime,
+native authentication and sessions, listener state, playlists and MQL, reporting,
+notifications, compatibility adapters, administrative surfaces, and a local
+container deployment candidate. Its image is published to GHCR with a pinned
+digest, but the service is **not production-qualified** and the OpenAPI artifact
+itself is not published. The authoritative surface is
+[`openapi/v1/openapi.json`](../openapi/v1/openapi.json) — 234 paths / 287
+operations / 126 administrative operations / 363 schemas — and
+[`PROVENANCE.json`](../openapi/v1/PROVENANCE.json) records the candidate state.
+No command below is evidence of publication or production qualification.
 
-The design baseline lives in [`design/`](../design/START-HERE.md); this file is
+The design baseline lives in [`design/`](../design/SPEC.md); this file is
 the user/contributor guide for building and testing the service.
 
 ## 1. Toolchain
@@ -79,7 +85,7 @@ Verified on 2026-11-29:
 ```console
 $ MELODEE_HTTP_BIND=127.0.0.1:18083 ./target/debug/melodee-api &
 $ curl -sS http://127.0.0.1:18083/healthz
-{"status":"ok","service":"melodee-api","version":"1.0.0"}
+{"status":"ok","service":"melodee-api","version":"1.7.0"}
 $ kill -TERM <pid>     # exit code 0; logs "termination signal received" then "shutdown complete"
 ```
 
@@ -119,7 +125,7 @@ Liveness is always public:
 
 ```console
 $ curl -s http://127.0.0.1:8080/healthz
-{"status":"ok","service":"melodee-api","version":"1.0.0"}
+{"status":"ok","service":"melodee-api","version":"1.7.0"}
 ```
 
 Liveness means the process can serve requests. `GET /readyz` reports the configured
@@ -128,7 +134,7 @@ It answers `503` with `not_ready` until both are available; it is never a restar
 signal. Unknown paths answer `404` and an unsupported method answers `405` by
 default.
 
-`version` is the compiled **release** version (`1.4.0` for the current
+`version` is the compiled contract version (`1.7.0` for the current feature
 candidate; `1.0.0` was the first official baseline). Root `VERSION` is the
 authoritative release version; the design
 baseline identity (`0.2.0`) remains recorded in the design package and the
@@ -191,8 +197,14 @@ migration whose text changes is rejected: add a new migration instead.
 
 ### Native API v1
 
-With `MELODEE_DATABASE_URL` set, these routes are served and require
-`Authorization: Bearer <opaque session token>`:
+With `MELODEE_DATABASE_URL` set, the process serves the authoritative 234 paths /
+287 operations in [`openapi/v1/openapi.json`](../openapi/v1/openapi.json). The
+table below is deliberately a **subset** of that artifact, showing the
+foundational routes; the artifact (or the served `GET /api/v1/openapi.json`) is
+the authoritative inventory, and `PROVENANCE.json` records its digest and counts.
+These native routes require `Authorization: Bearer <opaque session token>` or the
+browser session cookie; the two compatibility rows below use their protocol
+credentials instead.
 
 | Route | Behavior |
 |---|---|
@@ -203,14 +215,27 @@ With `MELODEE_DATABASE_URL` set, these routes are served and require
 | `GET /api/v1/search?q=&type=` | Bounded Artist/Release/Track search |
 | `GET /api/v1/favorites` | Account-scoped favorite Tracks |
 | `GET|PUT|DELETE /api/v1/tracks/{id}/favorite` | Idempotent account-scoped favorite state |
-| `GET /api/v1/tracks/{id}/stream[?asset=]` | Direct bytes with `Range`, `ETag`, `If-None-Match`, `If-Range`; explicit asset keeps an active playback on its immutable revision |
-| `POST /api/v1/plays` | Idempotent client play event; only this route creates a play, never streaming |
+| `GET /api/v1/tracks/{id}/stream[?asset=]` | Direct bytes with `Range`, `ETag`, `If-None-Match`, `If-Range`; explicit asset keeps an active playback on its immutable revision. Serving bytes refreshes Now Playing presence but **never** creates a play |
+| `POST /api/v1/plays` | Idempotent client play event; only this route creates a play |
+| `GET /api/v1/admin/reviews?limit=&cursor=` | `admin_catalog` evidence queue with queue-wide `reasonCounts` and `openTotal` |
+| `POST /api/v1/admin/reviews/bulk-delete` | Removes 1–100 open cases; by default also deletes a linked Track through the explicit cascade and reports affected Releases (ADR-0072) |
+| `POST /api/v1/admin/artists/{id}/merge/preview` | Read-only merge preview with title/year Release suggestions |
+| `POST /api/v1/admin/artists/{id}/merge` | One-way audited Artist merge with explicit Release mapping; source is hard-deleted (ADR-0074) |
+| `GET /api/v1/admin/artist-merges`, `/artist-merges/{id}` | Saved Artist merge reports |
+| `GET /api/v1/admin/reports/releases/missing-artwork`, `/reports/artists/missing-artwork` | Cursor-paged missing-artwork evidence with JSON or CSV |
+| `GET /api/v1/admin/configuration` | Redacted read-only effective configuration (ADR-0073) |
+| `GET /api/v1/admin/doctor` | Bounded read-only System Doctor checks (ADR-0073) |
+| `GET /rest/{operation}` | OpenSubsonic 1.16.1 adapter over the shared canonical services |
+| `/System/*`, `/Users/*`, `/Items*`, `/Audio/*`, `/Sessions/Playing*`, `/Playlists*` | Music-only Jellyfin adapter over the same services |
 
 Errors use `{"error":{"code","message","fields"?}}` and every response carries
-`X-Request-Id`. Session issuance/enrollment, Google, passkeys, recovery and
-cookie flows are **not** implemented; those are S3. The API is not exposed by
-the binary until a database URL is configured and an auth flow can provision a
-session.
+`X-Request-Id`. Native authentication, session issuance and refresh, passkeys,
+Google, magic links, recovery and browser cookie flows are implemented; see
+[browser and native sessions](browser-sessions.md). The compatibility adapters
+translate their protocol's names and response shapes but reuse the same
+favorites, ratings, playlists, playback and media services; see
+[Jellyfin compatibility](compatibility-jellyfin.md) and
+[OpenSubsonic compatibility](compatibility-opensubsonic.md).
 
 ## 4. Pre-commit gate (run before every commit)
 
@@ -319,8 +344,9 @@ database and generated audio, never a development or production database.
 
 `make test-scale` is a bounded smoke check that the request path does not block
 or panic; it is **not** the 40,000-Track or 600,000-Track qualification of
-requirement ENG-03. `make test-media` deliberately fails rather than reporting an
-empty pass, because no media suite exists yet.
+requirement ENG-03. `make test-media` runs the deterministic inspection,
+normalization, publication and fingerprint suite and fails rather than reporting
+an empty pass.
 
 ## 6. Static checks and dependency policy
 
@@ -377,26 +403,27 @@ The library holds everything testable; the binary only wires startup. Domain,
 persistence, authentication and adapter modules are introduced with their own
 packets rather than as empty placeholders.
 
-## 9. What is not implemented
+## 9. Remaining implementation and qualification gaps
 
-Do not describe these as working:
+Do not describe these as complete:
 
-* Sign-in/session enrollment and production authentication flows: API v1 requires
-  an existing bearer session, but no login, Google, passkey, recovery or cookie
-  endpoint exists yet (S3).
-* Editorial conditional mutations, playlists, MQL and compatibility adapters.
-* Watcher-driven discovery, archive expansion and CUE segment extraction from one
-  long file. Directory discovery, embedded tags and CUE/NFO/M3U/SFV evidence are
-  implemented; segment/seek policy is still validation work.
-* MQS assessment persistence, metadata enrichment/locks, album artwork,
-  provider adapters and automatic quality upgrades (disabled until calibrated).
-* Readiness probes, OpenSubsonic/Jellyfin adapters, OpenAPI description and broad
-  role/capability administration (S3/S5).
-* An admin review/correction HTTP API or UI. Locks, scoped match decisions and
-  merge/split exist as tested application services; exposing them requires the
-  S2-07 admin surface and role model, not an unauthenticated endpoint.
-* Notifications, report APIs, admin UI, auth UI, CLI, containers and deployment.
+* Real-world qualification: a representative library corpus, NAS/NFS/container
+  mount behaviour, named OpenSubsonic/Jellyfin clients, hardware passkeys, real
+  Google/SMTP/Telegram delivery, and independent security review.
+* Archive expansion and CUE segment extraction from one long file. Directory
+  discovery, embedded tags and CUE/NFO/M3U/SFV evidence are implemented; the
+  segment/seek policy remains validation work.
+* Automatic quality upgrades remain disabled until calibration is accepted, and
+  external metadata-provider activation depends on authorized terms and
+  credentials.
+* Multi-instance session coordination; production PITR, secret rotation and
+  off-host storage; hosted CI execution; publication of images, packages or
+  releases.
+* The public-share recipient UI and the retained Android/MeloAmp adaptation are
+  separate applications outside this component.
+* S6-04 historical apply and S6-05 production cutover remain on HOLD pending
+  explicit owner authorization.
 
-Open gates and remaining work are recorded in
+Open gates, packet evidence and remaining work are recorded in
 [`design/IMPLEMENTATION-STATUS.md`](../design/IMPLEMENTATION-STATUS.md) and the
 per-packet records under [`design/evidence/implementation/`](../design/evidence/implementation/).

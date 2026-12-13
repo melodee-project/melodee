@@ -53,9 +53,13 @@ def functional_surface(document: dict) -> dict:
 
 
 def git_artifact(ref: str) -> tuple[dict, bytes]:
-    raw = subprocess.check_output(
-        ["git", "show", f"{ref}:openapi/v1/openapi.json"], cwd=ROOT
-    )
+    # Resolve the artifact path from the repository root so the tool works both
+    # inside the monorepo (api/openapi/...) and from a standalone API checkout.
+    toplevel = subprocess.check_output(
+        ["git", "rev-parse", "--show-toplevel"], cwd=ROOT, text=True
+    ).strip()
+    repo_path = NEW.resolve().relative_to(toplevel).as_posix()
+    raw = subprocess.check_output(["git", "show", f"{ref}:{repo_path}"], cwd=ROOT)
     return json.loads(raw), raw
 
 

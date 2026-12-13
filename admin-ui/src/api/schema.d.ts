@@ -3946,6 +3946,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reports/releases/missing-artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** adminReportMissingReleaseArtwork */
+        get: operations["adminReportMissingReleaseArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/artists/missing-artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** adminReportMissingArtistArtwork */
+        get: operations["adminReportMissingArtistArtwork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artists/{artist_id}/relationships": {
         parameters: {
             query?: never;
@@ -3997,6 +4031,206 @@ export interface paths {
         head?: never;
         /** Edit, verify, or reject an Artist relationship */
         patch: operations["adminUpdateArtistRelationship"];
+        trace?: never;
+    };
+    "/api/v1/admin/tracks/{track_id}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the id3-style tag projection for a Track
+         * @description Returns the deterministic tag projection that the tag writer would apply to the Track's preferred media asset.
+         */
+        get: operations["adminTrackTags"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tracks/{track_id}/tags/write": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write Track metadata tags into the preferred media file
+         * @description Projects canonical Track, Release, membership, credit and genre metadata into ID3-style tags, writes them via a verified stream copy, publishes a new immutable media asset revision and makes it preferred. The previous asset is retained.
+         */
+        post: operations["adminWriteTrackTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounts/{account_id}/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-issue a one-time enrollment invitation for an existing account
+         * @description Issues a replacement enrollment token for an account that was provisioned but never enrolled a verified contact, passkey or linked identity. The account, its display name and its capability grants are unchanged; any still-pending invitation is superseded, so exactly one live token exists. An account that already has a verified sign-in path is refused with 409 so an invitation can never act as an administrative credential for an enrolled account.
+         */
+        post: operations["reissueAdminAccountInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Effective administrative configuration
+         * @description Read-only view of the effective process configuration: environment values that are not secret, and whether each secret is configured. Configuration is validated at startup; a change requires a restart. Secret values, connection strings and tokens are never returned. Requires the admin_jobs capability or an operations.read automation credential.
+         */
+        get: operations["adminGetConfiguration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System Doctor checks
+         * @description Bounded, read-only system checks: database connectivity and pool, migration ledger, clock skew, per-volume storage reachability, job backlog, live SMTP handshake, provider circuits, compatibility-credential readiness and configuration warnings. Returns one status per check with an actionable remediation. Never mutates configuration, restarts a service or exposes a secret. Requires the admin_jobs capability or an operations.read automation credential.
+         */
+        get: operations["adminGetDoctor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reviews/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove review cases and their linked Tracks
+         * @description Removes selected open review cases from the queue. When a case is linked to a committed Track and deleteTracks is true (the default), the Track is deleted with the same explicit cascade as DELETE /api/v1/admin/tracks/{track_id}; its Release memberships are removed and affected Releases that have a persisted source observation are reported as incomplete. Every removed case is retained as rejected evidence with an operations audit entry. Requires admin_catalog and recent interactive authentication.
+         */
+        post: operations["adminBulkDeleteReviews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artists/{artist_id}/merge/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an Artist merge and Release mapping
+         * @description Read-only preview for ADR-0074. Returns both Artist summaries, every live Release with track count, and a suggested source-to-target Release pairing by canonical title key and original year. Suggestions are advisory; the administrator maps every source Release explicitly.
+         */
+        post: operations["adminPreviewArtistMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artists/{artist_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge one Artist into another
+         * @description ADR-0074 one-way audited Artist merge. The source Artist and mapped source Releases are hard-deleted with no redirect. Target Releases survive; target metadata/artwork win. Same-title/same-position Tracks are resolved by preferred-audio quality and the loser is merged and retired; different-title position conflicts are appended as additions. All source-Artist references move to the target, target values win conflicts, and a saved mapping report is returned. Requires admin_catalog and recent interactive authentication.
+         */
+        post: operations["adminMergeArtist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artist-merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List saved Artist merge reports
+         * @description Newest-first saved ADR-0074 merge reports. Source identities are scalar snapshots because the source Artist row is deleted.
+         */
+        get: operations["adminListArtistMerges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/artist-merges/{merge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a saved Artist merge report
+         * @description Returns the persisted Release mapping, Track consolidation/addition counts and aggregate counts for one ADR-0074 merge.
+         */
+        get: operations["adminGetArtistMerge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -4186,6 +4420,9 @@ export interface components {
             membershipTotal: number;
             membershipsTruncated: boolean;
             listenerState?: components["schemas"]["ListenerState"];
+            sortTitle?: string | null;
+            comment?: string | null;
+            bpm?: number | null;
         };
         Membership: {
             /** Format: uuid */
@@ -4323,6 +4560,8 @@ export interface components {
             memberships: number;
             playableTracks: number;
             unknownDurationTracks: number;
+            /** Format: int64 */
+            tracksWithoutPreferredAsset: number;
             totalDurationMs: number;
             dictionaryVersion: number;
             generatedAt: string;
@@ -4546,10 +4785,22 @@ export interface components {
             reasonCode: string;
             missingFields: string[];
             state: string;
+            /** Format: uuid */
+            trackId?: string;
+            /** Format: uuid */
+            releaseId?: string;
         };
         ReviewPage: {
             items: components["schemas"]["Review"][];
             nextCursor?: string | null;
+            reasonCounts?: components["schemas"]["ReviewReasonCount"][];
+            /** Format: int64 */
+            openTotal?: number;
+        };
+        ReviewReasonCount: {
+            reasonCode: string;
+            /** Format: int64 */
+            count: number;
         };
         ReviewResolveRequest: {
             /** @enum {string} */
@@ -5912,6 +6163,12 @@ export interface components {
             position: number;
             isAddition: boolean;
             displayTitle?: string | null;
+            releaseYear: number;
+            /** Format: int64 */
+            releaseRevision: number;
+            /** Format: uuid */
+            releaseMainArtistId: string;
+            releaseMainArtistName: string;
         };
         SearchCursors: {
             artists?: string | null;
@@ -5960,7 +6217,12 @@ export interface components {
         TrackEditRequest: {
             /** Format: int64 */
             revision: number;
-            title: string;
+            title?: string;
+            sortTitle?: string;
+            comment?: string;
+            bpm?: number | null;
+            membership?: components["schemas"]["TrackMembershipEditRequest"];
+            release?: components["schemas"]["TrackReleaseEditRequest"];
         };
         TrackCreditInput: {
             /** Format: uuid */
@@ -5978,6 +6240,8 @@ export interface components {
         EditResult: {
             /** Format: int64 */
             revision: number;
+            /** Format: int64 */
+            releaseRevision?: number;
         };
         AdminEditingVocabulary: {
             artistKinds: string[];
@@ -6545,6 +6809,39 @@ export interface components {
             /** Format: int64 */
             openReviews: number;
         };
+        MissingReleaseArtworkItem: {
+            /** Format: uuid */
+            publicId: string;
+            title: string;
+            artist: string;
+            /** Format: uuid */
+            artistId: string;
+            /** Format: int32 */
+            year: number;
+            releaseKind: string;
+            /** Format: int64 */
+            trackCount: number;
+            hasAdditionalArtwork: boolean;
+        };
+        MissingArtistArtworkItem: {
+            /** Format: uuid */
+            publicId: string;
+            displayName: string;
+            kind: string;
+            /** Format: int64 */
+            releaseCount: number;
+            hasAdditionalArtwork: boolean;
+        };
+        ReportMissingReleaseArtwork: {
+            items: components["schemas"]["MissingReleaseArtworkItem"][];
+            /** Format: int64 */
+            count: number;
+        };
+        ReportMissingArtistArtwork: {
+            items: components["schemas"]["MissingArtistArtworkItem"][];
+            /** Format: int64 */
+            count: number;
+        };
         NowPlayingItem: {
             accountId: string;
             accountDisplayName: string;
@@ -6828,6 +7125,277 @@ export interface components {
             appendEvidenceSummary?: string;
             appendEvidenceSourceKind?: string;
             appendEvidenceSourceRef?: string;
+        };
+        TrackMembershipEditRequest: {
+            /** Format: uuid */
+            id: string;
+            discNumber?: number;
+            position?: number;
+            displayTitle?: string;
+            isAddition?: boolean;
+        };
+        TrackReleaseEditRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            revision: number;
+            title?: string;
+            originalYear?: number;
+            /** Format: uuid */
+            mainArtistId?: string;
+            /** @enum {string} */
+            classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+        };
+        TagProjection: {
+            title?: string | null;
+            sortTitle?: string | null;
+            artist?: string | null;
+            albumArtist?: string | null;
+            album?: string | null;
+            year?: number | null;
+            trackNumber?: number | null;
+            discNumber?: number | null;
+            genre?: string | null;
+            composer?: string | null;
+            comment?: string | null;
+            bpm?: number | null;
+        };
+        TagAsset: {
+            /** Format: uuid */
+            id: string;
+            format: string;
+            digest: string;
+            /** Format: int64 */
+            byteSize: number;
+        };
+        TrackTags: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            membershipId?: string;
+            asset?: components["schemas"]["TagAsset"];
+            tags: components["schemas"]["TagProjection"];
+        };
+        TrackTagWriteRequest: {
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            membershipId?: string;
+        };
+        TrackTagWriteResult: {
+            /** @enum {string} */
+            status: "written" | "unchanged";
+            /** Format: int64 */
+            revision: number;
+            /** Format: uuid */
+            previousAssetId: string;
+            /** Format: uuid */
+            assetId: string;
+            tags: components["schemas"]["TagProjection"];
+        };
+        AdminInvitationReissueRequest: {
+            /** @default 168 */
+            expiresInHours: number;
+        };
+        ConfigurationValue: {
+            key: string;
+            configured: boolean;
+            /** @description Effective value; null for a secret. */
+            value?: string | null;
+            secret: boolean;
+            note?: string;
+        };
+        ConfigurationSection: {
+            title: string;
+            values: components["schemas"]["ConfigurationValue"][];
+            key: string;
+        };
+        ConfigurationReport: {
+            /** Format: int64 */
+            generatedAtMillis: number;
+            source: string;
+            restartRequired: boolean;
+            sections: components["schemas"]["ConfigurationSection"][];
+        };
+        DoctorCheck: {
+            title: string;
+            /** @enum {string} */
+            status: "ok" | "warn" | "fail" | "not_configured";
+            summary: string;
+            detail?: string | null;
+            remediation?: string | null;
+            /** Format: int64 */
+            latencyMs?: number | null;
+            key: string;
+        };
+        DoctorReport: {
+            /** Format: int64 */
+            generatedAtMillis: number;
+            /** @enum {string} */
+            overall: "ok" | "degraded" | "failed";
+            checks: components["schemas"]["DoctorCheck"][];
+        };
+        ReviewBulkDeleteRequest: {
+            reviewIds: string[];
+            /** @default true */
+            deleteTracks: boolean;
+        };
+        ReviewBulkDeleteResult: {
+            /** Format: int64 */
+            queueItemsRemoved: number;
+            /** Format: int64 */
+            tracksDeleted: number;
+            releasesMarkedIncomplete: string[];
+        };
+        ArtistMergeArtist: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: string;
+            /** Format: int64 */
+            releaseCount: number;
+            /** Format: int64 */
+            trackCreditCount: number;
+        };
+        ArtistMergeRelease: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            year: number;
+            releaseKind: string;
+            classification: string;
+            /** Format: int64 */
+            trackCount: number;
+        };
+        ArtistMergeSuggestion: {
+            /** Format: uuid */
+            sourceReleaseId: string;
+            /** Format: uuid */
+            targetReleaseId?: string | null;
+        };
+        ArtistMergePreview: {
+            source: components["schemas"]["ArtistMergeArtist"];
+            target: components["schemas"]["ArtistMergeArtist"];
+            sourceReleases: components["schemas"]["ArtistMergeRelease"][];
+            targetReleases: components["schemas"]["ArtistMergeRelease"][];
+            suggestions: components["schemas"]["ArtistMergeSuggestion"][];
+        };
+        ArtistMergePreviewRequest: {
+            /** Format: uuid */
+            targetArtistId: string;
+        };
+        ArtistMergeMapping: {
+            /** Format: uuid */
+            sourceReleaseId: string;
+            /**
+             * Format: uuid
+             * @description Omit or null to move the source Release under the target Artist.
+             */
+            targetReleaseId?: string | null;
+        };
+        ArtistMergeRequest: {
+            /** Format: uuid */
+            targetArtistId: string;
+            reason: string;
+            mappings: components["schemas"]["ArtistMergeMapping"][];
+        };
+        ArtistMergeCounts: {
+            /** Format: int64 */
+            releasesMerged: number;
+            /** Format: int64 */
+            releasesMoved: number;
+            /** Format: int64 */
+            tracksMoved: number;
+            /** Format: int64 */
+            tracksMerged: number;
+            /** Format: int64 */
+            tracksAppended: number;
+            /** Format: int64 */
+            tracksDeduplicated: number;
+            /** Format: int64 */
+            releaseCreditsMoved: number;
+            /** Format: int64 */
+            trackCreditsRewritten: number;
+            /** Format: int64 */
+            aliasesMoved: number;
+            /** Format: int64 */
+            externalIdsMoved: number;
+            /** Format: int64 */
+            favoritesMoved: number;
+            /** Format: int64 */
+            ratingsMoved: number;
+            /** Format: int64 */
+            dislikesMoved: number;
+            /** Format: int64 */
+            pinsMoved: number;
+            /** Format: int64 */
+            relationshipsMoved: number;
+            /** Format: int64 */
+            relationshipsDeduplicated: number;
+            /** Format: int64 */
+            artworkMoved: number;
+            /** Format: int64 */
+            sharesMoved: number;
+            /** Format: int64 */
+            fieldLocksMoved: number;
+            /** Format: int64 */
+            playlistConcertsMoved: number;
+            /** Format: int64 */
+            userStateReferencesMoved: number;
+        };
+        ReleaseMergeReport: {
+            /** Format: uuid */
+            sourceReleaseId: string;
+            sourceTitle: string;
+            /** Format: uuid */
+            targetReleaseId?: string | null;
+            targetTitle?: string | null;
+            /** @enum {string} */
+            mode: "merge" | "move";
+            /** Format: int64 */
+            tracksMoved: number;
+            /** Format: int64 */
+            tracksMerged: number;
+            /** Format: int64 */
+            tracksAppended: number;
+            /** Format: int64 */
+            tracksDeduplicated: number;
+        };
+        ArtistMergeReportMeta: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceArtistId: string;
+            sourceArtistName: string;
+            /** Format: uuid */
+            targetArtistId: string;
+            targetArtistName: string;
+            actor: string;
+            reason: string;
+            /** Format: int64 */
+            mergedAtMillis: number;
+            counts: components["schemas"]["ArtistMergeCounts"];
+        };
+        ArtistMergeReport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceArtistId: string;
+            sourceArtistName: string;
+            /** Format: uuid */
+            targetArtistId: string;
+            targetArtistName: string;
+            actor: string;
+            reason: string;
+            /** Format: int64 */
+            mergedAtMillis: number;
+            counts: components["schemas"]["ArtistMergeCounts"];
+            releaseMappings: components["schemas"]["ReleaseMergeReport"][];
+        };
+        ArtistMergeReportPage: {
+            items: components["schemas"]["ArtistMergeReportMeta"][];
+            /** Format: uuid */
+            nextCursor?: string | null;
         };
     };
     responses: never;
@@ -8698,7 +9266,10 @@ export interface operations {
     };
     adminListReviews: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8761,8 +9332,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Success */
-            200: {
+            /** @description No content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21265,6 +21836,118 @@ export interface operations {
             };
         };
     };
+    adminReportMissingReleaseArtwork: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ReportMissingReleaseArtwork */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportMissingReleaseArtwork"];
+                    /** @example release_public_id,title,artist,artist_id,year,release_kind,track_count,has_additional_artwork */
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminReportMissingArtistArtwork: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ReportMissingArtistArtwork */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportMissingArtistArtwork"];
+                    /** @example artist_public_id,display_name,kind,release_count,has_additional_artwork */
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listArtistRelationships: {
         parameters: {
             query?: never;
@@ -21514,6 +22197,585 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    adminTrackTags: {
+        parameters: {
+            query?: {
+                membershipId?: string;
+            };
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tag projection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTags"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminWriteTrackTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                track_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackTagWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Tag write result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackTagWriteResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Revision conflict or no preferred asset */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The media tag rewrite failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Storage or media tooling is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reissueAdminAccountInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminInvitationReissueRequest"];
+            };
+        };
+        responses: {
+            /** @description Replacement invitation with the one-time enrollment token */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminInvitationCreated"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetConfiguration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Effective configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigurationReport"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetDoctor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Doctor report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorReport"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminBulkDeleteReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewBulkDeleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Bulk deletion result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewBulkDeleteResult"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminPreviewArtistMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistMergePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Merge preview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistMergePreview"];
+                };
+            };
+            /** @description Invalid merge request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Artist or Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Merge is not eligible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminMergeArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                artist_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtistMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved merge report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistMergeReport"];
+                };
+            };
+            /** @description Invalid merge request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Artist or Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Merge is not eligible */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListArtistMerges: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistMergeReportPage"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetArtistMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                merge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved merge report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistMergeReport"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Artist or Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };

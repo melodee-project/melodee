@@ -1,9 +1,9 @@
 # Release process and versioning operations
 
 This document describes how the Melodee ecosystem prepares and versions releases.
-It is a **prepared process**, not a publication authorization. The `1.0.0` API
-baseline is preserved and was never published; `1.4.0` is the current additive
-candidate. No candidate is deployed or production-qualified.
+It is a **prepared process**, not a publication authorization. The current
+published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` is the current MINOR release
+over it. Production qualification remains a separate owner-authorized gate.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
 
@@ -64,12 +64,24 @@ are created by the repository server/owner, not by an agent session.
    - `docker build --build-arg VERSION="$(cat VERSION)" --build-arg VCS_REF="$(git rev-parse HEAD)" -t melodee-api:"$(cat VERSION)" .`
    - `docker image inspect` → `org.opencontainers.image.version` and
      `org.opencontainers.image.revision` match.
-8. **Verify the served contract** from a disposable instance:
+8. **Verify the served contract and provenance** from a disposable instance:
    - `GET /api/v1/openapi.json` bytes equal `openapi/v1/openapi.json`;
    - `X-Melodee-API-Version` equals `VERSION`;
    - `ETag` equals `"openapi-<version>"`;
-   - SHA-256 equals `PROVENANCE.json`.
-9. **Create the release tag only after authorization** — `v<version>` for stable.
+   - SHA-256 equals `PROVENANCE.json`;
+   - `openapi/v1/PROVENANCE.json` records the matching `contractVersion`,
+     `artifactSha256`, `artifactBytes`, path/operation/administrative/schema
+     counts and the explicit `not-published` / `not-qualified` state;
+   - `make contracts-generate` and `make contracts-check` pass, and every
+     vendored copy, generated consumer and pin matches the new digest.
+9. **Verify migrations** against a disposable database:
+   - the latest forward-only migration is `0104` (`artist_merge_report`);
+   - an applied migration was not edited; a schema change adds a new file;
+   - `melodee-api migrate --check --require-current` reports no pending or
+     downgrade migrations;
+   - `docs/migration-runbook.md` and the backup/restore rehearsal cover the new
+     migration.
+10. **Create the release tag only after authorization** — `v<version>` for stable.
    The release workflow (`.github/workflows/release-verify.yml`) re-runs the tag check and
    the gate, asserts the checked-out commit is exactly the tag commit, builds the
    binary and image, and records non-published artifact metadata. It does not push
@@ -107,8 +119,8 @@ A release candidate may be built without changing the stable source baseline:
 - `python3 scripts/release-version.py --check --tag v1.0.0-rc.1` validates the
   tag and prints the artifact/contract split.
 
-`v1.0.0` is preserved and was never published. `v1.1.0` is the remediation
-candidate; RC tags remain disposable verification artifacts.
+The published baseline is `v1.7.0` and the current release is `1.8.0`; RC tags
+remain disposable verification artifacts.
 
 ## Reproducibility and packaging metadata
 
