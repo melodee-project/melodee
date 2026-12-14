@@ -86,18 +86,22 @@ def main() -> int:
         repo = root / "repo"
         repo.mkdir()
         run(["git", "init", "-q", "-b", "main"], repo)
-        run(["git", "config", "user.email", "test@example.invalid"], repo)
-        run(["git", "config", "user.name", "Release Workflow Test"], repo)
+        # Identity is passed per command rather than persisted: a stray
+        # `git config` once rewrote the real repository's identity.
+        identity = [
+            "-c", "user.email=test@example.invalid",
+            "-c", "user.name=Release Workflow Test",
+        ]
         write(repo / "VERSION", "1.0.0\n")
         run(["git", "add", "VERSION"], repo)
-        run(["git", "commit", "-q", "-m", "candidate"], repo)
-        run(["git", "tag", "-a", "v1.0.0", "-m", "v1.0.0"], repo)
+        run(["git", *identity, "commit", "-q", "-m", "candidate"], repo)
+        run(["git", *identity, "tag", "-a", "v1.0.0", "-m", "v1.0.0"], repo)
         tagged = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=repo, text=True
         ).strip()
         write(repo / "VERSION", "1.0.1\n")
         run(["git", "add", "VERSION"], repo)
-        run(["git", "commit", "-q", "-m", "later"], repo)
+        run(["git", *identity, "commit", "-q", "-m", "later"], repo)
         later = subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=repo, text=True
         ).strip()

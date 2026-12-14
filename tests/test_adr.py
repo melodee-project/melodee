@@ -436,10 +436,14 @@ class HistoricalIntegrityTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         write_valid_tree(self.root)
         self._git("init")
-        self._git("config", "user.email", "test@example.test")
-        self._git("config", "user.name", "Test")
+        # Identity is passed per command. Writing it with `git config` would leak
+        # into the surrounding repository if a test ever ran in the wrong cwd, and
+        # did exactly that on 2026-12-13.
         self._git("add", ".")
-        self._git("commit", "-m", "baseline")
+        self._git(
+            "-c", "user.email=test@example.test", "-c", "user.name=Test",
+            "commit", "-m", "baseline",
+        )
 
     def tearDown(self):
         self.temporary.cleanup()

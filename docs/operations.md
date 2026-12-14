@@ -207,6 +207,13 @@ ingest attempt; convert or re-rip them if the release must be catalogued.
 Video containers, including VOB, are not source audio and are never converted;
 they follow the video policy below.
 
+An open review whose source file has not existed for seven days is closed
+automatically as rejected, with the note `source no longer exists; closed
+automatically` and an audit row (`review.reaped_unresolvable`); the daily cleanup
+job does this, bounded to 500 paths per run (ADR-0083). The review row and its
+reason are kept, reviews whose evidence still exists are untouched, and only an
+unambiguous not-found closes a case — an unreadable mount never clears the queue.
+
 A canonical Track is placed in a Release at most once (ADR-0080). When a source
 file resolves to a Track the Release already contains — at any position — the
 existing duplicate decision runs: better audio replaces the preferred asset, and

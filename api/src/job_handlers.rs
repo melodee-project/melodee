@@ -172,6 +172,13 @@ impl JobHandler for CleanupHandler {
                     return HandlerOutcome::TransientFailure(error.reason_code().to_owned());
                 }
             };
+        // ADR-0083: an open review whose source path no longer exists can never be
+        // resolved by an operator, so it is closed with an audit trail instead of
+        // accumulating in the queue forever.
+        let reaped = match reap_unresolvable_reviews(context.pool()).await {
+            Ok(count) => count,
+            Err(reason) => return HandlerOutcome::TransientFailure(reason),
+        };
         let removed = auth
             .sessions
             .saturating_add(auth.links)
@@ -191,8 +198,56 @@ impl JobHandler for CleanupHandler {
         let _ = context
             .progress("retention_cleanup", Some(100), Some(removed))
             .await;
+        let _ = context
+            .progress("review_reaping", Some(100), Some(reaped))
+            .await;
         HandlerOutcome::Succeeded
     }
+}
+
+/// Close open reviews whose source path is gone (ADR-0083).
+///
+/// Candidate paths are selected by age in SQL; existence is decided here because
+/// the worker owns the mounts. A permission or transient error leaves the review
+/// open: only an unambiguous "not found" closes it.
+async fn reap_unresolvable_reviews(pool: &sqlx::PgPool) -> Result<u64, String> {
+    let candidates = crate::store::review::reaper_candidates(
+        pool,
+        crate::store::review::REAP_MIN_AGE_DAYS,
+        crate::store::review::REAP_BATCH,
+    )
+    .await
+    .map_err(|error| error.reason_code().to_owned())?;
+    let mut missing: Vec<String> = Vec::new();
+    for path in candidates {
+        match tokio::fs::metadata(&path).await {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => missing.push(path),
+            _ => {}
+        }
+    }
+    if missing.is_empty() {
+        return Ok(0);
+    }
+    let refs: Vec<&str> = missing.iter().map(String::as_str).collect();
+    let reaped = crate::store::review::reap_unresolvable(
+        pool,
+        &refs,
+        "source no longer exists; closed automatically",
+    )
+    .await
+    .map_err(|error| error.reason_code().to_owned())?;
+    if reaped > 0 {
+        crate::store::operations::record_audit(
+            pool,
+            "system",
+            "review.reaped_unresolvable",
+            "ingestion_review",
+            &format!("closed={reaped} examined={}", missing.len()),
+        )
+        .await
+        .map_err(|error| error.reason_code().to_owned())?;
+    }
+    Ok(reaped)
 }
 
 /// Recompute ingestion report rollups for the last `batchSize` days.

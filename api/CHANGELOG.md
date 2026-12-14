@@ -54,6 +54,15 @@ removed or redefined; the URL major remains `/api/v1`. No migration is needed.
 
 ## 1.9.0 — source formats, catalog hygiene and the drop janitor (2026-12-13)
 
+### Changed
+
+- ADR-0083 stale-review reaping: the daily cleanup job closes an open review as
+  rejected once its source path has been missing for 7 days, bounded to 500 paths
+  per run and audited as `review.reaped_unresolvable`. The row and its reason are
+  retained; nothing is deleted and reviews whose evidence still exists are
+  untouched. Only an unambiguous not-found closes a case, so an unreadable mount
+  never empties the queue.
+
 ### Added
 
 - ADR-0076 WavPack source support: `wv` is accepted release audio beside `mp3`,

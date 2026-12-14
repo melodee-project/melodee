@@ -273,11 +273,15 @@ class GeneratedContractTrackingTests(unittest.TestCase):
 
     def _seed_repo(self, root: Path) -> None:
         self._git(root, "init", "-q")
-        self._git(root, "config", "user.email", "gate@example.invalid")
-        self._git(root, "config", "user.name", "Gate Tests")
         (root / "seed.txt").write_text("seed\n")
         self._git(root, "add", "seed.txt")
-        self._git(root, "commit", "-qm", "seed")
+        # Inline identity: a persisted `git config` here once leaked into the real
+        # repository and misattributed commits.
+        self._git(
+            root,
+            "-c", "user.email=gate@example.invalid", "-c", "user.name=Gate Tests",
+            "commit", "-qm", "seed",
+        )
 
     def test_untracked_generated_artifact_is_detected(self):
         # A gitignored generated artifact passes local checks but is absent
