@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scripts/ops/split-cue-albums.py`: a dry-run-first splitter that creates
   per-track 320 kbps/48 kHz MP3s with the tags Melodee needs, then unlinks the
   CUE, CUE rip logs and source image only after verification while keeping
-  artwork and NFO sidecars (ADR-0086).
+  artwork and NFO sidecars (ADR-0088).
 
 ### Changed
 

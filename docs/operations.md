@@ -308,7 +308,7 @@ release before bringing it into the drop with
 explicitly invoked tool that requires Python 3, `ffmpeg` and `ffprobe` and uses
 no network or external service. It is not called by ingestion, a watcher or a
 schedule. Run it while the directory is not visible to automatic ingestion.
-See ADR-0086.
+See ADR-0088.
 
 The tool targets a directory with exactly one CUE sheet over one lossless audio
 image and no other/nested audio. Multi-file CUE albums, multiple sheets, extra

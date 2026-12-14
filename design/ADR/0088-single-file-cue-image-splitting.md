@@ -1,5 +1,5 @@
 ---
-id: ADR-0086
+id: ADR-0088
 title: "Single-file CUE + image splitting as an operator pre-processing tool"
 status: Accepted
 record_kind: decision
@@ -34,7 +34,7 @@ legacy_ids: []
 qualification: "Accepted by the project owner on 2026-12-14. Implemented as scripts/ops/split-cue-albums.py with tests in tests/test_split_cue_albums.py and a disposable-pipeline admission proof; not released and not merged."
 ---
 
-# ADR 0086 — Single-file CUE + image splitting as an operator pre-processing tool
+# ADR 0088 — Single-file CUE + image splitting as an operator pre-processing tool
 
 ## 1. Context and problem statement
 
@@ -122,14 +122,14 @@ mode.
 
 | Constraint ID | Required or prohibited behavior | Verification reference |
 |---|---|---|
-| ADR-0086-C01 | The splitter MUST remain an explicitly invoked operator tool and MUST NOT change API ingestion, contracts or automatic watcher behavior. | V05 |
-| ADR-0086-C02 | Dry-run MUST make no writes or deletions. Only `--apply` may write, and it MUST refuse symlinks, path traversal and targets outside `--root`; no network or writes outside the target directory are permitted. | V01, V04 |
-| ADR-0086-C03 | Each output MUST be a decodable 320 kbps CBR, 48 kHz stereo MP3 with ID3v2.4 `TIT2`, `TPE1`, `TPE2`, `TALB`, `TRCK`, both `TYER` and `TDRC`, and optional disc, genre and front-cover `APIC`; a year MUST come only from the stated local evidence and MUST NOT be invented. | V02 |
-| ADR-0086-C04 | Segment cuts MUST start at `INDEX 01` and end at the next `INDEX 01` or image end; every segment duration MUST be within one second of that range. | V02 |
-| ADR-0086-C05 | Before the first unlink, every MP3 MUST be written and verified, the duration guard MUST pass, and no expected output name may already exist. A parse, encode, probe, tag or duration failure MUST leave every original file in place. | V01, V02 |
-| ADR-0086-C06 | Deletion MUST be limited to the CUE, `*.log`, `*.accurip`, `*.cue.log` and the referenced source image, by named unlink only; `.nfo`, artwork and unrelated files MUST remain. Directories MUST NOT be removed as part of the cleanup. | V03 |
-| ADR-0086-C07 | A directory with a retained CUE and all expected outputs MUST be skipped as already split; a successful split re-run MUST be a no-op. Existing outputs MUST NOT be overwritten. | V03 |
-| ADR-0086-C08 | Sheets over 1,000 tracks or with unsupported/malformed structure MUST be refused without guessing a split point. | V01 |
+| ADR-0088-C01 | The splitter MUST remain an explicitly invoked operator tool and MUST NOT change API ingestion, contracts or automatic watcher behavior. | V05 |
+| ADR-0088-C02 | Dry-run MUST make no writes or deletions. Only `--apply` may write, and it MUST refuse symlinks, path traversal and targets outside `--root`; no network or writes outside the target directory are permitted. | V01, V04 |
+| ADR-0088-C03 | Each output MUST be a decodable 320 kbps CBR, 48 kHz stereo MP3 with ID3v2.4 `TIT2`, `TPE1`, `TPE2`, `TALB`, `TRCK`, both `TYER` and `TDRC`, and optional disc, genre and front-cover `APIC`; a year MUST come only from the stated local evidence and MUST NOT be invented. | V02 |
+| ADR-0088-C04 | Segment cuts MUST start at `INDEX 01` and end at the next `INDEX 01` or image end; every segment duration MUST be within one second of that range. | V02 |
+| ADR-0088-C05 | Before the first unlink, every MP3 MUST be written and verified, the duration guard MUST pass, and no expected output name may already exist. A parse, encode, probe, tag or duration failure MUST leave every original file in place. | V01, V02 |
+| ADR-0088-C06 | Deletion MUST be limited to the CUE, `*.log`, `*.accurip`, `*.cue.log` and the referenced source image, by named unlink only; `.nfo`, artwork and unrelated files MUST remain. Directories MUST NOT be removed as part of the cleanup. | V03 |
+| ADR-0088-C07 | A directory with a retained CUE and all expected outputs MUST be skipped as already split; a successful split re-run MUST be a no-op. Existing outputs MUST NOT be overwritten. | V03 |
+| ADR-0088-C08 | Sheets over 1,000 tracks or with unsupported/malformed structure MUST be refused without guessing a split point. | V01 |
 
 ## 7. Consequences and trade-offs
 
