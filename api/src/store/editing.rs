@@ -49,6 +49,9 @@ pub const ARTIST_KINDS: [&str; 7] = [
     "system",
 ];
 
+/// Release kind spellings accepted for an edit.
+pub const RELEASE_KINDS: [&str; 2] = ["real", "virtual"];
+
 /// Release classification spellings.
 pub const RELEASE_CLASSIFICATIONS: [&str; 8] = [
     "studio",
@@ -382,6 +385,7 @@ pub async fn update_release(
     original_year: Option<i16>,
     main_artist: Option<PublicId<kind::Artist>>,
     classification: Option<&str>,
+    release_kind: Option<&str>,
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
@@ -394,6 +398,7 @@ pub async fn update_release(
         original_year,
         main_artist,
         classification,
+        release_kind,
         actor,
         reason,
     )
@@ -411,6 +416,7 @@ async fn apply_release_edit(
     original_year: Option<i16>,
     main_artist: Option<PublicId<kind::Artist>>,
     classification: Option<&str>,
+    release_kind: Option<&str>,
     actor: &str,
     reason: &str,
 ) -> Result<EditResult, StoreError> {
@@ -429,6 +435,17 @@ async fn apply_release_edit(
             "originalYear must be between 1877 and 2200".to_owned(),
         ));
     }
+    let release_kind = release_kind
+        .map(|value| {
+            if RELEASE_KINDS.contains(&value) {
+                Ok(value.to_owned())
+            } else {
+                Err(StoreError::InvalidInput(format!(
+                    "unknown Release kind {value:?}"
+                )))
+            }
+        })
+        .transpose()?;
     let classification = classification
         .map(|value| {
             if RELEASE_CLASSIFICATIONS.contains(&value) {
@@ -444,15 +461,17 @@ async fn apply_release_edit(
         && original_year.is_none()
         && main_artist.is_none()
         && classification.is_none()
+        && release_kind.is_none()
     {
         return Err(StoreError::InvalidInput(
             "at least one Release field must be supplied".to_owned(),
         ));
     }
 
-    let row: Option<(i64, String, i16, i64, Uuid, String, i64)> = sqlx::query_as(
+    #[allow(clippy::type_complexity)]
+    let row: Option<(i64, String, i16, i64, Uuid, String, String, i64)> = sqlx::query_as(
         "SELECT r.id, r.title, r.original_year, r.main_artist_id, a.public_id, \
-                r.classification, r.revision \
+                r.classification, r.release_kind, r.revision \
          FROM release r JOIN artist a ON a.id = r.main_artist_id \
          WHERE r.public_id = $1 AND r.retired_at IS NULL FOR UPDATE OF r",
     )
@@ -466,6 +485,7 @@ async fn apply_release_edit(
         current_artist_key,
         current_artist_public,
         current_class,
+        current_kind,
         revision,
     )) = row
     else {
@@ -484,6 +504,7 @@ async fn apply_release_edit(
         return Err(StoreError::NotFound);
     };
     let next_class = classification.unwrap_or(current_class.clone());
+    let next_kind = release_kind.unwrap_or(current_kind.clone());
     if revision != expected_revision {
         return Err(StoreError::RevisionConflict {
             scope: "release".to_owned(),
@@ -538,11 +559,49 @@ async fn apply_release_edit(
         .await?;
         check_lock(locked.as_deref(), &next_class, "release.classification")?;
     }
+    if next_kind != current_kind {
+        let locked = locked_value(
+            tx,
+            "release_field_lock",
+            "release_id",
+            release_key,
+            "release_kind",
+        )
+        .await?;
+        check_lock(locked.as_deref(), &next_kind, "release.kind")?;
+    }
     let title_key = search_key(&next_title)
         .ok_or_else(|| StoreError::InvalidInput("title has no usable key".to_owned()))?;
+    let identity_changed = next_title != current_title
+        || next_year != current_year
+        || next_artist_key != current_artist_key
+        || next_kind != current_kind;
+    if identity_changed {
+        let collision: Option<Uuid> = sqlx::query_scalar(
+            "SELECT r.public_id FROM release r \
+             WHERE r.id <> $1 AND r.retired_at IS NULL \
+               AND r.main_artist_id = $2 AND r.release_kind = $3 \
+               AND r.original_year = $4 \
+               AND r.canonical_title_key = melodee_canonical_release_key($5) \
+             LIMIT 1",
+        )
+        .bind(release_key)
+        .bind(next_artist_key)
+        .bind(&next_kind)
+        .bind(next_year)
+        .bind(title_key.as_str())
+        .fetch_optional(&mut **tx)
+        .await?;
+        if let Some(colliding) = collision {
+            return Err(StoreError::InvalidInput(format!(
+                "Release identity collides with {}. Use the explicit Release merge workflow instead.",
+                PublicId::<kind::Release>::from_uuid(colliding).to_hyphenated()
+            )));
+        }
+    }
     let (next,): (i64,) = sqlx::query_as(
         "UPDATE release SET title = $2, title_key = $3, original_year = $4, main_artist_id = $5, \
-                classification = $6, revision = revision + 1, updated_at = now() \
+                classification = $6, release_kind = $7, revision = revision + 1, updated_at = now() \
          WHERE id = $1 RETURNING revision",
     )
     .bind(release_key)
@@ -551,6 +610,7 @@ async fn apply_release_edit(
     .bind(next_year)
     .bind(next_artist_key)
     .bind(&next_class)
+    .bind(&next_kind)
     .fetch_one(&mut **tx)
     .await?;
     audit(
@@ -560,7 +620,7 @@ async fn apply_release_edit(
         &release.to_hyphenated(),
         &format!(
             "revision={next} title={} year={next_year} main_artist={} classification={next_class} \
-             reason={reason}",
+             kind={next_kind} reason={reason}",
             next_title,
             next_artist_public.to_hyphenated()
         ),
@@ -789,6 +849,7 @@ pub async fn update_track_metadata(
                         context.original_year,
                         context.main_artist_id,
                         context.classification,
+                        None,
                         actor,
                         reason,
                     )

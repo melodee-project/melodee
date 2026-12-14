@@ -220,6 +220,108 @@ pub struct ArtistMergeOutcome {
     pub cleanup: deletion::DeletionOutcome,
 }
 
+/// Standalone request to merge one Release into another.
+#[derive(Debug, Clone)]
+pub struct ReleaseMergeRequest<'a> {
+    /// Source Release.
+    pub source: PublicId<kind::Release>,
+    /// Surviving target Release.
+    pub target: PublicId<kind::Release>,
+    /// Administrator actor.
+    pub actor: &'a str,
+    /// Audit reason. Callers may supply a generated reason when none was entered.
+    pub reason: &'a str,
+    /// Fingerprint of the preview the operator confirmed.
+    pub preview_fingerprint: &'a str,
+}
+
+/// Counts saved with a standalone Release merge report.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseMergeCounts {
+    /// Memberships moved at a free position.
+    pub tracks_moved: i64,
+    /// Same-title/same-position Tracks consolidated.
+    pub tracks_merged: i64,
+    /// Different-title conflicts appended.
+    pub tracks_appended: i64,
+    /// Duplicate memberships removed.
+    pub tracks_deduplicated: i64,
+}
+
+/// One source membership snapshot saved with a Release merge report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseMergeTrackSnapshot {
+    /// Source membership public id.
+    pub membership_id: String,
+    /// Disc number.
+    pub disc_number: i16,
+    /// Position.
+    pub position: i16,
+    /// Whether the membership was an addition.
+    pub is_addition: bool,
+    /// Contextual display title.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub display_title: Option<String>,
+    /// Canonical Track public id.
+    pub track_id: String,
+    /// Canonical Track title.
+    pub track_title: String,
+}
+
+/// Saved standalone Release merge report metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseMergeReportMeta {
+    /// Report public id.
+    pub id: String,
+    /// Source Release public id.
+    pub source_release_id: String,
+    /// Source Release title snapshot.
+    pub source_title: String,
+    /// Target Release public id.
+    pub target_release_id: String,
+    /// Target Release title snapshot.
+    pub target_title: String,
+    /// Administrator actor.
+    pub actor: String,
+    /// Audit reason, including a generated reason when omitted.
+    pub reason: String,
+    /// Merge instant epoch milliseconds.
+    pub merged_at_millis: i64,
+    /// Aggregate counts.
+    pub counts: ReleaseMergeCounts,
+}
+
+/// Full saved standalone Release merge report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StandaloneReleaseMergeReport {
+    #[serde(flatten)]
+    /// Report metadata.
+    pub meta: ReleaseMergeReportMeta,
+    /// Source Track membership snapshot.
+    pub source_tracks: Vec<ReleaseMergeTrackSnapshot>,
+}
+
+/// Outcome of a standalone Release merge.
+#[derive(Debug)]
+pub struct ReleaseMergeOutcome {
+    /// What happened to the source memberships.
+    pub report: ReleaseMergeReport,
+    /// Target Release public id.
+    pub target_release_id: String,
+    /// Target Release title snapshot.
+    pub target_release_title: String,
+    /// Target Release revision after the merge.
+    pub target_revision: i64,
+    /// Saved report public id.
+    pub report_id: String,
+    /// Storage cleanup that may run after commit.
+    pub cleanup: deletion::DeletionOutcome,
+}
+
 #[derive(Debug, Clone)]
 struct ArtistRow {
     id: i64,
@@ -1929,4 +2031,425 @@ pub async fn list_reports(
             },
         )
         .collect())
+}
+
+/// Merge one Release into another without changing any Artist identity.
+///
+/// Track memberships use the same quality-aware consolidation and append rules
+/// as an ADR-0074 Release mapping, but Track credits remain with their existing
+/// Artists. The target Release keeps its own metadata and main Artist.
+///
+/// # Errors
+/// Returns [`StoreError::InvalidInput`] for an ineligible pair and database
+/// errors for failed storage or catalogue work.
+#[allow(clippy::too_many_lines)]
+pub async fn merge_release_pair(
+    pool: &PgPool,
+    request: &ReleaseMergeRequest<'_>,
+) -> Result<ReleaseMergeOutcome, StoreError> {
+    if request.actor.trim().is_empty() || request.reason.trim().len() < 3 {
+        return Err(StoreError::InvalidInput(
+            "actor and a reason of at least three characters are required".to_owned(),
+        ));
+    }
+    let mut tx = pool.begin().await?;
+    let source = load_release_in_tx(&mut tx, request.source)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+    let target = load_release_in_tx(&mut tx, request.target)
+        .await?
+        .ok_or(StoreError::NotFound)?;
+    if source.id == target.id {
+        return Err(StoreError::InvalidInput(
+            "a Release cannot be merged into itself".to_owned(),
+        ));
+    }
+    sqlx::query("SELECT id FROM release WHERE id = ANY($1) ORDER BY id FOR UPDATE")
+        .bind([source.id, target.id])
+        .execute(&mut *tx)
+        .await?;
+    super::release_merge::require_current(
+        &mut tx,
+        request.source,
+        request.target,
+        request.preview_fingerprint,
+    )
+    .await?;
+
+    let source_tracks = load_release_track_snapshots(&mut tx, source.id).await?;
+    let source_main_artist_public: Uuid = sqlx::query_scalar(
+        "SELECT a.public_id FROM release r JOIN artist a ON a.id = r.main_artist_id \
+         WHERE r.id = $1",
+    )
+    .bind(source.id)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let mut counts = ArtistMergeCounts::default();
+    let report = merge_release_into(
+        &mut tx,
+        &source,
+        &target,
+        request.actor,
+        request.reason,
+        &mut counts,
+    )
+    .await?;
+    move_release_state(
+        &mut tx,
+        source.id,
+        target.id,
+        source.public_id,
+        target.public_id,
+        &mut counts,
+    )
+    .await?;
+    move_artwork(
+        &mut tx,
+        "release",
+        source.public_id,
+        target.public_id,
+        &mut counts,
+    )
+    .await?;
+    move_release_credits_unchanged(&mut tx, source.id, target.id, &mut counts).await?;
+
+    let deleted =
+        deletion::delete_release_empty_in_tx(&mut tx, source.id, source.public_id).await?;
+    let (target_revision, target_title): (i64, String) = sqlx::query_as(
+        "UPDATE release SET revision = revision + 1, updated_at = now() \
+         WHERE id = $1 RETURNING revision, title",
+    )
+    .bind(target.id)
+    .fetch_one(&mut *tx)
+    .await?;
+    let report_counts = ReleaseMergeCounts {
+        tracks_moved: report.tracks_moved,
+        tracks_merged: report.tracks_merged,
+        tracks_appended: report.tracks_appended,
+        tracks_deduplicated: report.tracks_deduplicated,
+    };
+    let counts_json = serde_json::to_string(&report_counts)
+        .map_err(|error| StoreError::InvalidInput(format!("merge report counts: {error}")))?;
+    let tracks_json = serde_json::to_string(&source_tracks)
+        .map_err(|error| StoreError::InvalidInput(format!("merge report tracks: {error}")))?;
+    let report_public = PublicId::<kind::Merge>::generate();
+    sqlx::query(
+        "INSERT INTO release_merge \
+         (public_id, source_public_id, source_title, source_main_artist_public_id, \
+          target_release_id, target_public_id, target_title, actor, reason, counts, source_tracks) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb)",
+    )
+    .bind(report_public.as_uuid())
+    .bind(source.public_id)
+    .bind(&source.title)
+    .bind(source_main_artist_public)
+    .bind(target.id)
+    .bind(target.public_id)
+    .bind(&target_title)
+    .bind(request.actor)
+    .bind(request.reason)
+    .bind(counts_json)
+    .bind(tracks_json)
+    .execute(&mut *tx)
+    .await?;
+    operations::insert_audit_in_tx(
+        &mut tx,
+        request.actor,
+        "release.merge",
+        &request.source.to_hyphenated(),
+        &format!(
+            "report={} target={} moved={} merged={} appended={} deduplicated={} reason={}",
+            report_public.to_hyphenated(),
+            request.target.to_hyphenated(),
+            report.tracks_moved,
+            report.tracks_merged,
+            report.tracks_appended,
+            report.tracks_deduplicated,
+            request.reason
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+
+    Ok(ReleaseMergeOutcome {
+        report,
+        target_release_id: PublicId::<kind::Release>::from_uuid(target.public_id).to_hyphenated(),
+        target_release_title: target_title,
+        target_revision,
+        report_id: report_public.to_hyphenated(),
+        cleanup: deleted,
+    })
+}
+
+async fn load_release_track_snapshots(
+    tx: &mut Transaction<'_, Postgres>,
+    release_id: i64,
+) -> Result<Vec<ReleaseMergeTrackSnapshot>, StoreError> {
+    #[allow(clippy::type_complexity)]
+    let rows: Vec<(Uuid, i16, i16, bool, Option<String>, Uuid, String)> = sqlx::query_as(
+        "SELECT m.public_id, m.disc_number, m.position, m.is_addition, m.display_title, \
+                t.public_id, t.title \
+         FROM release_membership m JOIN track t ON t.id = m.track_id \
+         WHERE m.release_id = $1 ORDER BY m.disc_number, m.position, m.id",
+    )
+    .bind(release_id)
+    .fetch_all(&mut **tx)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                membership_id,
+                disc_number,
+                position,
+                is_addition,
+                display_title,
+                track_id,
+                track_title,
+            )| ReleaseMergeTrackSnapshot {
+                membership_id: PublicId::<kind::Membership>::from_uuid(membership_id)
+                    .to_hyphenated(),
+                disc_number,
+                position,
+                is_addition,
+                display_title,
+                track_id: PublicId::<kind::Track>::from_uuid(track_id).to_hyphenated(),
+                track_title,
+            },
+        )
+        .collect())
+}
+
+/// List saved standalone Release merge reports, newest first.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::type_complexity)]
+pub async fn list_release_merge_reports(
+    pool: &PgPool,
+    limit: i64,
+    after: Option<PublicId<kind::Merge>>,
+) -> Result<Vec<ReleaseMergeReportMeta>, StoreError> {
+    let rows: Vec<(
+        Uuid,
+        Uuid,
+        String,
+        Uuid,
+        String,
+        String,
+        String,
+        i64,
+        String,
+    )> = sqlx::query_as(
+        "SELECT public_id, source_public_id, source_title, target_public_id, \
+                    target_title, actor, reason, \
+                    (extract(epoch FROM merged_at) * 1000)::bigint, counts::text \
+             FROM release_merge \
+             WHERE $2::uuid IS NULL OR (merged_at, id) < \
+                 (SELECT merged_at, id FROM release_merge WHERE public_id = $2) \
+             ORDER BY merged_at DESC, id DESC LIMIT $1",
+    )
+    .bind(limit)
+    .bind(after.map(PublicId::as_uuid))
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(
+            |(
+                id,
+                source_public,
+                source_title,
+                target_public,
+                target_title,
+                actor,
+                reason,
+                merged_at_millis,
+                counts_json,
+            )| {
+                let counts: ReleaseMergeCounts = serde_json::from_str(&counts_json)
+                    .map_err(|error| StoreError::InvalidInput(format!("merge report: {error}")))?;
+                Ok(ReleaseMergeReportMeta {
+                    id: PublicId::<kind::Merge>::from_uuid(id).to_hyphenated(),
+                    source_release_id: PublicId::<kind::Release>::from_uuid(source_public)
+                        .to_hyphenated(),
+                    source_title,
+                    target_release_id: PublicId::<kind::Release>::from_uuid(target_public)
+                        .to_hyphenated(),
+                    target_title,
+                    actor,
+                    reason,
+                    merged_at_millis,
+                    counts,
+                })
+            },
+        )
+        .collect()
+}
+
+/// Read one saved standalone Release merge report.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+#[allow(clippy::type_complexity)]
+pub async fn release_merge_report(
+    pool: &PgPool,
+    id: PublicId<kind::Merge>,
+) -> Result<Option<StandaloneReleaseMergeReport>, StoreError> {
+    let row: Option<(
+        Uuid,
+        Uuid,
+        String,
+        Uuid,
+        String,
+        String,
+        String,
+        i64,
+        String,
+        String,
+    )> = sqlx::query_as(
+        "SELECT public_id, source_public_id, source_title, target_public_id, \
+                    target_title, actor, reason, \
+                    (extract(epoch FROM merged_at) * 1000)::bigint, counts::text, \
+                    source_tracks::text \
+             FROM release_merge WHERE public_id = $1",
+    )
+    .bind(id.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    let Some((
+        report_public,
+        source_public,
+        source_title,
+        target_public,
+        target_title,
+        actor,
+        reason,
+        merged_at_millis,
+        counts_json,
+        tracks_json,
+    )) = row
+    else {
+        return Ok(None);
+    };
+    let counts: ReleaseMergeCounts = serde_json::from_str(&counts_json)
+        .map_err(|error| StoreError::InvalidInput(format!("merge report counts: {error}")))?;
+    let source_tracks: Vec<ReleaseMergeTrackSnapshot> = serde_json::from_str(&tracks_json)
+        .map_err(|error| StoreError::InvalidInput(format!("merge report tracks: {error}")))?;
+    Ok(Some(StandaloneReleaseMergeReport {
+        meta: ReleaseMergeReportMeta {
+            id: PublicId::<kind::Merge>::from_uuid(report_public).to_hyphenated(),
+            source_release_id: PublicId::<kind::Release>::from_uuid(source_public).to_hyphenated(),
+            source_title,
+            target_release_id: PublicId::<kind::Release>::from_uuid(target_public).to_hyphenated(),
+            target_title,
+            actor,
+            reason,
+            merged_at_millis,
+            counts,
+        },
+        source_tracks,
+    }))
+}
+
+async fn load_release_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    public_id: PublicId<kind::Release>,
+) -> Result<Option<ReleaseRow>, StoreError> {
+    #[allow(clippy::type_complexity)]
+    let row: Option<(i64, Uuid, String, String, i16, String, String, i64)> = sqlx::query_as(
+        "SELECT r.id, r.public_id, r.title, r.canonical_title_key, r.original_year, \
+                r.release_kind, r.classification, \
+                (SELECT count(*)::bigint FROM release_membership m WHERE m.release_id = r.id) \
+         FROM release r WHERE r.public_id = $1 AND r.retired_at IS NULL \
+         FOR UPDATE OF r",
+    )
+    .bind(public_id.as_uuid())
+    .fetch_optional(&mut **tx)
+    .await?;
+    Ok(row.map(
+        |(
+            id,
+            public_id,
+            title,
+            canonical_title_key,
+            year,
+            release_kind,
+            classification,
+            track_count,
+        )| ReleaseRow {
+            id,
+            public_id,
+            title,
+            canonical_title_key,
+            year,
+            release_kind,
+            classification,
+            track_count,
+        },
+    ))
+}
+
+async fn move_release_credits_unchanged(
+    tx: &mut Transaction<'_, Postgres>,
+    source_release: i64,
+    target_release: i64,
+    counts: &mut ArtistMergeCounts,
+) -> Result<(), StoreError> {
+    let rows: Vec<(i64, i64, String, i16)> = sqlx::query_as(
+        "SELECT id, artist_id, role, position FROM release_credit \
+         WHERE release_id = $1 ORDER BY position, id",
+    )
+    .bind(source_release)
+    .fetch_all(&mut **tx)
+    .await?;
+    for (id, artist_id, role, position) in rows {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM release_credit \
+             WHERE release_id = $1 AND role = $2 AND artist_id = $3)",
+        )
+        .bind(target_release)
+        .bind(&role)
+        .bind(artist_id)
+        .fetch_one(&mut **tx)
+        .await?;
+        if exists {
+            continue;
+        }
+        let occupied: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM release_credit \
+             WHERE release_id = $1 AND role = $2 AND position = $3)",
+        )
+        .bind(target_release)
+        .bind(&role)
+        .bind(position)
+        .fetch_one(&mut **tx)
+        .await?;
+        let new_position = if occupied {
+            let max: Option<i16> = sqlx::query_scalar(
+                "SELECT max(position) FROM release_credit WHERE release_id = $1 AND role = $2",
+            )
+            .bind(target_release)
+            .bind(&role)
+            .fetch_one(&mut **tx)
+            .await?;
+            let next = max.unwrap_or(0).saturating_add(1);
+            if next > 1000 {
+                return Err(StoreError::InvalidInput(
+                    "release credit position space is full".to_owned(),
+                ));
+            }
+            next
+        } else {
+            position
+        };
+        sqlx::query("UPDATE release_credit SET release_id = $1, position = $2 WHERE id = $3")
+            .bind(target_release)
+            .bind(new_position)
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+        counts.release_credits_moved = counts.release_credits_moved.saturating_add(1);
+    }
+    Ok(())
 }

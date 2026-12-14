@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { IconBell, IconCheck, IconRefresh } from "@tabler/icons-react";
+import { useSearchParams } from "react-router";
+import { Tabs } from "@mantine/core";
+import { IconBell, IconCheck, IconInfoCircle, IconRefresh } from "@tabler/icons-react";
 import {
   getNotificationSubscriptions,
   listInbox,
@@ -176,7 +178,8 @@ function InboxRow({ item, onRead }: { item: InboxNotification; onRead: () => voi
 }
 
 export function NotificationPreferencesPage() {
-  usePageTitle("Notification Preferences");
+  usePageTitle("Notifications");
+  const [searchParams, setSearchParams] = useSearchParams();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const subscriptions = useApiResource(
     (signal) => getNotificationSubscriptions(signal),
@@ -192,11 +195,20 @@ export function NotificationPreferencesPage() {
   const unread =
     inbox.data?.items.filter((item) => item.readAtMillis === null).length ?? 0;
 
+  const tab =
+    searchParams.get("tab") === "preferences" ? "preferences" : "notifications";
+  const changeTab = (value: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (value === "preferences") next.set("tab", "preferences");
+    else next.delete("tab");
+    setSearchParams(next, { replace: true });
+  };
+
   return (
     <>
       <PageHeader
-        title="Notification Preferences"
-        description="Manage your own channel subscriptions and in-app notifications. Admin delivery monitoring is a separate screen."
+        title="Notifications"
+        description="Review notification information and choose how this account wants to be notified."
         actions={
           <>
             <Button
@@ -213,13 +225,130 @@ export function NotificationPreferencesPage() {
           </>
         }
       />
-      <Notice tone="info" icon={<IconBell size={16} />} title="Personal scope">
-        These settings belong to the signed-in account. In-app notifications can be
-        marked read only for the caller. Telegram credential configuration is not edited
-        here.
-      </Notice>
-      <div className="split">
-        <div className="stack">
+      <Tabs value={tab} onChange={changeTab} keepMounted={false}>
+        <Tabs.List aria-label="Notification settings">
+          <Tabs.Tab value="notifications">Notifications</Tabs.Tab>
+          <Tabs.Tab value="preferences">Notification Preferences</Tabs.Tab>
+        </Tabs.List>
+
+        <Tabs.Panel value="notifications" pt="md">
+          <Notice
+            tone="info"
+            icon={<IconInfoCircle size={16} />}
+            title="Personal notification information"
+          >
+            This is the signed-in account&rsquo;s notification record. In-app items can
+            be marked read here; delivery attempts and configured channels are shown
+            separately so a read item is never mistaken for a successful delivery.
+          </Notice>
+          <div className="split">
+            <div className="stack">
+              <Panel
+                title="Recent notifications"
+                icon={<IconBell size={17} />}
+                flush
+                actions={
+                  <span className="button-row">
+                    <label className="checkline" style={{ marginBottom: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={unreadOnly}
+                        onChange={(event) => setUnreadOnly(event.target.checked)}
+                      />
+                      Unread only
+                    </label>
+                    <Button
+                      compact
+                      pending={markAll.pending}
+                      disabled={unread === 0}
+                      onClick={async () => {
+                        const result = await markAll.run();
+                        if (result) {
+                          notify({
+                            tone: "success",
+                            title: `${result.updated} notification(s) marked read`,
+                          });
+                          inbox.reload();
+                        }
+                      }}
+                    >
+                      Mark all read
+                    </Button>
+                  </span>
+                }
+              >
+                <AsyncBoundary
+                  status={inbox.status}
+                  error={inbox.error}
+                  data={inbox.data}
+                  onRetry={inbox.reload}
+                  isEmpty={
+                    (inbox.data?.items.length ?? 0) === 0 && inbox.status === "ready"
+                  }
+                  emptyTitle="Inbox is empty"
+                  emptyBody={
+                    unreadOnly
+                      ? "No unread in-app notifications."
+                      : "No in-app notifications were returned."
+                  }
+                  stale={inbox.stale}
+                  updatedAt={inbox.updatedAt}
+                >
+                  <div className="stack-sm">
+                    {(inbox.data?.items ?? []).map((item) => (
+                      <InboxRow
+                        key={item.id}
+                        item={item}
+                        onRead={async () => {
+                          const result = await markOne.run(item.id);
+                          if (result !== null) {
+                            notify({
+                              tone: "success",
+                              title: "Notification marked read",
+                            });
+                            inbox.reload();
+                          }
+                        }}
+                      />
+                    ))}
+                    {markOne.error ? (
+                      <MutationError error={markOne.error} onReRead={inbox.reload} />
+                    ) : null}
+                    {markAll.error ? (
+                      <MutationError error={markAll.error} onReRead={inbox.reload} />
+                    ) : null}
+                  </div>
+                </AsyncBoundary>
+              </Panel>
+            </div>
+            <div className="stack">
+              <Panel title="Notification information">
+                <KeyValueList
+                  items={[
+                    { term: "Unread", value: unread },
+                    { term: "Returned", value: inbox.data?.items.length ?? 0 },
+                    { term: "Limit", value: 25 },
+                    { term: "Filter", value: unreadOnly ? "Unread only" : "All" },
+                  ]}
+                />
+                <p className="muted-block">
+                  Channel subscriptions and minimum severity are configured in the
+                  Notification Preferences tab. Admin delivery monitoring records
+                  attempts for diagnostic purposes and is separate from this account
+                  inbox.
+                </p>
+              </Panel>
+            </div>
+          </div>
+        </Tabs.Panel>
+
+        <Tabs.Panel value="preferences" pt="md">
+          <Notice tone="info" icon={<IconBell size={16} />} title="Personal scope">
+            These settings belong to the signed-in account. Preferences change how this
+            account receives notifications; they do not change the content of the
+            notifications themselves. Telegram credential configuration is not edited
+            here.
+          </Notice>
           <Panel title="Channel subscriptions" icon={<IconBell size={17} />}>
             <AsyncBoundary
               status={subscriptions.status}
@@ -239,99 +368,8 @@ export function NotificationPreferencesPage() {
               ) : null}
             </AsyncBoundary>
           </Panel>
-        </div>
-        <div className="stack">
-          <Panel
-            title="In-app inbox"
-            icon={<IconBell size={17} />}
-            flush
-            actions={
-              <span className="button-row">
-                <label className="checkline" style={{ marginBottom: 0 }}>
-                  <input
-                    type="checkbox"
-                    checked={unreadOnly}
-                    onChange={(event) => setUnreadOnly(event.target.checked)}
-                  />
-                  Unread only
-                </label>
-                <Button
-                  compact
-                  pending={markAll.pending}
-                  disabled={unread === 0}
-                  onClick={async () => {
-                    const result = await markAll.run();
-                    if (result) {
-                      notify({
-                        tone: "success",
-                        title: `${result.updated} notification(s) marked read`,
-                      });
-                      inbox.reload();
-                    }
-                  }}
-                >
-                  Mark all read
-                </Button>
-              </span>
-            }
-          >
-            <AsyncBoundary
-              status={inbox.status}
-              error={inbox.error}
-              data={inbox.data}
-              onRetry={inbox.reload}
-              isEmpty={
-                (inbox.data?.items.length ?? 0) === 0 && inbox.status === "ready"
-              }
-              emptyTitle="Inbox is empty"
-              emptyBody={
-                unreadOnly
-                  ? "No unread in-app notifications."
-                  : "No in-app notifications were returned."
-              }
-              stale={inbox.stale}
-              updatedAt={inbox.updatedAt}
-            >
-              <div className="stack-sm">
-                {(inbox.data?.items ?? []).map((item) => (
-                  <InboxRow
-                    key={item.id}
-                    item={item}
-                    onRead={async () => {
-                      const result = await markOne.run(item.id);
-                      if (result !== null) {
-                        notify({ tone: "success", title: "Notification marked read" });
-                        inbox.reload();
-                      }
-                    }}
-                  />
-                ))}
-                {markOne.error ? (
-                  <MutationError error={markOne.error} onReRead={inbox.reload} />
-                ) : null}
-                {markAll.error ? (
-                  <MutationError error={markAll.error} onReRead={inbox.reload} />
-                ) : null}
-              </div>
-            </AsyncBoundary>
-          </Panel>
-          <Panel title="Inbox facts">
-            <KeyValueList
-              items={[
-                { term: "Unread", value: unread },
-                { term: "Returned", value: inbox.data?.items.length ?? 0 },
-                { term: "Limit", value: 25 },
-                { term: "Filter", value: unreadOnly ? "Unread only" : "All" },
-              ]}
-            />
-            <p className="muted-block">
-              Notification attempts, deliveries and in-app read state are separate
-              facts. A read in-app notification does not imply a channel delivery
-              succeeded.
-            </p>
-          </Panel>
-        </div>
-      </div>
+        </Tabs.Panel>
+      </Tabs>
     </>
   );
 }

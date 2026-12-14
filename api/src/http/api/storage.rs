@@ -52,6 +52,35 @@ impl From<storage_store::VolumeRecord> for VolumeDto {
     }
 }
 
+/// Volume inventory summary.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeInventoryDto {
+    /// Location records attached to the volume.
+    pub locations: i64,
+    /// Sum of location byte sizes.
+    pub bytes: i64,
+    /// Staged locations.
+    pub staged: i64,
+    /// Published locations.
+    pub published: i64,
+    /// Verified locations.
+    pub verified: i64,
+    /// Failed locations.
+    pub failed: i64,
+}
+
+/// Complete volume detail.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VolumeDetailDto {
+    /// Published volume record.
+    #[serde(flatten)]
+    pub volume: VolumeDto,
+    /// Authoritative location inventory.
+    pub inventory: VolumeInventoryDto,
+}
+
 /// Volume control body.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -99,6 +128,31 @@ pub async fn list_volumes(
         .await
         .map_err(ApiError::from_store)?;
     Ok(Json(volumes.into_iter().map(VolumeDto::from).collect()))
+}
+
+/// `GET /api/v1/admin/storage/volumes/{volume_id}`
+pub async fn volume_detail(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Path(volume_id): Path<String>,
+) -> Result<Json<VolumeDetailDto>, ApiError> {
+    let api = require_capability(&state, &authenticated, CAPABILITY).await?;
+    let volume = path_id::<kind::StorageVolume>(&volume_id, "volume")?;
+    let (record, inventory) = storage_store::volume_detail(api.pool(), volume)
+        .await
+        .map_err(ApiError::from_store)?
+        .ok_or_else(|| ApiError::not_found("volume"))?;
+    Ok(Json(VolumeDetailDto {
+        volume: VolumeDto::from(record),
+        inventory: VolumeInventoryDto {
+            locations: inventory.locations,
+            bytes: inventory.bytes,
+            staged: inventory.staged,
+            published: inventory.published,
+            verified: inventory.verified,
+            failed: inventory.failed,
+        },
+    }))
 }
 
 /// `PUT /api/v1/admin/storage/volumes/{volume_id}`

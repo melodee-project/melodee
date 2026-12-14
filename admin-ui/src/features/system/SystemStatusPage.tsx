@@ -24,9 +24,15 @@ import {
   StatusPill,
   KeyValueList,
 } from "../../design-system/layout";
+import { MetricGrid } from "../../design-system/MetricGrid";
 import { AsyncBoundary } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
-import { formatDateTime, formatTime, formatUptime } from "../../shared/format";
+import {
+  formatDateTime,
+  formatTime,
+  formatUptime,
+  humanizeToken,
+} from "../../shared/format";
 
 function toHex(buffer: ArrayBuffer): string {
   return [...new Uint8Array(buffer)]
@@ -93,12 +99,15 @@ export function SystemStatusPage() {
 
   const storageState = readiness.data?.checks?.storage ?? "unknown";
   const databaseState = readiness.data?.checks?.database ?? "unknown";
+  const readinessReady = readiness.data?.status === "ready";
+  const contractKnown = Boolean(served.data) && servedHash !== null;
+  const contractOk = contractKnown && hashMatches && versionMatches;
 
   return (
     <>
       <PageHeader
         title="System Status"
-        description="Verified liveness, service capabilities and bounded metrics. Liveness is not readiness. Uptime is the time since the API process reported its start; no audit claim is inferred."
+        description="Current readiness, service health and deployment consistency, with bounded diagnostics below. Liveness is not readiness."
         actions={
           <>
             <Button
@@ -116,6 +125,53 @@ export function SystemStatusPage() {
             <LinkButton to="/reports/catalog">Reports</LinkButton>
           </>
         }
+      />
+      <MetricGrid
+        metrics={[
+          {
+            label: "Readiness",
+            value: readiness.data ? humanizeToken(readiness.data.status) : "Unknown",
+            note: "Database and storage",
+            tone: !readiness.data ? "neutral" : readinessReady ? "success" : "warning",
+            icon: <IconShieldCheck size={18} />,
+          },
+          {
+            label: "API liveness",
+            value: health.data ? humanizeToken(health.data.status) : "Unknown",
+            note: health.data?.service ?? "No health response",
+            tone: health.data?.status === "ok" ? "success" : "warning",
+            icon: <IconActivity size={18} />,
+          },
+          {
+            label: "Database",
+            value: humanizeToken(databaseState),
+            note: "Readiness check",
+            tone: databaseState === "ok" ? "success" : "warning",
+            icon: <IconServer size={18} />,
+          },
+          {
+            label: "Storage",
+            value: humanizeToken(storageState),
+            note: "Readiness check",
+            tone: storageState === "ok" ? "success" : "warning",
+            icon: <IconServer size={18} />,
+          },
+          {
+            label: "Uptime",
+            value: health.data?.startedAtMillis
+              ? (formatUptime(health.data.startedAtMillis) ?? "Unavailable")
+              : "Unavailable",
+            note: "Since reported process start",
+            icon: <IconActivity size={18} />,
+          },
+          {
+            label: "Contract",
+            value: contractOk ? "Matched" : contractKnown ? "Mismatch" : "Unknown",
+            note: "Admin UI vs served OpenAPI",
+            tone: contractOk ? "success" : contractKnown ? "danger" : "neutral",
+            icon: <IconShieldCheck size={18} />,
+          },
+        ]}
       />
       <Panel title="Database and storage readiness">
         <AsyncBoundary

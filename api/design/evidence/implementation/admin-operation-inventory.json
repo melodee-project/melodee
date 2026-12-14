@@ -1,11 +1,11 @@
 {
-  "contractVersion": "1.10.0",
-  "artifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
-  "totalAdminOperations": 126,
+  "contractVersion": "1.11.0",
+  "artifactSha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd",
+  "totalAdminOperations": 132,
   "byScope": {
-    "catalog.admin.read": 22,
-    "catalog.admin.write": 43,
-    "interactive-only": 27,
+    "catalog.admin.read": 24,
+    "catalog.admin.write": 46,
+    "interactive-only": 28,
     "operations.read": 9,
     "operations.write": 11,
     "providers.read": 1,
@@ -824,6 +824,26 @@
       ]
     },
     {
+      "operationId": "adminListReleaseMerges",
+      "method": "GET",
+      "path": "/api/v1/admin/release-merges",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetReleaseMerge",
+      "method": "GET",
+      "path": "/api/v1/admin/release-merges/{merge_id}",
+      "scope": "catalog.admin.read",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "deleteAdminRelease",
       "method": "DELETE",
       "path": "/api/v1/admin/releases/{release_id}",
@@ -854,6 +874,16 @@
       ]
     },
     {
+      "operationId": "adminRepairReleaseFeatures",
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/feature-repair",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
       "operationId": "adminReleaseLocks",
       "method": "GET",
       "path": "/api/v1/admin/releases/{release_id}/locks",
@@ -877,6 +907,26 @@
       "operationId": "adminSetReleaseLock",
       "method": "PUT",
       "path": "/api/v1/admin/releases/{release_id}/locks/{field}",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminMergeRelease",
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/merge",
+      "scope": "catalog.admin.write",
+      "capability": "admin_catalog",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminPreviewReleaseMerge",
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/merge/preview",
       "scope": "catalog.admin.write",
       "capability": "admin_catalog",
       "tags": [
@@ -1117,6 +1167,16 @@
       "operationId": "adminListStorageVolumes",
       "method": "GET",
       "path": "/api/v1/admin/storage/volumes",
+      "scope": "interactive-only",
+      "capability": "admin_storage",
+      "tags": [
+        "admin"
+      ]
+    },
+    {
+      "operationId": "adminGetStorageVolumeDetail",
+      "method": "GET",
+      "path": "/api/v1/admin/storage/volumes/{volume_id}",
       "scope": "interactive-only",
       "capability": "admin_storage",
       "tags": [

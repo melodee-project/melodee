@@ -1658,3 +1658,64 @@ p a,
     align-items: stretch;
   }
 }
+
+.media-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.media-card.artist-card {
+  max-width: 360px;
+}
+.media-card.release-card {
+  max-width: 540px;
+}
+.media-card-link:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+.media-card-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.media-card-art {
+  width: 72px;
+  height: 72px;
+  flex: 0 0 72px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--primary-soft);
+}
+.media-card-art .cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.media-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.media-card-eyebrow {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.media-card-title {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.media-card-meta {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}

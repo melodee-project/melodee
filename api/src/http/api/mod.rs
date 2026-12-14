@@ -32,6 +32,7 @@ mod artworks;
 mod auth_tokens;
 mod bootstrap;
 mod catalog;
+mod catalog_repair;
 mod charts;
 mod community_sharing;
 mod compat_credentials;
@@ -73,6 +74,7 @@ mod provisioning;
 mod quality;
 mod recovery;
 mod refresh;
+mod release_merge;
 mod reports;
 mod session_issue;
 mod sessions;
@@ -1166,6 +1168,26 @@ pub fn router() -> Router<AppState> {
             get(artist_merge::report),
         )
         .route(
+            "/api/v1/admin/releases/{release_id}/merge/preview",
+            post(release_merge::preview),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/merge",
+            post(release_merge::merge),
+        )
+        .route(
+            "/api/v1/admin/releases/{release_id}/feature-repair",
+            post(catalog_repair::repair_release_features),
+        )
+        .route(
+            "/api/v1/admin/release-merges",
+            get(release_merge::list_reports),
+        )
+        .route(
+            "/api/v1/admin/release-merges/{merge_id}",
+            get(release_merge::report),
+        )
+        .route(
             "/api/v1/admin/artists/{artist_id}/relationships",
             get(artist_relationships::admin_list).post(artist_relationships::admin_create),
         )
@@ -1203,7 +1225,7 @@ pub fn router() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/storage/volumes/{volume_id}",
-            put(storage::update_volume),
+            get(storage::volume_detail).put(storage::update_volume),
         )
         .route(
             "/api/v1/admin/storage/assets/{asset_id}/move",
@@ -1800,6 +1822,7 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/artists/")
         || path.starts_with("/api/v1/admin/artist-relationships/")
         || path.starts_with("/api/v1/admin/artist-merges")
+        || path.starts_with("/api/v1/admin/release-merges")
         || path.starts_with("/api/v1/admin/match-decisions")
         || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
@@ -2001,6 +2024,7 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
         || path.starts_with("/api/v1/admin/artists/")
         || path.starts_with("/api/v1/admin/artist-relationships/")
         || path.starts_with("/api/v1/admin/artist-merges")
+        || path.starts_with("/api/v1/admin/release-merges")
         || path.starts_with("/api/v1/admin/match-decisions")
         || path == "/api/v1/admin/merges"
         || path.starts_with("/api/v1/admin/merges/")
@@ -2021,6 +2045,13 @@ pub fn admin_capability_for(path: &str) -> Option<&'static str> {
 #[must_use]
 pub fn requires_recent_auth(method: &str, path: &str) -> bool {
     if method == "GET" || method == "HEAD" {
+        return false;
+    }
+    // These POST operations are non-mutating previews of a later step-up-protected
+    // merge. They expose only catalogue data the capability holder can already read.
+    if (path.starts_with("/api/v1/admin/artists/") || path.starts_with("/api/v1/admin/releases/"))
+        && path.ends_with("/merge/preview")
+    {
         return false;
     }
     if path.starts_with("/api/v1/admin/accounts")
@@ -2052,6 +2083,7 @@ pub fn requires_recent_auth(method: &str, path: &str) -> bool {
         "/preferred",
         "/credits",
         "/genres",
+        "/feature-repair",
         "/resolve",
     ];
     (path.starts_with("/api/v1/admin/tracks/")
@@ -2801,5 +2833,38 @@ mod tests {
         assert_eq!(page.next_cursor.as_deref(), Some("b"));
         let short = ListResponse::paginate(vec!["a"], 2, |value| (*value).to_owned());
         assert_eq!(short.next_cursor, None);
+    }
+}
+
+#[cfg(test)]
+mod recent_auth_tests {
+    use super::requires_recent_auth;
+
+    #[test]
+    fn read_only_merge_previews_do_not_require_step_up() {
+        assert!(!requires_recent_auth(
+            "POST",
+            "/api/v1/admin/artists/00000000-0000-0000-0000-000000000001/merge/preview"
+        ));
+        assert!(!requires_recent_auth(
+            "POST",
+            "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/merge/preview"
+        ));
+    }
+
+    #[test]
+    fn merge_and_repair_writes_still_require_step_up() {
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/artists/00000000-0000-0000-0000-000000000001/merge"
+        ));
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/merge"
+        ));
+        assert!(requires_recent_auth(
+            "POST",
+            "/api/v1/admin/releases/00000000-0000-0000-0000-000000000001/feature-repair"
+        ));
     }
 }

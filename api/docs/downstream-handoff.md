@@ -1,55 +1,45 @@
-# Downstream contract handoff — native API 1.10.0
+# Downstream contract handoff — native API 1.11.0
 
-## Current contract (1.10.0 release baseline)
+## Current contract (1.11.0 release baseline)
 
-- **Contract:** OpenAPI 3.1.0, version `1.10.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.11.0`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e
-- **Artifact bytes:** 799,075
-- **Surface:** 234 paths / 287 operations / 126 administrative operations /
-  363 schemas
-- **Source development revision:** `62108aa` (the revision embedded in the
+- **SHA-256:** 5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd
+- **Artifact bytes:** 838,330
+- **Surface:** 241 paths / 295 operations / 132 administrative operations /
+  377 schemas
+- **Source development revision:** `4dbfdf6` (the revision embedded in the
   artifact's provenance; the release-baseline commit is created later by the
   repository server)
-- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.10.0`,
-  `ETag: "openapi-1.10.0"`
-- **Status:** the **1.10.0 release baseline**, a MINOR additive release over the
-  published 1.7.0 contract (tag `v1.7.0`). It is published with the 1.10.0 release
-  (API tag `v1.10.0`, GHCR image, GitHub release). Production qualification remains
-  a separate gate.
-- **ADRs:** ADR-0069 through ADR-0074 are **Accepted** (2026-12-12)
+- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.11.0`,
+  `ETag: "openapi-1.11.0"`
+- **Status:** the **1.11.0 release baseline**, a MINOR additive release over the
+  published 1.10.0 contract (tag `v1.10.0`). It is published with the 1.11.0
+  release (API tag `v1.11.0`, GHCR image, GitHub release). Production
+  qualification remains a separate gate.
+- **ADRs:** ADR-0086 and ADR-0087 are **Accepted** (2026-12-14)
 
-The release adds twelve administrative operations under `/api/v1`:
+The release adds six administrative operations under `/api/v1`:
 
 | Operation | ADR | Migration |
 |---|---|---|
-| `POST /api/v1/admin/reviews/bulk-delete` | ADR-0072 (Accepted 2026-12-12) | 0101 indexes, 0103 evidence link |
-| `POST /api/v1/admin/artists/{artist_id}/merge/preview` | ADR-0074 | 0104 |
-| `POST /api/v1/admin/artists/{artist_id}/merge` | ADR-0074 | 0104 |
-| `GET /api/v1/admin/artist-merges` | ADR-0074 | 0104 |
-| `GET /api/v1/admin/artist-merges/{merge_id}` | ADR-0074 | 0104 |
-| `GET /api/v1/admin/reports/releases/missing-artwork` | ADR-0054/ADR-0066 | — |
-| `GET /api/v1/admin/reports/artists/missing-artwork` | ADR-0054/ADR-0066 | — |
-| `GET /api/v1/admin/configuration` | ADR-0073 (Accepted 2026-12-12) | 0102 |
-| `GET /api/v1/admin/doctor` | ADR-0073 (Accepted 2026-12-12) | 0102 |
-| `GET /api/v1/admin/tracks/{track_id}/tags` | ADR-0069 | 0100 |
-| `POST /api/v1/admin/tracks/{track_id}/tags/write` | ADR-0069 | 0100 |
-| `POST /api/v1/admin/accounts/{account_id}/invitations` | ADR-0070 | — |
+| `GET /api/v1/admin/release-merges` | ADR-0086 | 0105 |
+| `GET /api/v1/admin/release-merges/{merge_id}` | ADR-0086 | 0105 |
+| `POST /api/v1/admin/releases/{release_id}/merge/preview` | ADR-0086 | — |
+| `POST /api/v1/admin/releases/{release_id}/merge` | ADR-0086 | 0105 |
+| `POST /api/v1/admin/releases/{release_id}/feature-repair` | ADR-0087 | — |
+| `GET /api/v1/admin/storage/volumes/{volume_id}` | — | — |
 
-Migrations `0100`–`0104` are forward-only: `0100` Track metadata editor
-(ADR-0069), `0101` open-review-queue indexes, `0102` default administrator
-notification subscriptions, `0103` review-to-Track/Release evidence link, and
-`0104` saved Artist merge report. The same candidate also carries the earlier
-additive Track metadata/tag-writeback operations (ADR-0069) and the
-re-issue-invitation operation (ADR-0070); all are additive under `/api/v1`.
+Migration `0105` (`release_merge_report`) stores the saved report of a standalone
+Release merge: the source Release is deleted in the merge transaction, so the
+table keeps a bounded snapshot of its identity, its Track memberships and the
+aggregate decisions. All additions are additive under `/api/v1`;
+`ArtistMergeRequest.reason` is now optional and `ReleaseEditRequest.kind` is an
+optional field. The machine-readable comparison against 1.10.0 is
+[openapi-diff-1.10.0-to-1.11.0.json](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.json).
 
-The 1.10.0 baseline is a MINOR additive release; the next contract change that
+The 1.11.0 baseline is a MINOR additive release; the next contract change that
 leaves it must be a MINOR (or a new URL major only if it is incompatible).
-`GET /api/v1/admin/reviews` also returns the optional `reasonCounts` and
-`openTotal` fields, and the catalog report adds `tracksWithoutPreferredAsset`;
-strict decoders must ignore unknown fields. The required-response-field additions
-(`TrackMembershipRef`, `ReportCatalog`) are recorded in the owner decision in
-`design/evidence/2026-12-13-contract-1.10.0-required-response-fields.md`.
 
 ### Historical 1.4.0–1.5.2 context
 

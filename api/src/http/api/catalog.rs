@@ -159,6 +159,12 @@ pub struct ReleaseDetailDto {
     pub release: ReleaseDto,
     /// Ordered memberships.
     pub tracks: Vec<MembershipDto>,
+    /// Number of memberships on the Release.
+    pub track_count: i64,
+    /// Sum of known preferred track durations, when at least one is known.
+    pub runtime_ms: Option<i64>,
+    /// Number of tracks contributing to `runtimeMs`.
+    pub runtime_known_track_count: i64,
     /// Listener state for the authenticated account.
     pub listener_state: ListenerStateDto,
 }
@@ -364,6 +370,24 @@ pub async fn release_detail(
     let listener_state = listener::release_state(api.pool(), authenticated.account_key, key)
         .await
         .map_err(ApiError::from_store)?;
+    let track_count = i64::try_from(detail.memberships.len()).unwrap_or(i64::MAX);
+    let runtime_known_track_count = i64::try_from(
+        detail
+            .memberships
+            .iter()
+            .filter(|membership| membership.duration_ms.is_some())
+            .count(),
+    )
+    .unwrap_or(i64::MAX);
+    let runtime_ms = (runtime_known_track_count > 0)
+        .then(|| {
+            detail
+                .memberships
+                .iter()
+                .filter_map(|membership| membership.duration_ms)
+                .try_fold(0_i64, i64::checked_add)
+        })
+        .flatten();
     Ok(Json(ReleaseDetailDto {
         release: ReleaseDto::from(detail.release),
         tracks: detail
@@ -381,6 +405,9 @@ pub async fn release_detail(
                 },
             })
             .collect(),
+        track_count,
+        runtime_ms,
+        runtime_known_track_count,
         listener_state: listener_state.into(),
     }))
 }

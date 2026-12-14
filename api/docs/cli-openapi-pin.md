@@ -1,43 +1,39 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.10.0`**, URL major
-`1`. The contract is the **1.10.0 release baseline**, a MINOR additive release over
-the published 1.7.0 contract (ADR-0016). Minor 1.10.0 carries the additive
-administrative surface ADR-0069–ADR-0074 (migrations 0100–0104), including Track
-metadata editing, review-queue bulk deletion, read-only configuration/System
-Doctor, missing-artwork reports, native playback presence and Artist merge.
-ADR-0069 through ADR-0074 are **Accepted**. The policy is in
+The authoritative native contract is **OpenAPI 3.1, contract `1.11.0`**, URL major
+`1`. The contract is the **1.11.0 release baseline**, a MINOR additive release over
+the published 1.10.0 contract (ADR-0016). Minor 1.11.0 adds the standalone
+administrative Release merge (ADR-0086), featured-artist extraction and Track title
+repair (ADR-0087) and the storage volume detail operation; migration `0105` holds
+the saved Release merge report. ADR-0086 and ADR-0087 are **Accepted**
+(2026-12-14). The policy is in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e |
-| Artifact bytes | 799,075 |
-| Source development revision | `62108aa` |
+| SHA-256 | 5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd |
+| Artifact bytes | 838,330 |
+| Source development revision | `4dbfdf6` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.10.0` |
-| ETag | `"openapi-1.10.0"` |
+| Version header | `X-Melodee-API-Version: 1.11.0` |
+| ETag | `"openapi-1.11.0"` |
 | URL major | `/api/v1` |
-| Paths / operations | 236 / 289 (**126 administrative**) |
-| Schemas | 363 |
-| Comparison | [1.9.0 → 1.10.0 diff](../design/evidence/implementation/openapi-diff-1.9.0-to-1.10.0.md) — additive: 2 operations, 5 schema changes |
+| Paths / operations | 241 / 295 (**132 administrative**) |
+| Schemas | 377 |
+| Comparison | [1.10.0 → 1.11.0 diff](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.md) — additive: 6 operations, 18 schema changes |
 
-The 1.8.0 release added twelve administrative operations over 1.7.0, and 1.10.0
-adds no contract surface (metadata-only change):
+The 1.11.0 release adds six administrative operations and no breaking change:
 
-1. `POST /api/v1/admin/reviews/bulk-delete` (ADR-0072, Accepted 2026-12-12)
-2. `POST /api/v1/admin/artists/{artist_id}/merge/preview` (ADR-0074)
-3. `POST /api/v1/admin/artists/{artist_id}/merge` (ADR-0074)
-4. `GET /api/v1/admin/artist-merges` (ADR-0074)
-5. `GET /api/v1/admin/artist-merges/{merge_id}` (ADR-0074)
-6. `GET /api/v1/admin/reports/releases/missing-artwork`
-7. `GET /api/v1/admin/reports/artists/missing-artwork`
-8. `GET /api/v1/admin/configuration` (ADR-0073, Accepted 2026-12-12)
-9. `GET /api/v1/admin/doctor` (ADR-0073, Accepted 2026-12-12)
-10. `GET /api/v1/admin/tracks/{track_id}/tags` (ADR-0069)
-11. `POST /api/v1/admin/tracks/{track_id}/tags/write` (ADR-0069)
-12. `POST /api/v1/admin/accounts/{account_id}/invitations` (ADR-0070)
+1. `GET /api/v1/admin/release-merges` (ADR-0086)
+2. `GET /api/v1/admin/release-merges/{merge_id}` (ADR-0086)
+3. `POST /api/v1/admin/releases/{release_id}/merge/preview` (ADR-0086)
+4. `POST /api/v1/admin/releases/{release_id}/merge` (ADR-0086)
+5. `POST /api/v1/admin/releases/{release_id}/feature-repair` (ADR-0087)
+6. `GET /api/v1/admin/storage/volumes/{volume_id}` (storage volume detail)
+
+`ArtistMergeRequest.reason` is now optional and `ReleaseEditRequest.kind` is an
+optional field; existing operations, fields and clients are unchanged.
 
 Clients that ignore unknown operations need no code change; a client that wants
 the new operations must re-vendor the artifact and regenerate its typed bindings.
@@ -50,7 +46,7 @@ version/ETag, and re-run its contract/live checks. This repository does not modi
 ## Transition from development-era pins
 
 A CLI pinned to a development-era contract (`1.6.2` and earlier) or to a prior
-release must adopt the current `1.10.0` baseline explicitly:
+release must adopt the current `1.11.0` baseline explicitly:
 
 1. Vendor the artifact from the source development revision above (or the
    repository-server commit that contains it) with
@@ -58,7 +54,7 @@ release must adopt the current `1.10.0` baseline explicitly:
 2. Update `EXPECTED_SHA256`, the expected contract version and the expected
    ETag/header in `scripts/check-openapi.py` and `src/contract.rs`.
 3. Regenerate any typed bindings; review schema changes against the
-   [comparison](../design/evidence/implementation/openapi-diff-1.9.0-to-1.10.0.md).
+   [comparison](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.md).
 4. Update `contracts/api-v1.observed.md` with the new commit and blob digests.
 5. Run unit, contract and the disposable live suite against the current-candidate server.
 6. Declare `supportedApiContract: ">=1.0.0 <2.0.0"` (or the reviewed subset this

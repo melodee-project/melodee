@@ -965,6 +965,80 @@ pub struct VolumeRecord {
     pub min_free_bytes: u64,
 }
 
+/// Bounded inventory summary for one storage volume.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VolumeInventory {
+    /// Location records attached to the volume.
+    pub locations: i64,
+    /// Sum of location byte sizes.
+    pub bytes: i64,
+    /// Locations in staged state.
+    pub staged: i64,
+    /// Locations in published state.
+    pub published: i64,
+    /// Locations in verified state.
+    pub verified: i64,
+    /// Locations in failed state.
+    pub failed: i64,
+}
+
+/// Read one volume and its authoritative location inventory.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn volume_detail(
+    pool: &PgPool,
+    public_id: PublicId<kind::StorageVolume>,
+) -> Result<Option<(VolumeRecord, VolumeInventory)>, StoreError> {
+    #[allow(clippy::type_complexity)]
+    let row: Option<(i64, Uuid, String, String, String, String, i64, i32, i64)> = sqlx::query_as(
+        "SELECT id, public_id, name, kind, mount_path, status, owner_epoch, \
+                    placement_priority, min_free_bytes \
+             FROM storage_volume WHERE public_id = $1",
+    )
+    .bind(public_id.as_uuid())
+    .fetch_optional(pool)
+    .await?;
+    let Some((id, public_id, name, kind, mount_path, status, owner_epoch, priority, min_free)) =
+        row
+    else {
+        return Ok(None);
+    };
+    let (locations, bytes, staged, published, verified, failed): (i64, i64, i64, i64, i64, i64) =
+        sqlx::query_as(
+            "SELECT count(*)::bigint, COALESCE(sum(byte_size), 0)::bigint, \
+                    count(*) FILTER (WHERE state = 'staged')::bigint, \
+                    count(*) FILTER (WHERE state = 'published')::bigint, \
+                    count(*) FILTER (WHERE state = 'verified')::bigint, \
+                    count(*) FILTER (WHERE state = 'failed')::bigint \
+             FROM asset_location WHERE volume_id = $1",
+        )
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
+    Ok(Some((
+        VolumeRecord {
+            id,
+            public_id: PublicId::from_uuid(public_id),
+            name,
+            kind,
+            mount_path,
+            status,
+            owner_epoch,
+            priority,
+            min_free_bytes: u64::try_from(min_free).unwrap_or(0),
+        },
+        VolumeInventory {
+            locations,
+            bytes,
+            staged,
+            published,
+            verified,
+            failed,
+        },
+    )))
+}
+
 /// List registered volumes ordered by priority then id.
 ///
 /// # Errors

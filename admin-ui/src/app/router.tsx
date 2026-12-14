@@ -61,6 +61,10 @@ const ArtistMergeHistoryPage = lazyPage(
   () => import("../features/catalog/ArtistMergeHistoryPage"),
   "ArtistMergeHistoryPage",
 );
+const ReleaseMergeHistoryPage = lazyPage(
+  () => import("../features/catalog/ReleaseMergeHistoryPage"),
+  "ReleaseMergeHistoryPage",
+);
 const ReleasesPage = lazyPage(
   () => import("../features/catalog/ReleasesPage"),
   "ReleasesPage",
@@ -309,6 +313,7 @@ export const router = createBrowserRouter(
         { path: "library/artists", element: <ArtistsPage /> },
         { path: "library/artists/:artistId", element: <ArtistDetailPage /> },
         { path: "library/artist-merges", element: <ArtistMergeHistoryPage /> },
+        { path: "library/release-merges", element: <ReleaseMergeHistoryPage /> },
         { path: "library/releases", element: <ReleasesPage /> },
         { path: "library/releases/virtual", element: <VirtualReleasesPage /> },
         { path: "library/releases/:releaseId", element: <ReleaseDetailPage /> },

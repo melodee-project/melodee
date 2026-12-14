@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 import { NumberInput, Select } from "@mantine/core";
 import { IconCheck, IconDatabase, IconRefresh } from "@tabler/icons-react";
-import { listStorageVolumes, updateStorageVolume } from "../../api/endpoints";
+import { getStorageVolume, updateStorageVolume } from "../../api/endpoints";
 import { useApiResource } from "../../shared/useApiResource";
 import { useMutation } from "../../shared/useMutation";
 import { useCapabilities } from "../capabilities/CapabilitiesProvider";
@@ -31,11 +31,11 @@ export function VolumeEditorPage() {
   usePageTitle("Volume editor");
   const capabilities = useCapabilities();
   const storageDenied = capabilities.check("admin_storage") === "denied";
-  const volumes = useApiResource(
-    (signal) => listStorageVolumes(signal),
-    "volume-editor-list",
+  const detail = useApiResource(
+    (signal) => getStorageVolume(volumeId, signal),
+    `volume-editor:${volumeId}`,
   );
-  const volume = volumes.data?.find((item) => item.id === volumeId) ?? null;
+  const volume = detail.data ?? null;
   const [status, setStatus] = useState<string | null>(null);
   const [priority, setPriority] = useState<number | null>(null);
   const [minFreeBytes, setMinFreeBytes] = useState<number | null>(null);
@@ -61,8 +61,8 @@ export function VolumeEditorPage() {
           <>
             <Button
               icon={<IconRefresh size={15} />}
-              onClick={volumes.reload}
-              pending={volumes.refreshing}
+              onClick={detail.reload}
+              pending={detail.refreshing}
             >
               Refresh
             </Button>
@@ -71,13 +71,13 @@ export function VolumeEditorPage() {
         }
       />
       {storageDenied ? (
-        <ForbiddenState capability="admin_storage" retry={volumes.reload} />
+        <ForbiddenState capability="admin_storage" retry={detail.reload} />
       ) : (
         <AsyncBoundary
-          status={volumes.status}
-          error={volumes.error}
-          data={volumes.data}
-          onRetry={volumes.reload}
+          status={detail.status}
+          error={detail.error}
+          data={detail.data}
+          onRetry={detail.reload}
           forbiddenCapability="admin_storage"
         >
           {volume ? (
@@ -85,6 +85,10 @@ export function VolumeEditorPage() {
               <Panel title="Placement controls" icon={<IconDatabase size={17} />}>
                 <KeyValueList
                   items={[
+                    {
+                      term: "Volume id",
+                      value: <span className="mono-block">{volume.id}</span>,
+                    },
                     { term: "Volume", value: volume.name },
                     { term: "Kind", value: volume.kind },
                     {
@@ -92,9 +96,26 @@ export function VolumeEditorPage() {
                       value: <StatusPill {...volumeStatus(volume.status)} />,
                     },
                     { term: "Owner epoch", value: volume.ownerEpoch },
+                    { term: "Priority", value: volume.priority },
+                    {
+                      term: "Minimum free bytes",
+                      value: `${formatCount(volume.minFreeBytes)} (${formatBytes(volume.minFreeBytes)})`,
+                    },
                     {
                       term: "Mount path",
-                      value: "Not displayed (private server path)",
+                      value: <span className="mono-block">{volume.mountPath}</span>,
+                    },
+                    {
+                      term: "Stored locations",
+                      value: formatCount(volume.inventory.locations),
+                    },
+                    {
+                      term: "Location bytes",
+                      value: `${formatCount(volume.inventory.bytes)} (${formatBytes(volume.inventory.bytes)})`,
+                    },
+                    {
+                      term: "Location states",
+                      value: `${formatCount(volume.inventory.verified)} verified · ${formatCount(volume.inventory.published)} published · ${formatCount(volume.inventory.staged)} staged · ${formatCount(volume.inventory.failed)} failed`,
                     },
                   ]}
                 />
@@ -153,9 +174,14 @@ export function VolumeEditorPage() {
                   </Notice>
                 ) : null}
                 {mutation.error ? (
-                  <MutationError error={mutation.error} onReRead={volumes.reload} />
+                  <MutationError error={mutation.error} onReRead={detail.reload} />
                 ) : null}
                 <div className="button-row" style={{ marginTop: 12 }}>
+                  <LinkButton
+                    to={`/storage/assets?volume=${encodeURIComponent(volume.id)}`}
+                  >
+                    Assets on this volume
+                  </LinkButton>
                   <Button
                     variant="primary"
                     icon={<IconCheck size={15} />}
@@ -175,7 +201,7 @@ export function VolumeEditorPage() {
                           title: "Volume updated",
                           message: `Owner epoch ${result.ownerEpoch}.`,
                         });
-                        volumes.reload();
+                        detail.reload();
                       }
                     }}
                   >

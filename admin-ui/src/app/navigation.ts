@@ -111,6 +111,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         match: ["/library/artist-merges"],
       },
       { label: "Releases", to: "/library/releases", match: ["/library/releases"] },
+      {
+        label: "Release merges",
+        to: "/library/release-merges",
+        match: ["/library/release-merges"],
+      },
       { label: "Shares", to: "/library/shares", match: ["/library/shares"] },
       {
         label: "Dynamic Playlists",
@@ -324,11 +329,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         to: "/system/legacy/user-state",
         match: ["/system/legacy/user-state"],
         requires: ["admin_accounts"],
-      },
-      {
-        label: "My profile",
-        to: "/settings/profile",
-        match: ["/settings/profile"],
       },
       {
         label: "Appearance",

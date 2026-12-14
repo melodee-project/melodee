@@ -21,7 +21,7 @@ use std::path::PathBuf;
 
 use melodee_domain::artist::ArtistKind;
 use melodee_domain::credit::{
-    CreditPosition, CreditRole, TrackCredit, TrackCredits, parse_billing,
+    CreditPosition, CreditRole, TrackCredit, TrackCredits, parse_billing, parse_title_features,
 };
 use melodee_domain::ids::{ArtistId, ReleaseId};
 use melodee_domain::membership::{DiscNumber, TrackNumber};
@@ -597,7 +597,13 @@ pub async fn ingest_release_fenced(
 
         // Intentional live material is visibly labelled and therefore a distinct
         // Track identity from the studio recording, even with the same credits.
-        let identity_title = live_identity_title(&track.title, input.classification);
+        let title_features = parse_title_features(&track.title);
+        let identity_title = live_identity_title(
+            title_features
+                .as_ref()
+                .map_or(track.title.as_str(), |parts| parts.title.as_str()),
+            input.classification,
+        );
         // Validate candidate text before touching identity state. An invalid title
         // is a review item, never a truncated value.
         let Some(title_display) = DisplayText::parse(&identity_title).ok() else {
@@ -783,9 +789,22 @@ pub async fn ingest_release_fenced(
         inspect_timer.finish(StageOutcome::Succeeded);
 
         let resolve_timer = StageTimer::start(Stage::Resolve);
+        let mut credit_lines = track.credits.clone();
+        if let Some(features) = &title_features {
+            let kind = credit_lines
+                .first()
+                .map_or(ArtistKind::Person, |line| line.kind);
+            for name in &features.featured {
+                credit_lines.push(CreditLine {
+                    billing: name.clone(),
+                    role: CreditRole::FeaturedArtist,
+                    kind,
+                });
+            }
+        }
         // Resolve credits before admission: an unresolved Artist is a missing
         // required credit, not a fabricated one.
-        let resolved = match resolve_credits(pool, &track.credits, &mut effects).await? {
+        let resolved = match resolve_credits(pool, &credit_lines, &mut effects).await? {
             Ok(credits) => credits,
             Err(reason) => {
                 resolve_timer.finish(StageOutcome::Review);
@@ -2214,6 +2233,8 @@ async fn resolve_credits(
     effects: &mut CommittedEffects,
 ) -> Result<Result<ResolvedCredits, ReasonCode>, StoreError> {
     let mut rows: Vec<ResolvedRow> = Vec::new();
+    let mut seen: std::collections::HashSet<(String, CreditRole)> =
+        std::collections::HashSet::new();
     for line in lines {
         let parts = parse_billing(&line.billing);
         let billing = DisplayText::parse(&line.billing).ok();
@@ -2228,6 +2249,9 @@ async fn resolve_credits(
             return Ok(Err(ReasonCode::RequiredFieldMissing));
         }
         for (name, role) in names {
+            if !seen.insert((name.trim().to_lowercase(), role)) {
+                continue;
+            }
             let resolved = match catalog::resolve_or_create_artist_scoped(
                 pool,
                 line.kind,

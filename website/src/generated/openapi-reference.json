@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "openapi": "3.1.0",
-  "description": "Melodee native API. Release baseline 1.10.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+  "description": "Melodee native API. Release baseline 1.11.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e"
+    "sha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd"
   },
   "servers": [
     {
@@ -40,7 +40,7 @@
   "tags": [
     {
       "name": "admin",
-      "count": 126
+      "count": 132
     },
     {
       "name": "favorites",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 236,
-  "operationCount": 289,
+  "pathCount": 241,
+  "operationCount": 295,
   "operations": [
     {
       "method": "GET",
@@ -5184,6 +5184,114 @@
       ]
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/release-merges",
+      "operationId": "adminListReleaseMerges",
+      "anchor": "operation-adminlistreleasemerges",
+      "tag": "admin",
+      "summary": "List saved Release merge reports",
+      "description": "Newest-first saved ADR-0086 Release merge reports. Source identities and Track memberships are snapshots because the source Release row is deleted.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": null
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Report page",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/release-merges/{merge_id}",
+      "operationId": "adminGetReleaseMerge",
+      "anchor": "operation-admingetreleasemerge",
+      "tag": "admin",
+      "summary": "Read a saved Release merge report",
+      "description": "Returns the persisted source Release snapshot, Track membership snapshot and aggregate merge decisions for one ADR-0086 merge.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "merge_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Saved merge report",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release merge report not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/admin/releases/{release_id}",
       "operationId": "deleteAdminRelease",
@@ -5412,6 +5520,66 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/feature-repair",
+      "operationId": "adminRepairReleaseFeatures",
+      "anchor": "operation-adminrepairreleasefeatures",
+      "tag": "admin",
+      "summary": "Repair explicit featured-artist metadata for one Release",
+      "description": "Operator-triggered, revision-checked repair of trailing feature clauses on Tracks in one Release. It skips locked or concurrently edited Tracks, never merges Tracks, and returns bounded counts. Requires admin_catalog and recent interactive authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Repair summary",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/releases/{release_id}/locks",
       "operationId": "adminReleaseLocks",
@@ -5596,6 +5764,164 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/merge",
+      "operationId": "adminMergeRelease",
+      "anchor": "operation-adminmergerelease",
+      "tag": "admin",
+      "summary": "Merge one Release into another",
+      "description": "Moves Track memberships into the target Release using the established merge rules, preserves Track artist credits, and hard-deletes the source Release only after its references are resolved. Requires a recent interactive authentication.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ReleaseMergeRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful response",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid merge request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Merge conflict",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/releases/{release_id}/merge/preview",
+      "operationId": "adminPreviewReleaseMerge",
+      "anchor": "operation-adminpreviewreleasemerge",
+      "tag": "admin",
+      "summary": "Preview a standalone Release merge",
+      "description": "Read-only preview of moving the source Release memberships into a surviving target Release. The target keeps its metadata and main Artist; Track artist credits are not reassigned.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "release_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "description": null,
+        "contentTypes": [
+          "application/json"
+        ],
+        "schemas": [
+          {
+            "contentType": "application/json",
+            "schema": "ReleaseMergePreviewRequest"
+          }
+        ]
+      },
+      "responses": [
+        {
+          "status": "200",
+          "description": "Successful response",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid merge request",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Release not found",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "409",
+          "description": "Merge conflict",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },
@@ -7145,6 +7471,59 @@
           "status": "404",
           "description": "Not found",
           "contentTypes": []
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/storage/volumes/{volume_id}",
+      "operationId": "adminGetStorageVolumeDetail",
+      "anchor": "operation-admingetstoragevolumedetail",
+      "tag": "admin",
+      "summary": "Read one storage volume with authoritative inventory",
+      "description": "All published fields of one volume plus counts and byte sizes of its stored locations. Mount paths are visible only with admin_storage.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "volume_id",
+          "in": "path",
+          "required": true,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": null
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Volume detail",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "Volume not found",
+          "contentTypes": [
+            "application/json"
+          ]
         }
       ]
     },

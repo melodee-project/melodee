@@ -12,6 +12,7 @@ import {
   fetchProviderArtwork,
   getArtworkVariant,
   getOwnerArtwork,
+  getRelease,
   listOwnerArtworks,
   uploadArtwork,
 } from "../../api/endpoints";
@@ -26,6 +27,7 @@ import { PageHeader, Panel, Notice, KeyValueList } from "../../design-system/lay
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { Button, LinkButton } from "../../design-system/Button";
 import { ApiError } from "../../api/errors";
+import { ArtistCard, ReleaseCard } from "./CatalogCards";
 
 const OWNER_KINDS = ["artist", "release", "track", "playlist"] as const;
 type OwnerKind = (typeof OWNER_KINDS)[number];
@@ -269,6 +271,13 @@ export function ArtworkPage() {
   const [inventoryToken, setInventoryToken] = useState(0);
   const [providerUrl, setProviderUrl] = useState("");
   const [urlError, setUrlError] = useState<string | null>(null);
+  const releaseContext = useApiResource(
+    (signal) => getRelease(ownerId, signal),
+    `artwork-release:${ownerId}`,
+    {
+      enabled: ownerKind === "release" && isOwnerKind(ownerKind) && ownerId.length > 0,
+    },
+  );
   const upload = useMutation(
     (input: { blob: Blob; type: "image/jpeg" | "image/png" }) =>
       uploadArtwork(ownerKind, ownerId, input.blob, input.type),
@@ -301,7 +310,11 @@ export function ArtworkPage() {
   return (
     <>
       <PageHeader
-        title="Artwork Management"
+        title={
+          releaseContext.data
+            ? `Artwork · ${releaseContext.data.title}`
+            : "Artwork Management"
+        }
         description={`Manage revisioned artwork for one ${ownerKind}. Uploads are real image bytes; the server writes derivatives through the storage boundary.`}
         actions={
           <>
@@ -310,6 +323,21 @@ export function ArtworkPage() {
           </>
         }
       />
+      {releaseContext.data ? (
+        <div className="button-row" style={{ alignItems: "stretch", marginBottom: 16 }}>
+          <ArtistCard
+            artist={releaseContext.data.mainArtist}
+            to={`/library/artists/${releaseContext.data.mainArtist.id}`}
+          />
+          <ReleaseCard
+            release={releaseContext.data}
+            trackCount={releaseContext.data.trackCount}
+            runtimeMs={releaseContext.data.runtimeMs}
+            runtimeKnownTrackCount={releaseContext.data.runtimeKnownTrackCount}
+            to={`/library/releases/${releaseContext.data.id}`}
+          />
+        </div>
+      ) : null}
       <Notice tone="info" title="Owner-scoped artwork">
         The API lists and reads artwork scoped to this owner, so the current revision
         loads automatically; uploads and provider imports create the next revision.

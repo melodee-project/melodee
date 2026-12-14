@@ -1,5 +1,26 @@
 # Status
 
+## 1.11.0 — Release merge, featured-artist repair and storage detail (release candidate)
+
+- Source identity: product and API `1.11.0`; Admin UI `2026.12.6`; Auth UI
+  `2026.12.1`; CLI `2026.12.6`. MINOR additive contract over the published 1.10.0
+  baseline (ADR-0016); **release candidate, not released**.
+- Contract `1.11.0`, SHA-256
+  `5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd`, 241 paths /
+  295 operations / 132 administrative operations / 377 schemas. The 1.10.0 → 1.11.0
+  diff is additive: 6 added operations, 15 added schemas, 3 changed schemas, nothing
+  removed or redefined
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.md)).
+- Additive surface (ADR-0086, ADR-0087): standalone administrative Release merge
+  (preview, merge, history, migration `0105`), featured-artist extraction from Track
+  titles with a Release-scoped repair action, and the storage volume detail
+  operation. Admin UI gains reusable Artist/Release cards, Curation tabs, merge
+  dialogs, profile avatars, a two-tab notification settings page and the summary-led
+  System Status layout.
+- Scope limit: verified by the component gates and the disposable-database suites in
+  this repository; production qualification and the migration/repair on a real
+  installation remain separate owner-authorized steps.
+
 ## 1.10.0 — additive client context, mix filters and self-service avatar (2026-12-14)
 
 - Source identity: product and API `1.10.0`; Admin UI `2026.12.5`; Auth UI
