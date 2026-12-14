@@ -191,8 +191,21 @@ class GitleaksConfigTests(unittest.TestCase):
         self.assertEqual(sources.stdout.split(), [EXEMPT_FIXTURE])
 
     def test_the_working_tree_scans_clean(self):
-        code, output = gitleaks('dir', '.', '--config', str(CONFIG), '--no-banner', '--redact')
-        self.assertEqual(code, 0, ANSI.sub('', output)[-600:])
+        # Scan exactly the committed tree, materialized with `git archive` and
+        # scanned from inside that directory so paths are repo-relative (the same
+        # shape the CI `gitleaks git` scan and the path allowlist expect). This
+        # keeps gitignored build output, node_modules and nested agent worktrees
+        # out of the result.
+        with tempfile.TemporaryDirectory() as workdir:
+            archive = subprocess.run(['git', 'archive', 'HEAD'], cwd=ROOT, check=True, capture_output=True)
+            subprocess.run(['tar', '-x', '-C', workdir], input=archive.stdout, check=True)
+            completed = subprocess.run(
+                [GITLEAKS, 'dir', '.', '--config', str(CONFIG), '--no-banner', '--redact'],
+                cwd=workdir,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(completed.returncode, 0, ANSI.sub('', completed.stdout + completed.stderr)[-600:])
 
 
 if __name__ == '__main__':
