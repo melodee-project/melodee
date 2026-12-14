@@ -265,13 +265,72 @@ class GeneratedContractManifestTests(unittest.TestCase):
                 self.assertEqual(contracts._check_generated_manifest(), [])
 
 
+class NestedGitIsolationTests(unittest.TestCase):
+    def test_sanitized_env_drops_repository_location_variables(self):
+        gate = load_root_gate()
+        env = gate.sanitized_env({
+            "PATH": "/usr/bin",
+            "GIT_DIR": "/outer/.git",
+            "GIT_INDEX_FILE": "/outer/.git/index",
+            "GIT_WORK_TREE": "/outer",
+            "GIT_AUTHOR_NAME": "someone",
+        })
+        self.assertNotIn("GIT_DIR", env)
+        self.assertNotIn("GIT_INDEX_FILE", env)
+        self.assertNotIn("GIT_WORK_TREE", env)
+        self.assertEqual(env.get("PATH"), "/usr/bin")
+        self.assertEqual(env.get("GIT_AUTHOR_NAME"), "someone")
+
+    def test_nested_repository_commit_ignores_an_exported_git_dir(self):
+        # Regression: a pre-commit hook exports GIT_DIR; a test that initialises a
+        # temporary repository must not touch the repository the hook belongs to.
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as outer, tempfile.TemporaryDirectory() as inner:
+            outer_path, inner_path = Path(outer), Path(inner)
+            subprocess.run(["git", "init", "-q", str(outer_path)], check=True, capture_output=True)
+            head = outer_path / ".git" / "HEAD"
+            before = head.read_text(encoding="utf-8")
+
+            saved = os.environ.get("GIT_DIR")
+            os.environ["GIT_DIR"] = str(outer_path / ".git")
+            try:
+                case = GeneratedContractTrackingTests()
+                case._seed_repo(inner_path)
+            finally:
+                if saved is None:
+                    os.environ.pop("GIT_DIR", None)
+                else:
+                    os.environ["GIT_DIR"] = saved
+
+            self.assertEqual(
+                head.read_text(encoding="utf-8"),
+                before,
+                "the outer repository's HEAD must be untouched",
+            )
+            log = subprocess.run(
+                ["git", "-C", str(inner_path), "log", "--oneline"],
+                check=True, capture_output=True, text=True,
+            ).stdout
+            self.assertIn("seed", log, "the temporary repository received its own commit")
+
+
 class GeneratedContractTrackingTests(unittest.TestCase):
     def _git(self, root: Path, *args: str) -> None:
+        import os
         import subprocess
 
         # Identity is supplied per command. Persisting it with `git config` once
         # rewrote this repository's own identity and misattributed real commits,
         # and a CI checkout has no global identity to fall back on.
+        # Repository-location variables are stripped for the same reason: a hook
+        # that exported GIT_DIR would make these commands target the outer repo.
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_") or key in {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"}
+        }
         subprocess.run(
             [
                 "git",
@@ -280,6 +339,7 @@ class GeneratedContractTrackingTests(unittest.TestCase):
                 *args,
             ],
             cwd=root,
+            env=env,
             check=True,
             capture_output=True,
         )
