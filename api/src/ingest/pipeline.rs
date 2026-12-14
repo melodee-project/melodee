@@ -418,8 +418,22 @@ pub async fn ingest_release_with_cancel(
         now,
         cancel,
         None,
+        IngestOptions::default(),
     )
     .await
+}
+
+/// Per-ingest behavioural options (ADR-0084).
+///
+/// Policy that belongs to one installation rather than to the product travels
+/// here instead of being hardcoded in the pipeline.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IngestOptions {
+    /// Delete excluded (spoken-word) source files from the drop.
+    ///
+    /// `false` (the default) keeps them in place, which is the project-wide
+    /// behaviour; an installation opts in with `MELODEE_SPOKEN_WORD_DELETE=true`.
+    pub delete_excluded_content: bool,
 }
 
 /// Ingest while fencing every protected effect against a stale job attempt.
@@ -442,6 +456,7 @@ pub async fn ingest_release_fenced(
     now: Timestamp,
     cancel: CancellationToken,
     fence: Option<&EffectFence>,
+    options: IngestOptions,
 ) -> Result<ReleaseReport, IngestError> {
     if cancel.is_cancelled() {
         return Err(IngestError::Cancelled);
@@ -727,13 +742,24 @@ pub async fn ingest_release_fenced(
         if is_spoken_word_media(facts.genre.as_deref(), &input.title, &track.title) {
             inspect_timer.finish(StageOutcome::Rejected);
             any_rejected = true;
+            // ADR-0084: excluded content is kept by default (project-wide
+            // behaviour, ADR-0079); an installation that opts in with
+            // MELODEE_SPOKEN_WORD_DELETE=true deletes it so the drop directory can
+            // drain. A directory holding only video never reaches this path: the
+            // watcher skips it and the janitor refuses to touch video.
+            let removed = options.delete_excluded_content && discard_junk_source(&track.source);
+            let action = if options.delete_excluded_content {
+                "ingest.excluded_source_removed"
+            } else {
+                "ingest.spoken_word_skipped"
+            };
             crate::store::operations::record_audit(
                 pool,
                 "system",
-                "ingest.spoken_word_skipped",
+                action,
                 &track_public_id,
                 &format!(
-                    "release={} track={} genre={} source={}",
+                    "reason=content.excluded removed={removed} release={} track={} genre={} source={}",
                     input.title,
                     track.title,
                     facts.genre.as_deref().unwrap_or("-"),

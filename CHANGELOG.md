@@ -11,6 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Excluded (spoken-word) content can be deleted from the drop with the opt-in
+  `MELODEE_SPOKEN_WORD_DELETE=true` (kept by default), known downloader residue
+  dotfiles no longer block the janitor, and a video-only directory is never touched
+  (ADR-0084). The drop now resolves to one of
+  three outcomes: music ingested and removed, residue deleted and removed, or video
+  left alone.
+- Release-year discovery now reads `(YYYY)`, trailing brackets, `-YYYY`/`_YYYY` and
+  up to two parent directories when CUE, NFO and tags carry no year (ADR-0085).
+
 ## [1.10.0] - 2026-12-14
 
 ### Changed

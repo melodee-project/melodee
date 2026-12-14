@@ -6,6 +6,24 @@ contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## Unreleased
+
+### Changed
+
+- ADR-0084 excluded content disposition is an installation option: by default a
+  spoken-word source stays in the drop (`ingest.spoken_word_skipped`); with
+  `MELODEE_SPOKEN_WORD_DELETE=true` it is removed (`ingest.excluded_source_removed`)
+  so the directory can drain. Known downloader residue dotfiles (`.DS_Store`, `.resume`,
+  `.partial`, `.crdownload`, `.parts`, `.aria2`, `.stfolder`, `*.provenance.json`)
+  no longer fail the janitor's hidden-content check; every other hidden entry still
+  fails closed. A video-only directory is never touched.
+- ADR-0085 robust release-year discovery: the directory-year fallback accepts
+  `(YYYY)`, trailing brackets/parentheses, `-YYYY`, `_YYYY`, an all-digit name and a
+  plausible trailing year, and falls back to up to two ancestor directories (never
+  the inbound/drop names). Decorated dates, five-digit ids and title numbers such as
+  `2049` are not evidence. CUE/NFO/tag evidence still takes precedence and the
+  fallback never creates a conflict.
+
 ## 1.10.0 — Additive client context, mix filters and self-service avatar (2026-12-14)
 
 A MINOR additive contract over the published 1.9.0 baseline. No operation is

@@ -217,6 +217,15 @@
       "authorization": "Owner approval on 2026-12-13 in the Release 1.8.0 review conversation (PR #40, https://github.com/melodee-project/melodee/pull/40): after review of the ten historical-integrity findings from `python scripts/adr.py check --baseline-ref origin/main`, the owner authorised the reconciliation recorded by commit 2e15bfc ('docs: reconcile all documentation with 1.7.0 and accept remaining ADRs').",
       "date": "2026-12-13",
       "reason": "Qualification and related-record note now record ADR-0054 as Accepted (2026-12-12) instead of Proposed. No decision prose changed."
+    },
+    {
+      "adr": "ADR-0079",
+      "baseline_sha256": "07315b4c3e5e33fbb2c44a4058008fb0e3e12b9b565f958be067f64aadf2c519",
+      "current_sha256": "2a587fdadd6bf7fdee5d4e383c1f36aa2b61dccf9b0498239234c01169ae5574",
+      "authorized_by": "Project owner",
+      "authorization": "Owner instruction in the 2026-12-14 session: '2. yes should be deleted, the only keep is a directory with only a movie in (only videos and video related files no music files) it that is outside of melodees scope and should be left alone.'",
+      "date": "2026-12-14",
+      "reason": "ADR-0084 extends the disposition: excluded content is kept by default (unchanged) and deleted only when an installation sets MELODEE_SPOKEN_WORD_DELETE=true. Classification rules are unchanged."
     }
   ]
 }

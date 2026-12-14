@@ -167,6 +167,7 @@ fn report() -> ConfigurationReportDto {
                 "Ingestion and operations",
                 vec![
                     value(env::ENV_AUTO_INGEST_DELETE_VIDEOS, false),
+                    value(env::ENV_SPOKEN_WORD_DELETE, false),
                     value(env::ENV_DROP_JANITOR_ENFORCE, false),
                     value(env::ENV_DROP_JANITOR_SETTLE_SECS, false),
                     value(env::ENV_DROP_JANITOR_SIDECAR_EXTENSIONS, false),

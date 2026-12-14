@@ -115,6 +115,15 @@ pub const ENV_AUTO_INGEST_DELETE_VIDEOS: &str = "MELODEE_AUTO_INGEST_DELETE_VIDE
 /// Default for [`ENV_AUTO_INGEST_DELETE_VIDEOS`]: delete videos in mixed folders.
 pub const DEFAULT_AUTO_INGEST_DELETE_VIDEOS: bool = true;
 
+/// Delete excluded content (spoken word) from the inbound drop (ADR-0084).
+///
+/// Off by default for the whole project: spoken-word files are kept in the drop
+/// unless an installation explicitly opts in. Deleting them is a per-install
+/// policy decision, not a product default.
+pub const ENV_SPOKEN_WORD_DELETE: &str = "MELODEE_SPOKEN_WORD_DELETE";
+/// Default for [`ENV_SPOKEN_WORD_DELETE`]: keep excluded files in the drop.
+pub const DEFAULT_SPOKEN_WORD_DELETE: bool = false;
+
 /// Enable the drop janitor's destructive enforce phase (ADR-0067 §4.5).
 ///
 /// Enforce mode is always off by default. The first enforce run is an owner
@@ -157,6 +166,8 @@ pub struct Settings {
     pub job_max_slots: usize,
     /// Whether the watcher deletes video files from music-bearing drop folders.
     pub auto_ingest_delete_videos: bool,
+    /// Delete excluded (spoken-word) source files from the drop (ADR-0084).
+    pub spoken_word_delete: bool,
     /// Drop-janitor policy (report-only by default; enforce is owner-gated).
     pub drop_janitor: crate::ingest::janitor::JanitorPolicy,
     /// Optional authentication mail configuration.
@@ -207,6 +218,12 @@ impl Settings {
     #[must_use]
     pub fn auto_ingest_delete_videos(&self) -> bool {
         self.auto_ingest_delete_videos
+    }
+
+    /// Whether excluded (spoken-word) source files are deleted from the drop.
+    #[must_use]
+    pub fn spoken_word_delete(&self) -> bool {
+        self.spoken_word_delete
     }
 
     /// The effective drop-janitor policy. Enforce mode is off unless the owner
@@ -323,6 +340,8 @@ impl Settings {
         let db_max_connections = parse_db_max_connections(&vars)?;
         let job_max_slots = parse_job_max_slots(&vars)?;
         let auto_ingest_delete_videos = parse_auto_ingest_delete_videos(&vars)?;
+        let spoken_word_delete =
+            parse_optional_bool(&vars, ENV_SPOKEN_WORD_DELETE, DEFAULT_SPOKEN_WORD_DELETE)?;
         let drop_janitor = parse_drop_janitor(&vars)?;
         let smtp = parse_smtp(&vars)?;
         let google = parse_google(&vars)?;
@@ -417,6 +436,7 @@ impl Settings {
             db_max_connections,
             job_max_slots,
             auto_ingest_delete_videos,
+            spoken_word_delete,
             drop_janitor,
             smtp,
             google,
@@ -1539,6 +1559,38 @@ mod tests {
         assert!(matches!(
             settings(&[(ENV_JOB_MAX_SLOTS, "33")]),
             Err(ConfigError::InvalidCapacity { .. })
+        ));
+    }
+
+    #[test]
+    fn spoken_word_delete_defaults_false_and_parses_strictly() {
+        // ADR-0084: deleting excluded content is an installation option, not a
+        // product default; another manager may want spoken word retained.
+        let defaults = settings(&[]).expect("defaults");
+        assert!(!defaults.spoken_word_delete(), "keep by default");
+        for (raw, expected) in [
+            ("true", true),
+            ("TRUE", true),
+            ("yes", true),
+            ("on", true),
+            ("1", true),
+            ("false", false),
+            ("FALSE", false),
+            ("no", false),
+            ("off", false),
+            ("0", false),
+        ] {
+            let configured = settings(&[(ENV_SPOKEN_WORD_DELETE, raw)])
+                .unwrap_or_else(|error| panic!("{raw}: {error}"));
+            assert_eq!(configured.spoken_word_delete(), expected, "{raw}");
+        }
+        assert!(matches!(
+            settings(&[(ENV_SPOKEN_WORD_DELETE, "maybe")]),
+            Err(ConfigError::InvalidBoolean { .. })
+        ));
+        assert!(matches!(
+            settings(&[(ENV_SPOKEN_WORD_DELETE, "")]),
+            Err(ConfigError::EmptyValue { .. })
         ));
     }
 

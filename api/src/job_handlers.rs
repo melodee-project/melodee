@@ -787,13 +787,24 @@ impl JobHandler for ReconcileHandler {
 /// Discover, ingest and publish one Release directory staged under a volume's
 /// `inbound/` tree (`JobKind::Ingest`).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct IngestHandler;
+pub struct IngestHandler {
+    delete_excluded_content: bool,
+}
 
 impl IngestHandler {
     /// Build the handler.
     #[must_use]
     pub fn new() -> Self {
-        Self
+        Self {
+            delete_excluded_content: false,
+        }
+    }
+
+    /// Configure whether excluded (spoken-word) sources are deleted (ADR-0084).
+    #[must_use]
+    pub fn with_delete_excluded_content(mut self, delete: bool) -> Self {
+        self.delete_excluded_content = delete;
+        self
     }
 }
 
@@ -1124,6 +1135,9 @@ impl JobHandler for IngestHandler {
             now,
             context.cancel_token(),
             Some(&fence),
+            crate::ingest::pipeline::IngestOptions {
+                delete_excluded_content: self.delete_excluded_content,
+            },
         )
         .await
         {
@@ -4429,6 +4443,7 @@ impl JobHandler for DropJanitorHandler {
 #[derive(Debug, Clone)]
 pub struct LibraryHandlers {
     delete_videos: bool,
+    delete_excluded_content: bool,
     janitor: crate::ingest::janitor::JanitorPolicy,
 }
 
@@ -4439,6 +4454,7 @@ impl LibraryHandlers {
     pub fn new() -> Self {
         Self {
             delete_videos: true,
+            delete_excluded_content: false,
             janitor: crate::ingest::janitor::JanitorPolicy::report_only(),
         }
     }
@@ -4447,6 +4463,13 @@ impl LibraryHandlers {
     #[must_use]
     pub fn with_delete_videos(mut self, delete_videos: bool) -> Self {
         self.delete_videos = delete_videos;
+        self
+    }
+
+    /// Configure whether excluded (spoken-word) sources are deleted (ADR-0084).
+    #[must_use]
+    pub fn with_delete_excluded_content(mut self, delete: bool) -> Self {
+        self.delete_excluded_content = delete;
         self
     }
 
@@ -4475,7 +4498,12 @@ impl JobHandler for LibraryHandlers {
             JobKind::Publish => MoveHandler::new().handle(context).await,
             JobKind::Probe => ProbeHandler::new().handle(context).await,
             JobKind::Reconcile => ReconcileHandler::new().handle(context).await,
-            JobKind::Ingest => IngestHandler::new().handle(context).await,
+            JobKind::Ingest => {
+                IngestHandler::new()
+                    .with_delete_excluded_content(self.delete_excluded_content)
+                    .handle(context)
+                    .await
+            }
             JobKind::AutoIngest => {
                 AutoIngestHandler::new()
                     .with_delete_videos(self.delete_videos)

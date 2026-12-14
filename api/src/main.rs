@@ -80,6 +80,7 @@ async fn main() -> ExitCode {
             shutdown,
             settings.job_max_slots(),
             settings.auto_ingest_delete_videos(),
+            settings.spoken_word_delete(),
             settings.drop_janitor().clone(),
         ))
     });
@@ -309,11 +310,13 @@ async fn worker_loop(
     shutdown: melodee_api::cancel::CancellationToken,
     max_slots: usize,
     auto_ingest_delete_videos: bool,
+    spoken_word_delete: bool,
     drop_janitor: melodee_api::ingest::janitor::JanitorPolicy,
 ) {
     let handlers = Arc::new(
         LibraryHandlers::new()
             .with_delete_videos(auto_ingest_delete_videos)
+            .with_delete_excluded_content(spoken_word_delete)
             .with_janitor(drop_janitor),
     );
     if let Err(error) = jobs_runtime::run_worker(

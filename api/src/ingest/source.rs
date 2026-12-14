@@ -691,7 +691,8 @@ fn describe_with_probe(
     // Low-confidence fallback: the owner's release directories are named
     // `[YYYY] Title`. It is applied with `.or()` below, so it never participates
     // in conflict detection and never overrides a sidecar or tag year.
-    let directory_year = directory_name.and_then(parse_directory_year);
+    let directory_year = directory_name.and_then(parse_year_from_name);
+    let ancestor_year = ancestor_directory_year(root);
 
     let title = choose(
         "release_title",
@@ -724,7 +725,8 @@ fn describe_with_probe(
         ],
         &mut release_conflicts,
     )
-    .or(directory_year);
+    .or(directory_year)
+    .or(ancestor_year);
     if let Some(year) = year
         && ReleaseYear::year_only(year, 2200).is_err()
     {
@@ -1366,20 +1368,92 @@ fn parse_year(value: &str) -> Option<u16> {
     (1877..=2200).contains(&year).then_some(year)
 }
 
-/// Parse the `[YYYY]` prefix of the owner's release-directory convention.
+/// Parse a release year out of a directory name (ADR-0085).
 ///
-/// Accepted only as a leading bracket with exactly four ASCII digits and a
-/// closing bracket; the value is range-checked like any sidecar year. Anything
-/// else (a two-digit year, a bracketed word, a decorated date) is not year
-/// evidence.
-fn parse_directory_year(name: &str) -> Option<u16> {
-    let rest = name.trim().strip_prefix('[')?;
-    let (digits, _) = rest.split_once(']')?;
-    if digits.len() != 4 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
+/// The owner's directories carry the year in several shapes:
+/// `[2023] Title`, `(2024) Title`, `Title (1998)`, `Title - 1990`,
+/// `Title_1995`. Bracketed and parenthesised years win over
+/// separator-delimited ones, which win over a bare four-digit token. The value
+/// is range checked like any sidecar year, a longer digit run
+/// (`Artist [17422]`) is never a year, and a decorated date (`[2023-05-01]`,
+/// `(2026.11.13)`) is not year evidence.
+fn parse_year_from_name(name: &str) -> Option<u16> {
+    let chars: Vec<char> = name.chars().collect();
+    let mut best: Option<(u8, u16)> = None;
+    let mut i = 0usize;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i - start != 4 {
+            continue;
+        }
+        let digits: String = chars[start..i].iter().collect();
+        let Ok(year) = digits.parse::<u16>() else {
+            continue;
+        };
+        let prev = start.checked_sub(1).map(|index| chars[index]);
+        let prev2 = start.checked_sub(2).map(|index| chars[index]);
+        let next = chars.get(i).copied();
+        let next2 = chars.get(i + 1).copied();
+        let date_like = |separator: Option<char>, digit: Option<char>| {
+            matches!(separator, Some('-' | '.' | '/'))
+                && digit.is_some_and(|value| value.is_ascii_digit())
+        };
+        // A decorated date is not year evidence.
+        if date_like(next, next2) || date_like(prev, prev2) {
+            continue;
+        }
+        let wrapped = matches!(
+            (prev, next),
+            (Some('['), Some(']')) | (Some('('), Some(')'))
+        );
+        let closed_after = matches!(next, Some(']' | ')'));
+        let separated = matches!(prev, Some('-' | '\u{2013}' | '\u{2014}' | '_'));
+        let whole_name = prev.is_none() && next.is_none();
+        let trailing = prev.is_some_and(char::is_whitespace) && next.is_none();
+        let (score, allowed) = if wrapped {
+            (3u8, (1877..=2200).contains(&year))
+        } else if closed_after || separated || whole_name {
+            (2, (1877..=2200).contains(&year))
+        } else if trailing {
+            (1, (1900..=2030).contains(&year))
+        } else {
+            continue;
+        };
+        if !allowed {
+            continue;
+        }
+        if best.is_none_or(|(best_score, _)| score > best_score) {
+            best = Some((score, year));
+        }
     }
-    let year: u16 = digits.parse().ok()?;
-    (1877..=2200).contains(&year).then_some(year)
+    best.map(|(_, year)| year)
+}
+
+/// Year carried by one of the release root's ancestors (ADR-0085).
+///
+/// Bounded to two levels above the root and never read from the inbound or drop
+/// directory names themselves.
+fn ancestor_directory_year(root: &std::path::Path) -> Option<u16> {
+    const STOP: [&str; 4] = ["complete", "incoming", "inbound", "media"];
+    let mut current = root.parent()?;
+    for _ in 0..2 {
+        let name = current.file_name()?.to_str()?.trim();
+        if STOP.contains(&name.to_ascii_lowercase().as_str()) {
+            return None;
+        }
+        if let Some(year) = parse_year_from_name(name) {
+            return Some(year);
+        }
+        current = current.parent()?;
+    }
+    None
 }
 
 #[cfg(test)]
@@ -1704,6 +1778,55 @@ FILE "album.flac" WAVE
             );
             let _ = std::fs::remove_dir_all(&root);
         }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn year_is_read_from_bracketed_separated_and_parent_directory_shapes() {
+        // ADR-0085: the owner's folders carry the year in several shapes, and
+        // sometimes only in an ancestor. A decorated date is never evidence, and
+        // a bare implausible number (a film title, a five-digit id) is not either.
+        for (name, expected) in [
+            ("(2024) Title", Some(2024)),
+            ("Title (1998)", Some(1998)),
+            ("Title [2023]", Some(2023)),
+            ("Title - 1990", Some(1990)),
+            ("Title_1995", Some(1995)),
+            ("1984", Some(1984)),
+            ("Van Halen - 1984 (1984)", Some(1984)),
+            ("[2026.11.13] Release", None),
+            ("[2023-05-01] Title", None),
+            ("Blade Runner 2049", None),
+            ("Artist [17422]", None),
+            ("2023 Title", None),
+            ("No year here", None),
+        ] {
+            assert_eq!(super::parse_year_from_name(name), expected, "name {name:?}");
+        }
+        let _ = super::ancestor_directory_year;
+    }
+
+    #[test]
+    fn a_release_year_can_come_from_an_ancestor_directory() {
+        let base = temporary_root("ancestor-year");
+        let root = base.join("Some Collection (2004)").join("Disc 01");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01 - One.mp3"), b"fixture").expect("file");
+        let source = describe_with_probe(&root, &|_| Ok(tagged(None))).expect("describe");
+        assert_eq!(source.year, Some(2004), "year from the ancestor directory");
+        assert!(
+            !source.conflicts.contains(&"release_year"),
+            "an ancestor year is low-confidence evidence, never a conflict"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+
+        // The inbound and drop directory names are never read as evidence.
+        let base = temporary_root("ancestor-stop");
+        let root = base.join("complete").join("Album").join("Disc 01");
+        std::fs::create_dir_all(&root).expect("root");
+        std::fs::write(root.join("01 - One.mp3"), b"fixture").expect("file");
+        let source = describe_with_probe(&root, &|_| Ok(tagged(None))).expect("describe");
+        assert_eq!(source.year, None);
         let _ = std::fs::remove_dir_all(&base);
     }
 
