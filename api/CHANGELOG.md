@@ -37,6 +37,22 @@ supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-eco
 - The release metadata wording defect described above: previous releases were
   stamped as the "first official … release baseline" over a "never published"
   previous contract (see `docs/api-versioning.md`).
+- `to_release_input` reports the whitelisted `audio` field when a source yields
+  no audio at all, instead of the `track` pseudo-field that migration 0007's
+  review-field CHECK constraint rejects; the `source.incomplete` review case is
+  now recorded instead of failing silently and stranding the directory. The
+  ingest handler logs `create_operation`, `record_review` and audit failures on
+  this path instead of swallowing them (ADR-0083 review-queue design, S1-04).
+- The stale-review reaper resolves inbound-relative `ingestion_review.source_path`
+  values against every active volume's inbound root (`resolve_inbound_root`)
+  before judging a source missing; a review closes only when every resolution
+  returns `NotFound` (ADR-0083-C02/C05). Absolute (track-level) paths are
+  stat-ed verbatim as before, and an unresolvable volume mount fails closed.
+- `stable_handled_skip_map` skips only directories whose seen signature still
+  equals the accepted signature of the terminal failed/cancelled job, so a
+  directory that changed afterwards stays emittable and the ADR-0051
+  quiescence gate can re-enqueue it once stable; previously one defer made the
+  directory unskippable-forever in practice (skipped before re-enqueue).
 
 ## 1.11.0 — Release merge, featured-artist repair and storage detail (2026-12-14)
 

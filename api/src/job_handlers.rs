@@ -210,6 +210,12 @@ impl JobHandler for CleanupHandler {
 /// Candidate paths are selected by age in SQL; existence is decided here because
 /// the worker owns the mounts. A permission or transient error leaves the review
 /// open: only an unambiguous "not found" closes it.
+///
+/// Directory-level reviews store inbound-relative paths (the drop-addressing
+/// form used by job payloads) and track-level reviews store absolute container
+/// paths. Relative paths resolve against every active volume's inbound root; a
+/// review closes only when every resolution agrees on `NotFound`, so a review
+/// whose source still exists is never closed (ADR-0083-C05).
 async fn reap_unresolvable_reviews(pool: &sqlx::PgPool) -> Result<u64, String> {
     let candidates = crate::store::review::reaper_candidates(
         pool,
@@ -218,13 +224,8 @@ async fn reap_unresolvable_reviews(pool: &sqlx::PgPool) -> Result<u64, String> {
     )
     .await
     .map_err(|error| error.reason_code().to_owned())?;
-    let mut missing: Vec<String> = Vec::new();
-    for path in candidates {
-        match tokio::fs::metadata(&path).await {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => missing.push(path),
-            _ => {}
-        }
-    }
+    let inbound_roots = active_inbound_roots(pool).await;
+    let missing = find_missing_sources(&candidates, &inbound_roots).await;
     if missing.is_empty() {
         return Ok(0);
     }
@@ -248,6 +249,96 @@ async fn reap_unresolvable_reviews(pool: &sqlx::PgPool) -> Result<u64, String> {
         .map_err(|error| error.reason_code().to_owned())?;
     }
     Ok(reaped)
+}
+
+/// Resolve the inbound root of every active storage volume.
+///
+/// A volume whose mount cannot be resolved contributes no root. Inbound-relative
+/// review paths then fail closed (the review stays open) rather than being
+/// judged against an incomplete set of inbound trees.
+async fn active_inbound_roots(pool: &sqlx::PgPool) -> Vec<std::path::PathBuf> {
+    let volumes = match crate::store::storage::volumes(pool).await {
+        Ok(volumes) => volumes,
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                "stale-review reaper could not load storage volumes; inbound-relative review paths will not be reaped"
+            );
+            return Vec::new();
+        }
+    };
+    let mut roots = Vec::new();
+    for volume in volumes
+        .iter()
+        .filter(|volume| volume.status == crate::storage::VolumeStatus::Active.as_str())
+    {
+        match resolve_inbound_root(std::path::Path::new(&volume.mount_path)) {
+            Ok(root) => roots.push(root),
+            Err(code) => {
+                tracing::warn!(
+                    volume = %volume.public_id,
+                    code,
+                    "stale-review reaper could not resolve a volume inbound root"
+                );
+            }
+        }
+    }
+    roots
+}
+
+/// Decide which candidate review source paths are genuinely gone (ADR-0083).
+///
+/// Absolute paths (track-level reviews) are stat-ed verbatim. Inbound-relative
+/// paths (directory-level reviews) resolve against every volume inbound root:
+/// the path is missing only when every root reports `NotFound`. Any other
+/// filesystem error, an unsafe path shape or no resolvable root at all keeps
+/// the review open (ADR-0083-C02/C05).
+async fn find_missing_sources(
+    candidates: &[String],
+    inbound_roots: &[std::path::PathBuf],
+) -> Vec<String> {
+    let mut missing = Vec::new();
+    for path in candidates {
+        let absolute = std::path::Path::new(path);
+        if absolute.is_absolute() {
+            // Track-level review: stat the absolute path verbatim.
+            match tokio::fs::metadata(absolute).await {
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    missing.push(path.clone());
+                }
+                _ => {}
+            }
+            continue;
+        }
+        // Directory-level review: an inbound-relative path. An unsafe shape
+        // fails closed.
+        let Ok(relative) = safe_inbound_relative(path) else {
+            continue;
+        };
+        if inbound_roots.is_empty() {
+            // No inbound tree to decide against: fail closed.
+            continue;
+        }
+        let mut gone = true;
+        for root in inbound_roots {
+            match tokio::fs::metadata(root.join(relative)).await {
+                Ok(_) => {
+                    gone = false;
+                    break;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => {
+                    // Permission, transient or path-shape error: fail closed.
+                    gone = false;
+                    break;
+                }
+            }
+        }
+        if gone {
+            missing.push(path.clone());
+        }
+    }
+    missing
 }
 
 /// Recompute ingestion report rollups for the last `batchSize` days.
@@ -1020,7 +1111,11 @@ impl JobHandler for IngestHandler {
                 // operation row is created here for that review; the job itself
                 // still fails permanently because the source cannot publish.
                 if let crate::ingest::source::SourceError::Incomplete { missing } = &error {
-                    let _ = reporting::create_operation(
+                    // Recording the review case is best-effort — the job fails
+                    // permanently either way — but a swallowed recording error
+                    // strands the directory without a queue case and leaves no
+                    // trace, so every failure is logged.
+                    let created = reporting::create_operation(
                         context.pool(),
                         &NewOperation {
                             operation,
@@ -1031,25 +1126,56 @@ impl JobHandler for IngestHandler {
                         },
                     )
                     .await;
-                    let _ = review::record_review(
-                        context.pool(),
-                        &NewReview {
-                            operation,
-                            generation,
-                            subject: source_path,
-                            source_path: Some(source_path),
-                            reason_code: error.reason_code(),
-                            missing_fields: missing,
-                        },
-                    )
-                    .await;
-                    let _ = context
+                    match created {
+                        Ok(_) => {
+                            if let Err(record_error) = review::record_review(
+                                context.pool(),
+                                &NewReview {
+                                    operation,
+                                    generation,
+                                    subject: source_path,
+                                    source_path: Some(source_path),
+                                    reason_code: error.reason_code(),
+                                    missing_fields: missing,
+                                },
+                            )
+                            .await
+                            {
+                                tracing::warn!(
+                                    job = %context.job.public_id().to_hyphenated(),
+                                    source = source_path,
+                                    reason = error.reason_code(),
+                                    missing = %missing.join(","),
+                                    error = %record_error,
+                                    "ingest source incomplete: review case recording failed"
+                                );
+                            }
+                        }
+                        Err(create_error) => {
+                            tracing::warn!(
+                                job = %context.job.public_id().to_hyphenated(),
+                                source = source_path,
+                                reason = error.reason_code(),
+                                error = %create_error,
+                                "ingest source incomplete: operation row creation failed"
+                            );
+                        }
+                    }
+                    if let Err(audit_error) = context
                         .audit(
                             "ingest.source_incomplete",
                             source_path,
                             &format!("{} missing={}", error.reason_code(), missing.join(",")),
                         )
-                        .await;
+                        .await
+                    {
+                        tracing::warn!(
+                            job = %context.job.public_id().to_hyphenated(),
+                            source = source_path,
+                            error = %audit_error,
+                            "ingest source incomplete: audit recording failed"
+                        );
+                    }
                     tracing::warn!(
                         job = %context.job.public_id().to_hyphenated(),
                         source = source_path,
@@ -2389,11 +2515,19 @@ pub fn scan_auto_ingest_drop(
 ///
 /// A directory qualifies when its last watcher job reached a terminal state
 /// (`failed`/`cancelled`), the job committed no ingestion effect (a committed
-/// effect still needs the consumption pass) and a seen signature is recorded.
-/// The scan compares the directory's live signature against the recorded seen
-/// signature at walk time, so a directory that changed afterwards is never
-/// skipped. This is the ADR-0055 continuation: handled candidates are skipped
-/// at emission instead of consuming the per-scan budget.
+/// effect still needs the consumption pass), a seen signature is recorded and
+/// the seen signature still equals the accepted signature — the directory has
+/// not changed since the terminal job. The scan compares the directory's live
+/// signature against the recorded seen signature at walk time, so a directory
+/// that changed afterwards is never skipped. This is the ADR-0055
+/// continuation: handled, unchanged candidates are skipped at emission instead
+/// of consuming the per-scan budget.
+///
+/// A directory whose content changed after the terminal job carries
+/// `seen != signature` and must stay emittable: ADR-0051's quiescence gate
+/// then observes it unchanged once and re-enqueues it. Skipping it here would
+/// strand it forever, because the defer records the new signature as seen and
+/// the next scan would treat the directory as stable.
 pub fn stable_handled_skip_map<S: std::hash::BuildHasher>(
     states: &std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState>,
     committed_jobs: &std::collections::HashSet<sqlx::types::Uuid, S>,
@@ -2413,9 +2547,15 @@ pub fn stable_handled_skip_map<S: std::hash::BuildHasher>(
         if committed_jobs.contains(&job.as_uuid()) {
             continue;
         }
-        if let Some(seen) = &state.seen_signature {
-            map.insert(source_path.clone(), seen.clone());
+        let Some(seen) = &state.seen_signature else {
+            continue;
+        };
+        if seen != &state.signature {
+            // Changed since the accepted job: keep it emittable so the
+            // ADR-0051 quiescence gate can re-enqueue it once stable.
+            continue;
         }
+        map.insert(source_path.clone(), seen.clone());
     }
     map
 }
@@ -5223,21 +5363,28 @@ mod tests {
         let failed = PublicId::<kind::Job>::generate().as_uuid();
         let succeeded = PublicId::<kind::Job>::generate().as_uuid();
         let states: std::collections::BTreeMap<String, crate::store::auto_ingest::AlbumState> = [
+            // Terminal, uncommitted and unchanged since the job: skipped.
             (
                 "failed-uncommitted".to_owned(),
-                state(Some("seen"), Some("failed"), Some(failed)),
+                state(Some("sig"), Some("failed"), Some(failed)),
+            ),
+            // Terminal but the directory changed afterwards: ADR-0051 keeps it
+            // emittable so the quiescence gate can re-enqueue it once stable.
+            (
+                "failed-changed".to_owned(),
+                state(Some("later"), Some("failed"), Some(failed)),
             ),
             (
                 "failed-committed".to_owned(),
-                state(Some("seen"), Some("failed"), Some(committed)),
+                state(Some("sig"), Some("failed"), Some(committed)),
             ),
             (
                 "cancelled-uncommitted".to_owned(),
-                state(Some("seen"), Some("cancelled"), Some(failed)),
+                state(Some("sig"), Some("cancelled"), Some(failed)),
             ),
             (
                 "succeeded".to_owned(),
-                state(Some("seen"), Some("succeeded"), Some(succeeded)),
+                state(Some("sig"), Some("succeeded"), Some(succeeded)),
             ),
             (
                 "failed-no-seen".to_owned(),
@@ -5245,11 +5392,11 @@ mod tests {
             ),
             (
                 "failed-no-job".to_owned(),
-                state(Some("seen"), Some("failed"), None),
+                state(Some("sig"), Some("failed"), None),
             ),
             (
                 "running".to_owned(),
-                state(Some("seen"), Some("running"), Some(failed)),
+                state(Some("sig"), Some("running"), Some(failed)),
             ),
         ]
         .into_iter()
@@ -5259,7 +5406,83 @@ mod tests {
         let mut keys: Vec<&str> = map.keys().map(String::as_str).collect();
         keys.sort_unstable();
         assert_eq!(keys, vec!["cancelled-uncommitted", "failed-uncommitted"]);
-        assert_eq!(map["failed-uncommitted"], "seen");
+        assert_eq!(map["failed-uncommitted"], "sig");
+    }
+
+    /// Volume-root/inbound layout for reaper path-resolution tests.
+    fn reaper_fixture(prefix: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "melodee-{prefix}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        std::fs::create_dir_all(root.join("volume")).expect("volume root");
+        std::fs::create_dir_all(root.join("inbound")).expect("inbound");
+        root
+    }
+
+    #[tokio::test]
+    async fn reaper_resolves_review_source_paths_per_adr_0083() {
+        let fixture = reaper_fixture("reaper-paths");
+        let inbound = resolve_inbound_root(&fixture.join("volume")).expect("inbound root");
+        // Directory-level review: an inbound-relative path that still exists.
+        std::fs::create_dir_all(inbound.join("complete/Exists")).expect("dir");
+        std::fs::write(inbound.join("complete/Exists/01.flac"), b"fixture").expect("file");
+        // Track-level review: an absolute path that still exists.
+        let absolute = fixture.join("absolute.flac");
+        std::fs::write(&absolute, b"fixture").expect("file");
+        // A regular file where a directory component is expected: the stat
+        // fails with something other than NotFound, which must keep the review
+        // open (ADR-0083-C02).
+        std::fs::write(inbound.join("blocker"), b"fixture").expect("file");
+        let gone_absolute = format!(
+            "/nonexistent-melodee-reaper-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        );
+        let candidates = vec![
+            "complete/Exists/01.flac".to_owned(),
+            "complete/Gone/01.flac".to_owned(),
+            absolute.to_string_lossy().into_owned(),
+            gone_absolute.clone(),
+            "../escape".to_owned(),
+            "blocker/nested/01.flac".to_owned(),
+        ];
+        let missing = find_missing_sources(&candidates, std::slice::from_ref(&inbound)).await;
+        assert_eq!(
+            missing,
+            vec!["complete/Gone/01.flac".to_owned(), gone_absolute.clone()],
+            "only unambiguous NotFound results may close a review"
+        );
+
+        // With no resolvable volume inbound root, relative candidates fail
+        // closed: only the absolute NotFound candidate is missing.
+        let missing = find_missing_sources(&candidates, &[]).await;
+        assert_eq!(missing, vec![gone_absolute.clone()]);
+
+        // A candidate existing under any one of several volume trees stays open.
+        let second = reaper_fixture("reaper-paths-second");
+        let second_inbound = resolve_inbound_root(&second.join("volume")).expect("second inbound");
+        std::fs::create_dir_all(second_inbound.join("complete/Second")).expect("dir");
+        std::fs::write(second_inbound.join("complete/Second/01.flac"), b"fixture").expect("file");
+        let second_candidates = vec!["complete/Second/01.flac".to_owned()];
+        let missing = find_missing_sources(
+            &second_candidates,
+            &[inbound.clone(), second_inbound.clone()],
+        )
+        .await;
+        assert_eq!(
+            missing,
+            Vec::<String>::new(),
+            "a source existing under any volume tree stays open"
+        );
+
+        let _ = std::fs::remove_dir_all(&fixture);
+        let _ = std::fs::remove_dir_all(&second);
     }
 
     #[test]

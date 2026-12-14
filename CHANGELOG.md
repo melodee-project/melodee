@@ -68,6 +68,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The API Compose healthcheck comment no longer asks to verify `curl`/`wget`
   against the published image: the runtime image installs `curl` and the
   Dockerfile declares the same healthcheck.
+- Automatic ingest no longer strands release directories that yield no usable
+  audio: such a directory now opens a review case reporting the missing `audio`
+  evidence. Previously the case recording failed on a non-whitelisted
+  pseudo-field and the failure was swallowed, so the directory failed silently,
+  was never consumed from the drop and never appeared in the review queue.
+  Review-recording and audit failures in this path are now logged.
+- The stale-review reaper (ADR-0083) now resolves inbound-relative review
+  source paths against the active storage volumes' inbound trees before
+  deciding a source is gone. Directory-level review cases store inbound-relative
+  paths, which previously never resolved from the worker's filesystem root, so
+  an eligible case could be closed as "source no longer exists" while its
+  source directory still existed — contrary to ADR-0083-C05. Track-level
+  (absolute) paths are unchanged, and any non-`NotFound` result still leaves
+  the review open.
+- Automatic ingest now retries a release directory whose content changed after
+  its watcher job failed or was cancelled. The ADR-0055 stable-handled skip
+  previously covered every terminal failed directory, including ones that
+  changed afterwards: the quiescence gate's defer recorded the new signature as
+  seen, and the next scan treated the directory as stable and skipped it before
+  it could be re-enqueued (ADR-0051). Only directories unchanged since the
+  terminal job are skipped, so the per-scan budget protection is preserved.
 
 ## [1.11.0] - 2026-12-14
 
