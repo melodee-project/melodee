@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "openapi": "3.1.0",
-  "description": "Melodee native API. Release baseline 1.11.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+  "description": "Melodee native API. Release 1.11.1: a PATCH release over the published 1.11.0 contract under ADR-0016 (backward-compatible corrections); governing records: ADR-0051, ADR-0055, ADR-0083. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd"
+    "sha256": "6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa"
   },
   "servers": [
     {

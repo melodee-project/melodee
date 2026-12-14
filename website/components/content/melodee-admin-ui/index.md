@@ -15,7 +15,7 @@ custom_edit_url: null
 <dt>Source path</dt><dd><code>admin-ui/</code> (not commit-pinned)</dd>
 <dt>License</dt><dd>MIT</dd>
 <dt>Status</dt><dd>release candidate 2026.12.6; container image published to GHCR with a pinned digest; not independently production-qualified or security-reviewed</dd>
-<dt>Compatibility</dt><dd>Generated against native API 1.11.0 from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.</dd>
+<dt>Compatibility</dt><dd>Generated against native API 1.11.1 from api/openapi/v1/openapi.json. Compatibility with earlier contracts is not qualified.</dd>
 </dl>
 </div>
 

@@ -5,17 +5,18 @@ This repository is a separately built static application served on the same
 origin as `melodee-api`; it is **not** an identity server and holds no identity
 database.
 
-**Status: A0–A10 implemented; live re-qualification against the 1.7.0 contract
+**Status: A0–A10 implemented; live re-qualification against the current contract
 is pending.** The device grant, passkeys, Google (controlled provider), account
 contacts, sessions, automation credentials, compatibility credentials, recovery
 and installation bootstrap have automated real-browser evidence recorded against
-the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.7.0` (SHA-256
-`f7e61d55…`); its generated bindings, drift checks and the ordinary gate pass.
-The next live run must re-qualify the browser suite against `1.7.0`.
+the `1.0.0`/`1.0.1` artifacts. The vendored contract is now `1.11.1` (SHA-256
+`6cd47dad…`); its generated bindings, drift checks and the ordinary gate pass.
+The next live run must re-qualify the browser suite against the current contract.
 No tagged application release is published; the candidate Auth UI image is
-pinned in the distribution lock. Production deployment, live Google,
-physical/synchronized authenticators and independent security approval remain
-external. The application version is CalVer `2026.12.0` (`initial-release`). See the
+pinned in the distribution lock and, with owner authorization, deployed to the
+production installation. Live Google, physical/synchronized authenticators and
+independent security approval remain external. The application version is CalVer
+`2026.12.1` (`initial-release`). See the
 [master completion audit](design/evidence/MASTER-COMPLETION-AUDIT.md),
 [status](design/STATUS.md) and [acceptance register](design/ACCEPTANCE.md).
 
@@ -64,8 +65,8 @@ required and no API base URL is compiled into the bundle.
 
 ## Development
 
-Prerequisites: Node `22.23.1`, npm `10.9.8`, and a running Melodee API `1.7.0`
-for live flows. The committed lockfile is deterministic:
+Prerequisites: Node `22.23.1`, npm `10.9.8`, and a running Melodee API serving
+the vendored contract for live flows. The committed lockfile is deterministic:
 
 ```sh
 npm ci
@@ -109,9 +110,9 @@ See [tests/integration/README.md](tests/integration/README.md).
 
 The authoritative OpenAPI artifact is vendored byte-for-byte at
 [`contracts/openapi/v1/openapi.json`](contracts/openapi/v1/openapi.json) from
-`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.7.0`,
+`api/openapi/v1/openapi.json` in this consolidated repository, contract `1.11.1`,
 SHA-256
-`f7e61d55f9c4efb021c4e68dbed8ccf15d0de97b321698b8505b635c589156e8` (799,548
+`6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa` (838,427
 bytes). The
 generated bindings are in `src/api/schema.d.ts`. `npm run contract:check` verifies
 the digest, surface, required operations/schemas and generated output. The
@@ -120,7 +121,7 @@ version in [`release-metadata.json`](release-metadata.json).
 
 Observed upstream gaps are recorded in the historical
 [contracts/API-BASELINE.md](contracts/API-BASELINE.md) (the 1.0.1 banner lists
-what changed). The CLI now vendors the same `1.7.0` artifact. No route or field
+what changed). The CLI now vendors the same `1.11.1` artifact. No route or field
 is invented in this repository.
 
 ## Security model
@@ -167,7 +168,7 @@ is invented in this repository.
 
 Application releases use Calendar Versioning `YYYY.M.PATCH` with an unpadded
 month and a patch sequence starting at zero, as required by ecosystem ADR-0016.
-The current application version is `2026.12.0` with release status
+The current application version is `2026.12.1` with release status
 `initial-release`; no tagged application release is published, and the candidate
 image is pinned in the distribution lock.
 `VERSION`, `package.json`, `package-lock.json`, `release-metadata.json`, the
@@ -189,7 +190,7 @@ Passkey verification is **virtual-authenticator only** in automated evidence.
 Physical security keys, platform biometrics, synchronized passkey providers,
 Android/iOS devices, protected-object recovery and hardware replacement are not
 qualified. Google is exercised against a controlled OpenID Connect fixture, not
-live Google. The CLI now vendors the same `1.7.0` contract; the device wire flow is proven with
+live Google. The CLI now vendors the same `1.11.1` contract; the device wire flow is proven with
 a deterministic native client.
 
 ## Documentation

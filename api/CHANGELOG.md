@@ -1,10 +1,58 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.9.0` is the current MINOR release over that published
-contract. Earlier entries are retained as development-era
+`v1.8.0`); `1.11.1` is the current PATCH release over the published
+`1.11.0` contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
+
+## 1.11.1 — Ingest review-queue corrections and release-metadata tooling (2026-12-14)
+
+### Added
+
+- `cargo-fuzz` targets for every untrusted-input parser that needs no database,
+  filesystem or network: CUE, NFO, M3U and SFV sidecars, file-name guesses, MQL
+  queries and keyset cursors, genre tags, featured-artist extraction and search
+  keys, dynamic-playlist import documents (ADR-0023) and legacy listener-state
+  exports. `api/fuzz/` is a dev-only Cargo workspace so the API lockfile and
+  dependency policy never resolve `libfuzzer-sys`. Run with `make fuzz`
+  (`FUZZ_TARGET`, `FUZZ_SECONDS`); the `fuzz` CI job runs every target from its
+  seeds on each push and pull request.
+- Gate check `release-metadata`: `scripts/openapi-baseline-test.py` runs the
+  release metadata tool against a disposable copy of the real artifact.
+
+### Changed
+
+- `scripts/openapi-baseline.py` requires `--release-kind baseline|increment`.
+  `increment` records a MINOR or PATCH release over the previous published
+  contract (ADR-0016), requires `--adr ADR-NNNN` for the governing record, and
+  refuses a MAJOR (new URL major required), a non-increasing version, an unknown
+  ADR, and a previous-contract status that calls a published contract
+  unpublished. `PROVENANCE.json` moves to schema `/3` with `releaseKind`,
+  `increment` and a `previousArtifact` object. No functional contract surface
+  changes. The published 1.10.0 and 1.11.0 provenance notes remain as released.
+
+### Fixed
+
+- The release metadata wording defect described above: previous releases were
+  stamped as the "first official … release baseline" over a "never published"
+  previous contract (see `docs/api-versioning.md`).
+- `to_release_input` reports the whitelisted `audio` field when a source yields
+  no audio at all, instead of the `track` pseudo-field that migration 0007's
+  review-field CHECK constraint rejects; the `source.incomplete` review case is
+  now recorded instead of failing silently and stranding the directory. The
+  ingest handler logs `create_operation`, `record_review` and audit failures on
+  this path instead of swallowing them (ADR-0083 review-queue design, S1-04).
+- The stale-review reaper resolves inbound-relative `ingestion_review.source_path`
+  values against every active volume's inbound root (`resolve_inbound_root`)
+  before judging a source missing; a review closes only when every resolution
+  returns `NotFound` (ADR-0083-C02/C05). Absolute (track-level) paths are
+  stat-ed verbatim as before, and an unresolvable volume mount fails closed.
+- `stable_handled_skip_map` skips only directories whose seen signature still
+  equals the accepted signature of the terminal failed/cancelled job, so a
+  directory that changed afterwards stays emittable and the ADR-0051
+  quiescence gate can re-enqueue it once stable; previously one defer made the
+  directory unskippable-forever in practice (skipped before re-enqueue).
 
 ## 1.11.0 — Release merge, featured-artist repair and storage detail (2026-12-14)
 

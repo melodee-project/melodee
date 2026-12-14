@@ -10,11 +10,18 @@ Fails when a workflow weakens supply-chain or credential boundaries:
 * no ordinary build/test job can write repository contents, and no workflow uses
   ``pull_request_target``;
 * the CI PostgreSQL service image matches the distribution's supported major and
-  is digest-pinned (PROD-27).
+  is digest-pinned (PROD-27);
+* every database-backed API suite the gate declares in
+  ``api/scripts/do-prechecks.py`` ``SUITE_REQUIRED_ENV`` is executed by a workflow
+  job that provides ``MELODEE_TEST_DATABASE_URL`` (ADR-0075 C07: a skipped required
+  step is a failure, never a pass);
+* every fuzz target under ``api/fuzz/fuzz_targets/`` is declared in the fuzz
+  crate manifest and run by the workflow's fuzz job, and nothing is run or
+  declared without a target file.
 
-The check is static and offline: it reads the workflows, ``versions.lock.json``
-and ``compose.dev.yaml``. Run it through ``scripts/do-prechecks.py``; this file is
-not a runtime qualification.
+The check is static and offline: it reads the workflows, ``versions.lock.json``,
+``compose.dev.yaml`` and the API gate's suite inventory. Run it through
+``scripts/do-prechecks.py``; this file is not a runtime qualification.
 """
 
 from __future__ import annotations
@@ -27,7 +34,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
 USES_RE = re.compile(r"^\s*(?:-\s+)?uses:\s*(?P<ref>\S+)(?P<comment>\s+#\s*(?P<version>.*))?$")
-PINNED_RE = re.compile(r"^(?P<action>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@(?P<sha>[a-f0-9]{40})$")
+# `owner/repo` or one sub-action path (`github/codeql-action/init`); a full
+# 40-character commit SHA is required either way.
+PINNED_RE = re.compile(
+    r"^(?P<action>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)?)@(?P<sha>[a-f0-9]{40})$"
+)
 VERSION_COMMENT_RE = re.compile(r"^v\d+(?:\.\d+){0,3}\b")
 WRITE_RE = re.compile(r"^\s*(?P<scope>contents|packages|pull-requests|actions|checks|statuses|"
                       r"security-events|id-token|pages|deployments):\s*write\s*$")
@@ -42,7 +53,33 @@ ALLOWED_WRITE_JOBS = {
     # merges multi-arch indexes. These are release jobs, not build/test jobs.
     ("publish-images.yml", "build"): {"packages": "write"},
     ("publish-images.yml", "publish"): {"packages": "write"},
+    # CodeQL uploads its SARIF (github/codeql-action analyze uploads automatically
+    # when this scope is granted). It reads source and writes findings only.
+    ("analysis.yml", "codeql"): {"security-events": "write"},
 }
+
+# Database-backed suite coverage. The API gate lists the suites that never pass
+# without a disposable database in ``SUITE_REQUIRED_ENV``; without the variable it
+# reports them as coverage gaps and still exits 0, so a workflow that omits a suite
+# looks green. These patterns read that inventory and the jobs that close it.
+API_GATE = Path("api/scripts/do-prechecks.py")
+SUITE_ENV_BLOCK_RE = re.compile(
+    r"^SUITE_REQUIRED_ENV\s*:\s*dict\[str,\s*str\]\s*=\s*\{(?P<body>.*?)^\}",
+    re.MULTILINE | re.DOTALL,
+)
+SUITE_ENTRY_RE = re.compile(r'"(?P<suite>[A-Za-z0-9_]+)"\s*:\s*"MELODEE_TEST_DATABASE_URL"')
+NEXT_TEST_RE = re.compile(r"\bcargo nextest run --test (?P<suite>[A-Za-z0-9_]+)\b")
+# Job-level ``env:`` keys are indented six spaces; a per-step value would not cover
+# every step and is deliberately not counted.
+JOB_DATABASE_URL_RE = re.compile(r"^ {0,6}MELODEE_TEST_DATABASE_URL\s*:\s*\S")
+GATE_REDUCTION_RE = re.compile(r"--(?:only|fast)\b")
+
+# Fuzz inventory. cargo-fuzz needs an explicit [[bin]] per target file and the
+# workflow runs each target by name; the three lists must be the same set.
+FUZZ_DIR = Path("api/fuzz")
+FUZZ_BIN_RE = re.compile(r"^\[\[bin\]\]\s*$")
+FUZZ_NAME_RE = re.compile(r'^\s*name\s*=\s*"(?P<name>[A-Za-z0-9_]+)"\s*$')
+FUZZ_RUN_RE = re.compile(r"\bcargo(?:\s+\+[A-Za-z0-9._-]+)?\s+fuzz\b.*?\brun\s+(?P<name>[A-Za-z0-9_]+)\b")
 
 
 def workflow_files() -> list[Path]:
@@ -172,11 +209,134 @@ def check_ci_database() -> list[str]:
     return problems
 
 
+def job_blocks(lines: list[str]) -> list[tuple[str, list[str]]]:
+    """Split the ``jobs:`` section into ``(job id, body lines)`` without a YAML parser.
+
+    Unlike :func:`job_names`, which only needs the job that precedes a
+    ``permissions`` block, this keeps each job's whole body so later keys such as
+    ``services:`` or ``env:`` cannot be mistaken for a job boundary.
+    """
+    blocks: list[tuple[str, list[str]]] = []
+    current: tuple[str, list[str]] | None = None
+    in_jobs = False
+    for line in lines:
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip())
+        if indent == 0:
+            in_jobs = line.rstrip() == "jobs:"
+            current = None
+            continue
+        if in_jobs and indent == 2:
+            match = re.match(r"(?P<name>[A-Za-z0-9_-]+):\s*$", line.lstrip())
+            if match:
+                current = (match.group("name"), [])
+                blocks.append(current)
+                continue
+        if current is not None:
+            current[1].append(line)
+    return blocks
+
+
+def database_backed_suites(gate_text: str) -> list[str]:
+    """Return the suite names the API gate refuses to pass without a database, or
+    ``[]`` when the inventory cannot be read (the caller fails closed)."""
+    block = SUITE_ENV_BLOCK_RE.search(gate_text)
+    if not block:
+        return []
+    return sorted(set(SUITE_ENTRY_RE.findall(block.group("body"))))
+
+
+def check_ci_database_suites() -> list[str]:
+    """Every suite in ``SUITE_REQUIRED_ENV`` must run where a database is provided.
+
+    A job closes a suite when it sets ``MELODEE_TEST_DATABASE_URL`` at job level
+    and either runs ``cargo nextest run --test <suite>`` or invokes the API gate
+    without a reducing ``--only``/``--fast`` flag (the gate then runs every
+    declared suite itself). Anything else is reported, so removing a suite step or
+    adding a suite to the inventory without a workflow step fails the root gate.
+    """
+    gate_path = ROOT / API_GATE
+    required = database_backed_suites(gate_path.read_text(encoding="utf-8"))
+    if not required:
+        return [
+            f"{API_GATE}: SUITE_REQUIRED_ENV declares no database-backed suite or could not be read; "
+            "the CI database-suite coverage cannot be verified"
+        ]
+    covered: set[str] = set()
+    for path in workflow_files():
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for _job, body in job_blocks(lines):
+            if not any(JOB_DATABASE_URL_RE.match(line) for line in body):
+                continue
+            for line in body:
+                covered.update(NEXT_TEST_RE.findall(line))
+                if "do-prechecks.py" in line and not GATE_REDUCTION_RE.search(line):
+                    covered.update(required)
+    return [
+        f"{API_GATE}: database-backed suite {suite!r} is declared in SUITE_REQUIRED_ENV but no workflow "
+        "job that sets MELODEE_TEST_DATABASE_URL runs it; add `cargo nextest run --test "
+        f"{suite}` to a job with the disposable PostgreSQL service "
+        "(the gate reports it as a coverage gap and still exits 0; ADR-0075 C07)"
+        for suite in required
+        if suite not in covered
+    ]
+
+
+def fuzz_inventory() -> tuple[set[str], set[str], set[str]]:
+    """Return (target files, manifest [[bin]] names, workflow ``fuzz run`` names)."""
+    targets_dir = ROOT / FUZZ_DIR / "fuzz_targets"
+    targets = {path.stem for path in targets_dir.glob("*.rs")} if targets_dir.is_dir() else set()
+    manifest = ROOT / FUZZ_DIR / "Cargo.toml"
+    declared: set[str] = set()
+    if manifest.is_file():
+        in_bin = False
+        for line in manifest.read_text(encoding="utf-8").splitlines():
+            if FUZZ_BIN_RE.match(line):
+                in_bin = True
+                continue
+            if in_bin:
+                name = FUZZ_NAME_RE.match(line)
+                if name:
+                    declared.add(name.group("name"))
+                    in_bin = False
+    run: set[str] = set()
+    for path in workflow_files():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            for name in FUZZ_RUN_RE.findall(line):
+                run.add(name)
+    return targets, declared, run
+
+
+def check_ci_fuzz_targets() -> list[str]:
+    """Target files, manifest ``[[bin]]`` entries and workflow runs must agree."""
+    targets, declared, run = fuzz_inventory()
+    if not targets:
+        return [f"{FUZZ_DIR}/fuzz_targets declares no fuzz target; the untrusted-input "
+                "parsers are no longer fuzzed"]
+    problems = []
+    for name in sorted(targets - declared):
+        problems.append(f"{FUZZ_DIR}/Cargo.toml has no [[bin]] for fuzz target {name!r}; "
+                        "cargo-fuzz only builds declared targets")
+    for name in sorted(declared - targets):
+        problems.append(f"{FUZZ_DIR}/Cargo.toml declares fuzz target {name!r} without "
+                        f"{FUZZ_DIR}/fuzz_targets/{name}.rs")
+    for name in sorted(targets - run):
+        problems.append(f"{FUZZ_DIR}/fuzz_targets/{name}.rs is never run by a workflow; add "
+                        f"`cargo fuzz run {name}` to the fuzz job in api.yml")
+    for name in sorted(run - targets):
+        problems.append(f"a workflow runs fuzz target {name!r} but "
+                        f"{FUZZ_DIR}/fuzz_targets/{name}.rs does not exist")
+    return problems
+
+
 def main() -> int:
     checks = (("action pins", check_action_pins()),
               ("checkout credentials", check_checkout_credentials()),
               ("token permissions", check_permissions()),
-              ("CI database major", check_ci_database()))
+              ("CI database major", check_ci_database()),
+              ("CI database suites", check_ci_database_suites()),
+              ("fuzz target inventory", check_ci_fuzz_targets()))
     failed = False
     for name, problems in checks:
         if problems:

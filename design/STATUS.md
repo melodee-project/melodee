@@ -1,10 +1,40 @@
 # Status
 
-## 1.11.0 — Release merge, featured-artist repair and storage detail (release candidate)
+## 1.11.1 — Ingest review-queue corrections and release-metadata tooling (release candidate)
+
+- Source identity: product and API `1.11.1`; Admin UI `2026.12.6`; Auth UI
+  `2026.12.1`; CLI `2026.12.6` (unchanged — the Admin UI changes in this release
+  are test-only). PATCH contract over the published 1.11.0 baseline (ADR-0016);
+  **release candidate, not released**. The owner authorized the release and the
+  production update on 2026-12-14; the approval record is
+  [design/evidence/releases/1.11.1/approval.md](evidence/releases/1.11.1/approval.md).
+- Contract `1.11.1`, SHA-256
+  `6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa`, 241 paths /
+  295 operations / 132 administrative operations / 377 schemas. The 1.11.0 →
+  1.11.1 diff is metadata-only: `functionalIdentical: true`, zero functional
+  entries
+  ([evidence](../api/design/evidence/implementation/openapi-diff-1.11.0-to-1.11.1.md)).
+- Corrections: automatic ingest no longer strands release directories that yield
+  no usable audio (a review case is recorded instead), the stale-review reaper
+  resolves inbound-relative review paths against the active volumes (ADR-0083
+  C02/C05), and a release directory whose content changed after a terminal
+  failed/cancelled watcher job is retried once stable (ADR-0051, ADR-0055).
+  CI gains `cargo-fuzz` targets for the untrusted-input parsers, a gitleaks/CodeQL
+  `analysis` workflow, hosted runs of all eleven database-backed API suites and a
+  `release-metadata` gate check; the release metadata tool now records ordinary
+  releases over the previous published contract (PROVENANCE schema `/3`).
+- Scope limit: verified by the component gates and the disposable-database
+  suites in this repository; production qualification remains a separate
+  owner-authorized step.
+
+## 1.11.0 — Release merge, featured-artist repair and storage detail (2026-12-14)
 
 - Source identity: product and API `1.11.0`; Admin UI `2026.12.6`; Auth UI
   `2026.12.1`; CLI `2026.12.6`. MINOR additive contract over the published 1.10.0
-  baseline (ADR-0016); **release candidate, not released**.
+  baseline (ADR-0016). Released as tag `v1.11.0` with a GitHub release; the
+  component images were published to GHCR and the owner authorized the
+  production deployment on 2026-12-14 (approval record:
+  [design/evidence/releases/1.11.0/approval.md](evidence/releases/1.11.0/approval.md)).
 - Contract `1.11.0`, SHA-256
   `5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd`, 241 paths /
   295 operations / 132 administrative operations / 377 schemas. The 1.10.0 → 1.11.0

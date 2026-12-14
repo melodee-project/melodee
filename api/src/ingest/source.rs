@@ -41,6 +41,7 @@ use std::path::{Component, Path, PathBuf};
 use melodee_domain::artist::ArtistKind;
 use melodee_domain::credit::CreditRole;
 use melodee_domain::membership::{DiscNumber, TrackNumber};
+use melodee_domain::quality::FieldName;
 use melodee_domain::release::{ReleaseClassification, ReleaseKind, ReleaseYear};
 use melodee_domain::reporting::{OperationId, SourceGeneration};
 
@@ -837,8 +838,15 @@ impl SourceRelease {
                 source_edition: None,
             });
         }
-        if tracks.is_empty() {
-            missing.push("track");
+        if tracks.is_empty() && self.tracks.is_empty() {
+            // The source yielded no audio at all, so no Track can ever be
+            // formed. Record it with the whitelisted `audio` field: the former
+            // `track` pseudo-field is not a reviewable field (migration 0007's
+            // CHECK constraint), so review recording rejected it and the
+            // directory was stranded without a review case. When tracks exist
+            // but none is publishable, the per-track `track_title` /
+            // `track_number` entries already record why.
+            missing.push(FieldName::Audio.as_str());
         }
         missing.sort_unstable();
         missing.dedup();
@@ -1863,6 +1871,77 @@ FILE "album.flac" WAVE
             )
             .expect("the directory year completes the required fields");
         assert_eq!(input.year.year(), 2023);
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn a_source_with_no_audio_reports_the_whitelisted_audio_field() {
+        let root = temporary_root("no-audio").join("Some Artist - Some Album");
+        std::fs::create_dir_all(&root).expect("root");
+        // Artwork only. The watcher would not emit such a directory, but a
+        // source whose audio disappeared mid-flight must still record a review
+        // case: `audio` is whitelisted, while the former `track` pseudo-field
+        // was not and made review recording fail silently.
+        std::fs::write(root.join("cover.jpg"), b"not real image").expect("file");
+        let source = describe(&root).expect("describe");
+        assert_eq!(
+            source.tracks.len(),
+            0,
+            "the artwork-only fixture yields no tracks"
+        );
+        match source.to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "unit",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        ) {
+            Err(SourceError::Incomplete { missing }) => {
+                assert!(missing.contains(&"audio"), "{missing:?}");
+                assert!(
+                    !missing.contains(&"track"),
+                    "the pseudo-field must not reach the review whitelist: {missing:?}"
+                );
+            }
+            other => panic!("expected Incomplete, got {other:?}"),
+        }
+        let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
+    }
+
+    #[test]
+    fn unusable_tracks_record_their_own_fields_without_a_pseudo_field() {
+        let root = temporary_root("no-track-numbers").join("[2020] Some Album");
+        std::fs::create_dir_all(&root).expect("root");
+        // No track numbers and no CUE: positions cannot be established, so no
+        // Track is publishable. The per-track `track_number` entry must carry
+        // the failure instead of a non-whitelisted pseudo-field.
+        std::fs::write(root.join("song one.mp3"), b"fixture").expect("file");
+        std::fs::write(root.join("song two.mp3"), b"fixture").expect("file");
+        let source =
+            describe_with_probe(&root, &|_| Ok(tags::EmbeddedTags::default())).expect("describe");
+        assert_ne!(
+            source.tracks.len(),
+            0,
+            "audio discovery must find both fixture files"
+        );
+        match source.to_release_input(
+            OperationId::generate(),
+            SourceGeneration::first(),
+            "unit",
+            2026,
+            ArtistKind::Group,
+            ArtistKind::Group,
+        ) {
+            Err(SourceError::Incomplete { missing }) => {
+                assert!(missing.contains(&"track_number"), "{missing:?}");
+                assert!(
+                    !missing.contains(&"track"),
+                    "per-track fields must carry the failure: {missing:?}"
+                );
+            }
+            other => panic!("expected Incomplete, got {other:?}"),
+        }
         let _ = std::fs::remove_dir_all(root.parent().expect("parent"));
     }
 

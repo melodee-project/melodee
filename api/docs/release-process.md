@@ -1,9 +1,11 @@
 # Release process and versioning operations
 
 This document describes how the Melodee ecosystem prepares and versions releases.
-It is a **prepared process**, not a publication authorization. The current
-published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` is the current MINOR release
-over it. Production qualification remains a separate owner-authorized gate.
+It is a **prepared process**, not a publication authorization. The first
+published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` through `1.11.0` are the
+published MINOR releases over it and `1.11.1` is the current PATCH release over
+the published `1.11.0` contract. Production qualification remains a separate
+owner-authorized gate.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
 
@@ -43,12 +45,21 @@ are created by the repository server/owner, not by an agent session.
 2. **Set `VERSION` and the Cargo workspace version** to the same stable value.
    Both crates inherit `version.workspace = true`; update `Cargo.lock` through the
    locked toolchain.
-3. **If the contract baseline changes**, update release metadata with
-   `python3 scripts/openapi-baseline.py ... --apply`, then generate the
-   comparison:
+3. **Regenerate the contract's release metadata.** For an ordinary MINOR or
+   PATCH release over the previous published contract:
+   `python3 scripts/openapi-baseline.py --release-kind increment --version <version> --adr <ADR-NNNN> [--adr ...] --apply`.
+   The tool derives the increment from the two version numbers, records the
+   previous contract as published and supported, and refuses a MAJOR (which
+   needs a new URL major), a version that does not increase, a missing or
+   unknown `--adr`, and any `--previous-status` that calls a published contract
+   unpublished. Use `--release-kind baseline` only for a deliberate
+   first-official-baseline reset from a development-era artifact. Then generate
+   the comparison:
    `python3 scripts/openapi_diff.py --old-ref <previous-rev> --stem openapi-diff-<old>-to-<new> --expect-identical`
    for a metadata-only reset, or omit `--expect-identical` for an ordinary
    additive contract change and review every functional entry.
+   `openapi-baseline-test.py` (the gate's `release-metadata` check) covers both
+   kinds and every refusal.
 4. **Update the changelog and user documentation** for the release. Keep
    historical development-era entries intact; do not rewrite the versions against
    which past work was performed.

@@ -96,7 +96,7 @@ qualification gates, not implementation claims.
 
 ### Scope boundary
 
-The 1.7.0 authorization table permits scoped automation credentials on catalog,
+The current authorization table permits scoped automation credentials on catalog,
 favorite, playback-report, reporting, operations, provider, catalog-administration
 and listener routes. A device credential reaches playlists, MQL, listening
 history, personal notifications, shares and user-state portability only with

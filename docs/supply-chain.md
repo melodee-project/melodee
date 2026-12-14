@@ -79,11 +79,18 @@ the affected component gates and the root gate.
 * a build/test job requests write permissions, or a workflow omits explicit
   `permissions`/uses `pull_request_target`;
 * the CI PostgreSQL service is not the distribution major from
-  `versions.lock.json` (currently **17**) or is not digest-pinned.
+  `versions.lock.json` (currently **17**) or is not digest-pinned;
+* a database-backed API suite declared in `api/scripts/do-prechecks.py`
+  `SUITE_REQUIRED_ENV` is not run by a workflow job that sets
+  `MELODEE_TEST_DATABASE_URL`. Without that variable the API gate reports the
+  suite as a coverage gap and still exits 0, so an omitted suite step would look
+  green; the `database` job in `api.yml` runs each suite by name and a skipped
+  required step is a failure for release completion (ADR-0075 C07).
 
 Ordinary build/test jobs have `contents: read` only. The only write scopes are
-the Pages deploy job (`pages: write`, `id-token: write`). Updating an action is a
-reviewed diff of the SHA and its version comment.
+the Pages deploy job (`pages: write`, `id-token: write`) and the owner-directed
+GHCR publish jobs in `publish-images.yml` (`packages: write`). Updating an action
+is a reviewed diff of the SHA and its version comment.
 
 ## Dependency advisories
 

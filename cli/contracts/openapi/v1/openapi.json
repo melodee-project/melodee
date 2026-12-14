@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.11.0",
+    "version": "1.11.1",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Release baseline 1.11.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Release 1.11.1: a PATCH release over the published 1.11.0 contract under ADR-0016 (backward-compatible corrections); governing records: ADR-0051, ADR-0055, ADR-0083. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -33677,12 +33677,13 @@
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "4dbfdf65ca6be4751518e1548e78772618f4e516",
-    "contractVersion": "1.11.0",
+    "sourceDevelopmentRevision": "574bfcdd4fd4439b48249e75146d99bde6aab8c7",
+    "contractVersion": "1.11.1",
     "contractStatus": "release-baseline",
-    "releaseBaseline": true,
-    "previousArtifactVersion": "1.10.0",
-    "previousArtifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
-    "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+    "releaseBaseline": false,
+    "releaseKind": "increment",
+    "previousArtifactVersion": "1.11.0",
+    "previousArtifactSha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd",
+    "note": "Release metadata regeneration for a PATCH release over 1.11.0. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
   }
 }

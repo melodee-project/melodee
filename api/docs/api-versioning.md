@@ -1,9 +1,10 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.11.0`**,
-a MINOR additive release over the published 1.10.0 contract (ADR-0016). The 1.11.0
-release increment carries the additive administrative surface for Release merge,
+Versioning for release and contract metadata. The current contract is **`1.11.1`**,
+a PATCH release over the published 1.11.0 contract (ADR-0016): backward-compatible
+ingest corrections with no functional contract surface change. The preceding
+1.11.0 MINOR release carried the additive administrative surface for Release merge,
 featured-artist repair and storage volume detail:
 
 | 1.11.0 addition | ADR | Migration | Status |
@@ -21,9 +22,9 @@ featured-artist repair and storage volume detail:
 `ArtistMergeRequest.reason` is now optional, `ReleaseEditRequest.kind` is an
 optional field, and nothing was removed or redefined. All of these are additive
 under `/api/v1`. The earlier `1.0.0`–`1.6.2` revisions were internal development
-artifacts; `1.7.0` (tag `v1.7.0`), `1.8.0` (tag `v1.8.0`), `1.9.0` (tag `v1.9.0`)
-and `1.10.0` (tag `v1.10.0`) are published API versions. The ecosystem policy is
-recorded in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
+artifacts; `1.7.0` (tag `v1.7.0`), `1.8.0` (tag `v1.8.0`), `1.9.0` (tag `v1.9.0`),
+`1.10.0` (tag `v1.10.0`) and `1.11.0` (tag `v1.11.0`) are published API versions.
+The ecosystem policy is recorded in [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 ## Current contract
 
@@ -31,26 +32,26 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.11.0`
-- `ETag: "openapi-1.11.0"`
+- `X-Melodee-API-Version: 1.11.1`
+- `ETag: "openapi-1.11.1"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.11.0` |
+| Contract version | `1.11.1` |
 | URL major | `1` |
-| SHA-256 | 5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd |
-| Artifact bytes | 838,330 |
+| SHA-256 | 6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa |
+| Artifact bytes | 838,427 |
 | Paths / operations | 241 / 295 |
 | Administrative operations | 132 |
 | Schemas | 377 |
-| Source development revision | `4dbfdf6` (the revision embedded in the artifact; the release-baseline commit is created later by the repository server) |
+| Source development revision | `574bfcd` (the revision embedded in the artifact; the release commit is created later by the repository server) |
 
-The 1.11.0 baseline is a MINOR additive release over the published 1.10.0
-contract: the 1.10.0 → 1.11.0 comparison reports 23 functional entries — 6 added
-operations, 15 added schemas and 3 changed schemas — with nothing removed or
-redefined. The machine-readable comparison against 1.10.0 is
-[openapi-diff-1.10.0-to-1.11.0.json](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.json).
+The 1.11.1 baseline is a PATCH release over the published 1.11.0 contract: the
+1.11.0 → 1.11.1 comparison is metadata-only — `functionalIdentical: true`, zero
+functional entries, three metadata changes. The machine-readable comparison
+against 1.11.0 is
+[openapi-diff-1.11.0-to-1.11.1.json](../design/evidence/implementation/openapi-diff-1.11.0-to-1.11.1.json).
 Production qualification remains a separate gate.
 
 Full provenance is recorded in
@@ -58,11 +59,11 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release baseline is published with the 1.11.0 release: the API release tag
-`v1.11.0`, the container image on GHCR and the GitHub release are created from the
-release tag (see [release process](release-process.md)). Production qualification
-remains a separate gate. `openapi/v1/PROVENANCE.json` records the baseline
-provenance and the previous published 1.7.0 contract.
+The release is published from the release tag `v1.11.1`: the container image on
+GHCR and the GitHub release are created from the release tag (see
+[release process](release-process.md)). Production qualification remains a
+separate gate. `openapi/v1/PROVENANCE.json` records the release provenance and
+the previous published 1.11.0 contract.
 
 ## Versioning rules
 
@@ -90,9 +91,10 @@ pre-release engineering revisions, never published as supported public API
 versions; they remain preserved in Git history, the changelog and
 `design/evidence/implementation/`. The published `1.7.0` baseline (tag `v1.7.0`,
 SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) was the
-first supported public API version; `1.8.0` through `1.10.0` are the published
-additive releases over it, and `1.11.0` is the current MINOR release. Clients pinned
-to a development-era revision must adopt the current artifact explicitly and must
+first supported public API version; `1.8.0` through `1.11.0` are the published
+additive releases over it, and `1.11.1` is the current PATCH release over 1.11.0.
+Clients pinned to a development-era revision must adopt the current artifact
+explicitly and must
 not auto-select the numerically highest version or add a permanent arbitrary
 downgrade bypass.
 
@@ -143,8 +145,26 @@ from this repository state; see [release process](release-process.md).
 
 The artifact is published with the API release; do not hand-edit it in a client
 repository. A contract change requires review and a changelog entry under the
-released contract version. Use `scripts/openapi-baseline.py` only for a deliberate
-release-baseline metadata reset; it refuses to change the functional surface.
+released contract version. Release metadata is regenerated with
+`scripts/openapi-baseline.py --release-kind increment --version <version> --adr <ADR-NNNN>`
+for every ordinary MINOR or PATCH release: the tool records a release over the
+previous **published** contract and refuses to describe a published contract as
+never published. `--release-kind baseline` is reserved for a deliberate
+first-official-baseline reset from a development-era artifact. The tool never
+changes the functional surface.
+
+> **Correction (2026-12-14).** The published 1.10.0 and 1.11.0 artifacts carry an
+> `info.description` and `PROVENANCE.json` note produced by this tool's former
+> always-baseline wording: each calls itself "the first official … release
+> baseline" and describes the contract before it (1.9.0, then 1.10.0) as an
+> internal development-era revision that was "never published as a supported
+> public API version", with `supportedPublicVersions: []`. That is false for the
+> artifacts those notes describe: `v1.9.0` and `v1.10.0` are tagged, pinned
+> releases whose production deployment the owner authorized, and `STATUS.md`
+> records each of 1.9.0, 1.10.0 and 1.11.0 as a MINOR additive release over the
+> published baseline before it (ADR-0016). The published records are preserved
+> as released; from the next release the tool records the true relationship and
+> the gate's `release-metadata` check keeps it that way.
 
 ## Scoped test credential for initial CLI integration
 

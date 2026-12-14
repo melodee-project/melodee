@@ -4,7 +4,7 @@
 [![Design baseline](https://img.shields.io/badge/design-0.2.0-lightgrey)](design/DOCUMENT-VALIDATION.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**API release baseline:** 1.11.0
+**API release baseline:** 1.11.1
 
 **Design baseline:** 0.2.0 (November 29, 2026, America/Chicago)
 **Status:** Accepted product and architectural direction, with detailed design contracts and explicit implementation validation gates. The API `1.7.0` feature candidate (legacy artwork capture, fully-ingested directory cleanup, fair bounded auto-ingest scans, and the additive administrative work through ADR-0074) is owner-authorized to proceed toward deployment. Its container image is published to GHCR with a pinned digest, while the OpenAPI artifact itself is recorded as **not published** and the API is **not production-qualified** in [`openapi/v1/PROVENANCE.json`](openapi/v1/PROVENANCE.json). The `1.0.0` baseline and the intervening candidates are preserved history. The design package identity remains 0.2.0.

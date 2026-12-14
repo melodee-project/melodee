@@ -1,29 +1,30 @@
 # CLI OpenAPI pin coordination
 
-The authoritative native contract is **OpenAPI 3.1, contract `1.11.0`**, URL major
-`1`. The contract is the **1.11.0 release baseline**, a MINOR additive release over
-the published 1.10.0 contract (ADR-0016). Minor 1.11.0 adds the standalone
-administrative Release merge (ADR-0086), featured-artist extraction and Track title
-repair (ADR-0087) and the storage volume detail operation; migration `0105` holds
-the saved Release merge report. ADR-0086 and ADR-0087 are **Accepted**
-(2026-12-14). The policy is in
+The authoritative native contract is **OpenAPI 3.1, contract `1.11.1`**, URL major
+`1`. The contract is the **1.11.1 release baseline**, a PATCH release over the
+published 1.11.0 contract (ADR-0016): backward-compatible ingest corrections with
+no functional contract surface change. The preceding 1.11.0 MINOR release added
+the standalone administrative Release merge (ADR-0086), featured-artist extraction
+and Track title repair (ADR-0087) and the storage volume detail operation;
+migration `0105` holds the saved Release merge report. ADR-0086 and ADR-0087 are
+**Accepted** (2026-12-14). The policy is in
 [ADR-0016](../../design/ADR/0016-ecosystem-versioning.md).
 
 | Item | Value |
 |---|---|
 | Artifact | `openapi/v1/openapi.json` in `melodee-api` |
-| SHA-256 | 5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd |
-| Artifact bytes | 838,330 |
-| Source development revision | `4dbfdf6` |
+| SHA-256 | 6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa |
+| Artifact bytes | 838,427 |
+| Source development revision | `574bfcd` |
 | Served | `GET /api/v1/openapi.json` |
-| Version header | `X-Melodee-API-Version: 1.11.0` |
-| ETag | `"openapi-1.11.0"` |
+| Version header | `X-Melodee-API-Version: 1.11.1` |
+| ETag | `"openapi-1.11.1"` |
 | URL major | `/api/v1` |
 | Paths / operations | 241 / 295 (**132 administrative**) |
 | Schemas | 377 |
-| Comparison | [1.10.0 → 1.11.0 diff](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.md) — additive: 6 operations, 18 schema changes |
+| Comparison | [1.11.0 → 1.11.1 diff](../design/evidence/implementation/openapi-diff-1.11.0-to-1.11.1.md) — metadata-only: `functionalIdentical: true`, 0 functional entries |
 
-The 1.11.0 release adds six administrative operations and no breaking change:
+The 1.11.0 release added six administrative operations and no breaking change:
 
 1. `GET /api/v1/admin/release-merges` (ADR-0086)
 2. `GET /api/v1/admin/release-merges/{merge_id}` (ADR-0086)
@@ -37,6 +38,8 @@ optional field; existing operations, fields and clients are unchanged.
 
 Clients that ignore unknown operations need no code change; a client that wants
 the new operations must re-vendor the artifact and regenerate its typed bindings.
+The 1.11.1 release changes no operation, field or client behavior; re-vendoring
+the metadata-only artifact is sufficient for a client that pins the digest.
 
 The `melodee-cli` owner should vendor this artifact into its
 `contracts/openapi/v1/openapi.json`, update its pinned digest and expected
@@ -46,7 +49,7 @@ version/ETag, and re-run its contract/live checks. This repository does not modi
 ## Transition from development-era pins
 
 A CLI pinned to a development-era contract (`1.6.2` and earlier) or to a prior
-release must adopt the current `1.11.0` baseline explicitly:
+release must adopt the current `1.11.1` baseline explicitly:
 
 1. Vendor the artifact from the source development revision above (or the
    repository-server commit that contains it) with
@@ -54,7 +57,7 @@ release must adopt the current `1.11.0` baseline explicitly:
 2. Update `EXPECTED_SHA256`, the expected contract version and the expected
    ETag/header in `scripts/check-openapi.py` and `src/contract.rs`.
 3. Regenerate any typed bindings; review schema changes against the
-   [comparison](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.md).
+   [comparison](../design/evidence/implementation/openapi-diff-1.11.0-to-1.11.1.md).
 4. Update `contracts/api-v1.observed.md` with the new commit and blob digests.
 5. Run unit, contract and the disposable live suite against the current-candidate server.
 6. Declare `supportedApiContract: ">=1.0.0 <2.0.0"` (or the reviewed subset this
@@ -81,6 +84,7 @@ major and is rejected by the client until it implements that major.
 - CLI development pin `1.6.2` (`29c6c9b4…` in the previous handoff) was an
   internal pre-release revision.
 - `1.7.0` was published as tag `v1.7.0` (a supported public API version, SHA-256
-  `2bc46056…`); `1.10.0` is the current MINOR release over it.
+  `2bc46056…`); `1.8.0` through `1.11.0` are the published MINOR releases over it,
+  and `1.11.1` is the current PATCH release over 1.11.0.
 - Earlier revisions (`1.0.1`–`1.6.2`) were internal development artifacts and were
   never published as supported public API versions.
