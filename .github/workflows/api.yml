@@ -265,6 +265,16 @@ jobs:
       - name: Build every fuzz target
         working-directory: api
         run: make fuzz-build FUZZ_TOOLCHAIN=nightly-2026-12-12
+      - name: Create corpus directories
+        # cargo-fuzz writes the evolving corpus to fuzz/corpus/<target>, which
+        # api/fuzz/.gitignore excludes from the repository (the Makefile's fuzz
+        # target creates the directories the same way locally). Derive the list
+        # from fuzz_targets/ so it cannot drift from the target inventory.
+        working-directory: api/fuzz
+        run: |
+          for target in fuzz_targets/*.rs; do
+            mkdir -p "corpus/$(basename "$target" .rs)"
+          done
       - name: "fuzz: ingest_cue"
         working-directory: api/fuzz
         run: >-
