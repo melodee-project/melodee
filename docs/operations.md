@@ -304,7 +304,7 @@ Melodee does not split a CUE sheet whose several `TRACK` entries share one audio
 `FILE`; that release is outside automatic CUE application and would otherwise
 become one album-long Track or open a review. An operator can pre-process such a
 release before bringing it into the drop with
-[`scripts/ops/split-cue-albums.py`](../scripts/ops/split-cue-albums.py), an
+`scripts/ops/split-cue-albums.py`, an
 explicitly invoked tool that requires Python 3, `ffmpeg` and `ffprobe` and uses
 no network or external service. It is not called by ingestion, a watcher or a
 schedule. Run it while the directory is not visible to automatic ingestion.
