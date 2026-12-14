@@ -18,6 +18,7 @@ use crate::store::playlists::{
     self, ConcertInfo, ImportEntry, ImportMode, ImportRequest, NewPlaylist, PlaylistEntry,
     PlaylistKind, PlaylistPatch, PlaylistSummary, Visibility,
 };
+use crate::store::query;
 
 /// Concert metadata DTO.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -119,6 +120,16 @@ pub struct EntryDto {
     pub note: Option<String>,
     /// Whether the preferred asset is playable right now.
     pub available: bool,
+    /// Representative performing Artist public id, when the Track has a credit.
+    pub artist_id: Option<String>,
+    /// Representative performing Artist display name.
+    pub artist_name: Option<String>,
+    /// Representative Release public id, when the Track has a membership.
+    pub release_id: Option<String>,
+    /// Representative Release title.
+    pub release_title: Option<String>,
+    /// Representative Release canonical original year.
+    pub release_year: Option<i16>,
 }
 
 impl From<PlaylistEntry> for EntryDto {
@@ -131,8 +142,45 @@ impl From<PlaylistEntry> for EntryDto {
             section: entry.section,
             note: entry.note,
             available: entry.available,
+            artist_id: None,
+            artist_name: None,
+            release_id: None,
+            release_title: None,
+            release_year: None,
         }
     }
+}
+
+/// Fill representative display context for a bounded entry page.
+async fn fill_entry_context(
+    api: &super::NativeApi,
+    entries: &mut [EntryDto],
+) -> Result<(), ApiError> {
+    let ids: Vec<sqlx::types::Uuid> = entries
+        .iter()
+        .filter_map(|entry| sqlx::types::Uuid::parse_str(&entry.track_id).ok())
+        .collect();
+    let mut context = query::track_context(api.pool(), &ids)
+        .await
+        .map_err(ApiError::from_store)?;
+    for entry in entries {
+        let Ok(track) = sqlx::types::Uuid::parse_str(&entry.track_id) else {
+            continue;
+        };
+        let Some(found) = context.remove(&track) else {
+            continue;
+        };
+        entry.artist_id = found
+            .artist_id
+            .map(melodee_domain::public_id::PublicId::to_hyphenated);
+        entry.artist_name = found.artist_name;
+        entry.release_id = found
+            .release_id
+            .map(melodee_domain::public_id::PublicId::to_hyphenated);
+        entry.release_title = found.release_title;
+        entry.release_year = found.release_year;
+    }
+    Ok(())
 }
 
 /// Dynamic playlist evaluation.
@@ -578,6 +626,7 @@ pub async fn detail(
     .map_err(map_store)?
     .ok_or_else(|| ApiError::not_found("playlist"))?;
     let mut entries: Vec<EntryDto> = detail.entries.into_iter().map(EntryDto::from).collect();
+    fill_entry_context(&api, &mut entries).await?;
     let mut evaluated = None;
     if detail.summary.kind == PlaylistKind::Dynamic {
         // Dynamic playlists are stored entries-free; evaluate the saved MQL.
@@ -601,7 +650,7 @@ pub async fn detail(
             .as_deref()
             .ok_or_else(|| ApiError::internal("dynamic playlist has no MQL"))?;
         let program = crate::mql::parse(query_text).map_err(ApiError::mql)?;
-        let page = crate::mql::execute(
+        let mut page = crate::mql::execute(
             api.pool(),
             authenticated.account_key,
             &authenticated.account_public(),
@@ -611,6 +660,9 @@ pub async fn detail(
         )
         .await
         .map_err(ApiError::from_store)?;
+        query::fill_track_context(api.pool(), &mut page.items)
+            .await
+            .map_err(ApiError::from_store)?;
         evaluated = Some(EvaluatedDto {
             items: page.items.into_iter().map(TrackDto::from).collect(),
             next_cursor: page.next_cursor,
@@ -830,6 +882,8 @@ pub async fn export(
     )
     .await
     .map_err(map_store)?;
+    let mut entries: Vec<EntryDto> = document.entries.into_iter().map(EntryDto::from).collect();
+    fill_entry_context(&api, &mut entries).await?;
     Ok(Json(ExportDto {
         schema: document.schema,
         playlist_id: document.playlist.to_hyphenated(),
@@ -853,7 +907,7 @@ pub async fn export(
             })
         },
         exported_at_millis: document.exported_at_ms,
-        entries: document.entries.into_iter().map(EntryDto::from).collect(),
+        entries,
     }))
 }
 

@@ -2,9 +2,9 @@
   "schema": 1,
   "status": "imported",
   "title": "Melodee Native API",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "openapi": "3.1.0",
-  "description": "Melodee native API. Release baseline 1.9.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+  "description": "Melodee native API. Release baseline 1.10.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
   "license": {
     "name": "MIT",
     "identifier": "MIT"
@@ -13,7 +13,7 @@
     "repository": "melodee-project/melodee",
     "sourcePath": "api/openapi/v1/openapi.json",
     "artifactPath": "openapi/v1/openapi.json",
-    "sha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c"
+    "sha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e"
   },
   "servers": [
     {
@@ -44,11 +44,11 @@
     },
     {
       "name": "favorites",
-      "count": 80
+      "count": 81
     },
     {
       "name": "auth",
-      "count": 53
+      "count": 54
     },
     {
       "name": "catalog",
@@ -71,8 +71,8 @@
       "count": 2
     }
   ],
-  "pathCount": 234,
-  "operationCount": 287,
+  "pathCount": 236,
+  "operationCount": 289,
   "operations": [
     {
       "method": "GET",
@@ -8245,7 +8245,7 @@
       "anchor": "operation-getownerartwork",
       "tag": "artwork",
       "summary": "Current artwork, or the built-in placeholder, for a catalog owner",
-      "description": null,
+      "description": "Serves the owner's current artwork for an Artist, Release, Track or Playlist public id. When a Track has no own artwork, the representative containing Release cover is served; only when no containing Release has artwork is the built-in placeholder returned. A private playlist's artwork remains owner-authorized.",
       "deprecated": false,
       "security": "",
       "parameters": [
@@ -10870,6 +10870,62 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/profile/avatar",
+      "operationId": "getProfileAvatar",
+      "anchor": "operation-getprofileavatar",
+      "tag": "auth",
+      "summary": "Serve the authenticated account's custom avatar",
+      "description": "Returns the custom avatar bytes of the account authenticated by the credential. Available to interactive sessions and device credentials with listener.read. A missing custom avatar is 404; no other account's image or placeholder is served.",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Avatar image bytes",
+          "contentTypes": [
+            "image/jpeg",
+            "image/png"
+          ]
+        },
+        {
+          "status": "304",
+          "description": "The cached avatar revision still matches the ETag",
+          "contentTypes": []
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "404",
+          "description": "No custom avatar",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "503",
+          "description": "Avatar storage volume is not mounted",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/artists",
       "operationId": "listArtists",
       "anchor": "operation-listartists",
@@ -11567,7 +11623,7 @@
       "anchor": "operation-randomtracks",
       "tag": "catalog",
       "summary": "Random eligible Tracks",
-      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, and no caller dislike when excludeDisliked is true. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
+      "description": "Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.",
       "deprecated": false,
       "security": "bearerAuth, cookieAuth",
       "parameters": [
@@ -11615,6 +11671,60 @@
           "type": "boolean",
           "format": null,
           "description": "Exclude Tracks the caller dislikes (default true)."
+        },
+        {
+          "name": "favoriteOnly",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Return only Tracks the caller has favorited (default false)."
+        },
+        {
+          "name": "minRating",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Inclusive minimum rating from 1 to 5. When present, unrated Tracks are excluded."
+        },
+        {
+          "name": "ratingSource",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": null,
+          "description": "Rating fact compared with minRating. community uses only active accounts that opted in to playlist rating sharing (default mine)."
+        },
+        {
+          "name": "minCommunityRatingCount",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Minimum number of consenting, active community ratings required when ratingSource is community (default 1)."
+        },
+        {
+          "name": "excludeDislikedReleases",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Exclude a Track when any containing Release is disliked by the caller (default true)."
+        },
+        {
+          "name": "excludeDislikedArtists",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "boolean",
+          "format": null,
+          "description": "Exclude a Track when any credited Artist is disliked by the caller (default true)."
         }
       ],
       "requestBody": null,
@@ -12408,6 +12518,68 @@
         {
           "status": "400",
           "description": "Invalid page or rating filter",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "401",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "403",
+          "description": "Authentication/authorization error",
+          "contentTypes": [
+            "application/json"
+          ]
+        }
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/favorites/releases",
+      "operationId": "listFavoriteReleases",
+      "anchor": "operation-listfavoritereleases",
+      "tag": "favorites",
+      "summary": "List hearted Releases",
+      "description": "Favorite Releases for the authenticated account, ordered by the favorite storage order (favoritedAt, then Release key).",
+      "deprecated": false,
+      "security": "bearerAuth, cookieAuth",
+      "parameters": [
+        {
+          "name": "limit",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "integer",
+          "format": null,
+          "description": "Page size (1-100)"
+        },
+        {
+          "name": "cursor",
+          "in": "query",
+          "required": false,
+          "deprecated": false,
+          "type": "string",
+          "format": "uuid",
+          "description": "Opaque cursor from the previous page"
+        }
+      ],
+      "requestBody": null,
+      "responses": [
+        {
+          "status": "200",
+          "description": "Page",
+          "contentTypes": [
+            "application/json"
+          ]
+        },
+        {
+          "status": "400",
+          "description": "Invalid page cursor",
           "contentTypes": [
             "application/json"
           ]

@@ -1,8 +1,8 @@
 {
   "schema": "melodee-admin-ui-operation-matrix/1",
   "generatedFrom": {
-    "contractVersion": "1.9.0",
-    "artifactSha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c",
+    "contractVersion": "1.10.0",
+    "artifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
     "upstreamCommit": null
   },
   "capabilityRegistry": [
@@ -145,6 +145,21 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "trackContext": {
+                      "type": "boolean"
+                    },
+                    "mixFilters": {
+                      "type": "boolean"
+                    },
+                    "communityRatings": {
+                      "type": "boolean"
+                    },
+                    "favoritesReleases": {
+                      "type": "boolean"
+                    },
+                    "accountAvatar": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -1170,6 +1185,38 @@
                     "favorite": {
                       "type": "boolean"
                     },
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "artistName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "releaseTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "preferredAsset": {
                       "$ref": "PreferredAsset"
                     },
@@ -1643,6 +1690,38 @@
                     "favorite": {
                       "type": "boolean"
                     },
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "artistName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "releaseTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "preferredAsset": {
                       "$ref": "PreferredAsset"
                     },
@@ -1874,6 +1953,38 @@
                     },
                     "favorite": {
                       "type": "boolean"
+                    },
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "artistName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "releaseTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "preferredAsset": {
                       "$ref": "PreferredAsset"
@@ -8771,6 +8882,38 @@
                     "favorite": {
                       "type": "boolean"
                     },
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "artistName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "releaseTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
                     "preferredAsset": {
                       "$ref": "PreferredAsset"
                     },
@@ -9576,6 +9719,38 @@
                     },
                     "favorite": {
                       "type": "boolean"
+                    },
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "artistName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "releaseTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "preferredAsset": {
                       "$ref": "PreferredAsset"
@@ -13596,6 +13771,38 @@
                     },
                     "favorite": {
                       "type": "boolean"
+                    },
+                    "artistId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "artistName": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "releaseTitle": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "releaseYear": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "preferredAsset": {
                       "$ref": "PreferredAsset"
@@ -22026,6 +22233,21 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "trackContext": {
+                      "type": "boolean"
+                    },
+                    "mixFilters": {
+                      "type": "boolean"
+                    },
+                    "communityRatings": {
+                      "type": "boolean"
+                    },
+                    "favoritesReleases": {
+                      "type": "boolean"
+                    },
+                    "accountAvatar": {
+                      "type": "boolean"
                     }
                   },
                   "required": [

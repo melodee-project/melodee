@@ -270,7 +270,8 @@ mod tests {
         assert!(ensure_compatible(&version(1, 7, 1)).is_err());
         assert!(ensure_compatible(&version(1, 8, 0)).is_err());
         assert!(ensure_compatible(&version(1, 8, 1)).is_err());
-        assert!(ensure_compatible(&version(1, 9, 0)).is_ok());
+        assert!(ensure_compatible(&version(1, 9, 0)).is_err());
+        assert!(ensure_compatible(&version(1, 10, 0)).is_ok());
         assert!(ensure_compatible(&version(2, 0, 0)).is_err());
         assert!(ensure_compatible(&version(0, 9, 9)).is_err());
     }
@@ -286,7 +287,7 @@ mod generated_tests {
             crate::generated::operations::CONTRACT_VERSION,
             CONTRACT_VERSION
         );
-        assert_eq!(crate::generated::operations::OPERATION_COUNT, 287);
+        assert_eq!(crate::generated::operations::OPERATION_COUNT, 289);
         let admin: Vec<_> = crate::generated::operations::admin_operations().collect();
         assert_eq!(admin.len(), 126);
         // The API route policy scopes job, provider, catalog and reporting
@@ -345,7 +346,7 @@ mod generated_tests {
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 287);
+        assert_eq!(ids.len(), 289);
     }
 }
 

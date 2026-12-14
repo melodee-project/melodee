@@ -107,7 +107,7 @@ pub async fn execute(
             ApiError::bad_request("invalid_cursor", "the cursor is not a valid MQL position")
         })?),
     };
-    let page = mql::execute(
+    let mut page = mql::execute(
         api.pool(),
         authenticated.account_key,
         &authenticated.account_public(),
@@ -117,6 +117,9 @@ pub async fn execute(
     )
     .await
     .map_err(ApiError::from_store)?;
+    crate::store::query::fill_track_context(api.pool(), &mut page.items)
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(ExecuteDto {
         version: mql::MQL_VERSION,
         items: page.items.into_iter().map(TrackDto::from).collect(),

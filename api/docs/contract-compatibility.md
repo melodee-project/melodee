@@ -99,6 +99,43 @@ change; clients must refresh stored Artist/Release references after a merge.
 ADR-0071, ADR-0072 and ADR-0073 are **Accepted** (owner approved all ADRs on 2026-12-12);
 ADR-0069, ADR-0070 and ADR-0074 are Accepted.
 
+### 1.9.0 additive additions
+
+The 1.9.0 candidate is a MINOR additive contract over the 1.8.0 release
+baseline. Machine-readable diff:
+`api/design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.json`
+(2 added operations, 0 removed, 6 changed schemas). Every schema change is a
+nullable response field or an optional query parameter, so the optional-field
+class applies; no owner-decision-required required-response-field case is added.
+
+1. `GET /api/v1/favorites/releases` — favorite Release page.
+2. `GET /api/v1/profile/avatar` — the authenticated account's avatar bytes.
+
+Response-shape and parameter changes over 1.8.0:
+
+- `Track`, `RecentTrack` and `PlaylistEntry` add nullable `artistId`,
+  `artistName`, `releaseId`, `releaseTitle` and `releaseYear` (not required, so
+  strict legacy decoders keep working; absence of a membership or credit is
+  `null`).
+- `PortableTrackRef` adds nullable `releaseId`, `releaseYear` and `artistId` on
+  favorite, rating and dislike exports. Imported documents may omit them.
+- `Principal` adds nullable `avatarRevision`.
+- `Capabilities` adds the optional boolean feature flags `trackContext`,
+  `mixFilters`, `communityRatings`, `favoritesReleases` and `accountAvatar`.
+  `serverVersion` keeps its existing meaning.
+- `GET /api/v1/tracks/random` adds optional parameters `favoriteOnly`,
+  `minRating`, `ratingSource`, `minCommunityRatingCount`,
+  `excludeDislikedReleases` and `excludeDislikedArtists`. Existing callers
+  receive the previous default behavior when they omit them.
+- `GET /api/v1/artworks/{owner_kind}/{owner_id}` serves the representative
+  Release cover for a Track with no own artwork; the placeholder and header
+  contract is unchanged when no Release artwork exists.
+
+Community rating filters aggregate only active accounts that explicitly opted in
+through playlist rating sharing. No account identifier, individual rating value
+or exact contributor identity is exposed, so the change does not add a new
+disclosure surface under ADR-0022.
+
 ## 3. Evidence required for each class
 
 ### Removed, narrowed, or incompatible change

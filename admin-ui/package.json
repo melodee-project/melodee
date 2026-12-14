@@ -1,7 +1,7 @@
 {
   "name": "melodee-admin-ui",
   "private": true,
-  "version": "2026.12.4",
+  "version": "2026.12.5",
   "type": "module",
   "engines": {
     "node": ">=22.23.1 <23",

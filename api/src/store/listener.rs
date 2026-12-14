@@ -49,7 +49,29 @@ impl Default for ListenerPreference {
     }
 }
 
+/// Which rating fact a random mix filter evaluates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RandomRatingSource {
+    /// The requesting account's own rating.
+    Mine,
+    /// The consenting, active community aggregate.
+    Community,
+}
+
+impl RandomRatingSource {
+    /// Parse the published `mine`/`community` token.
+    #[must_use]
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "mine" => Some(Self::Mine),
+            "community" => Some(Self::Community),
+            _ => None,
+        }
+    }
+}
+
 /// Bounded filters for a random eligible-Track selection.
+#[allow(clippy::struct_excessive_bools)] // the filter contract is independent booleans
 #[derive(Debug, Clone, Copy)]
 pub struct RandomTrackFilter<'a> {
     /// Maximum number of Track public ids to return.
@@ -62,6 +84,18 @@ pub struct RandomTrackFilter<'a> {
     pub to_year: Option<i16>,
     /// Exclude Tracks the caller dislikes.
     pub exclude_disliked: bool,
+    /// Return only Tracks the caller has favorited.
+    pub favorite_only: bool,
+    /// Inclusive minimum rating; `None` keeps unrated Tracks eligible.
+    pub min_rating: Option<i16>,
+    /// Rating fact evaluated by `min_rating`.
+    pub rating_source: RandomRatingSource,
+    /// Minimum number of consenting, active community ratings required.
+    pub min_community_rating_count: i32,
+    /// Exclude a Track when any containing Release is disliked by the caller.
+    pub exclude_disliked_releases: bool,
+    /// Exclude a Track when any credited Artist is disliked by the caller.
+    pub exclude_disliked_artists: bool,
 }
 
 /// Resolve an account public id to its database key.
@@ -568,6 +602,28 @@ const RANDOM_TRACK_ELIGIBLE: &str = "\
     AND ($5::boolean = FALSE OR NOT EXISTS ( \
           SELECT 1 FROM track_dislike d \
           WHERE d.account_id = $1 AND d.track_id = t.id)) \
+    AND ($6::boolean = FALSE OR EXISTS ( \
+          SELECT 1 FROM track_favorite f \
+          WHERE f.account_id = $1 AND f.track_id = t.id)) \
+    AND ($7::smallint IS NULL OR ( \
+          CASE WHEN $8::boolean THEN ( \
+            SELECT avg(r.rating) FROM track_rating r \
+            JOIN account ac ON ac.id = r.account_id AND ac.status = 'active' \
+            JOIN account_playlist_rating_sharing s \
+              ON s.account_id = r.account_id AND s.opted_in \
+            WHERE r.track_id = t.id HAVING count(*) >= $9::int \
+          ) ELSE ( \
+            SELECT r.rating FROM track_rating r \
+            WHERE r.account_id = $1 AND r.track_id = t.id \
+          ) END) >= $7::smallint) \
+    AND ($10::boolean = FALSE OR NOT EXISTS ( \
+          SELECT 1 FROM release_membership rmd \
+          JOIN release_dislike rd ON rd.release_id = rmd.release_id \
+          WHERE rmd.track_id = t.id AND rd.account_id = $1)) \
+    AND ($11::boolean = FALSE OR NOT EXISTS ( \
+          SELECT 1 FROM track_artist_credit tc \
+          JOIN artist_dislike ad ON ad.artist_id = tc.artist_id \
+          WHERE tc.track_id = t.id AND ad.account_id = $1)) \
     AND NOT EXISTS ( \
           SELECT 1 FROM track_genre tg \
           JOIN account_genre_exclusion e ON e.genre_id = tg.genre_id \
@@ -638,12 +694,12 @@ pub async fn random_tracks(
     let sample_sql = format!(
         "WITH picks AS ( \
            SELECT DISTINCT \
-             ($6::bigint + floor(random() * (($7::bigint - $6::bigint) + 1)))::bigint AS id \
-           FROM generate_series(1, $8::int) \
+             ($12::bigint + floor(random() * (($13::bigint - $12::bigint) + 1)))::bigint AS id \
+           FROM generate_series(1, $14::int) \
          ) \
          SELECT t.public_id FROM picks p JOIN track t ON t.id = p.id \
          WHERE {RANDOM_TRACK_ELIGIBLE} \
-         ORDER BY random() LIMIT $9::bigint"
+         ORDER BY random() LIMIT $15::bigint"
     );
     let mut selected: Vec<Uuid> = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -661,6 +717,12 @@ pub async fn random_tracks(
             .bind(filter.from_year)
             .bind(filter.to_year)
             .bind(filter.exclude_disliked)
+            .bind(filter.favorite_only)
+            .bind(filter.min_rating)
+            .bind(filter.rating_source == RandomRatingSource::Community)
+            .bind(filter.min_community_rating_count)
+            .bind(filter.exclude_disliked_releases)
+            .bind(filter.exclude_disliked_artists)
             .bind(low)
             .bind(high)
             .bind(i32::try_from(sample).unwrap_or(i32::MAX))

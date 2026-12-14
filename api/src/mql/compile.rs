@@ -466,6 +466,7 @@ pub async fn execute(
             title,
             duration_ms,
             favorite,
+            context: None,
         });
     }
     Ok(MqlPage { items, next_cursor })

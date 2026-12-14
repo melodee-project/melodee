@@ -53,6 +53,28 @@ pub struct TrackRow {
     pub duration_ms: Option<i64>,
     /// Whether this Track is a favorite of the requesting account.
     pub favorite: bool,
+    /// Display context filled by [`fill_track_context`], when requested.
+    pub context: Option<TrackContextRow>,
+}
+
+/// Representative display context for one canonical Track.
+///
+/// The performing Artist is the `primary_artist` credit (then credit position),
+/// matching the catalog sort projection. The Release is the first non-addition
+/// membership in the same stable order `TrackDetail.memberships` uses, falling
+/// back to an addition when the Track has no non-addition membership.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrackContextRow {
+    /// Performing Artist public id, when the Track has a credit.
+    pub artist_id: Option<PublicId<kind::Artist>>,
+    /// Performing Artist display name.
+    pub artist_name: Option<String>,
+    /// Representative Release public id, when the Track has a membership.
+    pub release_id: Option<PublicId<kind::Release>>,
+    /// Representative Release title.
+    pub release_title: Option<String>,
+    /// Representative Release canonical original year.
+    pub release_year: Option<i16>,
 }
 
 /// One ordered membership in a Release detail response.
@@ -159,6 +181,15 @@ type RawTrackMembership = (
     i64,
     Uuid,
     String,
+);
+
+type RawTrackContext = (
+    Uuid,
+    Option<Uuid>,
+    Option<String>,
+    Option<Uuid>,
+    Option<String>,
+    Option<i16>,
 );
 
 /// Search rows for all three Catalog types.
@@ -278,6 +309,7 @@ pub async fn list_tracks(
             title,
             duration_ms,
             favorite,
+            context: None,
         })
         .collect())
 }
@@ -405,6 +437,7 @@ pub async fn track_detail(
                     title,
                     duration_ms,
                     favorite,
+                    context: None,
                 },
                 preferred_asset_id: asset.map(PublicId::from_uuid),
                 preferred_format: format,
@@ -649,6 +682,7 @@ pub async fn search(
                 title,
                 duration_ms,
                 favorite,
+                context: None,
             })
             .collect(),
     })
@@ -687,6 +721,7 @@ pub async fn favorite_tracks_page(
             title,
             duration_ms,
             favorite: true,
+            context: None,
         })
         .collect())
 }
@@ -730,11 +765,110 @@ pub async fn tracks_for_ids(
                     title,
                     duration_ms,
                     favorite,
+                    context: None,
                 },
             )
         })
         .collect();
     Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
+}
+
+/// Representative display context for a bounded list of Track public ids.
+///
+/// This is one bounded query for the whole page (never one query per Track). The
+/// Artist projection prefers a `primary_artist` credit and then credit position;
+/// the Release projection prefers a non-addition membership and then the same
+/// stable Release order used by [`track_memberships`].
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn track_context(
+    pool: &PgPool,
+    track_ids: &[Uuid],
+) -> Result<std::collections::HashMap<Uuid, TrackContextRow>, StoreError> {
+    if track_ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<RawTrackContext> = sqlx::query_as(
+        "SELECT t.public_id, artist.public_id, artist.display_name, \
+                release.public_id, release.title, release.original_year \
+         FROM track t \
+         LEFT JOIN LATERAL ( \
+             SELECT ar.public_id, ar.display_name \
+             FROM track_artist_credit c JOIN artist ar ON ar.id = c.artist_id \
+             WHERE c.track_id = t.id AND ar.retired_at IS NULL \
+             ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id LIMIT 1 \
+         ) artist ON TRUE \
+         LEFT JOIN LATERAL ( \
+             SELECT r.public_id, r.title, r.original_year \
+             FROM release_membership m JOIN release r ON r.id = m.release_id \
+             WHERE m.track_id = t.id AND r.retired_at IS NULL \
+             ORDER BY m.is_addition, r.id, m.disc_number, m.position, m.id LIMIT 1 \
+         ) release ON TRUE \
+         WHERE t.public_id = ANY($1) AND t.retired_at IS NULL",
+    )
+    .bind(track_ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(track, artist_id, artist_name, release_id, release_title, release_year)| {
+                (
+                    track,
+                    TrackContextRow {
+                        artist_id: artist_id.map(PublicId::from_uuid),
+                        artist_name,
+                        release_id: release_id.map(PublicId::from_uuid),
+                        release_title,
+                        release_year,
+                    },
+                )
+            },
+        )
+        .collect())
+}
+
+/// Fill [`TrackRow::context`] for a whole page with one extra query.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn fill_track_context(pool: &PgPool, rows: &mut [TrackRow]) -> Result<(), StoreError> {
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.public_id.as_uuid()).collect();
+    let mut context = track_context(pool, &ids).await?;
+    for row in rows {
+        row.context = context.remove(&row.public_id.as_uuid());
+    }
+    Ok(())
+}
+
+/// Representative Release that has current primary artwork for a Track.
+///
+/// The representative non-addition membership wins; an addition is the bounded
+/// fallback. Returns `None` when no containing Release has artwork.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn representative_release_with_artwork(
+    pool: &PgPool,
+    track_public: Uuid,
+) -> Result<Option<PublicId<kind::Release>>, StoreError> {
+    let row: Option<(Uuid,)> = sqlx::query_as(
+        "SELECT r.public_id \
+         FROM release_membership m \
+         JOIN release r ON r.id = m.release_id \
+         JOIN track t ON t.id = m.track_id \
+         WHERE t.public_id = $1 AND t.retired_at IS NULL AND r.retired_at IS NULL \
+           AND EXISTS (SELECT 1 FROM artwork a \
+                       WHERE a.owner_kind = 'release' \
+                         AND a.owner_public_id = r.public_id \
+                         AND a.role = 'primary' AND a.retired_at IS NULL) \
+         ORDER BY m.is_addition, r.id, m.disc_number, m.position, m.id LIMIT 1",
+    )
+    .bind(track_public)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|(release,)| PublicId::from_uuid(release)))
 }
 
 /// Resolve an account's internal key by public identifier.
@@ -1369,6 +1503,7 @@ pub async fn list_tracks_filtered(
                     title,
                     duration_ms,
                     favorite,
+                    context: None,
                 },
                 sort_key,
             },
@@ -1844,6 +1979,7 @@ async fn search_tracks_first_page(
             title,
             duration_ms,
             favorite,
+            context: None,
         })
         .collect();
     let next = (i64::try_from(count).unwrap_or(i64::MAX) >= limit)
@@ -1915,6 +2051,7 @@ async fn search_tracks_page(
             title,
             duration_ms,
             favorite,
+            context: None,
         })
         .collect();
     let next = (i64::try_from(count).unwrap_or(i64::MAX) >= limit)
@@ -2085,6 +2222,62 @@ pub async fn favorite_artists_page(
             public_id: PublicId::from_uuid(public_id),
             display_name,
         })
+        .collect())
+}
+
+/// Favorite Releases for an account with keyset pagination.
+///
+/// The order matches the existing `release_favorite` storage order
+/// (`favorited_at`, then the internal Release key).
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn favorite_releases_page(
+    pool: &PgPool,
+    account: i64,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<ReleaseRow>, StoreError> {
+    let rows: Vec<RawRelease> = sqlx::query_as(
+        "SELECT r.public_id, r.title, r.release_kind, r.classification, r.original_year, \
+                a.public_id, a.display_name, r.revision \
+         FROM release_favorite f JOIN release r ON r.id = f.release_id \
+         JOIN artist a ON a.id = r.main_artist_id \
+         WHERE f.account_id = $1 AND r.retired_at IS NULL \
+           AND ($2::uuid IS NULL OR (f.favorited_at, f.release_id) > ( \
+                 SELECT f2.favorited_at, f2.release_id FROM release_favorite f2 \
+                 JOIN release r2 ON r2.id = f2.release_id \
+                 WHERE f2.account_id = $1 AND r2.public_id = $2)) \
+         ORDER BY f.favorited_at, f.release_id LIMIT $3",
+    )
+    .bind(account)
+    .bind(after)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(
+                public_id,
+                title,
+                kind,
+                classification,
+                original_year,
+                main_artist_id,
+                main_artist,
+                revision,
+            )| ReleaseRow {
+                public_id: PublicId::from_uuid(public_id),
+                title,
+                kind,
+                classification,
+                original_year,
+                main_artist_id: PublicId::from_uuid(main_artist_id),
+                main_artist,
+                revision,
+            },
+        )
         .collect())
 }
 

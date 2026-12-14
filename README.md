@@ -10,7 +10,7 @@ place. Install one product, not four source repositories. The distribution suppl
 a single-host Docker Compose deployment, configuration, administration tools,
 documentation and system qualification.
 
-> **Current distribution: 1.9.0 — published images.**
+> **Current distribution: 1.10.0 (unreleased) — published images.**
 > `1.9.0` is the current product and contract version, a MINOR additive release
 > over the published 1.8.0 contract (tag `v1.8.0`). `versions.lock.json` pins all
 > six images by immutable digest, and the four first-party images are published to
@@ -64,7 +64,7 @@ flowchart TD
 
 ## Installation experience
 
-The current 1.9.0 release installs on a single Linux host with the following
+The current release installs on a single Linux host with the following
 workflow. Deploy actions need `--candidate` because `versions.lock.json` is a
 fully pinned candidate lock, not a qualified release. Do not fill pins with
 `latest` or use legacy images.
