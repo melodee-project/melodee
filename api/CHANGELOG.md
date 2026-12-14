@@ -6,7 +6,7 @@ contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
-## 1.10.0 — Additive client context, mix filters and self-service avatar (unreleased)
+## 1.10.0 — Additive client context, mix filters and self-service avatar (2026-12-14)
 
 A MINOR additive contract over the published 1.9.0 baseline. No operation is
 removed or redefined; the URL major remains `/api/v1`. No migration is needed.

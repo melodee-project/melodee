@@ -1,10 +1,12 @@
 # Status
 
-## 1.10.0 — additive client context, mix filters and self-service avatar (unreleased)
+## 1.10.0 — additive client context, mix filters and self-service avatar (2026-12-14)
 
 - Source identity: product and API `1.10.0`; Admin UI `2026.12.5`; Auth UI
   `2026.12.1`; CLI `2026.12.5`. MINOR additive contract over the published 1.9.0
-  baseline (ADR-0016); **not released**.
+  baseline (ADR-0016). The owner authorized the release and production deployment
+  of the 1.10.0 images on 2026-12-14; the approval record is
+  [design/evidence/releases/1.10.0/approval.md](evidence/releases/1.10.0/approval.md).
 - Contract `1.10.0`, SHA-256
   `ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e`, 236 paths /
   289 operations / 126 administrative operations / 363 schemas. The 1.9.0 → 1.10.0
@@ -14,8 +16,9 @@
   `/tracks/random` mix filters, `GET /favorites/releases`,
   `GET /profile/avatar`, portable user-state references, track-artwork fallback to
   the containing Release cover, and capability flags.
-- Scope limit: verified by the api_v1 secured suite (123 tests), 265 lib tests and
-  the CLI contract/catalog gates. Not released, not deployed and not qualified.
+- Scope limit: verified by the api_v1 secured suite (123 tests), the database suite
+  (94 tests, including the ADR-0083 reaper), 265 lib tests and the CLI
+  contract/catalog gates. Qualification of the wider catalog remains separate.
 
 ## 1.9.0 — source formats, catalog hygiene, drop janitor and ingestion fixes (2026-12-13)
 
