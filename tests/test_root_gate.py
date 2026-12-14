@@ -269,14 +269,27 @@ class GeneratedContractTrackingTests(unittest.TestCase):
     def _git(self, root: Path, *args: str) -> None:
         import subprocess
 
-        subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
+        # Identity is supplied per command. Persisting it with `git config` once
+        # rewrote this repository's own identity and misattributed real commits,
+        # and a CI checkout has no global identity to fall back on.
+        subprocess.run(
+            [
+                "git",
+                "-c", "user.email=gate@example.invalid",
+                "-c", "user.name=Gate Tests",
+                *args,
+            ],
+            cwd=root,
+            check=True,
+            capture_output=True,
+        )
 
     def _seed_repo(self, root: Path) -> None:
         self._git(root, "init", "-q")
-        self._git(root, "config", "user.email", "gate@example.invalid")
-        self._git(root, "config", "user.name", "Gate Tests")
         (root / "seed.txt").write_text("seed\n")
         self._git(root, "add", "seed.txt")
+        # Inline identity: a persisted `git config` here once leaked into the real
+        # repository and misattributed commits.
         self._git(root, "commit", "-qm", "seed")
 
     def test_untracked_generated_artifact_is_detected(self):

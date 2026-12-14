@@ -436,8 +436,9 @@ class HistoricalIntegrityTests(unittest.TestCase):
         self.root = Path(self.temporary.name)
         write_valid_tree(self.root)
         self._git("init")
-        self._git("config", "user.email", "test@example.test")
-        self._git("config", "user.name", "Test")
+        # Identity is passed per command. Writing it with `git config` would leak
+        # into the surrounding repository if a test ever ran in the wrong cwd, and
+        # did exactly that on 2026-12-13.
         self._git("add", ".")
         self._git("commit", "-m", "baseline")
 
@@ -445,8 +446,19 @@ class HistoricalIntegrityTests(unittest.TestCase):
         self.temporary.cleanup()
 
     def _git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.root), *args], check=True,
-                       capture_output=True, text=True)
+        # Identity per command: never persisted into a repository config.
+        subprocess.run(
+            [
+                "git",
+                "-c", "user.email=test@example.test",
+                "-c", "user.name=Test",
+                "-C", str(self.root),
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     def test_substantive_change_to_accepted_record_fails(self):
         path = self.root / "design/ADR/0001-example-one.md"

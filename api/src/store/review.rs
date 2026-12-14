@@ -345,6 +345,65 @@ pub async fn open_reviews_page(
 /// offending Track. Linking never changes the review state and never fails an
 /// ingest: the caller logs a warning and continues.
 ///
+/// Minimum age before an open review whose source path vanished is reaped
+/// (ADR-0083). A review is only closed when nothing can ever resolve it.
+pub const REAP_MIN_AGE_DAYS: i64 = 7;
+
+/// Upper bound on distinct source paths examined per reaper run.
+pub const REAP_BATCH: i64 = 500;
+
+/// Distinct source paths of open reviews old enough to consider reaping.
+///
+/// Only paths are returned: the caller owns the filesystem and decides which are
+/// genuinely gone, so a database role never needs mount access.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn reaper_candidates(
+    pool: &PgPool,
+    min_age_days: i64,
+    limit: i64,
+) -> Result<Vec<String>, StoreError> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT source_path FROM ingestion_review \
+         WHERE state = 'open' AND source_path IS NOT NULL AND source_path <> '' \
+           AND created_at < now() - ($1 * interval '1 day') \
+         ORDER BY 1 LIMIT $2",
+    )
+    .bind(min_age_days)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Close open reviews whose source path no longer exists (ADR-0083).
+///
+/// The review is rejected (not resolved): no operator decision was made, and the
+/// audit trail records that the evidence disappeared.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn reap_unresolvable(
+    pool: &PgPool,
+    missing_paths: &[&str],
+    note: &str,
+) -> Result<u64, StoreError> {
+    if missing_paths.is_empty() {
+        return Ok(0);
+    }
+    let result = sqlx::query(
+        "UPDATE ingestion_review SET state = 'rejected', resolved_at = now(), \
+         resolution_note = $1 \
+         WHERE state = 'open' AND source_path = ANY($2)",
+    )
+    .bind(note)
+    .bind(missing_paths)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
 /// # Errors
 /// Returns [`StoreError`] for database failure.
 pub async fn link_open_to_track(

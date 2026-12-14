@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.10.0] - 2026-12-14
 
+### Changed
+
+- Stale reviews now close themselves (ADR-0083): a review whose source file has
+  been gone for a week is closed with a note instead of waiting in the queue
+  forever, so Open reviews reflects decisions that can actually be made.
+
 ### Added
 
 - Android and other native clients receive Track display context directly on

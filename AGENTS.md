@@ -142,6 +142,11 @@ Component gates can be run directly: `make -C api prechecks`,
 
 - Inspect real source, tests, contracts and status before changing anything. Do
   not assume a documented state matches the tree.
+- **Create the work branch before the first edit, not before the first commit.**
+  Editing files while checked out on `main` leaves uncommitted work on the protected
+  branch even when nothing is committed. `main` receives changes only through a
+  reviewed pull request; if you find yourself editing on `main`, move the work to a
+  branch immediately (`git switch -c <branch>` carries the working tree).
 - **Back up the production database before any production database change.**
   Every operation that modifies the production database — row changes, bulk
   deletes, schema changes, migrations, or running any tool that will do so — MUST

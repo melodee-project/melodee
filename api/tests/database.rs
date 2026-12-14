@@ -8532,3 +8532,98 @@ async fn streamed_export_disconnect_releases_the_transaction_and_connection() {
     assert_eq!(one.0, 1);
     db.cleanup().await;
 }
+
+#[tokio::test]
+async fn stale_reviews_with_missing_sources_are_reaped_not_resolved() {
+    // ADR-0083: a review whose source path no longer exists can never be
+    // resolved, so it is closed as rejected with an audit note. Fresh reviews and
+    // reviews whose evidence still exists are untouched.
+    use melodee_api::store::review as review_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let operation = OperationId::generate();
+    reporting::create_operation(
+        &db.pool,
+        &NewOperation {
+            operation,
+            kind: "ingest",
+            source_namespace: "test",
+            generation: SourceGeneration::first(),
+            discovered_at: now,
+        },
+    )
+    .await
+    .expect("operation");
+
+    let make = |subject: &'static str, path: &'static str| review_store::NewReview {
+        operation,
+        generation: SourceGeneration::first(),
+        subject,
+        source_path: Some(path),
+        reason_code: "source.incomplete",
+        missing_fields: &["release_year"],
+    };
+
+    review_store::record_review(&db.pool, &make("gone", "/nonexistent/inbound/gone.flac"))
+        .await
+        .expect("gone review");
+    review_store::record_review(&db.pool, &make("fresh", "/nonexistent/inbound/fresh.flac"))
+        .await
+        .expect("fresh review");
+
+    // Age the first review past the threshold; leave the second recent.
+    sqlx::query("UPDATE ingestion_review SET created_at = now() - interval '30 days' WHERE subject = 'gone'")
+        .execute(&db.pool)
+        .await
+        .expect("backdate");
+
+    let candidates =
+        review_store::reaper_candidates(&db.pool, review_store::REAP_MIN_AGE_DAYS, 100)
+            .await
+            .expect("candidates");
+    assert_eq!(
+        candidates,
+        vec!["/nonexistent/inbound/gone.flac".to_owned()],
+        "only aged reviews are candidates"
+    );
+
+    let reaped = review_store::reap_unresolvable(
+        &db.pool,
+        &["/nonexistent/inbound/gone.flac"],
+        "source no longer exists; closed automatically",
+    )
+    .await
+    .expect("reap");
+    assert_eq!(reaped, 1);
+
+    let states: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT subject, state, resolution_note FROM ingestion_review ORDER BY subject",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("states");
+    let fresh_row = states
+        .iter()
+        .find(|(subject, _, _)| subject == "fresh")
+        .expect("fresh row");
+    assert_eq!(fresh_row.1, "open", "a recent review stays open");
+    let gone_row = states
+        .iter()
+        .find(|(subject, _, _)| subject == "gone")
+        .expect("gone row");
+    assert_eq!(
+        gone_row.1, "rejected",
+        "the vanished-evidence review is closed"
+    );
+    assert!(
+        gone_row
+            .2
+            .as_deref()
+            .unwrap_or_default()
+            .contains("no longer exists"),
+        "the closure reason is recorded"
+    );
+
+    db.cleanup().await;
+}
