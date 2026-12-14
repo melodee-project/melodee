@@ -90,7 +90,7 @@ jobs:
             echo "::error::Tag ${RELEASE_TAG} does not match root VERSION $(cat VERSION)."; exit 1; }
       - name: Distribution static gate
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx shellcheck
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends nginx shellcheck ffmpeg
           python -m pip install --disable-pip-version-check ruff==0.15.14
           export PATH="/usr/sbin:$PATH"
           make lint
