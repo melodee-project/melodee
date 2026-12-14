@@ -11,6 +11,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-14
+
+### Added
+
+- Android and other native clients receive Track display context directly on
+  Track lists: `artistId`, `artistName`, `releaseId`, `releaseTitle` and
+  `releaseYear` appear on Track, recently played Track and playlist-entry
+  responses, including MQL execution and dynamic playlist evaluation. The server
+  fills them with one bounded query per page.
+- The random Track mix can be filtered by favorites, an inclusive minimum rating
+  (`mine` or consent-based `community`), a minimum community rating count, and
+  caller dislikes of containing Releases or credited Artists. Community ratings
+  include only active accounts that explicitly opted in; no identity or
+  individual rating is exposed.
+- Favorite Releases have their own listing at `GET /api/v1/favorites/releases`.
+- The signed-in account's custom avatar is available at
+  `GET /api/v1/profile/avatar`, with a private cache policy and `ETag`; the
+  principal response reports its revision.
+- Portable user-state exports include representative Release and Artist ids and
+  years on favorite, rating and dislike Track references.
+- Track artwork falls back to the representative containing Release cover when a
+  Track has no own artwork.
+- `/api/v1/capabilities` advertises `trackContext`, `mixFilters`,
+  `communityRatings`, `favoritesReleases` and `accountAvatar`.
+
+### Changed
+
+- The native API contract advances additively from `1.9.0` to `1.10.0`; existing
+  `/api/v1` operations, fields and clients are unchanged. No migration or
+  configuration change is required.
+
 ## [1.9.0] - 2026-12-13
 
 ### Added
@@ -68,6 +99,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Long-form M4B/MKA audiobooks and large DSD converts no longer always hit the
   fixed five-minute normalization bound. Decode and normalize timeouts now scale
   with the probed duration under hard caps (ADR-0077).
+
+## [1.9.0] - 2026-12-13
+
+### Added
+
+- Android and other native clients receive Track display context directly on
+  Track lists: `artistId`, `artistName`, `releaseId`, `releaseTitle` and
+  `releaseYear` appear on Track, recently played Track and playlist-entry
+  responses, including MQL execution and dynamic playlist evaluation. The server
+  fills them with one bounded query per page.
+- The random Track mix can be filtered by favorites, an inclusive minimum rating
+  (`mine` or consent-based `community`), a minimum community rating count, and
+  caller dislikes of containing Releases or credited Artists. Community ratings
+  include only active accounts that explicitly opted in; no identity or
+  individual rating is exposed.
+- Favorite Releases have their own listing at `GET /api/v1/favorites/releases`.
+- The signed-in account's custom avatar is available at
+  `GET /api/v1/profile/avatar`, with a private cache policy and `ETag`; the
+  principal response reports its revision.
+- Portable user-state exports include representative Release and Artist ids and
+  years on favorite, rating and dislike Track references.
+- Track artwork falls back to the representative containing Release cover when a
+  Track has no own artwork.
+- `/api/v1/capabilities` advertises `trackContext`, `mixFilters`,
+  `communityRatings`, `favoritesReleases` and `accountAvatar`.
+
+### Changed
+
+- The native API contract advances additively from `1.8.0` to `1.9.0`; existing
+  `/api/v1` operations, fields and clients are unchanged. No migration or
+  configuration change is required.
 
 ## [1.8.0] - 2026-12-13
 

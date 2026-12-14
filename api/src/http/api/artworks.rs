@@ -16,6 +16,7 @@ use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms}
 use crate::artwork::{self, ArtworkError, OwnerKind};
 use crate::http::AppState;
 use crate::store::StoreError;
+use crate::store::query;
 
 const CAPABILITY: &str = "admin_catalog";
 const MAX_UPLOAD: usize = 10 * 1024 * 1024;
@@ -226,12 +227,13 @@ pub async fn variant(
 ///
 /// Serves the owner's current artwork so a client that knows only an Artist,
 /// Release, Track or Playlist public id can render a cover without reading the
-/// administrative artwork inventory. When the owner exists but has no artwork,
-/// the built-in placeholder is returned instead of `404`: several clients render
-/// an image error as a fatal page/app failure. Playlist privacy is the same rule
-/// as the variant route: a private playlist's artwork is served only to its
-/// owner, while its placeholder is never used to disclose that the playlist
-/// exists.
+/// administrative artwork inventory. A Track without its own artwork falls back
+/// to the representative containing Release cover. When the owner exists but no
+/// artwork (or release artwork) exists, the built-in placeholder is returned
+/// instead of `404`: several clients render an image error as a fatal page/app
+/// failure. Playlist privacy is the same rule as the variant route: a private
+/// playlist's artwork is served only to its owner, while its placeholder is
+/// never used to disclose that the playlist exists.
 pub async fn owner_variant(
     State(state): State<AppState>,
     authenticated: Option<Extension<Authenticated>>,
@@ -256,6 +258,31 @@ pub async fn owner_variant(
             false,
         )
         .await;
+    }
+    if kind == OwnerKind::Track {
+        // A Track without its own artwork falls back to the representative
+        // containing Release cover. Only when no containing Release has artwork
+        // does the embedded placeholder serve, preserving the old behavior.
+        if let Some(release) =
+            query::representative_release_with_artwork(api.pool(), owner_public_id)
+                .await
+                .map_err(ApiError::from_store)?
+            && let Some(release_artwork) =
+                artwork::current(api.pool(), OwnerKind::Release, release.as_uuid())
+                    .await
+                    .map_err(artwork_error)?
+        {
+            return serve_variant(
+                &state,
+                authenticated,
+                release_artwork.public_id,
+                release_artwork.revision,
+                OWNER_VARIANT_SIZE,
+                &headers,
+                false,
+            )
+            .await;
+        }
     }
     if kind == OwnerKind::Playlist {
         let access = playlist_artwork_access(

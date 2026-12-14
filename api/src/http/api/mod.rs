@@ -673,6 +673,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/v1/tracks/{track_id}/stream", get(stream::stream))
         .route("/api/v1/favorites", get(favorites::list))
         .route("/api/v1/favorites/artists", get(favorites::list_artists))
+        .route("/api/v1/favorites/releases", get(favorites::list_releases))
         .route(
             "/api/v1/artists/{artist_id}/favorite",
             get(favorites::artist_state)
@@ -978,6 +979,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/v1/search", get(catalog::search))
         .route("/api/v1/profile", get(profile::own))
+        .route("/api/v1/profile/avatar", get(profile::avatar))
         .route("/api/v1/plays", post(plays::record))
         .route("/api/v1/admin/metrics", get(metrics))
         .route(
@@ -1870,7 +1872,15 @@ pub fn automation_scope_for(method: &str, path: &str) -> Option<&'static str> {
             _ => None,
         };
     }
-    if path == "/api/v1/favorites/artists" || path.starts_with("/api/v1/ratings/") {
+    if path == "/api/v1/favorites/artists"
+        || path == "/api/v1/favorites/releases"
+        || path.starts_with("/api/v1/ratings/")
+    {
+        return (method == "GET").then_some("listener.read");
+    }
+    if path == "/api/v1/profile/avatar" {
+        // A device credential may read the authenticated account's own avatar;
+        // the account is taken from the credential, never from a parameter.
         return (method == "GET").then_some("listener.read");
     }
     if path.starts_with("/api/v1/tracks/")
@@ -2457,6 +2467,7 @@ pub fn path_id<K: melodee_domain::public_id::EntityKind>(
 }
 
 /// Capabilities response (no secrets, no internal paths).
+#[allow(clippy::struct_excessive_bools)] // contract feature discovery is boolean
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Capabilities {
@@ -2476,6 +2487,17 @@ pub struct Capabilities {
     pub range_streaming: bool,
     /// Strong streaming validator scheme.
     pub stream_validator: &'static str,
+    /// Track display context (`artistId`, `artistName`, `releaseId`,
+    /// `releaseTitle`, `releaseYear`) is present on Track list responses.
+    pub track_context: bool,
+    /// The random Track mix accepts the listener-state filter parameters.
+    pub mix_filters: bool,
+    /// Community rating mix filters evaluate consenting, active accounts only.
+    pub community_ratings: bool,
+    /// `GET /api/v1/favorites/releases` is available.
+    pub favorites_releases: bool,
+    /// `GET /api/v1/profile/avatar` is available for the authenticated account.
+    pub account_avatar: bool,
     /// Playback policy revision.
     pub play_policy_revision: u16,
     /// Minimum reported playback duration under the current policy.
@@ -2525,6 +2547,8 @@ pub struct PrincipalDto {
     pub automation_scopes: Option<Vec<String>>,
     /// When the account last proved authentication for this session family.
     pub authenticated_at_millis: Option<u64>,
+    /// Current custom avatar revision, or `null` when the account has none.
+    pub avatar_revision: Option<i32>,
 }
 
 /// `GET /api/v1/auth/principal` — effective authority for the current principal.
@@ -2566,6 +2590,14 @@ async fn principal(
             })
         });
     }
+    let avatar_revision: Option<i32> = sqlx::query_scalar(
+        "SELECT revision FROM artwork \
+         WHERE owner_kind = 'account' AND owner_public_id = $1 AND retired_at IS NULL LIMIT 1",
+    )
+    .bind(authenticated.account.public_id().as_uuid())
+    .fetch_optional(api.pool())
+    .await
+    .map_err(|error| ApiError::from_store(StoreError::Database(error)))?;
     Ok(Json(PrincipalDto {
         account_id: authenticated.account_public(),
         display_name,
@@ -2575,6 +2607,7 @@ async fn principal(
         authenticated_at_millis: authenticated
             .session_authenticated_at
             .map(melodee_domain::reporting::Timestamp::as_millis),
+        avatar_revision,
     }))
 }
 
@@ -2640,6 +2673,11 @@ async fn capabilities(State(state): State<AppState>) -> Result<Json<Capabilities
         max_page_size: MAX_PAGE_SIZE,
         range_streaming: true,
         stream_validator: "sha256",
+        track_context: true,
+        mix_filters: true,
+        community_ratings: true,
+        favorites_releases: true,
+        account_avatar: true,
         play_policy_revision: policy.revision,
         play_minimum_played_ms: policy.minimum_played_ms,
         play_minimum_fraction_basis_points: policy.minimum_fraction_basis_points,

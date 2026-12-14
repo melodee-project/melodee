@@ -89,6 +89,12 @@ pub struct TrackRefDoc {
     pub release: Option<String>,
     /// Optional duration hint in milliseconds.
     pub duration_ms: Option<u64>,
+    /// Canonical release public id of the representative membership.
+    pub release_id: Option<String>,
+    /// Representative Release canonical original year.
+    pub release_year: Option<i16>,
+    /// Canonical performing Artist public id.
+    pub artist_id: Option<String>,
 }
 
 /// Favorite fact.
@@ -3028,15 +3034,30 @@ pub async fn stream_export(
 
     // Favorites.
     writer.write_doc(b",\"favorites\":[").await?;
-    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
-        "SELECT t.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint \
+    let mut rows = sqlx::query_as::<_, (Uuid, i64, Option<Uuid>, Option<Uuid>, Option<i16>)>(
+        "SELECT t.public_id, (EXTRACT(EPOCH FROM f.favorited_at) * 1000)::bigint, \
+                artist.public_id, release.public_id, release.original_year \
          FROM track_favorite f JOIN track t ON t.id = f.track_id \
+         LEFT JOIN LATERAL ( \
+             SELECT ar.public_id FROM track_artist_credit c \
+             JOIN artist ar ON ar.id = c.artist_id \
+             WHERE c.track_id = t.id AND ar.retired_at IS NULL \
+             ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id LIMIT 1 \
+         ) artist ON TRUE \
+         LEFT JOIN LATERAL ( \
+             SELECT rr.public_id, rr.original_year FROM release_membership m \
+             JOIN release rr ON rr.id = m.release_id \
+             WHERE m.track_id = t.id AND rr.retired_at IS NULL \
+             ORDER BY m.is_addition, rr.id, m.disc_number, m.position, m.id LIMIT 1 \
+         ) release ON TRUE \
          WHERE f.account_id = $1 ORDER BY f.favorited_at, f.track_id",
     )
     .bind(account_key)
     .fetch(&mut *transaction);
     let mut first = true;
-    while let Some((track, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+    while let Some((track, at, artist_id, release_id, release_year)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
         if !first {
             writer.write_doc(b",").await?;
         }
@@ -3045,6 +3066,9 @@ pub async fn stream_export(
             .write_doc_value(&FavoriteDoc {
                 track: TrackRefDoc {
                     track_id: Some(track.to_string()),
+                    release_id: release_id.map(|id| id.to_string()),
+                    release_year,
+                    artist_id: artist_id.map(|id| id.to_string()),
                     ..TrackRefDoc::default()
                 },
                 favorited_at_millis: Some(at),
@@ -3055,15 +3079,28 @@ pub async fn stream_export(
 
     // Ratings.
     writer.write_doc(b"],\"ratings\":[").await?;
-    let mut rows = sqlx::query_as::<_, (Uuid, i16, i64)>(
-        "SELECT t.public_id, r.rating, (EXTRACT(EPOCH FROM r.rated_at) * 1000)::bigint \
+    let mut rows = sqlx::query_as::<_, (Uuid, i16, i64, Option<Uuid>, Option<Uuid>, Option<i16>)>(
+        "SELECT t.public_id, r.rating, (EXTRACT(EPOCH FROM r.rated_at) * 1000)::bigint, \
+                artist.public_id, release.public_id, release.original_year \
          FROM track_rating r JOIN track t ON t.id = r.track_id \
+         LEFT JOIN LATERAL ( \
+             SELECT ar.public_id FROM track_artist_credit c \
+             JOIN artist ar ON ar.id = c.artist_id \
+             WHERE c.track_id = t.id AND ar.retired_at IS NULL \
+             ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id LIMIT 1 \
+         ) artist ON TRUE \
+         LEFT JOIN LATERAL ( \
+             SELECT rr.public_id, rr.original_year FROM release_membership m \
+             JOIN release rr ON rr.id = m.release_id \
+             WHERE m.track_id = t.id AND rr.retired_at IS NULL \
+             ORDER BY m.is_addition, rr.id, m.disc_number, m.position, m.id LIMIT 1 \
+         ) release ON TRUE \
          WHERE r.account_id = $1 ORDER BY r.rated_at, r.track_id",
     )
     .bind(account_key)
     .fetch(&mut *transaction);
     let mut first = true;
-    while let Some((track, rating, at)) =
+    while let Some((track, rating, at, artist_id, release_id, release_year)) =
         rows.try_next().await.map_err(|error| error.to_string())?
     {
         if !first {
@@ -3074,6 +3111,9 @@ pub async fn stream_export(
             .write_doc_value(&RatingDoc {
                 track: TrackRefDoc {
                     track_id: Some(track.to_string()),
+                    release_id: release_id.map(|id| id.to_string()),
+                    release_year,
+                    artist_id: artist_id.map(|id| id.to_string()),
                     ..TrackRefDoc::default()
                 },
                 rating,
@@ -3085,15 +3125,30 @@ pub async fn stream_export(
 
     // Dislikes.
     writer.write_doc(b"],\"dislikes\":[").await?;
-    let mut rows = sqlx::query_as::<_, (Uuid, i64)>(
-        "SELECT t.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint \
+    let mut rows = sqlx::query_as::<_, (Uuid, i64, Option<Uuid>, Option<Uuid>, Option<i16>)>(
+        "SELECT t.public_id, (EXTRACT(EPOCH FROM d.disliked_at) * 1000)::bigint, \
+                artist.public_id, release.public_id, release.original_year \
          FROM track_dislike d JOIN track t ON t.id = d.track_id \
+         LEFT JOIN LATERAL ( \
+             SELECT ar.public_id FROM track_artist_credit c \
+             JOIN artist ar ON ar.id = c.artist_id \
+             WHERE c.track_id = t.id AND ar.retired_at IS NULL \
+             ORDER BY (c.role = 'primary_artist') DESC, c.position, c.id LIMIT 1 \
+         ) artist ON TRUE \
+         LEFT JOIN LATERAL ( \
+             SELECT rr.public_id, rr.original_year FROM release_membership m \
+             JOIN release rr ON rr.id = m.release_id \
+             WHERE m.track_id = t.id AND rr.retired_at IS NULL \
+             ORDER BY m.is_addition, rr.id, m.disc_number, m.position, m.id LIMIT 1 \
+         ) release ON TRUE \
          WHERE d.account_id = $1 ORDER BY d.disliked_at, d.track_id",
     )
     .bind(account_key)
     .fetch(&mut *transaction);
     let mut first = true;
-    while let Some((track, at)) = rows.try_next().await.map_err(|error| error.to_string())? {
+    while let Some((track, at, artist_id, release_id, release_year)) =
+        rows.try_next().await.map_err(|error| error.to_string())?
+    {
         if !first {
             writer.write_doc(b",").await?;
         }
@@ -3102,6 +3157,9 @@ pub async fn stream_export(
             .write_doc_value(&DislikeDoc {
                 track: TrackRefDoc {
                     track_id: Some(track.to_string()),
+                    release_id: release_id.map(|id| id.to_string()),
+                    release_year,
+                    artist_id: artist_id.map(|id| id.to_string()),
                     ..TrackRefDoc::default()
                 },
                 disliked_at_millis: Some(at),

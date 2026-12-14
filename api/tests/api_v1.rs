@@ -19836,3 +19836,658 @@ async fn administrative_account_profile_and_avatar_lifecycle() {
 
     harness.cleanup().await;
 }
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end Android context surface
+async fn track_context_capabilities_and_portable_references_are_additive() {
+    let harness = Harness::create("android-context", 40, 2).await;
+    let document: Value = serde_json::from_str(
+        &std::fs::read_to_string("openapi/v1/openapi.json").expect("artifact"),
+    )
+    .expect("artifact JSON");
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    let release = harness.release_id.to_hyphenated();
+
+    // Every Track list response carries the representative context.
+    let (status, tracks) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{tracks}");
+    validate_against_published(&document, "/api/v1/tracks", "get", 200, &tracks)
+        .unwrap_or_else(|errors| panic!("tracks schema: {errors:?}"));
+    for item in tracks["items"].as_array().expect("items") {
+        assert_eq!(item["artistName"], "Api Artist", "{item}");
+        assert!(item["artistId"].as_str().is_some(), "{item}");
+        assert_eq!(item["releaseId"], release, "{item}");
+        assert_eq!(item["releaseTitle"], "Api Album", "{item}");
+        assert_eq!(item["releaseYear"], 2024, "{item}");
+    }
+
+    // Search, detail, MQL and random share the same projection.
+    let (status, searched) = harness
+        .json(
+            "GET",
+            "/api/v1/search?q=Api&type=tracks",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{searched}");
+    assert_eq!(searched["tracks"][0]["releaseId"], release);
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/tracks/{first}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["artistName"], "Api Artist");
+    assert_eq!(detail["releaseId"], release);
+    let (status, executed) = harness
+        .json(
+            "POST",
+            "/api/v1/mql/execute",
+            Some(&harness.token_a),
+            Some(json!({ "query": "track.title contains 'Api'", "limit": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{executed}");
+    for item in executed["items"].as_array().expect("items") {
+        assert_eq!(item["artistName"], "Api Artist", "{item}");
+        assert_eq!(item["releaseId"], release, "{item}");
+    }
+    let (status, random) = harness
+        .json(
+            "GET",
+            "/api/v1/tracks/random?limit=10",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{random}");
+    for item in random["items"].as_array().expect("items") {
+        assert_eq!(item["artistName"], "Api Artist", "{item}");
+        assert_eq!(item["releaseId"], release, "{item}");
+    }
+
+    // Favorite and recently played lists carry the same context.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, favorites) = harness
+        .json("GET", "/api/v1/favorites", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{favorites}");
+    assert_eq!(favorites["items"][0]["releaseId"], release);
+    assert_eq!(favorites["items"][0]["releaseTitle"], "Api Album");
+    let (status, play) = harness
+        .json(
+            "POST",
+            "/api/v1/plays",
+            Some(&harness.token_a),
+            Some(json!({
+                "eventId": "android-context-play",
+                "trackId": first,
+                "playedMs": 30_000,
+                "completion": "completed",
+                "occurredAtMillis": 1_768_446_000_000_i64,
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{play}");
+    let (status, recent) = harness
+        .json(
+            "GET",
+            "/api/v1/history/recent",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{recent}");
+    assert_eq!(recent["items"][0]["releaseId"], release);
+    assert_eq!(recent["items"][0]["artistName"], "Api Artist");
+
+    // Static playlist entries and dynamic evaluated items both carry context.
+    let (status, playlist) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({ "title": "Android Context", "kind": "static" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{playlist}");
+    let playlist = playlist["id"].as_str().expect("playlist").to_owned();
+    let (status, _) = harness
+        .json(
+            "POST",
+            &format!("/api/v1/playlists/{playlist}/entries"),
+            Some(&harness.token_a),
+            Some(json!({ "revision": 1, "trackId": second })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, detail) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{playlist}"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["entries"][0]["releaseId"], release);
+    assert_eq!(detail["entries"][0]["releaseTitle"], "Api Album");
+    let (status, dynamic) = harness
+        .json(
+            "POST",
+            "/api/v1/playlists",
+            Some(&harness.token_a),
+            Some(json!({
+                "title": "Android Dynamic",
+                "kind": "dynamic",
+                "mqlQuery": "artist.name = 'Api Artist'",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{dynamic}");
+    let dynamic = dynamic["id"].as_str().expect("dynamic").to_owned();
+    let (status, evaluated) = harness
+        .json(
+            "GET",
+            &format!("/api/v1/playlists/{dynamic}?limit=5"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{evaluated}");
+    for item in evaluated["evaluated"]["items"].as_array().expect("items") {
+        assert_eq!(item["releaseId"], release, "{item}");
+        assert_eq!(item["artistName"], "Api Artist", "{item}");
+    }
+
+    // Portable favorite, rating and dislike references carry the same ids/year.
+    for (method, uri, body) in [
+        ("PUT", format!("/api/v1/tracks/{first}/favorite"), None),
+        (
+            "PUT",
+            format!("/api/v1/tracks/{second}/rating"),
+            Some(json!({ "rating": 5 })),
+        ),
+        ("PUT", format!("/api/v1/tracks/{first}/dislike"), None),
+    ] {
+        let (status, _) = harness
+            .json(method, &uri, Some(&harness.token_a), body)
+            .await;
+        assert!(status.is_success(), "{method} {uri}: {status}");
+    }
+    let (status, exported) = harness
+        .json(
+            "GET",
+            "/api/v1/user-state/export",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{exported}");
+    let reference = &exported["document"]["favorites"][0]["track"];
+    assert_eq!(reference["releaseId"], release, "{reference}");
+    assert_eq!(reference["releaseYear"], 2024, "{reference}");
+    assert!(reference["artistId"].as_str().is_some(), "{reference}");
+    let reference = &exported["document"]["ratings"][0]["track"];
+    assert_eq!(reference["releaseId"], release, "{reference}");
+    assert!(reference["artistId"].as_str().is_some(), "{reference}");
+    let reference = &exported["document"]["dislikes"][0]["track"];
+    assert_eq!(reference["releaseId"], release, "{reference}");
+
+    // Capability discovery advertises the additive surface and keeps serverVersion.
+    let (status, capabilities) = harness
+        .json("GET", "/api/v1/capabilities", Some(&harness.token_a), None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{capabilities}");
+    for flag in [
+        "trackContext",
+        "mixFilters",
+        "communityRatings",
+        "favoritesReleases",
+        "accountAvatar",
+    ] {
+        assert_eq!(capabilities[flag], true, "{flag}: {capabilities}");
+    }
+    assert_eq!(capabilities["serverVersion"], "test");
+
+    // Principal reports the avatar revision (null until an avatar exists).
+    let (status, principal) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/principal",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{principal}");
+    assert_eq!(principal["avatarRevision"], Value::Null);
+
+    harness.cleanup().await;
+}
+
+async fn random_mix_page(harness: &Harness, query: &str) -> (StatusCode, Value) {
+    let uri = format!("/api/v1/tracks/random?limit=50{query}");
+    harness
+        .json("GET", &uri, Some(&harness.token_a), None)
+        .await
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one explicit filter/privacy matrix
+async fn random_mix_filters_respect_listener_state_and_community_consent() {
+    use melodee_api::store::community_sharing;
+
+    let harness = Harness::create("android-mix", 1, 4).await;
+    let first = harness.track_ids[0].to_hyphenated();
+    let second = harness.track_ids[1].to_hyphenated();
+    let third = harness.track_ids[2].to_hyphenated();
+    let release = harness.release_id.to_hyphenated();
+
+    let ids = |page: &Value| -> Vec<String> {
+        page["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].as_str().expect("id").to_owned())
+            .collect()
+    };
+    // Every parameter violation uses the stable Error envelope.
+    for query in [
+        "&favoriteOnly=maybe",
+        "&minRating=0",
+        "&minRating=6",
+        "&minRating=not-a-number",
+        "&ratingSource=all",
+        "&minCommunityRatingCount=0",
+        "&minCommunityRatingCount=1001",
+        "&excludeDislikedReleases=maybe",
+        "&excludeDislikedArtists=maybe",
+    ] {
+        let (status, error) = random_mix_page(&harness, query).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{query}: {error}");
+        assert!(
+            error["error"]["code"].is_string(),
+            "{query} did not return the stable Error envelope: {error}"
+        );
+    }
+
+    // favoriteOnly returns only the caller's favorites.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{first}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = random_mix_page(&harness, "&favoriteOnly=true").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids(&page), vec![first.clone()], "{page}");
+    let (status, page) = random_mix_page(&harness, "&favoriteOnly=false").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ids(&page).len(), 4, "{page}");
+
+    // minRating is inclusive and uses the caller's own rating by default.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{second}/rating"),
+            Some(&harness.token_a),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, page) = random_mix_page(&harness, "&minRating=5").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids(&page), vec![second.clone()], "{page}");
+    let (status, page) = random_mix_page(&harness, "&minRating=4").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids(&page), vec![second.clone()], "{page}");
+
+    // Community ratings never include an account that has not opted in, and the
+    // requester's own rating does not leak into the community aggregate.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/tracks/{third}/rating"),
+            Some(&harness.token_b),
+            Some(json!({ "rating": 5 })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, page) = random_mix_page(&harness, "&minRating=5&ratingSource=community").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(
+        ids(&page).is_empty(),
+        "opted-out ratings must not contribute: {page}"
+    );
+    community_sharing::set(
+        &harness.db.pool,
+        harness.account_b.as_uuid(),
+        true,
+        0,
+        Timestamp::from_millis(1_700_000_000_000),
+    )
+    .await
+    .expect("community opt-in");
+    let (status, page) = random_mix_page(&harness, "&minRating=5&ratingSource=community").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids(&page), vec![third.clone()], "{page}");
+    let (status, page) = random_mix_page(
+        &harness,
+        "&minRating=5&ratingSource=community&minCommunityRatingCount=2",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(
+        ids(&page).is_empty(),
+        "the minimum contributing count must be enforced: {page}"
+    );
+
+    // A disliked containing Release excludes every Track on it, and disabling
+    // only that exclusion restores them without weakening the others.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/releases/{release}/dislike"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, page) = random_mix_page(&harness, "").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(
+        ids(&page).is_empty(),
+        "a disliked containing Release must exclude its Tracks: {page}"
+    );
+    let (status, page) = random_mix_page(&harness, "&excludeDislikedReleases=false").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids(&page).len(), 4, "{page}");
+
+    // A disliked credited Artist excludes the Track for every containing Release.
+    let artist: sqlx::types::Uuid = sqlx::query_scalar(
+        "SELECT ar.public_id FROM release r JOIN artist ar ON ar.id = r.main_artist_id \
+         WHERE r.public_id = $1",
+    )
+    .bind(harness.release_id.as_uuid())
+    .fetch_one(&harness.db.pool)
+    .await
+    .expect("artist public id");
+    let artist = artist.to_string();
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/artists/{artist}/dislike"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, page) = random_mix_page(&harness, "&excludeDislikedReleases=false").await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert!(
+        ids(&page).is_empty(),
+        "a disliked credited Artist must exclude the Track: {page}"
+    );
+    let (status, page) = random_mix_page(
+        &harness,
+        "&excludeDislikedReleases=false&excludeDislikedArtists=false",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(ids(&page).len(), 4, "{page}");
+
+    harness.cleanup().await;
+}
+
+#[tokio::test]
+#[allow(clippy::too_many_lines)] // one end-to-end artwork/avatar surface
+async fn favorite_releases_self_avatar_and_track_artwork_fallback() {
+    use melodee_api::store::operations;
+
+    let harness = Harness::create("android-avatar", 1, 2).await;
+    operations::grant_capability(
+        &harness.db.pool,
+        harness.account_a,
+        "admin_accounts",
+        "test",
+    )
+    .await
+    .expect("admin_accounts");
+    operations::grant_capability(&harness.db.pool, harness.account_a, "admin_catalog", "test")
+        .await
+        .expect("admin_catalog");
+    let release = harness.release_id.to_hyphenated();
+    let track = harness.track_ids[0].to_hyphenated();
+
+    // Favorite Release listing is available and uses the Release summary shape.
+    let (status, _) = harness
+        .json(
+            "PUT",
+            &format!("/api/v1/releases/{release}/favorite"),
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, page) = harness
+        .json(
+            "GET",
+            "/api/v1/favorites/releases",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["items"][0]["id"], release);
+    assert_eq!(page["items"][0]["title"], "Api Album");
+    assert_eq!(page["items"][0]["mainArtist"]["name"], "Api Artist");
+    assert!(page["nextCursor"].is_null());
+    let (status, other) = harness
+        .json(
+            "GET",
+            "/api/v1/favorites/releases",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        other["items"].as_array().expect("items").is_empty(),
+        "favorites are account scoped"
+    );
+
+    // A Track with no own artwork serves the placeholder, then the Release cover
+    // once the representative Release has artwork.
+    let (status, headers, placeholder) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/track/{track}"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_ne!(placeholder, Vec::<u8>::new());
+    let bytes = std::fs::read("assets/artwork/artist.jpg").expect("artwork fixture");
+    let (status, _, body) = harness
+        .call_raw(
+            "POST",
+            &format!("/api/v1/admin/artworks/release/{release}"),
+            Some(&harness.token_a),
+            "image/jpeg",
+            bytes,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let (status, _, release_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/release/{release}"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, headers, track_cover) = harness
+        .call(
+            "GET",
+            &format!("/api/v1/artworks/track/{track}"),
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(
+        track_cover, release_cover,
+        "track artwork must fall back to the representative Release cover"
+    );
+    assert_ne!(track_cover, placeholder);
+
+    // The self avatar is absent until uploaded, then readable with a private
+    // cache policy and ETag by the same account and by a listener.read device
+    // credential. Another account cannot read it.
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let bytes = std::fs::read("assets/artwork/artist.jpg").expect("avatar fixture");
+    let (status, _, body) = harness
+        .call_raw(
+            "POST",
+            &format!(
+                "/api/v1/admin/accounts/{}/avatar",
+                harness.account_a.to_hyphenated()
+            ),
+            Some(&harness.token_a),
+            "image/jpeg",
+            bytes,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::CREATED,
+        "{}",
+        String::from_utf8_lossy(&body)
+    );
+    let (status, headers, avatar) = harness
+        .call(
+            "GET",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "image/jpeg");
+    assert_eq!(headers["cache-control"], "private, max-age=60");
+    assert_ne!(avatar, Vec::<u8>::new());
+    let etag = headers["etag"].to_str().expect("etag").to_owned();
+    let (status, _, _) = harness
+        .call(
+            "GET",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_a),
+            None,
+            &[("if-none-match", &etag)],
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    let (status, _) = harness
+        .json(
+            "GET",
+            "/api/v1/profile/avatar",
+            Some(&harness.token_b),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::NOT_FOUND,
+        "another account has no avatar"
+    );
+    let now_ms = u64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock")
+            .as_millis(),
+    )
+    .unwrap_or(u64::MAX);
+    let (status, listener_token) = harness
+        .json(
+            "POST",
+            "/api/v1/auth/automation-tokens",
+            Some(&harness.token_a),
+            Some(json!({
+                "name": "avatar-reader",
+                "purpose": "read the account avatar",
+                "expiresAtMillis": now_ms + 3_600_000,
+                "scopes": ["listener.read"],
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{listener_token}");
+    let listener_token = listener_token["token"].as_str().expect("token").to_owned();
+    let (status, headers, device_avatar) = harness
+        .call(
+            "GET",
+            "/api/v1/profile/avatar",
+            Some(&listener_token),
+            None,
+            &[],
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["cache-control"], "private, max-age=60");
+    assert_eq!(device_avatar, avatar);
+    let (status, principal) = harness
+        .json(
+            "GET",
+            "/api/v1/auth/principal",
+            Some(&harness.token_a),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(principal["avatarRevision"], 1);
+
+    harness.cleanup().await;
+}

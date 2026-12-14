@@ -6,6 +6,52 @@ contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## 1.10.0 — Additive client context, mix filters and self-service avatar (unreleased)
+
+A MINOR additive contract over the published 1.9.0 baseline. No operation is
+removed or redefined; the URL major remains `/api/v1`. No migration is needed.
+
+### Added
+
+- Track display context: `Track`, `RecentTrack` and `PlaylistEntry` now carry the
+  nullable fields `artistId`, `artistName`, `releaseId`, `releaseTitle` and
+  `releaseYear`. A single bounded query per page fills the fields for
+  `GET /api/v1/tracks`, `/tracks/random`, `/search` tracks, `/favorites`, dynamic
+  playlist evaluation (`evaluated.items`), MQL execution, recently played Tracks
+  and playlist entries. The representative Release is the first non-addition
+  membership (an addition is the fallback); the representative performing Artist
+  is the `primary_artist` credit by position.
+- `GET /api/v1/tracks/random` accepts `favoriteOnly`, `minRating`,
+  `ratingSource` (`mine` or `community`), `minCommunityRatingCount`,
+  `excludeDislikedReleases` and `excludeDislikedArtists`. `minRating` is
+  inclusive; a Track is excluded when any containing Release or any credited
+  Artist is disliked. Community ratings aggregate only active accounts that
+  opted in through `account_playlist_rating_sharing`; identities and individual
+  values are never returned, and the minimum contributing count is enforced.
+- `GET /api/v1/favorites/releases` returns the authenticated account's favorite
+  Release page, ordered by the existing `release_favorite` storage order.
+- `GET /api/v1/profile/avatar` serves the authenticated account's custom avatar
+  bytes (or `404`) through the existing `OwnerKind::Account` artwork storage. It
+  is available to interactive sessions and device credentials with
+  `listener.read`, sets `Cache-Control: private, max-age=60` and a strong `ETag`,
+  and honors `If-None-Match`. `Principal` adds nullable `avatarRevision`.
+- `PortableTrackRef` in `/api/v1/user-state/export` adds nullable `releaseId`,
+  `releaseYear` and `artistId` for the favorites, ratings and dislikes sections.
+- `GET /api/v1/artworks/track/{id}` serves the representative containing Release
+  cover when a Track has no own artwork, falling back to the existing placeholder
+  only when no containing Release has artwork. Placeholder/variant headers and
+  bytes behavior are unchanged.
+- `GET /api/v1/capabilities` adds the feature flags `trackContext`,
+  `mixFilters`, `communityRatings`, `favoritesReleases` and `accountAvatar`.
+  `serverVersion` remains the API package version.
+
+### Changed
+
+- The OpenAPI contract is bumped additively from `1.8.0` to `1.9.0`; the
+  machine-readable comparison is
+  [`openapi-diff-1.8.0-to-1.9.0.json`](design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.json)
+  (2 added operations, 6 changed schemas; 0 removed operations).
+
 ## 1.9.0 — source formats, catalog hygiene and the drop janitor (2026-12-13)
 
 ### Added

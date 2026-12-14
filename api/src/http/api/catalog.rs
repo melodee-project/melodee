@@ -88,15 +88,35 @@ pub struct TrackDto {
     pub duration_ms: Option<i64>,
     /// Favorite state for the requesting account.
     pub favorite: bool,
+    /// Representative performing Artist public id, when the Track has a credit.
+    pub artist_id: Option<String>,
+    /// Representative performing Artist display name.
+    pub artist_name: Option<String>,
+    /// Representative Release public id, when the Track has a membership.
+    pub release_id: Option<String>,
+    /// Representative Release title.
+    pub release_title: Option<String>,
+    /// Representative Release canonical original year.
+    pub release_year: Option<i16>,
 }
 
 impl From<query::TrackRow> for TrackDto {
     fn from(row: query::TrackRow) -> Self {
+        let context = row.context.unwrap_or_default();
         Self {
             id: row.public_id.to_hyphenated(),
             title: row.title,
             duration_ms: row.duration_ms,
             favorite: row.favorite,
+            artist_id: context
+                .artist_id
+                .map(melodee_domain::public_id::PublicId::to_hyphenated),
+            artist_name: context.artist_name,
+            release_id: context
+                .release_id
+                .map(melodee_domain::public_id::PublicId::to_hyphenated),
+            release_title: context.release_title,
+            release_year: context.release_year,
         }
     }
 }
@@ -597,10 +617,11 @@ pub async fn list_tracks(
     } else {
         None
     };
-    let items: Vec<TrackDto> = rows
-        .into_iter()
-        .map(|row| TrackDto::from(row.track))
-        .collect();
+    let mut tracks: Vec<query::TrackRow> = rows.into_iter().map(|row| row.track).collect();
+    query::fill_track_context(api.pool(), &mut tracks)
+        .await
+        .map_err(ApiError::from_store)?;
+    let items: Vec<TrackDto> = tracks.into_iter().map(TrackDto::from).collect();
     Ok(Json(ListResponse { items, next_cursor }))
 }
 
@@ -626,6 +647,85 @@ pub struct RandomTracksQuery {
     pub to_year: Option<String>,
     /// Whether to exclude the caller's disliked Tracks (default true).
     pub exclude_disliked: Option<String>,
+    /// Whether to return only the caller's favorite Tracks (default false).
+    pub favorite_only: Option<String>,
+    /// Inclusive minimum rating (1-5).
+    pub min_rating: Option<String>,
+    /// Rating fact for `minRating`: `mine` (default) or `community`.
+    pub rating_source: Option<String>,
+    /// Minimum consenting community ratings required (default 1).
+    pub min_community_rating_count: Option<String>,
+    /// Whether to exclude a Track when any containing Release is disliked.
+    pub exclude_disliked_releases: Option<String>,
+    /// Whether to exclude a Track when any credited Artist is disliked.
+    pub exclude_disliked_artists: Option<String>,
+}
+
+fn parse_random_bool(
+    value: Option<&str>,
+    field: &'static str,
+    code: &'static str,
+) -> Result<bool, ApiError> {
+    match value {
+        None => Ok(false),
+        Some(raw) => raw
+            .parse::<bool>()
+            .map_err(|_| ApiError::bad_request(code, format!("{field} must be true or false"))),
+    }
+}
+
+fn parse_random_bool_default_true(
+    value: Option<&str>,
+    field: &'static str,
+    code: &'static str,
+) -> Result<bool, ApiError> {
+    match value {
+        None => Ok(true),
+        Some(raw) => raw
+            .parse::<bool>()
+            .map_err(|_| ApiError::bad_request(code, format!("{field} must be true or false"))),
+    }
+}
+
+fn parse_min_rating(value: Option<&str>) -> Result<Option<i16>, ApiError> {
+    value
+        .map(|raw| {
+            let rating = raw.parse::<i16>().map_err(|_| {
+                ApiError::bad_request(
+                    "invalid_min_rating",
+                    "minRating must be an integer between 1 and 5",
+                )
+            })?;
+            if !(1..=5).contains(&rating) {
+                return Err(ApiError::bad_request(
+                    "invalid_min_rating",
+                    "minRating must be between 1 and 5",
+                ));
+            }
+            Ok(rating)
+        })
+        .transpose()
+}
+
+fn parse_min_community_rating_count(value: Option<&str>) -> Result<i32, ApiError> {
+    match value {
+        None => Ok(1),
+        Some(raw) => {
+            let count = raw.parse::<i32>().map_err(|_| {
+                ApiError::bad_request(
+                    "invalid_min_community_rating_count",
+                    "minCommunityRatingCount must be an integer between 1 and 1000",
+                )
+            })?;
+            if !(1..=1_000).contains(&count) {
+                return Err(ApiError::bad_request(
+                    "invalid_min_community_rating_count",
+                    "minCommunityRatingCount must be between 1 and 1000",
+                ));
+            }
+            Ok(count)
+        }
+    }
 }
 
 fn parse_random_year(value: Option<&str>, field: &'static str) -> Result<Option<i16>, ApiError> {
@@ -652,6 +752,7 @@ fn parse_random_year(value: Option<&str>, field: &'static str) -> Result<Option<
 ///
 /// Returns up to `limit` distinct Tracks eligible for automatic playback, in
 /// uniformly random order. The endpoint is not paged; `items` may be empty.
+#[allow(clippy::too_many_lines)] // one explicit validation block for every filter
 pub async fn random_tracks(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
@@ -692,15 +793,38 @@ pub async fn random_tracks(
             "fromYear must be less than or equal to toYear",
         ));
     }
-    let exclude_disliked = match query.exclude_disliked.as_deref() {
-        None => true,
-        Some(raw) => raw.parse::<bool>().map_err(|_| {
+    let exclude_disliked = parse_random_bool_default_true(
+        query.exclude_disliked.as_deref(),
+        "excludeDisliked",
+        "invalid_exclude_disliked",
+    )?;
+    let favorite_only = parse_random_bool(
+        query.favorite_only.as_deref(),
+        "favoriteOnly",
+        "invalid_favorite_only",
+    )?;
+    let min_rating = parse_min_rating(query.min_rating.as_deref())?;
+    let rating_source = match query.rating_source.as_deref() {
+        None => listener::RandomRatingSource::Mine,
+        Some(raw) => listener::RandomRatingSource::parse(raw).ok_or_else(|| {
             ApiError::bad_request(
-                "invalid_exclude_disliked",
-                "excludeDisliked must be true or false",
+                "invalid_rating_source",
+                "ratingSource must be mine or community",
             )
         })?,
     };
+    let min_community_rating_count =
+        parse_min_community_rating_count(query.min_community_rating_count.as_deref())?;
+    let exclude_disliked_releases = parse_random_bool_default_true(
+        query.exclude_disliked_releases.as_deref(),
+        "excludeDislikedReleases",
+        "invalid_exclude_disliked_releases",
+    )?;
+    let exclude_disliked_artists = parse_random_bool_default_true(
+        query.exclude_disliked_artists.as_deref(),
+        "excludeDislikedArtists",
+        "invalid_exclude_disliked_artists",
+    )?;
     let ids = listener::random_tracks(
         api.pool(),
         authenticated.account.public_id().as_uuid(),
@@ -710,6 +834,12 @@ pub async fn random_tracks(
             from_year,
             to_year,
             exclude_disliked,
+            favorite_only,
+            min_rating,
+            rating_source,
+            min_community_rating_count,
+            exclude_disliked_releases,
+            exclude_disliked_artists,
         },
     )
     .await
@@ -719,12 +849,14 @@ pub async fn random_tracks(
         }
         other => ApiError::from_store(other),
     })?;
-    let items = query::tracks_for_ids(api.pool(), authenticated.account_key, &ids)
+    let mut items: Vec<query::TrackRow> =
+        query::tracks_for_ids(api.pool(), authenticated.account_key, &ids)
+            .await
+            .map_err(ApiError::from_store)?;
+    query::fill_track_context(api.pool(), &mut items)
         .await
-        .map_err(ApiError::from_store)?
-        .into_iter()
-        .map(TrackDto::from)
-        .collect();
+        .map_err(ApiError::from_store)?;
+    let items = items.into_iter().map(TrackDto::from).collect();
     let mut response = (
         StatusCode::OK,
         Json(ListResponse {
@@ -740,6 +872,7 @@ pub async fn random_tracks(
 }
 
 /// `GET /api/v1/tracks/{track_id}`
+#[allow(clippy::too_many_lines)] // detail aggregates the bounded per-track surfaces
 pub async fn track_detail(
     State(state): State<AppState>,
     Extension(authenticated): Extension<Authenticated>,
@@ -790,8 +923,12 @@ pub async fn track_detail(
         .map_err(ApiError::from_store)?;
     let memberships_truncated =
         i64::try_from(memberships.len()).unwrap_or(i64::MAX) < membership_total;
+    let mut track = detail.track;
+    query::fill_track_context(api.pool(), std::slice::from_mut(&mut track))
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(TrackDetailDto {
-        track: TrackDto::from(detail.track),
+        track: TrackDto::from(track),
         revision: detail.revision,
         preferred_asset,
         genres,
@@ -1024,7 +1161,7 @@ pub async fn search(
         }
     }
     let include = |kind: &str| filter == kind;
-    let page = query::search_page(
+    let mut page = query::search_page(
         api.pool(),
         authenticated.account_key,
         key.as_str(),
@@ -1038,6 +1175,9 @@ pub async fn search(
     )
     .await
     .map_err(ApiError::from_store)?;
+    query::fill_track_context(api.pool(), &mut page.tracks)
+        .await
+        .map_err(ApiError::from_store)?;
     let encode = |kind: &str, cursor: Option<query::SearchCursor>| {
         cursor
             .map(|cursor| {

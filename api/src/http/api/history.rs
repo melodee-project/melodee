@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{ApiError, Authenticated, MAX_PAGE_SIZE, system_now_ms};
 use crate::http::AppState;
-use crate::store::{history, reports};
+use crate::store::{history, query, reports};
 
 /// Default report window in days.
 pub const DEFAULT_WINDOW_DAYS: i64 = 30;
@@ -81,6 +81,16 @@ pub struct RecentTrackDto {
     pub last_played_at_millis: i64,
     /// Qualified plays in the window.
     pub play_count: i64,
+    /// Representative performing Artist public id, when the Track has a credit.
+    pub artist_id: Option<String>,
+    /// Representative performing Artist display name.
+    pub artist_name: Option<String>,
+    /// Representative Release public id, when the Track has a membership.
+    pub release_id: Option<String>,
+    /// Representative Release title.
+    pub release_title: Option<String>,
+    /// Representative Release canonical original year.
+    pub release_year: Option<i16>,
 }
 
 /// Recent page.
@@ -302,14 +312,30 @@ pub async fn recent(
     let items = history::recent(api.pool(), &authenticated.account_public(), limit)
         .await
         .map_err(ApiError::from_store)?;
+    let ids: Vec<sqlx::types::Uuid> = items.iter().map(|item| item.track.as_uuid()).collect();
+    let mut context = query::track_context(api.pool(), &ids)
+        .await
+        .map_err(ApiError::from_store)?;
     Ok(Json(RecentPage {
         items: items
             .into_iter()
-            .map(|item| RecentTrackDto {
-                track_id: item.track.to_hyphenated(),
-                title: item.title,
-                last_played_at_millis: item.last_played_ms,
-                play_count: item.play_count,
+            .map(|item| {
+                let track_context = context.remove(&item.track.as_uuid()).unwrap_or_default();
+                RecentTrackDto {
+                    track_id: item.track.to_hyphenated(),
+                    title: item.title,
+                    last_played_at_millis: item.last_played_ms,
+                    play_count: item.play_count,
+                    artist_id: track_context
+                        .artist_id
+                        .map(melodee_domain::public_id::PublicId::to_hyphenated),
+                    artist_name: track_context.artist_name,
+                    release_id: track_context
+                        .release_id
+                        .map(melodee_domain::public_id::PublicId::to_hyphenated),
+                    release_title: track_context.release_title,
+                    release_year: track_context.release_year,
+                }
             })
             .collect(),
     }))

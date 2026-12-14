@@ -13,9 +13,12 @@
 
 use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 
 use super::{ApiError, Authenticated, path_id, require_capability, system_now_ms};
+use crate::artwork::{self, ArtworkError, OwnerKind};
 use crate::http::AppState;
 use crate::store::profile::{self, ProfileCounts, ProfileData};
 use melodee_domain::public_id::kind;
@@ -514,4 +517,76 @@ pub async fn admin(
     .ok_or_else(|| ApiError::not_found("account"))?;
     let is_self = account == authenticated.account.public_id();
     Ok(Json(profile_dto(data, is_self)))
+}
+
+fn avatar_error(error: ArtworkError) -> ApiError {
+    match error {
+        ArtworkError::NotFound => ApiError::not_found("avatar"),
+        ArtworkError::Invalid(detail) => ApiError::bad_request("invalid_avatar", detail),
+        ArtworkError::Process(detail) => ApiError::internal(detail),
+        ArtworkError::Storage(error) => ApiError::unavailable(format!("avatar storage: {error}")),
+        ArtworkError::Store(error) => ApiError::from_store(error),
+    }
+}
+
+/// `GET /api/v1/profile/avatar` — the authenticated account's custom avatar.
+///
+/// The account comes from the credential, never from a parameter. Interactive
+/// sessions and device credentials with `listener.read` are both permitted. A
+/// custom avatar is absent until one is uploaded; missing bytes are `404`, never a
+/// placeholder or another account's image.
+pub async fn avatar(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let api = api(&state)?;
+    let account = authenticated.account.public_id();
+    let current = artwork::current(api.pool(), OwnerKind::Account, account.as_uuid())
+        .await
+        .map_err(avatar_error)?
+        .ok_or_else(|| ApiError::not_found("avatar"))?;
+    let etag = format!(
+        "\"avatar-{}-{}\"",
+        current.public_id.to_hyphenated(),
+        current.revision
+    );
+    if headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|value| value.to_str().ok())
+        == Some(etag.as_str())
+    {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        set_avatar_headers(&mut response, &etag);
+        return Ok(response);
+    }
+    let source = artwork::current_source(api.pool(), OwnerKind::Account, account.as_uuid())
+        .await
+        .map_err(avatar_error)?
+        .ok_or_else(|| ApiError::not_found("avatar"))?;
+    let volume = api
+        .volumes()
+        .get(source.volume_id)
+        .ok_or_else(|| ApiError::unavailable("avatar storage volume is not mounted"))?;
+    let bytes = volume
+        .read_object(&source.relative_path)
+        .map_err(|error| ApiError::unavailable(format!("avatar bytes: {error}")))?;
+    let mut response = (StatusCode::OK, bytes).into_response();
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_str(&source.media_type)
+            .unwrap_or_else(|_| header::HeaderValue::from_static("application/octet-stream")),
+    );
+    set_avatar_headers(&mut response, &etag);
+    Ok(response)
+}
+
+fn set_avatar_headers(response: &mut Response, etag: &str) {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        header::HeaderValue::from_static("private, max-age=60"),
+    );
+    if let Ok(value) = header::HeaderValue::from_str(etag) {
+        response.headers_mut().insert(header::ETAG, value);
+    }
 }

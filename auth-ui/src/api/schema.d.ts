@@ -132,7 +132,7 @@ export interface paths {
         };
         /**
          * Random eligible Tracks
-         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, and no caller dislike when excludeDisliked is true. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.
+         * @description Uniformly random selection (order included) over Tracks eligible for automatic playback: a playable preferred asset, no excluded genre for the caller, no caller dislike when excludeDisliked is true, and no disliked containing Release or credited Artist when the corresponding exclusion is true. favoriteOnly, minRating (inclusive) and ratingSource add listener-state filters. community ratings aggregate only active accounts that opted in to playlist rating sharing; identities and individual values are never exposed, and at least minCommunityRatingCount consenting ratings are required. genre and the release original-year range narrow the eligible set. Returns at most limit distinct Tracks; fewer (including an empty list) is valid when the eligible set is smaller. This is not paged.
          */
         get: operations["randomTracks"];
         put?: never;
@@ -3548,7 +3548,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Current artwork, or the built-in placeholder, for a catalog owner */
+        /**
+         * Current artwork, or the built-in placeholder, for a catalog owner
+         * @description Serves the owner's current artwork for an Artist, Release, Track or Playlist public id. When a Track has no own artwork, the representative containing Release cover is served; only when no containing Release has artwork is the built-in placeholder returned. A private playlist's artwork remains owner-authorized.
+         */
         get: operations["getOwnerArtwork"];
         put?: never;
         post?: never;
@@ -4233,6 +4236,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/favorites/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List hearted Releases
+         * @description Favorite Releases for the authenticated account, ordered by the favorite storage order (favoritedAt, then Release key).
+         */
+        get: operations["listFavoriteReleases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profile/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Serve the authenticated account's custom avatar
+         * @description Returns the custom avatar bytes of the account authenticated by the credential. Available to interactive sessions and device credentials with listener.read. A missing custom avatar is 404; no other account's image or placeholder is served.
+         */
+        get: operations["getProfileAvatar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4266,6 +4309,16 @@ export interface components {
             playMinimumPlayedMs: number;
             playMinimumFractionBasisPoints: number;
             dynamicPlaylists?: components["schemas"]["DynamicPlaylistCapabilities"] | null;
+            /** @description Track display context (artistId, artistName, releaseId, releaseTitle, releaseYear) is present on Track list responses. */
+            trackContext?: boolean;
+            /** @description The random Track mix accepts the listener-state filter parameters. */
+            mixFilters?: boolean;
+            /** @description Community rating mix filters aggregate only active accounts that opted in to playlist rating sharing. */
+            communityRatings?: boolean;
+            /** @description GET /api/v1/favorites/releases is available. */
+            favoritesReleases?: boolean;
+            /** @description GET /api/v1/profile/avatar is available for the authenticated account. */
+            accountAvatar?: boolean;
         };
         ArtistFavorite: {
             /** Format: uuid */
@@ -4400,6 +4453,22 @@ export interface components {
             title: string;
             durationMs?: number | null;
             favorite: boolean;
+            /**
+             * Format: uuid
+             * @description Representative performing Artist public id, or null.
+             */
+            artistId?: string | null;
+            /** @description Representative performing Artist display name, or null. */
+            artistName?: string | null;
+            /**
+             * Format: uuid
+             * @description Representative containing Release public id, or null.
+             */
+            releaseId?: string | null;
+            /** @description Representative containing Release title, or null. */
+            releaseTitle?: string | null;
+            /** @description Representative containing Release canonical original year, or null. */
+            releaseYear?: number | null;
         };
         PreferredAsset: {
             /** Format: uuid */
@@ -4476,6 +4545,11 @@ export interface components {
              * @description When the account last proved authentication for the session family.
              */
             authenticatedAtMillis: number | null;
+            /**
+             * Format: int32
+             * @description Current custom avatar revision, or null when the account has none.
+             */
+            avatarRevision?: number | null;
         };
         AutomationTokenRequest: {
             name: string;
@@ -5553,6 +5627,22 @@ export interface components {
             section?: string | null;
             note?: string | null;
             available: boolean;
+            /**
+             * Format: uuid
+             * @description Representative performing Artist public id, or null.
+             */
+            artistId?: string | null;
+            /** @description Representative performing Artist display name, or null. */
+            artistName?: string | null;
+            /**
+             * Format: uuid
+             * @description Representative containing Release public id, or null.
+             */
+            releaseId?: string | null;
+            /** @description Representative containing Release title, or null. */
+            releaseTitle?: string | null;
+            /** @description Representative containing Release canonical original year, or null. */
+            releaseYear?: number | null;
         };
         PlaylistEvaluation: {
             items: components["schemas"]["Track"][];
@@ -5687,6 +5777,22 @@ export interface components {
             lastPlayedAtMillis: number;
             /** Format: int64 */
             playCount: number;
+            /**
+             * Format: uuid
+             * @description Representative performing Artist public id, or null.
+             */
+            artistId?: string | null;
+            /** @description Representative performing Artist display name, or null. */
+            artistName?: string | null;
+            /**
+             * Format: uuid
+             * @description Representative containing Release public id, or null.
+             */
+            releaseId?: string | null;
+            /** @description Representative containing Release title, or null. */
+            releaseTitle?: string | null;
+            /** @description Representative containing Release canonical original year, or null. */
+            releaseYear?: number | null;
         };
         RecentPage: {
             items: components["schemas"]["RecentTrack"][];
@@ -5769,6 +5875,18 @@ export interface components {
             artist?: string | null;
             release?: string | null;
             durationMs?: number | null;
+            /**
+             * Format: uuid
+             * @description Canonical representative Release public id, or null.
+             */
+            releaseId?: string | null;
+            /** @description Representative Release canonical original year, or null. */
+            releaseYear?: number | null;
+            /**
+             * Format: uuid
+             * @description Canonical performing Artist public id, or null.
+             */
+            artistId?: string | null;
         };
         PortableFavorite: {
             track?: components["schemas"]["PortableTrackRef"];
@@ -7703,6 +7821,18 @@ export interface operations {
                 toYear?: number;
                 /** @description Exclude Tracks the caller dislikes (default true). */
                 excludeDisliked?: boolean;
+                /** @description Return only Tracks the caller has favorited (default false). */
+                favoriteOnly?: boolean;
+                /** @description Inclusive minimum rating from 1 to 5. When present, unrated Tracks are excluded. */
+                minRating?: number;
+                /** @description Rating fact compared with minRating. community uses only active accounts that opted in to playlist rating sharing (default mine). */
+                ratingSource?: "mine" | "community";
+                /** @description Minimum number of consenting, active community ratings required when ratingSource is community (default 1). */
+                minCommunityRatingCount?: number;
+                /** @description Exclude a Track when any containing Release is disliked by the caller (default true). */
+                excludeDislikedReleases?: boolean;
+                /** @description Exclude a Track when any credited Artist is disliked by the caller (default true). */
+                excludeDislikedArtists?: boolean;
             };
             header?: never;
             path?: never;
@@ -22770,6 +22900,124 @@ export interface operations {
             };
             /** @description Artist or Release not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listFavoriteReleases: {
+        parameters: {
+            query?: {
+                /** @description Page size (1-100) */
+                limit?: number;
+                /** @description Opaque cursor from the previous page */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRelease"];
+                };
+            };
+            /** @description Invalid page cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getProfileAvatar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avatar image bytes */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description The cached avatar revision still matches the ETag */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No custom avatar */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Avatar storage volume is not mounted */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

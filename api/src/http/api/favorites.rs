@@ -9,7 +9,7 @@ use axum::extract::{Extension, Path, Query, State};
 use melodee_domain::public_id::kind;
 use serde::Serialize;
 
-use super::catalog::ArtistDto;
+use super::catalog::{ArtistDto, ReleaseDto};
 use super::{ApiError, Authenticated, ListResponse, PageQuery, path_id};
 use crate::http::AppState;
 use crate::store::catalog;
@@ -105,6 +105,10 @@ pub async fn list(
     )
     .await
     .map_err(ApiError::from_store)?;
+    let mut rows = rows;
+    query::fill_track_context(api.pool(), &mut rows)
+        .await
+        .map_err(ApiError::from_store)?;
     let items: Vec<super::catalog::TrackDto> = rows
         .into_iter()
         .map(super::catalog::TrackDto::from)
@@ -287,6 +291,28 @@ pub async fn list_artists(
     .await
     .map_err(ApiError::from_store)?;
     let items: Vec<ArtistDto> = rows.into_iter().map(ArtistDto::from).collect();
+    Ok(Json(ListResponse::paginate(items, page.limit, |row| {
+        row.id.clone()
+    })))
+}
+
+/// `GET /api/v1/favorites/releases`
+pub async fn list_releases(
+    State(state): State<AppState>,
+    Extension(authenticated): Extension<Authenticated>,
+    Query(page): Query<PageQuery>,
+) -> Result<Json<ListResponse<ReleaseDto>>, ApiError> {
+    let api = api(&state)?;
+    let page = page.parse()?;
+    let rows = query::favorite_releases_page(
+        api.pool(),
+        authenticated.account_key,
+        page.after,
+        page.limit,
+    )
+    .await
+    .map_err(ApiError::from_store)?;
+    let items: Vec<ReleaseDto> = rows.into_iter().map(ReleaseDto::from).collect();
     Ok(Json(ListResponse::paginate(items, page.limit, |row| {
         row.id.clone()
     })))

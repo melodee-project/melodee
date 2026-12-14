@@ -1,12 +1,12 @@
 # Native API versioning and OpenAPI contract
 
 The native API is versioned by URL major version (`/api/v1`) and by Semantic
-Versioning for release and contract metadata. The current contract is **`1.9.0`**,
-a MINOR additive release over the published 1.7.0 contract (ADR-0016). The 1.9.0
+Versioning for release and contract metadata. The current contract is **`1.10.0`**,
+a MINOR additive release over the published 1.7.0 contract (ADR-0016). The 1.10.0
 release increment carries the additive administrative surface through
 ADR-0069–ADR-0074 and migrations 0100–0104:
 
-| 1.9.0 addition | ADR | Migration | Status |
+| 1.10.0 addition | ADR | Migration | Status |
 |---|---|---|---|
 | Track metadata editor and media tag write-back | ADR-0069 | 0100 | Accepted |
 | Existing-account invitation re-issue | ADR-0070 | — | Accepted |
@@ -27,23 +27,23 @@ The authoritative machine-readable contract is checked in at
 [`openapi/v1/openapi.json`](../openapi/v1/openapi.json) and is served at
 `GET /api/v1/openapi.json` (no authentication) with:
 
-- `X-Melodee-API-Version: 1.9.0`
-- `ETag: "openapi-1.9.0"`
+- `X-Melodee-API-Version: 1.10.0`
+- `ETag: "openapi-1.10.0"`
 - `Content-Type: application/json`
 
 | Item | Value |
 |---|---|
-| Contract version | `1.9.0` |
+| Contract version | `1.10.0` |
 | URL major | `1` |
-| SHA-256 | 41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c |
+| SHA-256 | ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e |
 | Artifact bytes | 799,075 |
 | Paths / operations | 234 / 287 |
 | Administrative operations | 126 |
 | Schemas | 363 |
 | Source development revision | `62108aa` (the revision embedded in the artifact; the release-baseline commit is created later by the repository server) |
 
-The 1.9.0 baseline is a MINOR release over the published 1.8.0 contract. The
-contract itself is functionally identical to 1.8.0 — the 1.8.0 → 1.9.0 comparison
+The 1.10.0 baseline is a MINOR release over the published 1.8.0 contract. The
+contract itself is functionally identical to 1.8.0 — the 1.8.0 → 1.10.0 comparison
 reports zero functional changes — because this release's work is internal to
 ingestion plus a new CLI admin subcommand. The 1.8.0 release carried:
 twelve new administrative operations (Track metadata editor and verified tag
@@ -56,7 +56,7 @@ recognition. No operation was removed or redefined; the `resolve` operation's
 documented success status is corrected from 200 to 204 to match the wire behavior
 its handler has emitted since introduction. The machine-readable comparison
 against 1.8.0 is
-[openapi-diff-1.8.0-to-1.9.0.json](../design/evidence/implementation/openapi-diff-1.8.0-to-1.9.0.json),
+[openapi-diff-1.9.0-to-1.10.0.json](../design/evidence/implementation/openapi-diff-1.9.0-to-1.10.0.json),
 and the required-response-field additions are recorded in the owner decision in
 [design/evidence](../../design/evidence/2026-12-13-contract-1.8.0-required-response-fields.md).
 Production qualification remains a separate gate.
@@ -66,8 +66,8 @@ Full provenance is recorded in
 (`/healthz`, `/api/v1/capabilities`, `/api/v1/admin/metrics` and
 `melodee-api --version`) is the same Cargo package version.
 
-The release baseline is published with the 1.9.0 release: the API release tag
-`v1.9.0`, the container image on GHCR and the GitHub release are created from the
+The release baseline is published with the 1.10.0 release: the API release tag
+`v1.10.0`, the container image on GHCR and the GitHub release are created from the
 release tag (see [release process](release-process.md)). Production qualification
 remains a separate gate. `openapi/v1/PROVENANCE.json` records the baseline
 provenance and the previous published 1.7.0 contract.
@@ -98,10 +98,10 @@ pre-release engineering revisions, never published as supported public API
 versions; they remain preserved in Git history, the changelog and
 `design/evidence/implementation/`. The published `1.7.0` baseline (tag `v1.7.0`,
 SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c`) is the
-previous supported public API version, and `1.9.0` is the current MINOR release
-over it. An earlier internal `1.9.0` development artifact (source revision
+previous supported public API version, and `1.10.0` is the current MINOR release
+over it. An earlier internal `1.10.0` development artifact (source revision
 `99148fd`, SHA-256 `95ef6337…`) was a metadata-only pre-release revision and is
-not the authoritative baseline; the authoritative 1.9.0 baseline is the artifact
+not the authoritative baseline; the authoritative 1.10.0 baseline is the artifact
 described above. Clients pinned to a development-era revision must adopt the
 current artifact explicitly and must not auto-select the numerically highest
 version or add a permanent arbitrary downgrade bypass.

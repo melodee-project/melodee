@@ -1,0 +1,79 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.9.0",
+  "oldVersion": "1.9.0",
+  "newVersion": "1.10.0",
+  "oldSha256": "41b7668baab7f339999e9e4589806349c1ab93665ee6399100293373361a4e3c",
+  "newSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
+  "oldBytes": 798784,
+  "newBytes": 811777,
+  "oldCounts": {
+    "paths": 234,
+    "operations": 287,
+    "administrativeOperations": 126
+  },
+  "newCounts": {
+    "paths": 236,
+    "operations": 289,
+    "administrativeOperations": 126
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "d6a6f61a6b73f3fce3d1ac056b343ebc9409e38c69af3048661421076cd72d9f",
+  "newFunctionalSha256": "c616beafa4e65f363edc26bd746d4240cbf62e5c65e58d03e268c95e3341956d",
+  "functionalChanges": [
+    "added operation GET /api/v1/favorites/releases",
+    "added operation GET /api/v1/profile/avatar",
+    "changed operation GET /api/v1/artworks/{owner_kind}/{owner_id}",
+    "changed operation GET /api/v1/tracks/random",
+    "changed schema Capabilities",
+    "changed schema PlaylistEntry",
+    "changed schema PortableTrackRef",
+    "changed schema Principal",
+    "changed schema RecentTrack",
+    "changed schema Track"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release baseline 1.9.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release baseline 1.10.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.9.0",
+      "new": "1.10.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "1e4c4b98eb57b813ff3ff750fc67183b80350ead",
+        "contractVersion": "1.9.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.8.0",
+        "previousArtifactSha256": "37c0a8dcec2cfc7dbd627d0360a29a86a63b3f08b0f269b79618ee9a0932bac7",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "77ad422ce3cbe5a414316ef5d2c16737796e6e9f",
+        "contractVersion": "1.10.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.9.0",
+        "previousArtifactSha256": "59eb0a56a43aa5d8dc7a7edcd8b638aa0908e9efa7bcae7ca125e2b36fb4ba45",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      }
+    }
+  ],
+  "addedOperations": [
+    "GET /api/v1/favorites/releases",
+    "GET /api/v1/profile/avatar"
+  ],
+  "removedOperations": [],
+  "changedOperations": [
+    "GET /api/v1/artworks/{owner_kind}/{owner_id}",
+    "GET /api/v1/tracks/random"
+  ]
+}
