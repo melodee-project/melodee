@@ -61,6 +61,7 @@ def scope_for(path: str, method: str):
         "/api/v1/admin/tracks/", "/api/v1/admin/releases/", "/api/v1/admin/artists/",
         "/api/v1/admin/artist-relationships/",
         "/api/v1/admin/artist-merges",
+        "/api/v1/admin/release-merges",
         "/api/v1/admin/match-decisions", "/api/v1/admin/merges",
         "/api/v1/admin/editing", "/api/v1/admin/legacy/", "/api/v1/admin/quality/",
     )):

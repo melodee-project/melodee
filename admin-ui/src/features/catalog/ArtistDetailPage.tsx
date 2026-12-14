@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { Select, TextInput } from "@mantine/core";
+import { Select, Tabs, TextInput } from "@mantine/core";
 import {
   IconArrowsExchange,
   IconCheck,
   IconDisc,
+  IconEdit,
   IconPhoto,
   IconPlus,
   IconShieldCheck,
@@ -400,6 +401,7 @@ export function ArtistDetailPage() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [merging, setMerging] = useState(false);
+  const [tab, setTab] = useState<"overview" | "curation">("overview");
   const { notify } = useToast();
   const capabilities = useCapabilities();
   const catalogDenied = capabilities.check("admin_catalog") === "denied";
@@ -478,211 +480,261 @@ export function ArtistDetailPage() {
         updatedAt={artist.updatedAt}
       >
         {artist.data ? (
-          <div className="split">
-            <div className="stack">
-              <Panel title="Identity" icon={<IconUser size={17} />}>
-                <KeyValueList
-                  items={[
-                    {
-                      term: "Canonical name",
-                      value: <strong>{artist.data.name}</strong>,
-                    },
-                    {
-                      term: "Artist id",
-                      value: <span className="mono-block">{artist.data.id}</span>,
-                    },
-                    { term: "Kind", value: humanizeToken(artist.data.kind) },
-                    {
-                      term: "Sort name",
-                      value: artist.data.sortName ?? "Not set",
-                    },
-                    { term: "Revision", value: artist.data.revision },
-                    {
-                      term: "Participation",
-                      value: `${artist.data.releaseCount} Releases · ${artist.data.trackCreditCount} Track credits`,
-                    },
-                  ]}
-                />
-              </Panel>
+          <Tabs
+            value={tab}
+            onChange={(value) => setTab(value === "curation" ? "curation" : "overview")}
+          >
+            <Tabs.List aria-label="Artist views">
+              <Tabs.Tab value="overview">Overview</Tabs.Tab>
+              <Tabs.Tab value="curation">Curation</Tabs.Tab>
+            </Tabs.List>
+            <Tabs.Panel value="overview" pt="md">
+              <div className="split">
+                <div className="stack">
+                  <Panel title="Identity" icon={<IconUser size={17} />}>
+                    <KeyValueList
+                      items={[
+                        {
+                          term: "Canonical name",
+                          value: <strong>{artist.data.name}</strong>,
+                        },
+                        {
+                          term: "Artist id",
+                          value: <span className="mono-block">{artist.data.id}</span>,
+                        },
+                        { term: "Kind", value: humanizeToken(artist.data.kind) },
+                        {
+                          term: "Sort name",
+                          value: artist.data.sortName ?? "Not set",
+                        },
+                        { term: "Revision", value: artist.data.revision },
+                        {
+                          term: "Participation",
+                          value: `${artist.data.releaseCount} Releases · ${artist.data.trackCreditCount} Track credits`,
+                        },
+                      ]}
+                    />
+                  </Panel>
 
-              <EntityListenerPanel kind="artist" id={artistId} />
+                  <EntityListenerPanel kind="artist" id={artistId} />
+                </div>
 
-              <Panel
-                title="Correct canonical identity"
-                icon={<IconShieldCheck size={17} />}
-              >
-                {catalogDenied ? (
-                  <ForbiddenState capability="admin_catalog" retry={artist.reload} />
-                ) : (
-                  <ArtistEditForm
-                    key={`${artist.data.revision}:${artist.data.name}`}
-                    artist={artist.data}
-                    disabledReason={
-                      catalogDenied
-                        ? "The server reports that this account lacks admin_catalog."
-                        : undefined
+                <div className="stack">
+                  <Panel
+                    title="Releases"
+                    icon={<IconDisc size={17} />}
+                    actions={
+                      <span className="button-row">
+                        {cursor ? (
+                          <Button onClick={() => setCursor(null)}>First page</Button>
+                        ) : null}
+                        {artist.data.releases.nextCursor ? (
+                          <Button
+                            onClick={() =>
+                              setCursor(artist.data?.releases.nextCursor ?? null)
+                            }
+                          >
+                            Next Releases page
+                          </Button>
+                        ) : null}
+                      </span>
                     }
-                    onSaved={artist.reload}
-                  />
-                )}
-              </Panel>
-
-              <Panel title="Aliases" icon={<IconPlus size={17} />}>
-                {artist.data.aliases.length === 0 ? (
-                  <p className="muted-block">
-                    No aliases were returned for this Artist.
-                  </p>
-                ) : (
-                  <div className="stack-sm">
-                    {artist.data.aliases.map((alias) => (
-                      <div className="row-between" key={`${alias.scope}:${alias.name}`}>
-                        <strong>{alias.name}</strong>
-                        <span className="muted small">{alias.scope}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Panel>
-
-              <Panel title="Create alias" icon={<IconPlus size={17} />}>
-                {catalogDenied ? (
-                  <ForbiddenState capability="admin_catalog" retry={artist.reload} />
-                ) : (
-                  <AliasForm artistId={artistId} onSaved={artist.reload} />
-                )}
-              </Panel>
-
-              <Panel title="Record match decision" icon={<IconShieldCheck size={17} />}>
-                {catalogDenied ? (
-                  <ForbiddenState capability="admin_catalog" retry={artist.reload} />
-                ) : (
-                  <MatchDecisionForm artistId={artistId} onSaved={artist.reload} />
-                )}
-              </Panel>
-            </div>
-
-            <div className="stack">
-              <Panel
-                title="Artwork"
-                icon={<IconPhoto size={17} />}
-                actions={
-                  <LinkButton to={`/library/artwork/artist/${artistId}`}>
-                    Manage
-                  </LinkButton>
-                }
-              >
-                <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
-              </Panel>
-
-              <Panel
-                title="Releases"
-                icon={<IconDisc size={17} />}
-                actions={
-                  <span className="button-row">
-                    {cursor ? (
-                      <Button onClick={() => setCursor(null)}>First page</Button>
-                    ) : null}
-                    {artist.data.releases.nextCursor ? (
-                      <Button
-                        onClick={() =>
-                          setCursor(artist.data?.releases.nextCursor ?? null)
-                        }
-                      >
-                        Next Releases page
-                      </Button>
-                    ) : null}
-                  </span>
-                }
-                flush
-              >
-                <DataTable
-                  rows={artist.data.releases.items}
-                  columns={[
-                    {
-                      key: "title",
-                      header: "Release",
-                      render: (release) => (
-                        <Link
-                          to={`/library/releases/${release.id}`}
-                          className="row-strong"
-                        >
-                          {release.title}
-                        </Link>
-                      ),
-                    },
-                    {
-                      key: "year",
-                      header: "Year",
-                      numeric: true,
-                      render: (release) => release.originalYear,
-                    },
-                    {
-                      key: "classification",
-                      header: "Classification",
-                      render: (release) => humanizeToken(release.classification),
-                    },
-                  ]}
-                  rowKey={(release) => release.id}
-                  caption="Releases where this Artist is main or credited"
-                  minWidth={560}
-                  empty={<EmptyState title="No Releases" />}
-                />
-              </Panel>
-
-              <ArtistRelationshipsPanel
-                artistId={artistId}
-                catalogDenied={catalogDenied}
-              />
-
-              <Panel
-                title="Field locks"
-                icon={<IconShieldCheck size={17} />}
-                actions={
-                  <LinkButton to={`/corrections/locks/artist/${artistId}`}>
-                    Manage
-                  </LinkButton>
-                }
-              >
-                {catalogDenied ? (
-                  <ForbiddenState capability="admin_catalog" retry={locks.reload} />
-                ) : (
-                  <AsyncBoundary
-                    status={locks.status}
-                    error={locks.error}
-                    data={locks.data}
-                    onRetry={locks.reload}
-                    forbiddenCapability="admin_catalog"
+                    flush
                   >
-                    {locks.data ? (
-                      locks.data.length === 0 ? (
-                        <p className="muted-block">
-                          No active Artist field locks were returned.
-                        </p>
-                      ) : (
-                        <div className="stack-sm">
-                          {locks.data.map((lock: Lock) => (
-                            <div className="row-between" key={lock.field}>
-                              <span>
-                                <strong>{humanizeToken(lock.field)}</strong>
-                                <span className="cell-sub">{lock.value}</span>
-                              </span>
-                              <StatusPill tone="warning" label="Locked" />
-                            </div>
-                          ))}
-                        </div>
-                      )
-                    ) : null}
-                  </AsyncBoundary>
-                )}
-              </Panel>
+                    <DataTable
+                      rows={artist.data.releases.items}
+                      columns={[
+                        {
+                          key: "title",
+                          header: "Release",
+                          render: (release) => (
+                            <Link
+                              to={`/library/releases/${release.id}`}
+                              className="row-strong"
+                            >
+                              {release.title}
+                            </Link>
+                          ),
+                        },
+                        {
+                          key: "year",
+                          header: "Year",
+                          numeric: true,
+                          render: (release) => release.originalYear,
+                        },
+                        {
+                          key: "classification",
+                          header: "Classification",
+                          render: (release) => humanizeToken(release.classification),
+                        },
+                      ]}
+                      rowKey={(release) => release.id}
+                      caption="Releases where this Artist is main or credited"
+                      minWidth={560}
+                      empty={<EmptyState title="No Releases" />}
+                    />
+                  </Panel>
 
-              <p className="subtle tiny">
-                This page loads the Artist from the API on a cold link and after reload;
-                it never depends on in-memory list navigation. Last updated{" "}
-                {artist.updatedAt ? formatDateTime(artist.updatedAt) : "—"}.
-              </p>
-            </div>
-          </div>
+                  <Panel
+                    title="Field locks"
+                    icon={<IconShieldCheck size={17} />}
+                    actions={
+                      <LinkButton to={`/corrections/locks/artist/${artistId}`}>
+                        Manage
+                      </LinkButton>
+                    }
+                  >
+                    {catalogDenied ? (
+                      <ForbiddenState capability="admin_catalog" retry={locks.reload} />
+                    ) : (
+                      <AsyncBoundary
+                        status={locks.status}
+                        error={locks.error}
+                        data={locks.data}
+                        onRetry={locks.reload}
+                        forbiddenCapability="admin_catalog"
+                      >
+                        {locks.data ? (
+                          locks.data.length === 0 ? (
+                            <p className="muted-block">
+                              No active Artist field locks were returned.
+                            </p>
+                          ) : (
+                            <div className="stack-sm">
+                              {locks.data.map((lock: Lock) => (
+                                <div className="row-between" key={lock.field}>
+                                  <span>
+                                    <strong>{humanizeToken(lock.field)}</strong>
+                                    <span className="cell-sub">{lock.value}</span>
+                                  </span>
+                                  <StatusPill tone="warning" label="Locked" />
+                                </div>
+                              ))}
+                            </div>
+                          )
+                        ) : null}
+                      </AsyncBoundary>
+                    )}
+                  </Panel>
+
+                  <p className="subtle tiny">
+                    This page loads the Artist from the API on a cold link and after
+                    reload; it never depends on in-memory list navigation. Last updated{" "}
+                    {artist.updatedAt ? formatDateTime(artist.updatedAt) : "—"}.
+                  </p>
+                </div>
+              </div>
+            </Tabs.Panel>
+            <Tabs.Panel value="curation" pt="md">
+              <div className="split">
+                <div className="stack">
+                  <Panel title="Canonical identity" icon={<IconEdit size={17} />}>
+                    <p>
+                      Curate the canonical display name, sort name and Artist kind.
+                      Changes use the revision and field-lock rules enforced by the API.
+                    </p>
+                  </Panel>
+                  <Panel
+                    title="Correct canonical identity"
+                    icon={<IconShieldCheck size={17} />}
+                  >
+                    {catalogDenied ? (
+                      <ForbiddenState
+                        capability="admin_catalog"
+                        retry={artist.reload}
+                      />
+                    ) : (
+                      <ArtistEditForm
+                        key={`${artist.data.revision}:${artist.data.name}`}
+                        artist={artist.data}
+                        disabledReason={
+                          catalogDenied
+                            ? "The server reports that this account lacks admin_catalog."
+                            : undefined
+                        }
+                        onSaved={artist.reload}
+                      />
+                    )}
+                  </Panel>
+                  <Panel title="Aliases" icon={<IconPlus size={17} />}>
+                    {artist.data.aliases.length === 0 ? (
+                      <p className="muted-block">
+                        No aliases were returned for this Artist.
+                      </p>
+                    ) : (
+                      <div className="stack-sm">
+                        {artist.data.aliases.map((alias) => (
+                          <div
+                            className="row-between"
+                            key={`${alias.scope}:${alias.name}`}
+                          >
+                            <strong>{alias.name}</strong>
+                            <span className="muted small">{alias.scope}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </Panel>
+
+                  <Panel title="Create alias" icon={<IconPlus size={17} />}>
+                    {catalogDenied ? (
+                      <ForbiddenState
+                        capability="admin_catalog"
+                        retry={artist.reload}
+                      />
+                    ) : (
+                      <AliasForm artistId={artistId} onSaved={artist.reload} />
+                    )}
+                  </Panel>
+
+                  <Panel
+                    title="Record match decision"
+                    icon={<IconShieldCheck size={17} />}
+                  >
+                    {catalogDenied ? (
+                      <ForbiddenState
+                        capability="admin_catalog"
+                        retry={artist.reload}
+                      />
+                    ) : (
+                      <MatchDecisionForm artistId={artistId} onSaved={artist.reload} />
+                    )}
+                  </Panel>
+                </div>
+                <div className="stack">
+                  <Panel
+                    title="Artwork"
+                    icon={<IconPhoto size={17} />}
+                    actions={
+                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                        Manage
+                      </LinkButton>
+                    }
+                  >
+                    <OwnerArtworkPanel ownerKind="artist" ownerId={artistId} />
+                  </Panel>
+
+                  <ArtistRelationshipsPanel
+                    artistId={artistId}
+                    catalogDenied={catalogDenied}
+                  />
+
+                  <Panel title="Related artist data">
+                    <p className="muted-block">
+                      Aliases, relationships, artwork and match evidence have their own
+                      controls and independent evidence or lock rules. They are not
+                      silently folded into the canonical-identity save.
+                    </p>
+                    <div className="button-row">
+                      <LinkButton to={`/library/artwork/artist/${artistId}`}>
+                        Artist artwork
+                      </LinkButton>
+                    </div>
+                  </Panel>
+                </div>
+              </div>
+            </Tabs.Panel>
+          </Tabs>
         ) : null}
       </AsyncBoundary>
     </>

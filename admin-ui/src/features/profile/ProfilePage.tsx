@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import {
   IconActivity,
@@ -9,7 +10,15 @@ import {
   IconThumbDown,
   IconUser,
 } from "@tabler/icons-react";
-import { getAdminAccountProfile, getOwnProfile } from "../../api/endpoints";
+import {
+  getAdminAccountAvatar,
+  getAdminAccountProfile,
+  getOwnAvatar,
+  getOwnProfile,
+} from "../../api/endpoints";
+import { ApiError } from "../../api/errors";
+import { avatarInitials } from "../../shared/avatar";
+import { toInlineImage } from "../../shared/inlineImage";
 import type {
   Profile,
   ProfileActivity,
@@ -540,6 +549,73 @@ function ProfileContent({ data }: { data: Profile }) {
   );
 }
 
+function ProfileAvatar({ profile }: { profile: Profile }) {
+  const { account } = profile;
+  const key = `${account.id}:${account.isSelf}:${account.avatarRevision ?? "none"}`;
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    src: string | null;
+    failed: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (account.avatarRevision === null) return;
+    let cancelled = false;
+    const read = account.isSelf ? getOwnAvatar() : getAdminAccountAvatar(account.id);
+    read
+      .then((blob) => toInlineImage(blob))
+      .then((image) => {
+        if (!cancelled) setLoaded({ key, src: image, failed: false });
+      })
+      .catch((error: unknown) => {
+        if (cancelled || (error instanceof ApiError && error.kind === "aborted")) {
+          return;
+        }
+        if (!cancelled) setLoaded({ key, src: null, failed: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [account.avatarRevision, account.id, account.isSelf, key]);
+
+  const current = loaded?.key === key ? loaded : null;
+  const src = current?.src ?? null;
+
+  return (
+    <div
+      className="profile-avatar"
+      style={{
+        width: 72,
+        height: 72,
+        borderRadius: "50%",
+        overflow: "hidden",
+        border: "1px solid var(--border)",
+        background: "var(--primary-soft)",
+        color: "var(--primary-text)",
+        display: "grid",
+        placeItems: "center",
+        flex: "0 0 auto",
+        fontWeight: 700,
+      }}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={`Profile image for ${account.displayName}`}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        <span aria-hidden="true">{avatarInitials(account.displayName)}</span>
+      )}
+      {current?.failed ? (
+        <span className="visually-hidden">
+          The custom profile image could not be loaded.
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function ProfilePage() {
   const { accountId } = useParams();
   const adminView = Boolean(accountId);
@@ -588,6 +664,11 @@ export function ProfilePage() {
           </>
         }
       />
+      {data ? (
+        <div className="row-between" style={{ marginBottom: 16 }}>
+          <ProfileAvatar profile={data} />
+        </div>
+      ) : null}
       <AsyncBoundary
         status={profile.status}
         error={profile.error}

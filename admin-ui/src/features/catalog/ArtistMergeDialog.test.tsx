@@ -157,11 +157,7 @@ describe("artist merge dialog", () => {
       screen.getByLabelText(/Reason/),
       "Duplicate Artist identity confirmed",
     );
-    await user.type(
-      screen.getByLabelText(/Type MERGE/),
-      `MERGE ${sourceArtist.id.slice(0, 8)}`,
-    );
-    await user.click(screen.getByRole("button", { name: "Merge Artist" }));
+    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
     await waitFor(() => {
       expect(mergeArtist).toHaveBeenCalledWith(sourceArtist.id, {
         targetArtistId: targetArtist.id,

@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Melodee Native API",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "summary": "Versioned native client API",
-    "description": "Melodee native API. Release baseline 1.10.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+    "description": "Melodee native API. Release baseline 1.11.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -842,7 +842,10 @@
           {
             "type": "object",
             "required": [
-              "tracks"
+              "tracks",
+              "trackCount",
+              "runtimeMs",
+              "runtimeKnownTrackCount"
             ],
             "properties": {
               "tracks": {
@@ -853,6 +856,24 @@
               },
               "listenerState": {
                 "$ref": "#/components/schemas/ListenerState"
+              },
+              "trackCount": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "runtimeMs": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int64",
+                "minimum": 0
+              },
+              "runtimeKnownTrackCount": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
               }
             }
           }
@@ -7643,6 +7664,13 @@
               "spoken_word",
               "other"
             ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "real",
+              "virtual"
+            ]
           }
         }
       },
@@ -11616,7 +11644,6 @@
         "additionalProperties": false,
         "required": [
           "targetArtistId",
-          "reason",
           "mappings"
         ],
         "properties": {
@@ -11752,64 +11779,6 @@
           }
         }
       },
-      "ReleaseMergeReport": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "sourceReleaseId",
-          "sourceTitle",
-          "mode",
-          "tracksMoved",
-          "tracksMerged",
-          "tracksAppended",
-          "tracksDeduplicated"
-        ],
-        "properties": {
-          "sourceReleaseId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sourceTitle": {
-            "type": "string"
-          },
-          "targetReleaseId": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid"
-          },
-          "targetTitle": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "merge",
-              "move"
-            ]
-          },
-          "tracksMoved": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "tracksMerged": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "tracksAppended": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "tracksDeduplicated": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "ArtistMergeReportMeta": {
         "type": "object",
         "additionalProperties": false,
@@ -11934,6 +11903,558 @@
             "format": "uuid"
           }
         }
+      },
+      "ReleaseMergePreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetReleaseId"
+        ],
+        "properties": {
+          "targetReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ReleaseMergeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "targetReleaseId",
+          "previewFingerprint"
+        ],
+        "properties": {
+          "targetReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "previewFingerprint": {
+            "type": "string",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        }
+      },
+      "ReleaseMergeTrack": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "discNumber",
+          "position",
+          "isAddition",
+          "trackId",
+          "trackTitle"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "discNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isAddition": {
+            "type": "boolean"
+          },
+          "displayTitle": {
+            "type": "string"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseMergeRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "classification",
+          "originalYear",
+          "mainArtistId",
+          "mainArtistName",
+          "trackCount",
+          "tracks",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "real",
+              "virtual"
+            ]
+          },
+          "classification": {
+            "type": "string"
+          },
+          "originalYear": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mainArtistId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mainArtistName": {
+            "type": "string"
+          },
+          "trackCount": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseMergeTrack"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReleaseMergePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "target",
+          "previewFingerprint"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/ReleaseMergeRelease"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ReleaseMergeRelease"
+          },
+          "previewFingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseMergeResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceReleaseId",
+          "sourceTitle",
+          "targetReleaseId",
+          "targetTitle",
+          "targetRevision",
+          "tracksMoved",
+          "tracksMerged",
+          "tracksAppended",
+          "tracksDeduplicated",
+          "reportId"
+        ],
+        "properties": {
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "targetReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetTitle": {
+            "type": "string"
+          },
+          "targetRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMerged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksAppended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeduplicated": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reportId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "FeatureRepairReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tracksCorrected",
+          "creditsAdded",
+          "tracksSkippedLocked",
+          "artistsSkippedAmbiguous",
+          "tracksSkippedChanged",
+          "tracksSkippedConflict"
+        ],
+        "properties": {
+          "tracksCorrected": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "creditsAdded": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksSkippedLocked": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "artistsSkippedAmbiguous": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksSkippedChanged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksSkippedConflict": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReleaseMergeCounts": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "tracksMoved",
+          "tracksMerged",
+          "tracksAppended",
+          "tracksDeduplicated"
+        ],
+        "properties": {
+          "tracksMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMerged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksAppended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeduplicated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ReleaseMergeTrackSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "membershipId",
+          "discNumber",
+          "position",
+          "isAddition",
+          "trackId",
+          "trackTitle"
+        ],
+        "properties": {
+          "membershipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "discNumber": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isAddition": {
+            "type": "boolean"
+          },
+          "displayTitle": {
+            "type": "string"
+          },
+          "trackId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "trackTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseMergeReportMeta": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sourceReleaseId",
+          "sourceTitle",
+          "targetReleaseId",
+          "targetTitle",
+          "actor",
+          "reason",
+          "mergedAtMillis",
+          "counts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "targetReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetTitle": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mergedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ReleaseMergeCounts"
+          }
+        }
+      },
+      "ReleaseMergeReportPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseMergeReportMeta"
+            }
+          },
+          "nextCursor": {
+            "type": "string"
+          }
+        }
+      },
+      "StandaloneReleaseMergeReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "sourceReleaseId",
+          "sourceTitle",
+          "targetReleaseId",
+          "targetTitle",
+          "actor",
+          "reason",
+          "mergedAtMillis",
+          "counts",
+          "sourceTracks"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "targetReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetTitle": {
+            "type": "string"
+          },
+          "actor": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "mergedAtMillis": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ReleaseMergeCounts"
+          },
+          "sourceTracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseMergeTrackSnapshot"
+            }
+          }
+        }
+      },
+      "ReleaseMergeReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceReleaseId",
+          "sourceTitle",
+          "mode",
+          "tracksMoved",
+          "tracksMerged",
+          "tracksAppended",
+          "tracksDeduplicated"
+        ],
+        "properties": {
+          "sourceReleaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceTitle": {
+            "type": "string"
+          },
+          "targetReleaseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "targetTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "merge",
+              "move"
+            ]
+          },
+          "tracksMoved": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksMerged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksAppended": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tracksDeduplicated": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "VolumeInventory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "locations",
+          "bytes",
+          "staged",
+          "published",
+          "verified",
+          "failed"
+        ],
+        "properties": {
+          "locations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "staged": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "published": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "verified": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "StorageVolumeDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/StorageVolume"
+          },
+          {
+            "type": "object",
+            "required": [
+              "inventory"
+            ],
+            "properties": {
+              "inventory": {
+                "$ref": "#/components/schemas/VolumeInventory"
+              }
+            }
+          }
+        ]
       }
     }
   },
@@ -15796,6 +16317,75 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VolumeControl"
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "adminGetStorageVolumeDetail",
+        "summary": "Read one storage volume with authoritative inventory",
+        "description": "All published fields of one volume plus counts and byte sizes of its stored locations. Mount paths are visible only with admin_storage.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "volume_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Volume detail",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageVolumeDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Volume not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -32657,16 +33247,442 @@
           }
         }
       }
+    },
+    "/api/v1/admin/releases/{release_id}/merge/preview": {
+      "post": {
+        "operationId": "adminPreviewReleaseMerge",
+        "summary": "Preview a standalone Release merge",
+        "description": "Read-only preview of moving the source Release memberships into a surviving target Release. The target keeps its metadata and main Artist; Track artist credits are not reassigned.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseMergePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseMergePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid merge request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Release not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Merge conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/releases/{release_id}/merge": {
+      "post": {
+        "operationId": "adminMergeRelease",
+        "summary": "Merge one Release into another",
+        "description": "Moves Track memberships into the target Release using the established merge rules, preserves Track artist credits, and hard-deletes the source Release only after its references are resolved. Requires a recent interactive authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseMergeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseMergeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid merge request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Release not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Merge conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/releases/{release_id}/feature-repair": {
+      "post": {
+        "operationId": "adminRepairReleaseFeatures",
+        "summary": "Repair explicit featured-artist metadata for one Release",
+        "description": "Operator-triggered, revision-checked repair of trailing feature clauses on Tracks in one Release. It skips locked or concurrently edited Tracks, never merges Tracks, and returns bounded counts. Requires admin_catalog and recent interactive authentication.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "release_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Repair summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeatureRepairReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Release not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/release-merges": {
+      "get": {
+        "operationId": "adminListReleaseMerges",
+        "summary": "List saved Release merge reports",
+        "description": "Newest-first saved ADR-0086 Release merge reports. Source identities and Track memberships are snapshots because the source Release row is deleted.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Report page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseMergeReportPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/release-merges/{merge_id}": {
+      "get": {
+        "operationId": "adminGetReleaseMerge",
+        "summary": "Read a saved Release merge report",
+        "description": "Returns the persisted source Release snapshot, Track membership snapshot and aggregate merge decisions for one ADR-0086 merge.",
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "merge_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Saved merge report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandaloneReleaseMergeReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authentication/authorization error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Release merge report not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "x-melodee-contract-provenance": {
     "source": "melodee-api",
-    "sourceDevelopmentRevision": "77ad422ce3cbe5a414316ef5d2c16737796e6e9f",
-    "contractVersion": "1.10.0",
+    "sourceDevelopmentRevision": "4dbfdf65ca6be4751518e1548e78772618f4e516",
+    "contractVersion": "1.11.0",
     "contractStatus": "release-baseline",
     "releaseBaseline": true,
-    "previousArtifactVersion": "1.9.0",
-    "previousArtifactSha256": "59eb0a56a43aa5d8dc7a7edcd8b638aa0908e9efa7bcae7ca125e2b36fb4ba45",
+    "previousArtifactVersion": "1.10.0",
+    "previousArtifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
     "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
   }
 }

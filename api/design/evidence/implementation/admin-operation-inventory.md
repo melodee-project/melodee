@@ -1,13 +1,13 @@
 # Administrative operation inventory
 
-Generated from OpenAPI **1.10.0** by `scripts/admin_inventory.py`.
-Total: **126** administrative operations.
+Generated from OpenAPI **1.11.0** by `scripts/admin_inventory.py`.
+Total: **132** administrative operations.
 
 | Scope | Count |
 |---|---:|
-| `catalog.admin.read` | 22 |
-| `catalog.admin.write` | 43 |
-| `interactive-only` | 27 |
+| `catalog.admin.read` | 24 |
+| `catalog.admin.write` | 46 |
+| `interactive-only` | 28 |
 | `operations.read` | 9 |
 | `operations.write` | 11 |
 | `providers.read` | 1 |
@@ -97,12 +97,17 @@ Total: **126** administrative operations.
 | `adminResetProviderCircuit` | DELETE | `/api/v1/admin/providers/circuits/{host}` | `providers.write` | `admin_providers` |
 | `adminQualityCalibration` | GET | `/api/v1/admin/quality/calibration` | `catalog.admin.read` | `admin_catalog` |
 | `adminReassessQuality` | POST | `/api/v1/admin/quality/reassess` | `catalog.admin.write` | `admin_catalog` |
+| `adminListReleaseMerges` | GET | `/api/v1/admin/release-merges` | `catalog.admin.read` | `admin_catalog` |
+| `adminGetReleaseMerge` | GET | `/api/v1/admin/release-merges/{merge_id}` | `catalog.admin.read` | `admin_catalog` |
 | `deleteAdminRelease` | DELETE | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateRelease` | PUT | `/api/v1/admin/releases/{release_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseClassification` | PUT | `/api/v1/admin/releases/{release_id}/classification` | `catalog.admin.write` | `admin_catalog` |
+| `adminRepairReleaseFeatures` | POST | `/api/v1/admin/releases/{release_id}/feature-repair` | `catalog.admin.write` | `admin_catalog` |
 | `adminReleaseLocks` | GET | `/api/v1/admin/releases/{release_id}/locks` | `catalog.admin.read` | `admin_catalog` |
 | `adminReleaseReleaseLock` | DELETE | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
 | `adminSetReleaseLock` | PUT | `/api/v1/admin/releases/{release_id}/locks/{field}` | `catalog.admin.write` | `admin_catalog` |
+| `adminMergeRelease` | POST | `/api/v1/admin/releases/{release_id}/merge` | `catalog.admin.write` | `admin_catalog` |
+| `adminPreviewReleaseMerge` | POST | `/api/v1/admin/releases/{release_id}/merge/preview` | `catalog.admin.write` | `admin_catalog` |
 | `adminReportMissingArtistArtwork` | GET | `/api/v1/admin/reports/artists/missing-artwork` | `reporting.read` | `admin_reports` |
 | `adminReportCatalog` | GET | `/api/v1/admin/reports/catalog` | `reporting.read` | `admin_reports` |
 | `adminReportCompleteness` | GET | `/api/v1/admin/reports/completeness` | `reporting.read` | `admin_reports` |
@@ -127,6 +132,7 @@ Total: **126** administrative operations.
 | `adminReleaseAssetQuarantine` | POST | `/api/v1/admin/storage/assets/{asset_id}/release-quarantine` | `interactive-only` | `admin_storage` |
 | `adminBrowseInbound` | GET | `/api/v1/admin/storage/inbound` | `interactive-only` | `admin_storage` |
 | `adminListStorageVolumes` | GET | `/api/v1/admin/storage/volumes` | `interactive-only` | `admin_storage` |
+| `adminGetStorageVolumeDetail` | GET | `/api/v1/admin/storage/volumes/{volume_id}` | `interactive-only` | `admin_storage` |
 | `adminUpdateStorageVolume` | PUT | `/api/v1/admin/storage/volumes/{volume_id}` | `interactive-only` | `admin_storage` |
 | `deleteAdminTrack` | DELETE | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin_catalog` |
 | `adminUpdateTrack` | PUT | `/api/v1/admin/tracks/{track_id}` | `catalog.admin.write` | `admin_catalog` |

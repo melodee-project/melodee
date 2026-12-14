@@ -49,7 +49,7 @@ describe("navigation", () => {
       "Automation Credentials",
     );
     expect(activeLeaf("/reports/now-playing")?.label).toBe("Now Playing");
-    expect(activeLeaf("/settings/profile")?.label).toBe("My profile");
+    expect(activeLeaf("/settings/profile")).toBeNull();
   });
 
   it("does not treat a prefix fragment as a route match", () => {

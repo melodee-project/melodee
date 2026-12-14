@@ -1,4 +1,10 @@
-import { IconRefresh, IconShieldCheck } from "@tabler/icons-react";
+import {
+  IconAlertTriangle,
+  IconCircleX,
+  IconHelpCircle,
+  IconRefresh,
+  IconShieldCheck,
+} from "@tabler/icons-react";
 import { getAdminDoctor } from "../../api/endpoints";
 import type { DoctorReport } from "../../api/types";
 import { useApiResource } from "../../shared/useApiResource";
@@ -143,16 +149,22 @@ export function DoctorPage() {
                   label: "Failed",
                   value: formatCount(failures),
                   note: "Blocking problems",
+                  icon: <IconCircleX size={18} />,
+                  tone: failures > 0 ? "danger" : "success",
                 },
                 {
                   label: "Warnings",
                   value: formatCount(warnings),
                   note: "Needs operator attention",
+                  icon: <IconAlertTriangle size={18} />,
+                  tone: warnings > 0 ? "warning" : "success",
                 },
                 {
                   label: "Not configured",
                   value: formatCount(notConfigured),
                   note: "Optional features",
+                  icon: <IconHelpCircle size={18} />,
+                  tone: "neutral",
                 },
               ]}
             />

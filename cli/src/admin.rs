@@ -374,6 +374,8 @@ pub struct AssetListArgs {
 pub enum StorageCommand {
     /// List configured storage volumes.
     Volumes,
+    /// Show one storage volume with capacity, mount and asset detail.
+    Show { id: String },
     /// List storage assets with bounded inventory filters.
     Assets(AssetListArgs),
     /// Browse a mounted volume's inbound tree.
@@ -645,6 +647,39 @@ pub enum ReleaseCommand {
         id: String,
         #[arg(long)]
         delete_tracks: bool,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// List recorded standalone Release merges.
+    Merges {
+        #[arg(long)]
+        limit: Option<u32>,
+        #[arg(long)]
+        cursor: Option<String>,
+    },
+    /// Show one recorded Release merge report.
+    MergeShow { id: String },
+    /// Preview a standalone Release merge.
+    MergePreview {
+        id: String,
+        #[arg(long)]
+        target_release_id: String,
+    },
+    /// Merge a standalone Release into a target Release using a preview fingerprint.
+    Merge {
+        id: String,
+        #[arg(long)]
+        target_release_id: String,
+        #[arg(long)]
+        preview_fingerprint: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Repair featured-artist title normalization for one Release.
+    FeatureRepair {
+        id: String,
         #[arg(long)]
         yes: bool,
     },
@@ -1788,6 +1823,13 @@ fn run_storage(command: &StorageCommand, client: &ApiClient) -> Result<Outcome> 
             &[],
             None,
         )?)),
+        StorageCommand::Show { id } => Ok(Outcome::Report(call(
+            client,
+            "GET",
+            &format!("api/v1/admin/storage/volumes/{}", public_id(id)?),
+            &[],
+            None,
+        )?)),
         StorageCommand::Asset { id } => Ok(Outcome::Report(call(
             client,
             "GET",
@@ -2300,6 +2342,82 @@ fn run_catalog(command: &CatalogCommand, client: &ApiClient) -> Result<Outcome> 
                     "DELETE",
                     &format!("api/v1/admin/releases/{}", public_id(release)?),
                     &query,
+                    None,
+                )?))
+            }
+            ReleaseCommand::Merges { limit, cursor } => {
+                let query = page_query(*limit, cursor.as_deref())?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "GET",
+                    "api/v1/admin/release-merges",
+                    &query,
+                    None,
+                )?))
+            }
+            ReleaseCommand::MergeShow { id } => Ok(Outcome::Report(call(
+                client,
+                "GET",
+                &format!("api/v1/admin/release-merges/{}", public_id(id)?),
+                &[],
+                None,
+            )?)),
+            ReleaseCommand::MergePreview {
+                id: release,
+                target_release_id,
+            } => Ok(Outcome::Report(call(
+                client,
+                "POST",
+                &format!(
+                    "api/v1/admin/releases/{}/merge/preview",
+                    public_id(release)?
+                ),
+                &[],
+                Some(&json!({"targetReleaseId": public_id(target_release_id)?})),
+            )?)),
+            ReleaseCommand::Merge {
+                id: release,
+                target_release_id,
+                preview_fingerprint,
+                reason,
+                yes,
+            } => {
+                if preview_fingerprint.chars().count() != 64
+                    || !preview_fingerprint.chars().all(|c| c.is_ascii_hexdigit())
+                {
+                    return Err(CliError::input(
+                        "preview fingerprint must be 64 hexadecimal characters",
+                    ));
+                }
+                let mut body = json!({
+                    "targetReleaseId": public_id(target_release_id)?,
+                    "previewFingerprint": preview_fingerprint
+                });
+                if let Some(reason) = reason {
+                    if !(3..=500).contains(&reason.chars().count()) {
+                        return Err(CliError::input("merge reason must be 3–500 characters"));
+                    }
+                    body["reason"] = json!(reason);
+                }
+                confirm("merge Release", release, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!("api/v1/admin/releases/{}/merge", public_id(release)?),
+                    &[],
+                    Some(&body),
+                )?))
+            }
+            ReleaseCommand::FeatureRepair { id: release, yes } => {
+                confirm("repair featured-artist metadata for Release", release, *yes)?;
+                Ok(Outcome::Report(call(
+                    client,
+                    "POST",
+                    &format!(
+                        "api/v1/admin/releases/{}/feature-repair",
+                        public_id(release)?
+                    ),
+                    &[],
                     None,
                 )?))
             }
@@ -3708,6 +3826,16 @@ fn coverage_command(id: &str) -> &'static str {
         }
         "adminListArtistMerges" => "admin catalog artist merges ...",
         "adminGetArtistMerge" => "admin catalog artist merge-show ID",
+        "adminPreviewReleaseMerge" => {
+            "admin catalog release merge-preview ID --target-release-id ID"
+        }
+        "adminMergeRelease" => {
+            "admin catalog release merge ID --target-release-id ID --preview-fingerprint HEX --reason ... --yes"
+        }
+        "adminListReleaseMerges" => "admin catalog release merges ...",
+        "adminGetReleaseMerge" => "admin catalog release merge-show ID",
+        "adminRepairReleaseFeatures" => "admin catalog release feature-repair ID --yes",
+        "adminGetStorageVolumeDetail" => "admin storage show ID",
         "getAdminAccount" => "admin accounts show ID",
         "setAdminAccountStatus" => "admin accounts status ID ... --yes",
         "grantAdminAccountCapability" => "admin accounts grant ID ... --yes",
@@ -3900,7 +4028,13 @@ pub fn coverage_live(id: &str) -> &'static str {
         | "adminPreviewArtistMerge"
         | "adminMergeArtist"
         | "adminListArtistMerges"
-        | "adminGetArtistMerge" => "mock-verified",
+        | "adminGetArtistMerge"
+        | "adminPreviewReleaseMerge"
+        | "adminMergeRelease"
+        | "adminListReleaseMerges"
+        | "adminGetReleaseMerge"
+        | "adminRepairReleaseFeatures"
+        | "adminGetStorageVolumeDetail" => "mock-verified",
         _ => "not exercised",
     }
 }
@@ -3944,6 +4078,12 @@ fn coverage_limitation(id: &str) -> &'static str {
         }
         "adminPreviewArtistMerge" | "adminMergeArtist" => {
             "one explicit mapping is required per live source Release; targetReleaseId null moves the Release under the target Artist; apply is audit-reasoned and journaled"
+        }
+        "adminPreviewReleaseMerge" | "adminMergeRelease" => {
+            "standalone Release merge requires the target Release and the preview fingerprint from a fresh preview; apply is audit-reasoned and journaled"
+        }
+        "adminRepairReleaseFeatures" => {
+            "repairs featured-artist title normalization for one Release and records a journal entry per changed Track"
         }
         "updateAdminAccount"
         | "uploadAdminAccountAvatar"

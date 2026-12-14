@@ -6,20 +6,20 @@
   "upstreamCommit": null,
   "upstreamCommitDate": null,
   "upstreamBlobSha": null,
-  "artifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
-  "artifactBytes": 811777,
+  "artifactSha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd",
+  "artifactBytes": 838330,
   "openapi": "3.1.0",
-  "contractVersion": "1.10.0",
+  "contractVersion": "1.11.0",
   "contractTitle": "Melodee Native API",
   "apiMajor": "1",
   "releaseStatus": "remediation-candidate",
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
   "surface": {
-    "paths": 236,
-    "operations": 289,
-    "schemas": 363,
-    "administrativeOperations": 126
+    "paths": 241,
+    "operations": 295,
+    "schemas": 377,
+    "administrativeOperations": 132
   },
   "recordedDiscrepancy": {
     "observed": "The design kit recorded OpenAPI 1.0.0 with git blob SHA 83f7ea2bbf113a10ab1d6c9bba334416aaed7017, while prior project work reported 1.6.2 and 1.8.0.",

@@ -94,6 +94,8 @@ pub struct MembershipRow {
     pub track_id: PublicId<kind::Track>,
     /// Track title.
     pub track_title: String,
+    /// Preferred playback duration, when one is available.
+    pub duration_ms: Option<i64>,
 }
 
 /// Release detail with ordered memberships.
@@ -149,7 +151,16 @@ pub struct PlayableLocation {
     pub volume_status: String,
 }
 
-type RawMembership = (Uuid, i16, i16, bool, Option<String>, Uuid, String);
+type RawMembership = (
+    Uuid,
+    i16,
+    i16,
+    bool,
+    Option<String>,
+    Uuid,
+    String,
+    Option<i64>,
+);
 type RawRelease = (Uuid, String, String, String, i16, Uuid, String, i64);
 type RawReleaseDetail = (Uuid, String, String, String, i16, Uuid, String, i64, i64);
 type RawTrackDetail = (
@@ -347,8 +358,9 @@ pub async fn release_detail(
     };
     let memberships: Vec<RawMembership> = sqlx::query_as(
         "SELECT m.public_id, m.disc_number, m.position, m.is_addition, m.display_title, \
-                t.public_id, t.title \
+                t.public_id, t.title, a.duration_ms \
          FROM release_membership m JOIN track t ON t.id = m.track_id \
+         LEFT JOIN media_asset a ON a.id = t.preferred_asset_id \
          WHERE m.release_id = $1 ORDER BY m.disc_number, m.position, m.id",
     )
     .bind(release_id)
@@ -376,6 +388,7 @@ pub async fn release_detail(
                     display_title,
                     track_id,
                     track_title,
+                    duration_ms,
                 )| MembershipRow {
                     public_id: PublicId::from_uuid(public_id),
                     disc_number,
@@ -384,6 +397,7 @@ pub async fn release_detail(
                     display_title,
                     track_id: PublicId::from_uuid(track_id),
                     track_title,
+                    duration_ms,
                 },
             )
             .collect(),

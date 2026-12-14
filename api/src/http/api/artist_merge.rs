@@ -37,8 +37,9 @@ pub struct ArtistMergeMappingBody {
 pub struct ArtistMergeBody {
     /// Target Artist public id.
     pub target_artist_id: String,
-    /// Audit reason.
-    pub reason: String,
+    /// Optional audit reason. A generated audit value is recorded when omitted.
+    #[serde(default)]
+    pub reason: Option<String>,
     /// One mapping for every live source Release.
     pub mappings: Vec<ArtistMergeMappingBody>,
 }
@@ -101,13 +102,27 @@ pub async fn merge(
         });
     }
     let actor = authenticated.account.public_id().to_hyphenated();
+    let generated_reason;
+    let reason = match body.reason.as_deref().map(str::trim) {
+        Some(value) if value.len() >= 3 => value,
+        Some(value) if !value.is_empty() => {
+            return Err(ApiError::unprocessable(
+                "invalid_reason",
+                "reason must be at least three characters when supplied",
+            ));
+        }
+        _ => {
+            generated_reason = "No reason supplied for the administrative Artist merge".to_owned();
+            generated_reason.as_str()
+        }
+    };
     let mut outcome = artist_merge::merge(
         api.pool(),
         &artist_merge::ArtistMergeRequest {
             source,
             target,
             actor: &actor,
-            reason: &body.reason,
+            reason,
             mappings: &mappings,
         },
     )

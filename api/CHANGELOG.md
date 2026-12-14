@@ -6,9 +6,38 @@ contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
-## Unreleased
+## 1.11.0 — Release merge, featured-artist repair and storage detail (2026-12-14)
+
+### Added
+
+- `POST /api/v1/admin/releases/{release_id}/merge/preview` and
+  `/merge` provide a standalone Release merge (ADR-0086). The preview is
+  read-only. Confirmation keeps the target metadata and main Artist, preserves
+  Track artist credits, reuses quality-aware Track consolidation, refuses
+  unresolved references, and requires recent authentication. The preview returns
+  a fingerprint of both Releases and their memberships; Confirm must return it,
+  and a changed preview is rejected with no writes. Each merge saves a report
+  containing the source identity, Track membership snapshot, actor, optional
+  reason and counts. `GET /api/v1/admin/release-merges` and its `{merge_id}`
+  detail expose the history.
+- `GET /api/v1/admin/storage/volumes/{volume_id}` returns every published
+  volume field plus bounded location, byte and state counts for that volume.
+- `POST /api/v1/admin/releases/{release_id}/feature-repair` repairs explicit
+  trailing featured-artist clauses for Tracks on one Release (ADR-0087), skipping
+  active locks, ambiguous artists and concurrent edits.
+- Release detail now reports `trackCount`, `runtimeMs` and
+  `runtimeKnownTrackCount` for card rendering. Runtime is the sum of known
+  preferred Track durations; missing durations are reported by their coverage.
+- Release edits accept an optional `kind` (`real` or `virtual`). Artist merge
+  accepts an omitted reason, which is recorded as a generated audit reason.
 
 ### Changed
+
+- Read-only Artist and Release merge previews no longer require recent
+  authentication. The actual merges, feature repair and other administrative
+  writes still require it.
+- Featured-artist title parsing now runs before canonical Track matching and
+  creates `featured_artist` credits without duplicating an existing artist/role.
 
 - ADR-0084 excluded content disposition is an installation option: by default a
   spoken-word source stays in the drop (`ingest.spoken_word_skipped`); with

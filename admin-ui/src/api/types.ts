@@ -15,6 +15,12 @@ export type TrackDetail = Schemas["TrackDetail"];
 export type Artist = Schemas["Artist"];
 export type Release = Schemas["Release"];
 export type ReleaseDetail = Schemas["ReleaseDetail"];
+export type ReleaseMergePreview = Schemas["ReleaseMergePreview"];
+export type ReleaseMergeResult = Schemas["ReleaseMergeResult"];
+export type ReleaseMergeReportMeta = Schemas["ReleaseMergeReportMeta"];
+export type StandaloneReleaseMergeReport = Schemas["StandaloneReleaseMergeReport"];
+
+export type FeatureRepairReport = Schemas["FeatureRepairReport"];
 export type Membership = Schemas["Membership"];
 export type PreferredAsset = Schemas["PreferredAsset"];
 export type SearchResponse = Schemas["Search"];
@@ -46,6 +52,7 @@ export type QueuedJob = Schemas["QueuedJob"];
 export type Revision = Schemas["Revision"];
 
 export type StorageVolume = Schemas["StorageVolume"];
+export type StorageVolumeDetail = Schemas["StorageVolumeDetail"];
 export type StorageAsset = Schemas["StorageAssetInventoryItem"];
 export type StorageAssetPage = Schemas["StorageAssetInventoryPage"];
 export type InboundEntry = Schemas["InboundEntry"];

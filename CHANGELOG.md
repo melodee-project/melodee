@@ -11,8 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-14
+
 ### Added
 
+- Reusable Artist and Release cards now show artist artwork and identity, and
+  Release title, main Artist, Track count, year and runtime. They appear on the
+  Release detail and Release artwork pages; the Artist card opens Artist detail.
+- Artist and Release detail pages have Curation tabs. Release metadata (title,
+  kind, classification, original year and main Artist) is edited together in a
+  revision-checked dialog. Release curation can also run a bounded featured-artist
+  repair that skips locked, ambiguous or concurrently changed Tracks.
+- Administrators can merge one Release into another (ADR-0086). The target keeps
+  its metadata and main Artist, Track memberships move with the established
+  conflict rules, Track artist credits are preserved, and differing main Artists
+  are allowed. A review dialog must be confirmed before any change, and a
+  confirmation based on a stale preview is refused. Each merge is audited and a
+  Release merges history shows the source snapshot and Track decisions.
+- Artist and Release merges now use a target chooser followed by a separate review
+  dialog with Cancel and Confirm. The confirmation phrase was removed and the
+  reason is optional.
 - Operators can pre-process a single-file CUE + lossless image release with
   `scripts/ops/split-cue-albums.py`: a dry-run-first splitter that creates
   per-track 320 kbps/48 kHz MP3s with the tags Melodee needs, then unlinks the
@@ -20,6 +38,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   artwork and NFO sidecars (ADR-0088).
 
 ### Changed
+
+- Featured-artist suffixes in Track titles (`feat.`, `ft.`, `featuring`) are
+  extracted into featured-artist credits and removed from the title (ADR-0087).
+  Titles with a missing closing parenthesis at the end are handled; ambiguous
+  names and annotated clauses are left for review.
+- Artist merge previews are treated as read-only by recent-authentication
+  enforcement, so selecting a target no longer fails as a sensitive operation.
+  The final merge still requires a recent sign-in.
+- Notification settings are a two-tab page with Notifications and Notification
+  Preferences. Profile views show the selected account's custom avatar. System
+  navigation no longer contains My profile.
+- Storage volume detail shows every published volume field, authoritative
+  location and byte inventory, and links to the volume's assets. The Artwork page names its Release and shows its Artist and
+  Release cards. System Doctor's Failed, Warnings and Not configured cards have
+  icons, and System status leads with a compact readiness and deployment summary.
 
 - Excluded (spoken-word) content can be deleted from the drop with the opt-in
   `MELODEE_SPOKEN_WORD_DELETE=true` (kept by default), known downloader residue
@@ -124,37 +157,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Long-form M4B/MKA audiobooks and large DSD converts no longer always hit the
   fixed five-minute normalization bound. Decode and normalize timeouts now scale
   with the probed duration under hard caps (ADR-0077).
-
-## [1.9.0] - 2026-12-13
-
-### Added
-
-- Android and other native clients receive Track display context directly on
-  Track lists: `artistId`, `artistName`, `releaseId`, `releaseTitle` and
-  `releaseYear` appear on Track, recently played Track and playlist-entry
-  responses, including MQL execution and dynamic playlist evaluation. The server
-  fills them with one bounded query per page.
-- The random Track mix can be filtered by favorites, an inclusive minimum rating
-  (`mine` or consent-based `community`), a minimum community rating count, and
-  caller dislikes of containing Releases or credited Artists. Community ratings
-  include only active accounts that explicitly opted in; no identity or
-  individual rating is exposed.
-- Favorite Releases have their own listing at `GET /api/v1/favorites/releases`.
-- The signed-in account's custom avatar is available at
-  `GET /api/v1/profile/avatar`, with a private cache policy and `ETag`; the
-  principal response reports its revision.
-- Portable user-state exports include representative Release and Artist ids and
-  years on favorite, rating and dislike Track references.
-- Track artwork falls back to the representative containing Release cover when a
-  Track has no own artwork.
-- `/api/v1/capabilities` advertises `trackContext`, `mixFilters`,
-  `communityRatings`, `favoritesReleases` and `accountAvatar`.
-
-### Changed
-
-- The native API contract advances additively from `1.8.0` to `1.9.0`; existing
-  `/api/v1` operations, fields and clients are unchanged. No migration or
-  configuration change is required.
 
 ## [1.8.0] - 2026-12-13
 

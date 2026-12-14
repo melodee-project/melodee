@@ -1,0 +1,93 @@
+{
+  "comparison": "contract-change",
+  "oldRef": "v1.10.0",
+  "oldVersion": "1.10.0",
+  "newVersion": "1.11.0",
+  "oldSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
+  "newSha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd",
+  "oldBytes": 811777,
+  "newBytes": 838330,
+  "oldCounts": {
+    "paths": 236,
+    "operations": 289,
+    "administrativeOperations": 126
+  },
+  "newCounts": {
+    "paths": 241,
+    "operations": 295,
+    "administrativeOperations": 132
+  },
+  "functionalIdentical": false,
+  "oldFunctionalSha256": "c616beafa4e65f363edc26bd746d4240cbf62e5c65e58d03e268c95e3341956d",
+  "newFunctionalSha256": "171bf865ab04bd9d0d54f8bcf828a6715e7b3cd9cacf0157084b42899f209038",
+  "functionalChanges": [
+    "added operation GET /api/v1/admin/release-merges",
+    "added operation GET /api/v1/admin/release-merges/{merge_id}",
+    "added operation GET /api/v1/admin/storage/volumes/{volume_id}",
+    "added operation POST /api/v1/admin/releases/{release_id}/feature-repair",
+    "added operation POST /api/v1/admin/releases/{release_id}/merge",
+    "added operation POST /api/v1/admin/releases/{release_id}/merge/preview",
+    "added schema FeatureRepairReport",
+    "added schema ReleaseMergeCounts",
+    "added schema ReleaseMergePreview",
+    "added schema ReleaseMergePreviewRequest",
+    "added schema ReleaseMergeRelease",
+    "added schema ReleaseMergeReportMeta",
+    "added schema ReleaseMergeReportPage",
+    "added schema ReleaseMergeRequest",
+    "added schema ReleaseMergeResult",
+    "added schema ReleaseMergeTrack",
+    "added schema ReleaseMergeTrackSnapshot",
+    "added schema StandaloneReleaseMergeReport",
+    "added schema StorageVolumeDetail",
+    "added schema VolumeInventory",
+    "changed schema ArtistMergeRequest",
+    "changed schema ReleaseDetail",
+    "changed schema ReleaseEditRequest"
+  ],
+  "metadataChanges": [
+    {
+      "field": "info.description",
+      "old": "Melodee native API. Release baseline 1.10.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions.",
+      "new": "Melodee native API. Release baseline 1.11.0: the first official API and application release baseline, not yet published or production-qualified. URL major remains /api/v1. Development-era 1.x revisions through 1.8.0 were internal pre-release engineering revisions, not supported public API versions."
+    },
+    {
+      "field": "info.version",
+      "old": "1.10.0",
+      "new": "1.11.0"
+    },
+    {
+      "field": "x-melodee-contract-provenance",
+      "old": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "77ad422ce3cbe5a414316ef5d2c16737796e6e9f",
+        "contractVersion": "1.10.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.9.0",
+        "previousArtifactSha256": "59eb0a56a43aa5d8dc7a7edcd8b638aa0908e9efa7bcae7ca125e2b36fb4ba45",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      },
+      "new": {
+        "source": "melodee-api",
+        "sourceDevelopmentRevision": "4dbfdf65ca6be4751518e1548e78772618f4e516",
+        "contractVersion": "1.11.0",
+        "contractStatus": "release-baseline",
+        "releaseBaseline": true,
+        "previousArtifactVersion": "1.10.0",
+        "previousArtifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
+        "note": "Release-baseline metadata regeneration. No path, operation, schema, authentication, authorization, pagination, error or streaming behavior was changed."
+      }
+    }
+  ],
+  "addedOperations": [
+    "GET /api/v1/admin/release-merges",
+    "GET /api/v1/admin/release-merges/{merge_id}",
+    "GET /api/v1/admin/storage/volumes/{volume_id}",
+    "POST /api/v1/admin/releases/{release_id}/feature-repair",
+    "POST /api/v1/admin/releases/{release_id}/merge",
+    "POST /api/v1/admin/releases/{release_id}/merge/preview"
+  ],
+  "removedOperations": [],
+  "changedOperations": []
+}

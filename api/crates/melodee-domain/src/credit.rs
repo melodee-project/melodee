@@ -309,6 +309,108 @@ impl BillingParts {
 
 const FEATURED_MARKERS: [&str; 4] = ["featuring", "feat.", "feat", "ft."];
 
+/// A trailing parenthesized or dash feature clause split out of a Track title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TitleFeatureParts {
+    /// Title with the trailing feature clause removed.
+    pub title: String,
+    /// Featured Artist names extracted from the clause.
+    pub featured: Vec<String>,
+}
+
+/// Split an explicit trailing feature clause out of a Track title.
+///
+/// Only a suffix is considered. The marker must begin a clause inside a trailing
+/// parenthesis/bracket or follow a separator; a marker elsewhere in the title is
+/// evidence about the title, not something to edit. A missing closing delimiter
+/// is accepted when the clause still reaches the end of the title. Bracket
+/// content, additional annotations and delimiters inside the feature names are
+/// refused rather than guessed at.
+#[must_use]
+pub fn parse_title_features(title: &str) -> Option<TitleFeatureParts> {
+    let trimmed = title.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let mut found: Option<(usize, usize)> = None;
+    for candidate in FEATURED_MARKERS {
+        let mut offset = 0;
+        while let Some(relative) = lower[offset..].find(candidate) {
+            let index = offset + relative;
+            let end = index + candidate.len();
+            let before = lower[..index].chars().next_back();
+            let after = lower[end..].chars().next();
+            let left_ok =
+                before.is_none_or(|value| value.is_whitespace() || value == '(' || value == '[');
+            let right_ok = after.is_none_or(char::is_whitespace);
+            if left_ok && right_ok && found.is_none_or(|(first, _)| index < first) {
+                found = Some((index, end));
+            }
+            offset = end;
+        }
+    }
+    let (marker_start, marker_end) = found?;
+    let prefix = trimmed[..marker_start].trim_end();
+    let feature_text = trimmed[marker_end..].trim();
+    if feature_text.is_empty() {
+        return None;
+    }
+
+    let mut base = prefix;
+    let (base_after_open, close) = if let Some(rest) = prefix.strip_suffix('(') {
+        (Some(rest.trim_end()), Some(')'))
+    } else if let Some(rest) = prefix.strip_suffix('[') {
+        (Some(rest.trim_end()), Some(']'))
+    } else {
+        (None, None)
+    };
+    if let Some(rest) = base_after_open {
+        base = rest;
+    }
+    let enclosed = close.is_some();
+    let mut feature_content = feature_text;
+    if let Some(close) = close {
+        if feature_content.ends_with(close) {
+            feature_content =
+                feature_content[..feature_content.len() - close.len_utf8()].trim_end();
+        } else if feature_content.contains(close) {
+            return None;
+        }
+    }
+    if feature_content.contains(['(', '[']) {
+        return None;
+    }
+    if close.is_none() && feature_content.contains([')', ']']) {
+        return None;
+    }
+    if !enclosed {
+        base = base.trim_end_matches('-').trim_end();
+    }
+    let base = base.trim_end_matches(',').trim_end();
+    if base.is_empty() || feature_content.is_empty() {
+        return None;
+    }
+    let featured = split_feature_names(feature_content);
+    if featured.is_empty() {
+        return None;
+    }
+    Some(TitleFeatureParts {
+        title: base.to_owned(),
+        featured,
+    })
+}
+
+/// Split featured text without manufacturing names from commas and slashes.
+fn split_feature_names(text: &str) -> Vec<String> {
+    text.split(" & ")
+        .flat_map(|part| part.split(" and "))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
 /// Split a billing string on explicit featured markers only.
 ///
 /// Matching is case-insensitive and requires a word boundary before and after the
@@ -320,6 +422,12 @@ pub fn parse_billing(billing: &str) -> BillingParts {
         return BillingParts {
             primary: None,
             featured: Vec::new(),
+        };
+    }
+    if let Some(parts) = parse_title_features(trimmed) {
+        return BillingParts {
+            primary: Some(parts.title),
+            featured: parts.featured,
         };
     }
     let lower = trimmed.to_lowercase();
@@ -344,13 +452,7 @@ pub fn parse_billing(billing: &str) -> BillingParts {
     let featured: Vec<String> = if featured_text.is_empty() {
         Vec::new()
     } else {
-        featured_text
-            .split(" & ")
-            .flat_map(|part| part.split(" and "))
-            .map(str::trim)
-            .filter(|part| !part.is_empty())
-            .map(ToOwned::to_owned)
-            .collect()
+        split_feature_names(featured_text)
     };
     BillingParts {
         primary: (!primary.is_empty()).then(|| primary.to_owned()),
@@ -521,6 +623,53 @@ mod tests {
                 primary: None,
                 featured: Vec::new()
             }
+        );
+    }
+
+    #[test]
+    fn trailing_feature_clause_is_removed_even_without_closing_parenthesis() {
+        let parsed = parse_title_features("Diamonds (feat. Charli XCX").expect("fixture");
+        assert_eq!(parsed.title, "Diamonds");
+        assert_eq!(parsed.featured, vec!["Charli XCX"]);
+
+        let billing = parse_billing("Diamonds (feat. Charli XCX");
+        assert_eq!(billing.primary.as_deref(), Some("Diamonds"));
+        assert_eq!(billing.featured, vec!["Charli XCX"]);
+
+        let parsed = parse_title_features("Diamonds (ft. Charli XCX)").expect("fixture");
+        assert_eq!(parsed.title, "Diamonds");
+        assert_eq!(parsed.featured, vec!["Charli XCX"]);
+
+        let parsed = parse_title_features("Diamonds feat. Charli XCX").expect("fixture");
+        assert_eq!(parsed.title, "Diamonds");
+        assert_eq!(parsed.featured, vec!["Charli XCX"]);
+    }
+
+    #[test]
+    fn title_feature_parser_refuses_ambiguous_or_mid_title_markers() {
+        assert_eq!(parse_title_features("Fitz and the Tantrums"), None);
+        assert_eq!(parse_title_features("Feat. The Sun"), None);
+        assert_eq!(
+            parse_title_features("Diamonds (feat. Charli XCX) (Live)"),
+            None
+        );
+        assert_eq!(parse_title_features("Diamonds (feat. (Charli XCX))"), None);
+        assert_eq!(
+            parse_title_features("Diamonds (feat. Charli XCX) [Remastered]"),
+            None
+        );
+    }
+
+    #[test]
+    fn title_feature_parser_splits_only_explicit_feature_names() {
+        let parsed = parse_title_features("Song (feat. A and B & C)").expect("fixture");
+        assert_eq!(parsed.title, "Song");
+        assert_eq!(parsed.featured, vec!["A", "B", "C"]);
+        assert_eq!(
+            parse_title_features("Earth, Wind & Fire (feat. X)")
+                .expect("fixture")
+                .title,
+            "Earth, Wind & Fire"
         );
     }
 }

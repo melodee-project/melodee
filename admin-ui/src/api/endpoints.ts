@@ -84,6 +84,11 @@ import type {
   ReassessResult,
   ReconcileReport,
   ReleaseDetail,
+  FeatureRepairReport,
+  ReleaseMergePreview,
+  ReleaseMergeReportMeta,
+  ReleaseMergeResult,
+  StandaloneReleaseMergeReport,
   NowPlayingList,
   ReportCatalog,
   ReportCompletenessPage,
@@ -112,6 +117,7 @@ import type {
   StorageAssetPage,
   StorageAsset,
   StorageVolume,
+  StorageVolumeDetail,
   TrackDetail,
   TrackTags,
   TrackTagWriteResult,
@@ -233,7 +239,7 @@ export const mergeArtist = (
   sourceArtistId: string,
   body: {
     targetArtistId: string;
-    reason: string;
+    reason?: string;
     mappings: { sourceReleaseId: string; targetReleaseId: string | null }[];
   },
 ): Promise<ArtistMergeReport> =>
@@ -312,6 +318,59 @@ export const lockTrackAsset = (trackId: string, reason: string) =>
 
 export const releaseTrackAsset = (trackId: string) =>
   deleteNoContent(`/api/v1/admin/tracks/${enc(trackId)}/asset-lock`);
+
+export const previewReleaseMerge = (
+  releaseId: string,
+  targetReleaseId: string,
+  signal?: AbortSignal,
+): Promise<ReleaseMergePreview> =>
+  postJson(
+    "adminPreviewReleaseMerge",
+    `/api/v1/admin/releases/${enc(releaseId)}/merge/preview`,
+    { targetReleaseId },
+    { signal },
+  );
+
+export const mergeRelease = (
+  releaseId: string,
+  targetReleaseId: string,
+  previewFingerprint: string,
+  reason?: string,
+): Promise<ReleaseMergeResult> =>
+  postJson("adminMergeRelease", `/api/v1/admin/releases/${enc(releaseId)}/merge`, {
+    targetReleaseId,
+    previewFingerprint,
+    ...(reason && reason.trim().length > 0 ? { reason: reason.trim() } : {}),
+  });
+
+export const listReleaseMerges = (
+  limit: number,
+  cursor: string | null,
+  signal?: AbortSignal,
+): Promise<{ items: ReleaseMergeReportMeta[]; nextCursor?: string | null }> =>
+  getJson(
+    "adminListReleaseMerges",
+    `/api/v1/admin/release-merges${query({ limit, cursor })}`,
+    signal,
+  );
+
+export const getReleaseMerge = (
+  mergeId: string,
+  signal?: AbortSignal,
+): Promise<StandaloneReleaseMergeReport> =>
+  getJson(
+    "adminGetReleaseMerge",
+    `/api/v1/admin/release-merges/${enc(mergeId)}`,
+    signal,
+  );
+
+export const repairReleaseFeatures = (
+  releaseId: string,
+): Promise<FeatureRepairReport> =>
+  postJsonNoBody(
+    "adminRepairReleaseFeatures",
+    `/api/v1/admin/releases/${enc(releaseId)}/feature-repair`,
+  );
 
 export const getReleaseLocks = (
   releaseId: string,
@@ -750,6 +809,16 @@ export const runDueJobSchedules = (): Promise<{ enqueued: number }> =>
 export const listStorageVolumes = (signal?: AbortSignal): Promise<StorageVolume[]> =>
   getJson("adminListStorageVolumes", "/api/v1/admin/storage/volumes", signal);
 
+export const getStorageVolume = (
+  volumeId: string,
+  signal?: AbortSignal,
+): Promise<StorageVolumeDetail> =>
+  getJson(
+    "adminGetStorageVolumeDetail",
+    `/api/v1/admin/storage/volumes/${enc(volumeId)}`,
+    signal,
+  );
+
 export const updateStorageVolume = (
   volumeId: string,
   body: {
@@ -907,6 +976,10 @@ export const getReportJobs = (signal?: AbortSignal): Promise<ReportJobs> =>
 /** Instance-wide likely-playing sessions inferred from scrobble presence. */
 export const getAdminNowPlaying = (signal?: AbortSignal): Promise<NowPlayingList> =>
   getJson("adminNowPlaying", "/api/v1/admin/now-playing", signal);
+
+/** The signed-in account's own custom avatar, when one is set. */
+export const getOwnAvatar = (signal?: AbortSignal): Promise<Blob> =>
+  getBlob(`/api/v1/profile/avatar`, signal);
 
 /** The signed-in account's own profile. Interactive sessions only. */
 export const getOwnProfile = (
@@ -1350,6 +1423,11 @@ export type {
   ReassessResult,
   ReconcileReport,
   ReleaseDetail,
+  FeatureRepairReport,
+  ReleaseMergePreview,
+  ReleaseMergeReportMeta,
+  ReleaseMergeResult,
+  StandaloneReleaseMergeReport,
   NowPlayingList,
   ReportCatalog,
   ReportCompletenessPage,
@@ -1375,6 +1453,7 @@ export type {
   StorageAssetPage,
   StorageAsset,
   StorageVolume,
+  StorageVolumeDetail,
   TrackDetail,
   ReleaseFavorite,
   ReleaseListenerState,
@@ -1485,6 +1564,7 @@ export const updateRelease = (
     originalYear?: number;
     mainArtistId?: string;
     classification?: string;
+    kind?: string;
   },
 ): Promise<EditResult> =>
   putJson("adminUpdateRelease", `/api/v1/admin/releases/${enc(releaseId)}`, body);

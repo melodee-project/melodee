@@ -842,7 +842,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read one storage volume with authoritative inventory
+         * @description All published fields of one volume plus counts and byte sizes of its stored locations. Mount paths are visible only with admin_storage.
+         */
+        get: operations["adminGetStorageVolumeDetail"];
         /** adminUpdateStorageVolume */
         put: operations["adminUpdateStorageVolume"];
         post?: never;
@@ -4276,6 +4280,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/releases/{release_id}/merge/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a standalone Release merge
+         * @description Read-only preview of moving the source Release memberships into a surviving target Release. The target keeps its metadata and main Artist; Track artist credits are not reassigned.
+         */
+        post: operations["adminPreviewReleaseMerge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/releases/{release_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge one Release into another
+         * @description Moves Track memberships into the target Release using the established merge rules, preserves Track artist credits, and hard-deletes the source Release only after its references are resolved. Requires a recent interactive authentication.
+         */
+        post: operations["adminMergeRelease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/releases/{release_id}/feature-repair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repair explicit featured-artist metadata for one Release
+         * @description Operator-triggered, revision-checked repair of trailing feature clauses on Tracks in one Release. It skips locked or concurrently edited Tracks, never merges Tracks, and returns bounded counts. Requires admin_catalog and recent interactive authentication.
+         */
+        post: operations["adminRepairReleaseFeatures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/release-merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List saved Release merge reports
+         * @description Newest-first saved ADR-0086 Release merge reports. Source identities and Track memberships are snapshots because the source Release row is deleted.
+         */
+        get: operations["adminListReleaseMerges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/release-merges/{merge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a saved Release merge report
+         * @description Returns the persisted source Release snapshot, Track membership snapshot and aggregate merge decisions for one ADR-0086 merge.
+         */
+        get: operations["adminGetReleaseMerge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4505,6 +4609,12 @@ export interface components {
         ReleaseDetail: components["schemas"]["Release"] & {
             tracks: components["schemas"]["Membership"][];
             listenerState?: components["schemas"]["ListenerState"];
+            /** Format: int64 */
+            trackCount: number;
+            /** Format: int64 */
+            runtimeMs: number | null;
+            /** Format: int64 */
+            runtimeKnownTrackCount: number;
         };
         Favorite: {
             /** Format: uuid */
@@ -6331,6 +6441,8 @@ export interface components {
             mainArtistId?: string;
             /** @enum {string} */
             classification?: "studio" | "live" | "compilation" | "soundtrack" | "original_cast" | "classical" | "spoken_word" | "other";
+            /** @enum {string} */
+            kind?: "real" | "virtual";
         };
         TrackEditRequest: {
             /** Format: int64 */
@@ -7414,7 +7526,7 @@ export interface components {
         ArtistMergeRequest: {
             /** Format: uuid */
             targetArtistId: string;
-            reason: string;
+            reason?: string;
             mappings: components["schemas"]["ArtistMergeMapping"][];
         };
         ArtistMergeCounts: {
@@ -7461,24 +7573,6 @@ export interface components {
             /** Format: int64 */
             userStateReferencesMoved: number;
         };
-        ReleaseMergeReport: {
-            /** Format: uuid */
-            sourceReleaseId: string;
-            sourceTitle: string;
-            /** Format: uuid */
-            targetReleaseId?: string | null;
-            targetTitle?: string | null;
-            /** @enum {string} */
-            mode: "merge" | "move";
-            /** Format: int64 */
-            tracksMoved: number;
-            /** Format: int64 */
-            tracksMerged: number;
-            /** Format: int64 */
-            tracksAppended: number;
-            /** Format: int64 */
-            tracksDeduplicated: number;
-        };
         ArtistMergeReportMeta: {
             /** Format: uuid */
             id: string;
@@ -7514,6 +7608,179 @@ export interface components {
             items: components["schemas"]["ArtistMergeReportMeta"][];
             /** Format: uuid */
             nextCursor?: string | null;
+        };
+        ReleaseMergePreviewRequest: {
+            /** Format: uuid */
+            targetReleaseId: string;
+        };
+        ReleaseMergeRequest: {
+            /** Format: uuid */
+            targetReleaseId: string;
+            reason?: string;
+            previewFingerprint: string;
+        };
+        ReleaseMergeTrack: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            discNumber: number;
+            /** Format: int32 */
+            position: number;
+            isAddition: boolean;
+            displayTitle?: string;
+            /** Format: uuid */
+            trackId: string;
+            trackTitle: string;
+        };
+        ReleaseMergeRelease: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            kind: "real" | "virtual";
+            classification: string;
+            /** Format: int32 */
+            originalYear: number;
+            /** Format: uuid */
+            mainArtistId: string;
+            mainArtistName: string;
+            /** Format: int64 */
+            trackCount: number;
+            tracks: components["schemas"]["ReleaseMergeTrack"][];
+            /** Format: int64 */
+            revision: number;
+        };
+        ReleaseMergePreview: {
+            source: components["schemas"]["ReleaseMergeRelease"];
+            target: components["schemas"]["ReleaseMergeRelease"];
+            previewFingerprint: string;
+        };
+        ReleaseMergeResult: {
+            /** Format: uuid */
+            sourceReleaseId: string;
+            sourceTitle: string;
+            /** Format: uuid */
+            targetReleaseId: string;
+            targetTitle: string;
+            /** Format: int64 */
+            targetRevision: number;
+            /** Format: int64 */
+            tracksMoved: number;
+            /** Format: int64 */
+            tracksMerged: number;
+            /** Format: int64 */
+            tracksAppended: number;
+            /** Format: int64 */
+            tracksDeduplicated: number;
+            /** Format: uuid */
+            reportId: string;
+        };
+        FeatureRepairReport: {
+            /** Format: int64 */
+            tracksCorrected: number;
+            /** Format: int64 */
+            creditsAdded: number;
+            /** Format: int64 */
+            tracksSkippedLocked: number;
+            /** Format: int64 */
+            artistsSkippedAmbiguous: number;
+            /** Format: int64 */
+            tracksSkippedChanged: number;
+            /** Format: int64 */
+            tracksSkippedConflict: number;
+        };
+        ReleaseMergeCounts: {
+            /** Format: int64 */
+            tracksMoved: number;
+            /** Format: int64 */
+            tracksMerged: number;
+            /** Format: int64 */
+            tracksAppended: number;
+            /** Format: int64 */
+            tracksDeduplicated: number;
+        };
+        ReleaseMergeTrackSnapshot: {
+            /** Format: uuid */
+            membershipId: string;
+            /** Format: int32 */
+            discNumber: number;
+            /** Format: int32 */
+            position: number;
+            isAddition: boolean;
+            displayTitle?: string;
+            /** Format: uuid */
+            trackId: string;
+            trackTitle: string;
+        };
+        ReleaseMergeReportMeta: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceReleaseId: string;
+            sourceTitle: string;
+            /** Format: uuid */
+            targetReleaseId: string;
+            targetTitle: string;
+            actor: string;
+            reason: string;
+            /** Format: int64 */
+            mergedAtMillis: number;
+            counts: components["schemas"]["ReleaseMergeCounts"];
+        };
+        ReleaseMergeReportPage: {
+            items: components["schemas"]["ReleaseMergeReportMeta"][];
+            nextCursor?: string;
+        };
+        StandaloneReleaseMergeReport: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            sourceReleaseId: string;
+            sourceTitle: string;
+            /** Format: uuid */
+            targetReleaseId: string;
+            targetTitle: string;
+            actor: string;
+            reason: string;
+            /** Format: int64 */
+            mergedAtMillis: number;
+            counts: components["schemas"]["ReleaseMergeCounts"];
+            sourceTracks: components["schemas"]["ReleaseMergeTrackSnapshot"][];
+        };
+        ReleaseMergeReport: {
+            /** Format: uuid */
+            sourceReleaseId: string;
+            sourceTitle: string;
+            /** Format: uuid */
+            targetReleaseId?: string | null;
+            targetTitle?: string | null;
+            /** @enum {string} */
+            mode: "merge" | "move";
+            /** Format: int64 */
+            tracksMoved: number;
+            /** Format: int64 */
+            tracksMerged: number;
+            /** Format: int64 */
+            tracksAppended: number;
+            /** Format: int64 */
+            tracksDeduplicated: number;
+        };
+        VolumeInventory: {
+            /** Format: int64 */
+            locations: number;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int64 */
+            staged: number;
+            /** Format: int64 */
+            published: number;
+            /** Format: int64 */
+            verified: number;
+            /** Format: int64 */
+            failed: number;
+        };
+        StorageVolumeDetail: components["schemas"]["StorageVolume"] & {
+            inventory: components["schemas"]["VolumeInventory"];
         };
     };
     responses: never;
@@ -10409,6 +10676,55 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    adminGetStorageVolumeDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                volume_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Volume detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageVolumeDetail"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Volume not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
@@ -23018,6 +23334,296 @@ export interface operations {
             };
             /** @description Avatar storage volume is not mounted */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminPreviewReleaseMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseMergePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseMergePreview"];
+                };
+            };
+            /** @description Invalid merge request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Merge conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminMergeRelease: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseMergeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseMergeResult"];
+                };
+            };
+            /** @description Invalid merge request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Merge conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminRepairReleaseFeatures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Repair summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeatureRepairReport"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminListReleaseMerges: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Report page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseMergeReportPage"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    adminGetReleaseMerge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                merge_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved merge report */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StandaloneReleaseMergeReport"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Authentication/authorization error */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Release merge report not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

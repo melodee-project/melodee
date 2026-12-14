@@ -97,6 +97,8 @@ pub struct ReleaseEditBody {
     pub main_artist_id: Option<String>,
     /// New classification.
     pub classification: Option<String>,
+    /// New Release kind (`real` or `virtual`).
+    pub kind: Option<String>,
 }
 
 /// Track edit body.
@@ -250,6 +252,7 @@ pub async fn update_release(
         body.original_year,
         main_artist,
         body.classification.as_deref(),
+        body.kind.as_deref(),
         &authenticated.account_public(),
         "administrative canonical correction",
     )

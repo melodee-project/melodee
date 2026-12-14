@@ -1,12 +1,7 @@
 import { useMemo, useState } from "react";
 import { Modal, Select, TextInput } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import {
-  IconArrowsExchange,
-  IconCheck,
-  IconSearch,
-  IconUser,
-} from "@tabler/icons-react";
+import { IconArrowsExchange, IconCheck, IconSearch } from "@tabler/icons-react";
 import {
   mergeArtist,
   previewArtistMerge,
@@ -25,6 +20,8 @@ import { Notice, StatusPill } from "../../design-system/layout";
 import { Button } from "../../design-system/Button";
 import { MutationError } from "../../design-system/AsyncBoundary";
 import { formatCount, humanizeToken } from "../../shared/format";
+import { authReauthUrl } from "../../app/auth-ui";
+import { adminContinuation } from "../../shared/return-to";
 
 type MappingState = { targetId: string; values: Record<string, string> };
 
@@ -44,8 +41,8 @@ function defaultMappings(preview: ArtistMergePreview): Record<string, string> {
 }
 
 /**
- * ADR-0074 Artist merge dialog. Every source Release is explicitly mapped to a
- * target Release or "move under target Artist"; suggestions are advisory.
+ * ADR-0074 Artist merge: choose a target, then review the exact merge in a second
+ * dialog. Only Confirm writes. The reason is optional.
  */
 export function ArtistMergeDialog({
   opened,
@@ -64,7 +61,6 @@ export function ArtistMergeDialog({
   const [target, setTarget] = useState<Artist | null>(null);
   const [mappingState, setMappingState] = useState<MappingState | null>(null);
   const [reason, setReason] = useState("");
-  const [phrase, setPhrase] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [report, setReport] = useState<ArtistMergeReport | null>(null);
 
@@ -81,7 +77,7 @@ export function ArtistMergeDialog({
   const mutation = useMutation(
     (input: {
       targetArtistId: string;
-      reason: string;
+      reason?: string;
       mappings: { sourceReleaseId: string; targetReleaseId: string | null }[];
     }) => mergeArtist(source.id, input),
   );
@@ -105,19 +101,27 @@ export function ArtistMergeDialog({
     });
   };
 
-  const requiredPhrase = `MERGE ${source.id.slice(0, 8)}`;
   const mappedCount = sourceReleases.filter((release) => values[release.id]).length;
-  const invalid = !previewData || reason.trim().length < 3 || phrase !== requiredPhrase;
-  const close = () => {
-    if (mutation.pending) return;
+  const reasonInvalid = reason.trim().length > 0 && reason.trim().length < 3;
+  const invalid = !previewData || reasonInvalid;
+  const reset = () => {
     setQuery("");
     setTarget(null);
     setMappingState(null);
     setReason("");
-    setPhrase("");
     setAttempted(false);
     setReport(null);
+  };
+  const close = () => {
+    if (mutation.pending) return;
+    reset();
     onClose();
+  };
+  const back = () => {
+    if (mutation.pending) return;
+    setTarget(null);
+    setMappingState(null);
+    setAttempted(false);
   };
 
   const submit = async () => {
@@ -125,7 +129,7 @@ export function ArtistMergeDialog({
     if (invalid || !target) return;
     const result = await mutation.run({
       targetArtistId: target.id,
-      reason: reason.trim(),
+      ...(reason.trim().length > 0 ? { reason: reason.trim() } : {}),
       mappings: sourceReleases.map((release) => ({
         sourceReleaseId: release.id,
         targetReleaseId: values[release.id] || null,
@@ -140,39 +144,34 @@ export function ArtistMergeDialog({
     });
   };
 
+  const searching = opened && target === null && report === null;
+  const reviewing = opened && target !== null && report === null;
   return (
-    <Modal
-      opened={opened}
-      onClose={report ? () => onMerged(report) : close}
-      size="xl"
-      title={
-        <span className="dialog-title">Merge {source.name} into another Artist</span>
-      }
-      closeOnClickOutside={!mutation.pending && !report}
-      closeOnEscape={!mutation.pending && !report}
-      withCloseButton={!mutation.pending && !report}
-      closeButtonProps={{ "aria-label": "Close merge dialog" }}
-    >
-      {report ? (
-        <MergeReportPanel report={report} onOpenTarget={() => onMerged(report)} />
-      ) : (
+    <>
+      <Modal
+        opened={searching}
+        onClose={close}
+        size="lg"
+        title={
+          <span className="dialog-title">Merge {source.name} into another Artist</span>
+        }
+        closeOnClickOutside={!mutation.pending}
+        closeOnEscape={!mutation.pending}
+        withCloseButton={!mutation.pending}
+        closeButtonProps={{ "aria-label": "Close merge dialog" }}
+      >
         <div className="stack-sm">
           <Notice tone="warning" title="This merge cannot be undone">
-            The source Artist and every source Release mapped into a target Release are
-            permanently deleted. Old source URLs and IDs will return not found. The
-            saved mapping report remains under Library → Artist merges.
+            You will review the exact affected Releases and Tracks before anything is
+            merged. The source Artist and mapped source Releases are deleted only when
+            you confirm the second dialog.
           </Notice>
-
           <div className="field">
             <label htmlFor="merge-target-search">Target Artist</label>
             <TextInput
               id="merge-target-search"
               value={query}
-              onChange={(event) => {
-                setQuery(event.currentTarget.value);
-                setTarget(null);
-                setMappingState(null);
-              }}
+              onChange={(event) => setQuery(event.currentTarget.value)}
               placeholder="Search by Artist name"
               leftSection={<IconSearch size={15} />}
               disabled={mutation.pending}
@@ -182,7 +181,7 @@ export function ArtistMergeDialog({
               and reserved system Artists are excluded by the server.
             </small>
           </div>
-          {debounced.length >= 2 && !target ? (
+          {debounced.length >= 2 ? (
             <div className="table-scroll">
               <table>
                 <caption>Artist search results</caption>
@@ -206,6 +205,7 @@ export function ArtistMergeDialog({
                               setTarget(artist);
                               setQuery(artist.name);
                               setMappingState(null);
+                              setAttempted(false);
                             }}
                           >
                             Select
@@ -228,163 +228,190 @@ export function ArtistMergeDialog({
               </table>
             </div>
           ) : null}
-          {target ? (
-            <div className="chip">
-              <IconUser size={14} /> Target: <strong>{target.name}</strong> ·{" "}
-              {target.id}
-            </div>
-          ) : null}
-
-          {target && preview.error ? (
-            <Notice tone="danger" title="Preview failed">
-              {preview.error.message}
-            </Notice>
-          ) : null}
-          {target && preview.status === "loading" ? (
-            <p className="muted-block">Loading Release mapping…</p>
-          ) : null}
-          {target && previewData ? (
-            <>
-              <div className="grid2">
-                <div>
-                  <h3>Source: {previewData.source.name}</h3>
-                  <p className="muted-block">
-                    {formatCount(previewData.source.releaseCount)} Releases ·{" "}
-                    {formatCount(previewData.source.trackCreditCount)} Track credits
-                  </p>
-                </div>
-                <div>
-                  <h3>Target: {previewData.target.name}</h3>
-                  <p className="muted-block">
-                    {formatCount(previewData.target.releaseCount)} Releases ·{" "}
-                    {formatCount(previewData.target.trackCreditCount)} Track credits
-                  </p>
-                </div>
-              </div>
-              {sourceReleases.length === 0 ? (
-                <Notice tone="info" title="No Releases to map">
-                  The source Artist has no live Releases. Its credits, aliases, external
-                  IDs, artwork, listener state and relationships still move to the
-                  target.
-                </Notice>
-              ) : (
-                <div className="table-scroll">
-                  <table>
-                    <caption>
-                      Map every source Release to a target Release or a plain Artist
-                      move
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Source Release</th>
-                        <th scope="col" className="numeric">
-                          Tracks
-                        </th>
-                        <th scope="col">Merge into</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sourceReleases.map((release) => {
-                        const suggested = previewData.suggestions.find(
-                          (item) => item.sourceReleaseId === release.id,
-                        )?.targetReleaseId;
-                        return (
-                          <tr key={release.id}>
-                            <th scope="row">
-                              {release.title}
-                              <span className="row-sub">
-                                {release.year} · {humanizeToken(release.classification)}
-                              </span>
-                            </th>
-                            <td className="numeric">{release.trackCount}</td>
-                            <td>
-                              <Select
-                                aria-label={`Target Release for ${release.title}`}
-                                value={values[release.id] ?? ""}
-                                onChange={(value) =>
-                                  updateMapping(release.id, value ?? "")
-                                }
-                                data={[
-                                  { value: "", label: "Move under target Artist" },
-                                  ...targetReleases.map((candidate) => ({
-                                    value: candidate.id,
-                                    label: `${candidate.title} (${candidate.year}) · ${candidate.trackCount} tracks`,
-                                  })),
-                                ]}
-                                searchable={targetReleases.length > 8}
-                                disabled={mutation.pending}
-                              />
-                              {suggested && values[release.id] === suggested ? (
-                                <span className="row-sub">
-                                  Suggested by title and year
-                                </span>
-                              ) : null}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <div className="chip">
-                <IconArrowsExchange size={14} />
-                {formatCount(mappedCount)} of {formatCount(sourceReleases.length)}{" "}
-                source Releases merge into a target Release; the rest move under{" "}
-                {previewData.target.name}.
-              </div>
-            </>
-          ) : null}
-
-          <div className="field">
-            <label htmlFor="merge-reason">
-              Reason <span className="field-required">*</span>
-            </label>
-            <textarea
-              id="merge-reason"
-              value={reason}
-              onChange={(event) => setReason(event.currentTarget.value)}
-              placeholder="Why are these the same Artist?"
-              disabled={mutation.pending}
-            />
-          </div>
-          <div className="field">
-            <label htmlFor="merge-confirm">
-              Type <span className="mono">{requiredPhrase}</span> to confirm
-            </label>
-            <TextInput
-              id="merge-confirm"
-              value={phrase}
-              onChange={(event) => setPhrase(event.currentTarget.value)}
-              disabled={mutation.pending}
-            />
-          </div>
-          {attempted && invalid ? (
-            <Notice tone="warning" title="Merge is not ready">
-              Select a target Artist, provide a reason of at least 3 characters, and
-              type the confirmation phrase exactly.
-            </Notice>
-          ) : null}
-          {mutation.error ? (
-            <MutationError error={mutation.error} onReRead={() => undefined} />
-          ) : null}
           <div className="dialog-actions">
             <Button onClick={close} disabled={mutation.pending}>
               Cancel
             </Button>
-            <Button
-              variant="primary"
-              icon={<IconCheck size={15} />}
-              pending={mutation.pending}
-              disabled={invalid || !target}
-              onClick={() => void submit()}
-            >
-              Merge Artist
-            </Button>
           </div>
         </div>
-      )}
-    </Modal>
+      </Modal>
+
+      <Modal
+        opened={reviewing || report !== null}
+        onClose={report ? () => onMerged(report) : close}
+        size="xl"
+        title={
+          <span className="dialog-title">
+            Review merging {source.name} into {target?.name ?? "the target Artist"}
+          </span>
+        }
+        closeOnClickOutside={!mutation.pending && !report}
+        closeOnEscape={!mutation.pending && !report}
+        withCloseButton={!mutation.pending && !report}
+        closeButtonProps={{ "aria-label": "Close merge review" }}
+      >
+        {report ? (
+          <MergeReportPanel report={report} onOpenTarget={() => onMerged(report)} />
+        ) : (
+          <div className="stack-sm">
+            <Notice tone="warning" title="Nothing has changed yet">
+              Confirm below to move the listed data. Cancel changes nothing. Track
+              consolidation follows the established quality rules.
+            </Notice>
+            {target && preview.error ? (
+              <Notice tone="danger" title="Preview unavailable">
+                {preview.error.message}
+              </Notice>
+            ) : null}
+            {target && preview.status === "loading" ? (
+              <p className="muted-block">Loading Release mapping…</p>
+            ) : null}
+            {target && previewData ? (
+              <>
+                <div className="grid2">
+                  <div>
+                    <h3>Source: {previewData.source.name}</h3>
+                    <p className="muted-block">
+                      {formatCount(previewData.source.releaseCount)} Releases ·{" "}
+                      {formatCount(previewData.source.trackCreditCount)} Track credits
+                    </p>
+                  </div>
+                  <div>
+                    <h3>Target: {previewData.target.name}</h3>
+                    <p className="muted-block">
+                      {formatCount(previewData.target.releaseCount)} Releases ·{" "}
+                      {formatCount(previewData.target.trackCreditCount)} Track credits
+                    </p>
+                  </div>
+                </div>
+                {sourceReleases.length === 0 ? (
+                  <Notice tone="info" title="No Releases to map">
+                    The source Artist has no live Releases. Its credits, aliases,
+                    external IDs, artwork, listener state and relationships still move
+                    to the target.
+                  </Notice>
+                ) : (
+                  <div className="table-scroll">
+                    <table>
+                      <caption>
+                        Map every source Release to a target Release or a plain Artist
+                        move
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Source Release</th>
+                          <th scope="col" className="numeric">
+                            Tracks
+                          </th>
+                          <th scope="col">Merge into</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sourceReleases.map((release) => {
+                          const suggested = previewData.suggestions.find(
+                            (item) => item.sourceReleaseId === release.id,
+                          )?.targetReleaseId;
+                          return (
+                            <tr key={release.id}>
+                              <th scope="row">
+                                {release.title}
+                                <span className="row-sub">
+                                  {release.year} ·{" "}
+                                  {humanizeToken(release.classification)}
+                                </span>
+                              </th>
+                              <td className="numeric">{release.trackCount}</td>
+                              <td>
+                                <Select
+                                  aria-label={`Target Release for ${release.title}`}
+                                  value={values[release.id] ?? ""}
+                                  onChange={(value) =>
+                                    updateMapping(release.id, value ?? "")
+                                  }
+                                  data={[
+                                    { value: "", label: "Move under target Artist" },
+                                    ...targetReleases.map((candidate) => ({
+                                      value: candidate.id,
+                                      label: `${candidate.title} (${candidate.year}) · ${candidate.trackCount} tracks`,
+                                    })),
+                                  ]}
+                                  searchable={targetReleases.length > 8}
+                                  disabled={mutation.pending}
+                                />
+                                {suggested && values[release.id] === suggested ? (
+                                  <span className="row-sub">
+                                    Suggested by title and year
+                                  </span>
+                                ) : null}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="chip">
+                  <IconArrowsExchange size={14} />
+                  {formatCount(mappedCount)} of {formatCount(sourceReleases.length)}{" "}
+                  source Releases merge into a target Release; the rest move under{" "}
+                  {previewData.target.name}.
+                </div>
+              </>
+            ) : null}
+
+            <div className="field">
+              <label htmlFor="merge-reason">Reason (optional)</label>
+              <textarea
+                id="merge-reason"
+                value={reason}
+                onChange={(event) => setReason(event.currentTarget.value)}
+                placeholder="Optional note for the audit report"
+                disabled={mutation.pending}
+              />
+              <small>Leave blank when there is no useful explanation to record.</small>
+            </div>
+            {attempted && invalid ? (
+              <Notice tone="warning" title="Merge is not ready">
+                Wait for the preview to load. A reason, when supplied, must contain at
+                least 3 characters.
+              </Notice>
+            ) : null}
+            {mutation.error ? (
+              <MutationError
+                error={mutation.error}
+                onReauthenticate={() =>
+                  window.location.assign(
+                    authReauthUrl(
+                      adminContinuation(
+                        `${window.location.pathname}${window.location.search}`,
+                      ),
+                    ),
+                  )
+                }
+              />
+            ) : null}
+            <div className="dialog-actions">
+              <Button onClick={close} disabled={mutation.pending}>
+                Cancel
+              </Button>
+              <Button onClick={back} disabled={mutation.pending}>
+                Choose another Artist
+              </Button>
+              <Button
+                variant="primary"
+                icon={<IconCheck size={15} />}
+                pending={mutation.pending}
+                disabled={invalid}
+                onClick={() => void submit()}
+              >
+                Confirm merge
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </>
   );
 }
 
