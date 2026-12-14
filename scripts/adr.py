@@ -153,8 +153,12 @@ IGNORED_DIR_NAMES = {
     ".git", ".hg", ".svn", "node_modules", "target", "build", "dist", "coverage",
     "__pycache__", ".venv", "venv", ".state", "dev", "artifacts", "backups", "data",
     "cli-work", ".idea", ".gradle", ".kotlin", ".ruff_cache", ".pytest_cache",
-    ".review-tmp", "vendor",
+    ".review-tmp", "vendor", ".agents",
 }
+# `.agents` holds local coding-agent state, including harness worktrees that are
+# complete checkouts with their own design/ADR directory. Those copies are not
+# active decision records; the directory is gitignored tooling state and must not
+# be scanned.
 # Narrowly identified local historical fixtures. These are gitignored generated
 # evidence/test state, not active decision records, and are excluded from local
 # workspace scans. They must never be treated as an authoritative ADR directory.

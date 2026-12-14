@@ -147,6 +147,14 @@ Component gates can be run directly: `make -C api prechecks`,
   branch even when nothing is committed. `main` receives changes only through a
   reviewed pull request; if you find yourself editing on `main`, move the work to a
   branch immediately (`git switch -c <branch>` carries the working tree).
+- **Use the branch you are already on; do not invent a personal prefix.** A coding
+  harness or worktree may have checked out a dedicated branch (for example
+  `dsh-<id>`). That branch IS the work branch: switch to it, commit there, and do not
+  create a second branch just to match a naming style. Only when starting from
+  `main` do you create a branch; use a descriptive kebab-case name
+  (`fix/cue-splitting`, `docs/branch-convention`) or `<initials>-<date>-<nn>` with
+  the author's own initials. `sph.YYYY-MM-DD.NN` is one maintainer's personal
+  convention and is not a repository rule. Never commit directly on `main`.
 - **Back up the production database before any production database change.**
   Every operation that modifies the production database — row changes, bulk
   deletes, schema changes, migrations, or running any tool that will do so — MUST
