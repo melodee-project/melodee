@@ -440,17 +440,25 @@ class HistoricalIntegrityTests(unittest.TestCase):
         # into the surrounding repository if a test ever ran in the wrong cwd, and
         # did exactly that on 2026-12-13.
         self._git("add", ".")
-        self._git(
-            "-c", "user.email=test@example.test", "-c", "user.name=Test",
-            "commit", "-m", "baseline",
-        )
+        self._git("commit", "-m", "baseline")
 
     def tearDown(self):
         self.temporary.cleanup()
 
     def _git(self, *args: str) -> None:
-        subprocess.run(["git", "-C", str(self.root), *args], check=True,
-                       capture_output=True, text=True)
+        # Identity per command: never persisted into a repository config.
+        subprocess.run(
+            [
+                "git",
+                "-c", "user.email=test@example.test",
+                "-c", "user.name=Test",
+                "-C", str(self.root),
+                *args,
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
 
     def test_substantive_change_to_accepted_record_fails(self):
         path = self.root / "design/ADR/0001-example-one.md"
