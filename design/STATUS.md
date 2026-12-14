@@ -1,13 +1,16 @@
 # Status
 
-## 1.11.1 — Ingest review-queue corrections and release-metadata tooling (release candidate)
+## 1.11.1 — Ingest review-queue corrections and release-metadata tooling (2026-12-14)
 
 - Source identity: product and API `1.11.1`; Admin UI `2026.12.6`; Auth UI
-  `2026.12.1`; CLI `2026.12.6` (unchanged — the Admin UI changes in this release
-  are test-only). PATCH contract over the published 1.11.0 baseline (ADR-0016);
-  **release candidate, not released**. The owner authorized the release and the
-  production update on 2026-12-14; the approval record is
+  `2026.12.1`; CLI `2026.12.6` (all unchanged — only the mechanical contract
+  re-vendor and release-metadata moves touch the components). PATCH contract
+  over the published 1.11.0 baseline (ADR-0016). Released as tag `v1.11.1`
+  with a GitHub release. The owner authorized the release, the component image
+  publication, the lock digest update and the production update on 2026-12-14;
+  the approval record is
   [design/evidence/releases/1.11.1/approval.md](evidence/releases/1.11.1/approval.md).
+  Image publication and the production update follow the tag.
 - Contract `1.11.1`, SHA-256
   `6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa`, 241 paths /
   295 operations / 132 administrative operations / 377 schemas. The 1.11.0 →
