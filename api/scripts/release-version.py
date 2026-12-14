@@ -149,10 +149,13 @@ def check_source() -> tuple[str, Problems]:
             "artifact x-melodee-contract-provenance.contractVersion does not match VERSION"
         )
     # The current predecessor is the immediately previous release/candidate; a
-    # development-era contract may also be retained for history.
-    previous = provenance.get(
-        "previousReleaseContract",
-        provenance.get("previousDevelopmentContract", {}),
+    # development-era contract may also be retained for history. Schema /3
+    # provenance records the predecessor as `previousArtifact`.
+    previous = (
+        provenance.get("previousReleaseContract")
+        or provenance.get("previousDevelopmentContract")
+        or provenance.get("previousArtifact")
+        or {}
     )
     if artifact_provenance.get("previousArtifactVersion") != previous.get("contractVersion"):
         problems.append("artifact previousArtifactVersion disagrees with PROVENANCE.json")

@@ -1,24 +1,28 @@
 {
-  "schema": "melodee-openapi-provenance/2",
+  "schema": "melodee-openapi-provenance/3",
   "source": "melodee-api",
-  "contractVersion": "1.11.0",
+  "contractVersion": "1.11.1",
   "contractStatus": "release-baseline",
   "apiMajor": "1",
   "artifact": "openapi/v1/openapi.json",
-  "artifactSha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd",
-  "artifactBytes": 838330,
-  "sourceDevelopmentRevision": "4dbfdf65ca6be4751518e1548e78772618f4e516",
-  "sourceDevelopmentRevisionShort": "4dbfdf6",
+  "artifactSha256": "6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa",
+  "artifactBytes": 838427,
+  "sourceDevelopmentRevision": "574bfcdd4fd4439b48249e75146d99bde6aab8c7",
+  "sourceDevelopmentRevisionShort": "574bfcd",
   "candidateProvenance": "Working tree based on the development revision above; the release-baseline commit is created by the repository server and is not created by this tool.",
-  "releaseBaseline": true,
+  "releaseBaseline": false,
+  "releaseKind": "increment",
+  "increment": "PATCH",
   "publicationStatus": "not-published",
   "productionQualification": "not-qualified",
-  "supportedPublicVersions": [],
-  "previousDevelopmentContract": {
-    "contractVersion": "1.10.0",
-    "artifactSha256": "ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e",
-    "sourceRevision": "77ad422ce3cbe5a414316ef5d2c16737796e6e9f",
-    "status": "internal development-era pre-release contract revision; never published as a supported public API version"
+  "supportedPublicVersions": [
+    "1.11.0"
+  ],
+  "previousArtifact": {
+    "contractVersion": "1.11.0",
+    "artifactSha256": "5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd",
+    "sourceRevision": "4dbfdf65ca6be4751518e1548e78772618f4e516",
+    "status": "published release contract; a supported public API version"
   },
   "counts": {
     "paths": 241,
@@ -26,5 +30,5 @@
     "administrativeOperations": 132,
     "schemas": 377
   },
-  "note": "1.11.0 is the first official API and application release baseline. The previous artifact was the internal development-era 1.10.0 contract revision; it was never a supported public API version. The pre-reset artifact, its digest and its source revision are preserved in Git history and referenced explicitly here and in the checked-in contract comparison."
+  "note": "1.11.1 is a PATCH release over the published 1.11.0 contract (ADR-0016: backward-compatible corrections). Governing records: ADR-0051, ADR-0055, ADR-0083. The previous artifact's digest and source revision are recorded here and in the checked-in contract comparison."
 }

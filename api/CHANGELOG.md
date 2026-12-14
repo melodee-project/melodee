@@ -1,12 +1,12 @@
 # Changelog
 
 This file records release history. The published baseline is `1.8.0` (tag
-`v1.8.0`); `1.9.0` is the current MINOR release over that published
-contract. Earlier entries are retained as development-era
+`v1.8.0`); `1.11.1` is the current PATCH release over the published
+`1.11.0` contract. Earlier entries are retained as development-era
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
-## [Unreleased]
+## 1.11.1 — Ingest review-queue corrections and release-metadata tooling (2026-12-14)
 
 ### Added
 

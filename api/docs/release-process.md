@@ -1,9 +1,11 @@
 # Release process and versioning operations
 
 This document describes how the Melodee ecosystem prepares and versions releases.
-It is a **prepared process**, not a publication authorization. The current
-published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` is the current MINOR release
-over it. Production qualification remains a separate owner-authorized gate.
+It is a **prepared process**, not a publication authorization. The first
+published baseline is `1.7.0` (tag `v1.7.0`); `1.8.0` through `1.11.0` are the
+published MINOR releases over it and `1.11.1` is the current PATCH release over
+the published `1.11.0` contract. Production qualification remains a separate
+owner-authorized gate.
 Tag creation, GitHub releases, registry pushes, container publication and
 production deployment require separate explicit owner authorization.
 

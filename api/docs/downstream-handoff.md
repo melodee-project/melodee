@@ -1,25 +1,28 @@
-# Downstream contract handoff — native API 1.11.0
+# Downstream contract handoff — native API 1.11.1
 
-## Current contract (1.11.0 release baseline)
+## Current contract (1.11.1 release baseline)
 
-- **Contract:** OpenAPI 3.1.0, version `1.11.0`, URL major `1`
+- **Contract:** OpenAPI 3.1.0, version `1.11.1`, URL major `1`
 - **Artifact:** `api/openapi/v1/openapi.json`
-- **SHA-256:** 5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd
-- **Artifact bytes:** 838,330
+- **SHA-256:** 6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa
+- **Artifact bytes:** 838,427
 - **Surface:** 241 paths / 295 operations / 132 administrative operations /
   377 schemas
-- **Source development revision:** `4dbfdf6` (the revision embedded in the
-  artifact's provenance; the release-baseline commit is created later by the
-  repository server)
-- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.11.0`,
-  `ETag: "openapi-1.11.0"`
-- **Status:** the **1.11.0 release baseline**, a MINOR additive release over the
-  published 1.10.0 contract (tag `v1.10.0`). It is published with the 1.11.0
-  release (API tag `v1.11.0`, GHCR image, GitHub release). Production
-  qualification remains a separate gate.
-- **ADRs:** ADR-0086 and ADR-0087 are **Accepted** (2026-12-14)
+- **Source development revision:** `574bfcd` (the revision embedded in the
+  artifact's provenance; the release commit is created later by the repository
+  server)
+- **Served:** `GET /api/v1/openapi.json`, `X-Melodee-API-Version: 1.11.1`,
+  `ETag: "openapi-1.11.1"`
+- **Status:** the **1.11.1 release baseline**, a PATCH release over the published
+  1.11.0 contract (tag `v1.11.0`): backward-compatible ingest corrections with
+  no functional contract surface change. It is published with the 1.11.1 release
+  (API tag `v1.11.1`, GHCR image, GitHub release). Production qualification
+  remains a separate gate.
+- **ADRs:** the release corrections honor ADR-0051, ADR-0055 and ADR-0083;
+  ADR-0086 and ADR-0087 (carried by 1.11.0) are **Accepted** (2026-12-14)
 
-The release adds six administrative operations under `/api/v1`:
+The preceding 1.11.0 MINOR release added six administrative operations under
+`/api/v1`:
 
 | Operation | ADR | Migration |
 |---|---|---|
@@ -35,23 +38,26 @@ Release merge: the source Release is deleted in the merge transaction, so the
 table keeps a bounded snapshot of its identity, its Track memberships and the
 aggregate decisions. All additions are additive under `/api/v1`;
 `ArtistMergeRequest.reason` is now optional and `ReleaseEditRequest.kind` is an
-optional field. The machine-readable comparison against 1.10.0 is
-[openapi-diff-1.10.0-to-1.11.0.json](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.json).
+optional field. The machine-readable comparisons are
+[openapi-diff-1.11.0-to-1.11.1.json](../design/evidence/implementation/openapi-diff-1.11.0-to-1.11.1.json)
+(1.11.1: metadata-only, `functionalIdentical: true`) and
+[openapi-diff-1.10.0-to-1.11.0.json](../design/evidence/implementation/openapi-diff-1.10.0-to-1.11.0.json)
+(1.11.0: additive).
 
-The 1.11.0 baseline is a MINOR additive release; the next contract change that
-leaves it must be a MINOR (or a new URL major only if it is incompatible).
+The 1.11.1 baseline is a PATCH release over 1.11.0; the next contract change that
+adds surface must be a MINOR (or a new URL major only if it is incompatible).
 
 ### Historical 1.4.0–1.5.2 context
 
 The 1.4.0–1.5.2 increments added administrative Artist/Release/Track deletion,
 account profile editing and avatars, the `/healthz` `startedAtMillis` field,
 playback presence and account profiles. They are additive history and were never
-published. This section is historical; the current surface is the 1.7.0 candidate
+published. This section is historical; the current surface is the release baseline
 above.
 
 ### Historical development-era baseline
 
-An earlier internal 1.10.0 development artifact was a metadata-only pre-release
+An earlier internal development artifact was a metadata-only pre-release
 revision; it was never a supported public API version. The 1.0.0 reset changed
 only release metadata (version, description, licence metadata, contract status and
 provenance). The 1.1.0 corrective candidate changed only the public-share
@@ -71,9 +77,9 @@ Both baselines remain unpublished history, not the current pin.
 
 ## 1. Read this before changing a version pin
 
-Clients must adopt the current `1.10.0` baseline explicitly:
+Clients must adopt the current `1.11.1` baseline explicitly:
 
-1. Adopt the current artifact explicitly by digest/version (the 1.10.0 release
+1. Adopt the current artifact explicitly by digest/version (the 1.11.1 release
    baseline; adopt a preserved historical baseline only when reproducing that
    review).
 2. Not choose the numerically highest OpenAPI version when several are visible.
@@ -84,7 +90,7 @@ Clients must adopt the current `1.10.0` baseline explicitly:
    artifact is correct; an open-ended bypass is not.
 
 The served contract reports the same value in `info.version`, the
-`X-Melodee-API-Version` response header and the `"openapi-1.10.0"` ETag. The URL
+`X-Melodee-API-Version` response header and the `"openapi-1.11.1"` ETag. The URL
 major remains `/api/v1`, so the URL alone cannot distinguish a development-era
 pin from the current baseline.
 
@@ -94,24 +100,23 @@ pin from the current baseline.
 |---|---|
 | Repository | `melodee-project/melodee` |
 | Path | `api/openapi/v1/openapi.json` |
-| Source development revision | `62108aa` (the revision embedded in the artifact) |
+| Source development revision | `574bfcd` (the revision embedded in the artifact) |
 | Baseline provenance | Working tree based on that revision; the release commit is created by the repository server |
-| Contract version | `1.10.0` |
+| Contract version | `1.11.1` |
 | URL major | `1` |
-| SHA-256 | ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e |
-| Artifact bytes | 799,075 |
-| Surface | 234 paths / 287 operations / 126 administrative / 363 schemas |
-| Previous published contract | `1.7.0`, SHA-256 `2bc46056b785dcd8d1a5656ce49aae52fe4d991deb065c5ea2a759a2235c635c` (tag `v1.7.0`) |
-| Earlier development artifact | `1.10.0` metadata-only revision, SHA-256 `95ef6337…` (never published) |
+| SHA-256 | 6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa |
+| Artifact bytes | 838,427 |
+| Surface | 241 paths / 295 operations / 132 administrative / 377 schemas |
+| Previous published contract | `1.11.0`, SHA-256 `5663a58a95b1010947c6a9bd164c2d4843ed68abf953b76beaee6d7ad0b11bfd` (tag `v1.11.0`) |
 
 Acquire the artifact byte-for-byte from the recorded revision (or the
 repository-server commit that contains it):
 
 ```bash
-git show 62108aa14b49761b9bcaecf3bc7a197295bc3a74:api/openapi/v1/openapi.json \
+git show 574bfcdd4fd4439b48249e75146d99bde6aab8c7:api/openapi/v1/openapi.json \
   > contracts/openapi/v1/openapi.json
 sha256sum contracts/openapi/v1/openapi.json
-# ca705e1af918d2ac043e58443881469fce0233322c38fb42e70a0f69b973868e
+# 6cd47dad1f1615a1a29d0cc4e51066d26faca0806635b672ee815c08903b5afa
 ```
 
 The source development revision is the baseline embedded in the artifact. The
@@ -136,7 +141,7 @@ Each application must:
   implementation work.
 
 A client pinned to a development-era revision (for example `1.6.2`) or to a prior
-release must adopt the current `1.10.0` baseline explicitly. The previous pin
+release must adopt the current `1.11.1` baseline explicitly. The previous pin
 remains in that client's Git history as engineering evidence.
 
 ## 4. Authentication and functional integration requirements

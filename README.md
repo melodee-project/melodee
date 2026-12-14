@@ -10,11 +10,12 @@ place. Install one product, not four source repositories. The distribution suppl
 a single-host Docker Compose deployment, configuration, administration tools,
 documentation and system qualification.
 
-> **Current distribution: 1.11.0 — release candidate.**
-> `1.11.0` is the current product and contract version, a MINOR additive release
-> over the published 1.10.0 contract (tag `v1.10.0`). `versions.lock.json` pins all
-> six images by immutable digest, and the four first-party images are published to
-> GHCR from the `v1.11.0` release tag once published. See [status](design/STATUS.md) and
+> **Current distribution: 1.11.1 — release candidate.**
+> `1.11.1` is the current product and contract version, a PATCH release over the
+> published 1.11.0 contract (tag `v1.11.0`); the functional contract surface is
+> unchanged. `versions.lock.json` pins all six images by immutable digest; the
+> 1.11.1 component images are pending republication and the pinned digests still
+> reference the last published 1.11.0 images. See [status](design/STATUS.md) and
 > [qualification evidence](design/evidence/qualification/) for the qualification
 > state. The established C# implementation remains at
 > [melodee-net](https://github.com/melodee-project/melodee-net).

@@ -64,6 +64,22 @@ class OpenApiBaselineTests(unittest.TestCase):
             shutil.copy2(API / "openapi/v1" / name, self.root / "openapi/v1" / name)
         self.tool = load_tool(self.root)
         self.original = self.artifact_bytes()
+        # The expectations are derived from the copied artifact, never
+        # hardcoded to one release: every version bump must keep these tests
+        # green without editing them.
+        self.current_version = json.loads(self.original)["info"]["version"]
+        major, minor, patch = (int(part) for part in self.current_version.split("."))
+        self.minor_target = f"{major}.{minor + 1}.0"
+        self.patch_target = f"{major}.{minor}.{patch + 1}"
+        lower = []
+        if patch > 0:
+            lower.append(f"{major}.{minor}.{patch - 1}")
+        if minor > 0:
+            lower.append(f"{major}.{minor - 1}.0")
+        if major > 0:
+            lower.append(f"{major - 1}.99.0")
+        self.lower_versions = tuple(lower)
+        self.major_target = f"{major + 1}.0.0"
 
     # helpers -----------------------------------------------------------------
     def artifact_bytes(self) -> bytes:
@@ -95,7 +111,7 @@ class OpenApiBaselineTests(unittest.TestCase):
             "--release-kind",
             "increment",
             "--version",
-            "1.12.0",
+            self.minor_target,
             "--adr",
             "ADR-0086",
             "--adr",
@@ -103,10 +119,12 @@ class OpenApiBaselineTests(unittest.TestCase):
             "--apply",
         )
         document, provenance = self.artifact(), self.provenance()
-        self.assertEqual(document["info"]["version"], "1.12.0")
+        self.assertEqual(document["info"]["version"], self.minor_target)
         description = document["info"]["description"]
         self.assertIn(
-            "Release 1.12.0: a MINOR release over the published 1.11.0 contract", description
+            f"Release {self.minor_target}: a MINOR release over the published "
+            f"{self.current_version} contract",
+            description,
         )
         self.assertIn("backward-compatible additions", description)
         self.assertIn("governing records: ADR-0086, ADR-0087", description)
@@ -114,27 +132,38 @@ class OpenApiBaselineTests(unittest.TestCase):
         self.assertNotIn("never a supported", description.split("Development-era")[0])
         self.assertEqual(provenance["releaseKind"], "increment")
         self.assertEqual(provenance["increment"], "MINOR")
-        self.assertEqual(provenance["supportedPublicVersions"], ["1.11.0"])
-        self.assertEqual(provenance["previousArtifact"]["contractVersion"], "1.11.0")
+        self.assertEqual(provenance["supportedPublicVersions"], [self.current_version])
+        self.assertEqual(
+            provenance["previousArtifact"]["contractVersion"], self.current_version
+        )
         self.assertIn("published release contract", provenance["previousArtifact"]["status"])
         self.assertIn(
-            "1.12.0 is a MINOR release over the published 1.11.0 contract", provenance["note"]
+            f"{self.minor_target} is a MINOR release over the published "
+            f"{self.current_version} contract",
+            provenance["note"],
         )
         self.assertEqual(
             provenance["artifactSha256"], hashlib.sha256(self.artifact_bytes()).hexdigest()
         )
         self.assertEqual(provenance["artifactBytes"], len(self.artifact_bytes()))
         self.assertEqual(
-            document["x-melodee-contract-provenance"]["previousArtifactVersion"], "1.11.0"
+            document["x-melodee-contract-provenance"]["previousArtifactVersion"],
+            self.current_version,
         )
 
     def test_patch_increment_is_derived_from_the_version_numbers(self):
         self.run_tool(
-            "--release-kind", "increment", "--version", "1.11.1", "--adr", "ADR-0075", "--apply"
+            "--release-kind",
+            "increment",
+            "--version",
+            self.patch_target,
+            "--adr",
+            "ADR-0075",
+            "--apply",
         )
         self.assertEqual(self.provenance()["increment"], "PATCH")
         self.assertIn(
-            "a PATCH release over the published 1.11.0 contract",
+            f"a PATCH release over the published {self.current_version} contract",
             self.artifact()["info"]["description"],
         )
         self.assertIn("backward-compatible corrections", self.artifact()["info"]["description"])
@@ -142,17 +171,30 @@ class OpenApiBaselineTests(unittest.TestCase):
     def test_functional_surface_is_unchanged_by_an_increment(self):
         before = self.functional(json.loads(self.original))
         self.run_tool(
-            "--release-kind", "increment", "--version", "1.12.0", "--adr", "ADR-0086", "--apply"
+            "--release-kind",
+            "increment",
+            "--version",
+            self.minor_target,
+            "--adr",
+            "ADR-0086",
+            "--apply",
         )
         self.assertEqual(self.functional(self.artifact()), before)
 
     def test_dry_run_writes_nothing(self):
-        self.run_tool("--release-kind", "increment", "--version", "1.12.0", "--adr", "ADR-0086")
+        self.run_tool(
+            "--release-kind", "increment", "--version", self.minor_target, "--adr", "ADR-0086"
+        )
         self.assertEqual(self.artifact_bytes(), self.original)
         self.assertIn(
             "dry run",
             self.run_tool(
-                "--release-kind", "increment", "--version", "1.12.0", "--adr", "ADR-0086"
+                "--release-kind",
+                "increment",
+                "--version",
+                self.minor_target,
+                "--adr",
+                "ADR-0086",
             ),
         )
 
@@ -162,7 +204,7 @@ class OpenApiBaselineTests(unittest.TestCase):
             "--release-kind",
             "baseline",
             "--version",
-            "1.12.0",
+            self.minor_target,
             "--previous-version",
             "1.8.0",
             "--previous-digest",
@@ -171,7 +213,8 @@ class OpenApiBaselineTests(unittest.TestCase):
         )
         document, provenance = self.artifact(), self.provenance()
         self.assertIn(
-            "Release baseline 1.12.0: the first official API and application release baseline",
+            f"Release baseline {self.minor_target}: the first official API and "
+            "application release baseline",
             document["info"]["description"],
         )
         self.assertEqual(provenance["releaseKind"], "baseline")
@@ -187,7 +230,7 @@ class OpenApiBaselineTests(unittest.TestCase):
             "--release-kind",
             "increment",
             "--version",
-            "1.12.0",
+            self.minor_target,
             "--adr",
             "ADR-0086",
             "--previous-status",
@@ -201,32 +244,34 @@ class OpenApiBaselineTests(unittest.TestCase):
             "--release-kind",
             "baseline",
             "--version",
-            "1.12.0",
+            self.minor_target,
             "--previous-status",
             "published release contract",
         )
         self.assertIn("--release-kind increment", message)
 
     def test_an_increment_requires_a_cited_adr(self):
-        message = self.refuse("--release-kind", "increment", "--version", "1.12.0")
+        message = self.refuse("--release-kind", "increment", "--version", self.minor_target)
         self.assertIn("requires at least one --adr", message)
-        message = self.refuse("--release-kind", "increment", "--version", "1.12.0", "--adr", "86")
+        message = self.refuse(
+            "--release-kind", "increment", "--version", self.minor_target, "--adr", "86"
+        )
         self.assertIn("not a canonical identifier", message)
         message = self.refuse(
-            "--release-kind", "increment", "--version", "1.12.0", "--adr", "ADR-9999"
+            "--release-kind", "increment", "--version", self.minor_target, "--adr", "ADR-9999"
         )
         self.assertIn("has no record in design/ADR/", message)
         self.assertEqual(self.artifact_bytes(), self.original)
 
     def test_an_increment_must_increase_and_stay_within_the_url_major(self):
-        for version in ("1.11.0", "1.10.0", "0.99.0"):
+        for version in self.lower_versions:
             with self.subTest(version=version):
                 message = self.refuse(
                     "--release-kind", "increment", "--version", version, "--adr", "ADR-0086"
                 )
                 self.assertIn("numerically higher", message)
         message = self.refuse(
-            "--release-kind", "increment", "--version", "2.0.0", "--adr", "ADR-0086"
+            "--release-kind", "increment", "--version", self.major_target, "--adr", "ADR-0086"
         )
         self.assertIn("MAJOR increment requires a new URL major", message)
         self.assertEqual(self.artifact_bytes(), self.original)
@@ -247,14 +292,14 @@ class OpenApiBaselineTests(unittest.TestCase):
 
         self.tool.functional_surface = drifting_surface
         message = self.refuse(
-            "--release-kind", "increment", "--version", "1.12.0", "--adr", "ADR-0086"
+            "--release-kind", "increment", "--version", self.minor_target, "--adr", "ADR-0086"
         )
         self.assertIn("changed the functional contract surface", message)
         self.assertEqual(self.artifact_bytes(), self.original)
 
     def test_the_release_kind_is_required(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as caught:
-            self.run_tool("--version", "1.12.0")
+            self.run_tool("--version", self.minor_target)
         self.assertEqual(caught.exception.code, 2)
         self.assertEqual(self.artifact_bytes(), self.original)
 
@@ -264,9 +309,12 @@ class CurrentArtifactTests(unittest.TestCase):
 
     def test_current_artifact_round_trips_as_a_dry_run(self):
         tool = load_tool(API)
+        current = json.loads(tool.ARTIFACT.read_text())["info"]["version"]
+        major, minor, _patch = (int(part) for part in current.split("."))
+        higher = f"{major}.{minor + 1}.0"
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            tool.main(["--release-kind", "increment", "--version", "1.99.0", "--adr", "ADR-0086"])
+            tool.main(["--release-kind", "increment", "--version", higher, "--adr", "ADR-0086"])
         plan = json.loads(output.getvalue().split("\n}\n", 1)[0] + "\n}")
         self.assertEqual(plan["releaseKind"], "increment")
         self.assertEqual(plan["oldSha256"], hashlib.sha256(tool.ARTIFACT.read_bytes()).hexdigest())
