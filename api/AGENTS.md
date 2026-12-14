@@ -289,6 +289,13 @@ python3 scripts/do-prechecks.py --ci
 
 Provide required tools and isolated dependencies in CI. Keep CI and local gate
 semantics aligned rather than maintaining independent, drifting check lists.
+Every suite listed in `SUITE_REQUIRED_ENV` in this gate must be executed by the
+hosted job that provides `MELODEE_TEST_DATABASE_URL` (the `database` job in
+`.github/workflows/api.yml`): without the variable the gate reports the suite as
+a coverage gap and still exits 0, so a missing step is not visible in the check
+result. `scripts/ci-hardening.py` fails the root gate when a declared suite has no
+such step; add the workflow step in the same change as a new database-backed
+suite.
 Additional platform, packaging, security, compatibility, load and release
 qualification jobs may extend coverage; none substitutes for the common gate.
 Avoid unnecessarily executing the same ordinary suite twice in a CI job.

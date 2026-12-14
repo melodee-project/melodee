@@ -1007,6 +1007,39 @@ def check_release_workflow(ctx: Context) -> Result:
     )
 
 
+def check_release_metadata(ctx: Context) -> Result:
+    """Fault-inject the release metadata tool (`openapi-baseline.py`).
+
+    The tool stamps `info.description` and `PROVENANCE.json` for every release.
+    It used to apply the first-official-baseline wording to every run, so the
+    published 1.10.0 and 1.11.0 artifacts describe the tagged, deployed contract
+    before them as never published. The regression suite runs it against a
+    disposable copy of the real artifact and proves an increment release records
+    a MINOR/PATCH release over the *published* previous contract, cites its
+    governing ADR, and refuses contradictory input without writing.
+    """
+    script = SCRIPT_PATH.parent / "openapi-baseline-test.py"
+    args = [sys.executable, str(script)]
+    code, out = ctx.run(args)
+    summary = out.strip().splitlines()[-1] if out.strip() else "release metadata verified"
+    if code != 0:
+        return Result(
+            "release-metadata",
+            "release metadata records a release over the published contract",
+            Status.FAIL,
+            summary if summary else "release metadata regression failed",
+            command_text(args),
+            out,
+        )
+    return Result(
+        "release-metadata",
+        "release metadata records a release over the published contract",
+        Status.PASS,
+        summary,
+        command_text(args),
+    )
+
+
 def check_manifest(ctx: Context) -> Result:
     """Verify the design-package integrity manifest."""
     manifest = REPO_ROOT / "MANIFEST.sha256"
@@ -1370,6 +1403,7 @@ FAST_CHECKS = (
     "lockfile",
     "version",
     "release-workflow",
+    "release-metadata",
     "hygiene",
     "python-lint",
     "fmt",
@@ -1384,6 +1418,8 @@ CHECK_NAMES = (
     "docs",
     "openapi",
     "version",
+    "release-workflow",
+    "release-metadata",
     "hygiene",
     "database-rule",
     "migrations",
@@ -1453,6 +1489,7 @@ CHECK_SEQUENCE: tuple[Step, ...] = (
     ("openapi", check_openapi_contract),
     ("version", check_version_consistency),
     ("release-workflow", check_release_workflow),
+    ("release-metadata", check_release_metadata),
     ("hygiene", check_repository_hygiene),
     ("database-rule", check_no_binary_database_columns),
     ("migrations", check_migration_wiring),

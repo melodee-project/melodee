@@ -1,0 +1,59 @@
+# Gitleaks configuration (https://github.com/gitleaks/gitleaks).
+#
+# The default rule set is kept unchanged. The allowlist below covers only
+# reviewed false-positive classes found when gitleaks 8.30.1 was first run over
+# this repository's full history (181 findings, each reviewed; none a credential):
+#
+#   * SHA-256 digests and commit identifiers recorded as provenance or evidence;
+#   * synthetic tokens in test code (one self-signed JWT fixture whose JOSE
+#     header names "test-key", and hex tokens spelled from the repeating byte
+#     pattern 01 23 45 67 89 ab cd ef);
+#   * prose and JSON evidence under design/ and ADR records that name secrets;
+#   * gitignored build output of the fuzz harness (compiled crypto crates embed
+#     PEM test vectors).
+#
+# It deliberately does NOT exclude production source by path. Narrow an entry
+# when its class disappears; never widen one to silence a real finding.
+# `tests/test_gitleaks_config.py` fails the root gate if this file stops parsing,
+# if a path pattern matches production source, or if a planted credential in any
+# component is no longer detected. CI runs `gitleaks git` over the commits a push
+# or pull request adds (.github/workflows/analysis.yml).
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Reviewed non-secrets: recorded digests/commit ids, synthetic test tokens, design prose"
+paths = [
+  # Generated and release provenance: SHA-256 digests and commit ids only.
+  '^api/openapi/v1/GENERATED-CONSUMERS\.json$',
+  '^[a-z-]+/release/metadata\.json$',
+  '^[a-z-]+/release-metadata\.json$',
+  '^[a-z-]+/design/evidence/.*\.json$',
+  '^design/evidence/.*\.json$',
+  # Prose in engineering design and decision records.
+  '^design/ADR/',
+  '^api/design/.*\.md$',
+  # Synthetic tokens and digests in test code, fixtures and test tooling.
+  '(^|/)tests/',
+  '\.test\.(ts|tsx|mjs|js)$',
+  '(^|/)src/test/',
+  # Gitignored build output: compiled crypto crates embed PEM test vectors and
+  # cargo-fuzz grows a corpus. Never a committed path.
+  '^api/fuzz/(target|corpus|artifacts|coverage)/',
+  '^api/target/',
+  '^cli/target/',
+]
+regexTarget = "match"
+regexes = [
+  '''(?i)(sha-?256|sha-?1|digest|commit|revision|aaguid|api_ref|sourceDevelopmentRevision)["']?\s*[:=]\s*["'][0-9a-fA-F-]{7,64}["']''',
+  # The one self-signed JWT test vector in api/src/auth/google.rs, anchored to
+  # its full 59-character JOSE header (kid "test-key") AND its exact segment
+  # lengths. A real token has neither, and any other high-entropy literal in a
+  # production file — including on the same line — still fires.
+  '''eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3Qta2V5IiwidHlwIjoiSldUIn0\.[A-Za-z0-9_-]{180,}\.[A-Za-z0-9_-]{342}''',
+]
+stopwords = [
+  # Hex test tokens spelled from the repeating byte pattern 01 23 45 67 89 ab cd ef.
+  '''0123456789abcdef''',
+]

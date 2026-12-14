@@ -152,8 +152,26 @@ from this repository state; see [release process](https://github.com/melodee-pro
 
 The artifact is published with the API release; do not hand-edit it in a client
 repository. A contract change requires review and a changelog entry under the
-released contract version. Use `scripts/openapi-baseline.py` only for a deliberate
-release-baseline metadata reset; it refuses to change the functional surface.
+released contract version. Release metadata is regenerated with
+`scripts/openapi-baseline.py --release-kind increment --version <version> --adr <ADR-NNNN>`
+for every ordinary MINOR or PATCH release: the tool records a release over the
+previous **published** contract and refuses to describe a published contract as
+never published. `--release-kind baseline` is reserved for a deliberate
+first-official-baseline reset from a development-era artifact. The tool never
+changes the functional surface.
+
+> **Correction (2026-12-14).** The published 1.10.0 and 1.11.0 artifacts carry an
+> `info.description` and `PROVENANCE.json` note produced by this tool's former
+> always-baseline wording: each calls itself "the first official … release
+> baseline" and describes the contract before it (1.9.0, then 1.10.0) as an
+> internal development-era revision that was "never published as a supported
+> public API version", with `supportedPublicVersions: []`. That is false for the
+> artifacts those notes describe: `v1.9.0` and `v1.10.0` are tagged, pinned
+> releases whose production deployment the owner authorized, and `STATUS.md`
+> records each of 1.9.0, 1.10.0 and 1.11.0 as a MINOR additive release over the
+> published baseline before it (ADR-0016). The published records are preserved
+> as released; from the next release the tool records the true relationship and
+> the gate's `release-metadata` check keeps it that way.
 
 ## Scoped test credential for initial CLI integration
 

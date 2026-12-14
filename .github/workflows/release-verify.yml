@@ -106,6 +106,29 @@ jobs:
     name: API component verification
     if: ${{ startsWith(github.ref_name, 'api-v') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.tag, 'api-v')) }}
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        # Same digest-pinned supported major as api.yml; `scripts/ci-hardening.py`
+        # fails if this drifts or is not digest-pinned.
+        image: postgres:17.6-bookworm@sha256:f3bd19c606e442c3d7bdfa8002e03fe260a1023351e0ea4598032022b68dd6e3
+        env:
+          POSTGRES_USER: melodee
+          POSTGRES_PASSWORD: melodee
+          POSTGRES_DB: melodee_test_root
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U melodee -d melodee_test_root"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # With the disposable database present, the "Full precheck gate" step runs
+      # every suite in api/scripts/do-prechecks.py SUITE_REQUIRED_ENV instead of
+      # reporting it as a coverage gap. A skipped required step is a failure for
+      # release completion (ADR-0075 C07), so a tagged revision is verified with
+      # the database suites executed, not skipped.
+      MELODEE_TEST_DATABASE_URL: postgres://melodee:melodee@localhost:5432/melodee_test_root
     defaults:
       run:
         working-directory: api

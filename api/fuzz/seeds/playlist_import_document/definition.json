@@ -1,0 +1,1 @@
+{"schema":"melodee-dynamic-playlist/1","name":"Rated songs","mqlVersion":"mql/1","mqlQuery":"preference.rating >= 4","resultPolicy":"ordered"}
