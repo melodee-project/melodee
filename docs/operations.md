@@ -298,6 +298,66 @@ because other pending releases may live directly inside it.
   means the service user cannot write the copied tree. Fix the copy workflow or
   permissions and the next scan retries.
 
+## Pre-splitting single-file CUE + image albums (operator tool)
+
+Melodee does not split a CUE sheet whose several `TRACK` entries share one audio
+`FILE`; that release is outside automatic CUE application and would otherwise
+become one album-long Track or open a review. An operator can pre-process such a
+release before bringing it into the drop with
+`scripts/ops/split-cue-albums.py`, an
+explicitly invoked tool that requires Python 3, `ffmpeg` and `ffprobe` and uses
+no network or external service. It is not called by ingestion, a watcher or a
+schedule. Run it while the directory is not visible to automatic ingestion.
+See ADR-0088.
+
+The tool targets a directory with exactly one CUE sheet over one lossless audio
+image and no other/nested audio. Multi-file CUE albums, multiple sheets, extra
+audio, symlinks and (when `--root` is supplied) paths outside that root are left
+alone. It creates one 320 kbps CBR, 48 kHz stereo MP3 per CUE track named
+`NN - <safe title>.mp3`, with album/track title, artist, album artist, track
+number, disc number when known, and a release year in both `TYER` and `TDRC`.
+The year is read from CUE `REM DATE`, then an NFO sidecar, then the directory and
+its ancestors; if no year can be found the directory is left untouched and the
+command exits non-zero. The original CUE is not repaired and no split point or
+year is guessed.
+
+Dry-run is the default and is the recommended first step:
+
+```sh
+python3 scripts/ops/split-cue-albums.py /path/to/release
+python3 scripts/ops/split-cue-albums.py --apply /path/to/release
+```
+
+It prints the track plan (titles, starts and durations), the year source, and the
+exact files that would be deleted. `--recursive` walks subdirectories without
+following symlinks, and `--root PATH` constrains all targets to that tree. Each
+directory reports `split`, `skipped` or `failed` with `tracks=N`, the year and
+the deleted list. A non-zero exit means at least one directory failed and needs
+attention; skip outcomes are not failures.
+
+`--apply` deletes only after **every** generated MP3 has been probed and found to
+be decodable at the target profile with the required tags and a duration within
+one second of its CUE range. The exact deletion set is:
+
+- the CUE sheet;
+- CUE-specific rip sidecars in the same directory: `*.log`, `*.accurip` and
+  `*.cue.log`;
+- the lossless source image referenced by the CUE.
+
+The source image is CUE-related input and is deleted after the verified split.
+The tool keeps `cover.jpg`, `folder.jpg`, other artwork/scans, `.nfo` files and
+any other non-CUE leftovers for ingestion. It does not delete directories, use a
+trash service or remove files outside the target directory. A parse, encode,
+probe, tag or duration failure deletes nothing and leaves the directory's files
+in place; a failure while unlinking after verification is reported with the
+list of files already removed. This is irreversible, so use the dry-run and keep
+an operator backup if the original is needed. The source image is gone after a
+successful run.
+
+A directory whose CUE and expected track MP3s are all already present is skipped
+as `already split`; after a successful split the CUE has been removed, so a
+re-run is a no-op. Existing output names are never overwritten.
+
 ## Drop cleanup (drop janitor)
 
 Every automatic-ingest child writes a hidden `.melodee-processed.json` receipt

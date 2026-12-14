@@ -37,10 +37,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install nginx and shellcheck
+      - name: Install nginx, shellcheck and ffmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nginx shellcheck
+          sudo apt-get install -y --no-install-recommends nginx shellcheck ffmpeg
       - name: Install lint tooling
         run: python -m pip install --disable-pip-version-check ruff==0.15.14
       - name: Contract drift and version consistency
