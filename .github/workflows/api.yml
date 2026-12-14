@@ -254,9 +254,14 @@ jobs:
         # were developed against (api/fuzz/rust-toolchain.toml says `nightly`).
         run: rustup toolchain install nightly-2026-12-12 --profile minimal
       - name: Install cargo-fuzz
-        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
-        with:
-          tool: cargo-fuzz@0.13.2
+        # Build the driver from source for the host platform. The distributed
+        # prebuilt cargo-fuzz binary is musl-static, and cargo-fuzz defaults
+        # every build to the platform the driver itself was compiled for
+        # (rust-fuzz/cargo-fuzz#355, #398), which would send every fuzz build
+        # to x86_64-unknown-linux-musl — a target the minimal nightly profile
+        # does not carry. `cargo install cargo-fuzz --locked` is also the
+        # documented local install method (api/Makefile).
+        run: cargo +nightly-2026-12-12 install cargo-fuzz@0.13.2 --locked
       - name: Build every fuzz target
         working-directory: api
         run: make fuzz-build FUZZ_TOOLCHAIN=nightly-2026-12-12
