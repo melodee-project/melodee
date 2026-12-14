@@ -447,6 +447,15 @@ class HistoricalIntegrityTests(unittest.TestCase):
 
     def _git(self, *args: str) -> None:
         # Identity per command: never persisted into a repository config.
+        # Repository-location variables are stripped so a hook-exported GIT_DIR
+        # cannot redirect these commands to the outer repository.
+        import os
+
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("GIT_") or key in {"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"}
+        }
         subprocess.run(
             [
                 "git",
@@ -455,6 +464,7 @@ class HistoricalIntegrityTests(unittest.TestCase):
                 "-C", str(self.root),
                 *args,
             ],
+            env=env,
             check=True,
             capture_output=True,
             text=True,

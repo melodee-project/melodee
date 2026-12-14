@@ -63,7 +63,12 @@ def extract_verify_script() -> str:
 
 
 def run(command: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:
-    subprocess.run(command, cwd=cwd, check=True, env=env, capture_output=True, text=True)
+    # A hook can export GIT_DIR/GIT_INDEX_FILE; nested repositories created here
+    # must resolve through their own cwd, never through the caller's repository.
+    merged = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    if env:
+        merged.update(env)
+    subprocess.run(command, cwd=cwd, check=True, env=merged, capture_output=True, text=True)
 
 
 def write(path: Path, text: str) -> None:

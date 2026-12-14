@@ -128,6 +128,28 @@ class GateProgress:
 
 PROGRESS = GateProgress()
 
+# Git exports repository-location variables to hooks (`GIT_DIR`, `GIT_INDEX_FILE`,
+# …). A hook that runs this gate with those inherited makes every nested `git`
+# command — including the tests that build temporary repositories — operate on the
+# outer repository instead. That is how a pre-commit run once rewrote the outer
+# HEAD. Child processes get the environment with these stripped so they can only
+# find a repository through their own working directory.
+GIT_LOCATION_ENV = (
+    "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_NAMESPACE",
+    "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_GRAFT_FILE", "GIT_CEILING_DIRECTORIES",
+    "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_IMPLICIT_WORK_TREE", "GIT_SUPER_PREFIX",
+    "GIT_QUARANTINE_PATH",
+)
+
+
+def sanitized_env(base=None):
+    """Environment for child processes with repository-location variables removed."""
+    env = dict(os.environ if base is None else base)
+    for key in GIT_LOCATION_ENV:
+        env.pop(key, None)
+    return env
+
 
 def run_captured(description, command, cwd=None, env=None):
     """Run one gate subprocess as a single live task, then replay its output.
@@ -136,7 +158,7 @@ def run_captured(description, command, cwd=None, env=None):
     the log exactly once and stay ordered against the live display.
     """
     with PROGRESS.task(description) as task:
-        completed = subprocess.run(command, cwd=cwd or ROOT, env=env,
+        completed = subprocess.run(command, cwd=cwd or ROOT, env=sanitized_env(env),
                                    capture_output=True, text=True, errors="replace")
         output = ((completed.stdout or "") + (completed.stderr or "")).rstrip("\n")
         task.close(ok=completed.returncode == 0)
@@ -264,7 +286,8 @@ def unit_test_suite() -> int:
     command = [sys.executable, "-m", "unittest", "discover", "-s", str(ROOT / "tests"), "-v"]
     transcript = []
     with PROGRESS.task("distribution unit tests") as task:
-        process = subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE,
+        process = subprocess.Popen(command, cwd=ROOT, env=sanitized_env(),
+                                   stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True, errors="replace",
                                    bufsize=1)
         assert process.stdout is not None
