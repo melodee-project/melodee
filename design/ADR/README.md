@@ -294,6 +294,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0083](0083-stale-review-reaping.md) | Open reviews whose source evidence vanished are closed automatically | Accepted | component; api; owner-directed 2026-12-14; the daily cleanup job closes reviews older than 7 days whose source path is gone, as rejected with a note and an audit row, bounded per run |
 | [ADR-0084](0084-inbound-drop-resolution-outcomes.md) | Inbound drop resolution: ingest music, delete residue, leave video-only directories alone | Accepted | component; api; owner-directed 2026-12-14; three outcomes per drop directory, excluded content deleted rather than kept, known downloader residue dotfiles no longer fail closed, video-only directories untouched; amends ADR-0079 |
 | [ADR-0085](0085-robust-release-year-discovery.md) | Robust release-year discovery from sidecars, tags, the directory and its ancestors | Accepted | component; api; owner-directed 2026-12-14; year evidence broadened to (YYYY), trailing brackets, separators and two ancestor directories, always low-confidence after CUE/NFO/tags |
+| [ADR-0086](0086-single-file-cue-image-splitting.md) | Single-file CUE + image splitting as an operator pre-processing tool | Accepted | component; distribution; owner-directed 2026-12-14; dry-run-first splitter verifies MP3 profile, tags and duration before unlinking the CUE, rip logs and source image while keeping artwork and NFO |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)

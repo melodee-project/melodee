@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Operators can pre-process a single-file CUE + lossless image release with
+  `scripts/ops/split-cue-albums.py`: a dry-run-first splitter that creates
+  per-track 320 kbps/48 kHz MP3s with the tags Melodee needs, then unlinks the
+  CUE, CUE rip logs and source image only after verification while keeping
+  artwork and NFO sidecars (ADR-0086).
+
 ### Changed
 
 - Excluded (spoken-word) content can be deleted from the drop with the opt-in
