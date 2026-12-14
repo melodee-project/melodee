@@ -1593,7 +1593,8 @@ async fn corrupt_and_empty_sources_are_deleted_as_junk_without_partial_release()
 }
 
 #[tokio::test]
-async fn spoken_word_releases_are_skipped_without_catalog_rows_or_reviews() {
+#[allow(clippy::too_many_lines)] // one scenario covering default keep and opt-in delete
+async fn spoken_word_releases_are_kept_by_default_and_deleted_when_opted_in() {
     // ADR-0079: audiobooks and radio plays never enter the music catalog. The
     // audio is decodable, so this exercises the content-class exclusion rather
     // than the decode failure path.
@@ -1672,7 +1673,66 @@ async fn spoken_word_releases_are_skipped_without_catalog_rows_or_reviews() {
     assert_eq!(audits, 1, "the skip is audited");
     assert!(
         chapter.exists(),
-        "excluded content is skipped, never deleted: the operator keeps the file"
+        "ADR-0084: deletion is an installation option; by default excluded content stays in the drop"
+    );
+    // With the option on, the same input deletes the file (ADR-0084, opt-in).
+    std::fs::remove_file(&chapter).ok();
+    let chapter_target = chapter.to_string_lossy().to_string();
+    let encoded = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=2:sample_rate=44100",
+            "-ac",
+            "2",
+            &chapter_target,
+        ])
+        .status()
+        .expect("ffmpeg");
+    assert!(encoded.success());
+    let input = release(
+        OperationId::generate(),
+        "Atomic Habits (Unabridged)",
+        ReleaseKind::Real,
+        ReleaseClassification::Studio,
+        MainArtistInput::Billing {
+            name: "James Clear".to_owned(),
+            kind: ArtistKind::Person,
+        },
+        2018,
+        vec![track(&chapter, "Chapter One", 1, &["James Clear"], false)],
+    );
+    let report = pipeline::ingest_release_fenced(
+        &db.pool,
+        &space.volume,
+        space.volume_id,
+        space.volume.owner_epoch(),
+        &input,
+        &workspace,
+        Timestamp::from_millis(1_700_000_000_000),
+        melodee_api::cancel::CancellationToken::new(),
+        None,
+        pipeline::IngestOptions {
+            delete_excluded_content: true,
+        },
+    )
+    .await
+    .expect("pipeline survives an excluded release with deletion enabled");
+    assert!(report.release.is_none());
+    let removed_audits: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM operations_audit WHERE action = 'ingest.excluded_source_removed'",
+    )
+    .fetch_one(&db.pool)
+    .await
+    .expect("audits");
+    assert_eq!(removed_audits, 1, "the opt-in removal is audited");
+    assert!(
+        !chapter.exists(),
+        "MELODEE_SPOKEN_WORD_DELETE=true deletes excluded content"
     );
 
     db.cleanup().await;
@@ -2560,6 +2620,7 @@ async fn stale_attempt_is_fenced_before_any_catalog_effect() {
         now,
         melodee_api::cancel::CancellationToken::new(),
         Some(&stale),
+        pipeline::IngestOptions::default(),
     )
     .await
     .expect_err("stale attempt must be fenced");

@@ -224,10 +224,20 @@ Audiobooks and radio plays are not music and never enter the catalog
 (ADR-0079). The `m4b` container is not an accepted source, and a release is
 skipped when its release title, track title or genre tag marks spoken word
 (`Unabridged`, `Abook`, `Hörspiel`, `Hörbuch`, `Radio Play`, `Radio Drama`,
-`Spoken Word`, genre `Speech`/`Audiobook`/`Podcast`). A skip is audited as
-`ingest.spoken_word_skipped`, opens no review, and **leaves the files in place** —
-they are valid media, just not catalog content. Duration is never used to decide
+`Spoken Word`, genre `Speech`/`Audiobook`/`Podcast`). Excluded content is
+kept in the drop by default and audited as `ingest.spoken_word_skipped`; an
+installation that wants those files removed sets `MELODEE_SPOKEN_WORD_DELETE=true`
+and they are deleted with an `ingest.excluded_source_removed` audit row
+(ADR-0084). Either way no review is opened. Duration is never used to decide
 this, so long-form music (DJ mixes, ambient albums) is unaffected.
+
+A drop directory resolves to one of three outcomes (ADR-0084): music and images
+ingested and the directory removed; junk or excluded content deleted and the
+emptied directory removed; or a directory holding only video left untouched (video
+files and video-related files, no music — outside Melodee's scope). Known
+downloader residue dotfiles (`.DS_Store`, `.resume`, `.partial`, `.crdownload`,
+`.parts`, `.aria2`, `.stfolder`, `*.provenance.json`) no longer fail the janitor's
+hidden-content check; every other hidden entry still fails closed.
 
 A source track that cannot be used at all is removed rather than queued for
 review (ADR-0078): audio that does not decode, a format outside the accepted

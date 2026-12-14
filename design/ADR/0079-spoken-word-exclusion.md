@@ -24,7 +24,8 @@ supersedes: []
 superseded_by: []
 amends:
   - ADR-0077
-amended_by: []
+amended_by:
+  - ADR-0084
 refines: []
 related_adrs:
   - ADR-0007
@@ -102,10 +103,14 @@ as one Track repeated hundreds of times.
      `Chapter 4 - The Long Night`). This is anchored deliberately: a bare
      substring match on "chapter" would also swallow music titles that use the
      word, which is why `The Chapter House` stays ingestible.
-3. **Exclusion is not junk.** An excluded source is skipped: no Track, no
-   `media_asset`, no review case, and **the operator's file is never deleted**.
-   The skip is audited (`ingest.spoken_word_skipped`) and reported with
-   `ReasonCode::ContentExcluded`.
+3. **Excluded content is kept by default; deletion is an installation option.**
+   *(Extended by [ADR-0084](0084-inbound-drop-resolution-outcomes.md).)* By default
+   an excluded source stays in the drop: no Track, no `media_asset`, no review, and
+   an `ingest.spoken_word_skipped` audit row — another Melodee manager may want the
+   files retained. An installation that opts in with
+   `MELODEE_SPOKEN_WORD_DELETE=true` has the file removed with an
+   `ingest.excluded_source_removed` audit row so the directory can drain. Either
+   way the track is reported as `Rejected` with `ReasonCode::ContentExcluded`.
 4. **Duration is never a signal.** Long-form music is not excluded.
 5. **No catalog mutation.** This record changes ingestion behaviour only; it does
    not delete or alter existing catalog rows or existing drop directories.

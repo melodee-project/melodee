@@ -340,6 +340,20 @@ pub fn is_receipt_artifact(name: &str) -> bool {
     name == receipt::RECEIPT_FILE_NAME || name == receipt::INVALIDATED_RECEIPT_FILE_NAME
 }
 
+/// Whether a hidden entry is a known downloader or desktop residue file
+/// (ADR-0084). Those are sidecar residue, not an unknown hidden payload: a
+/// directory holding only its normal content plus one of these can still be
+/// classified and reclaimed. Anything else hidden still fails closed.
+#[must_use]
+pub fn is_known_residue_dotfile(name: &str) -> bool {
+    let lowered = name.to_ascii_lowercase();
+    matches!(
+        lowered.as_str(),
+        ".ds_store" | ".resume" | ".partial" | ".crdownload" | ".parts" | ".aria2" | ".stfolder"
+    ) || lowered.ends_with(".provenance.json")
+        || lowered.ends_with(".resume")
+}
+
 /// Classify one file name/extension by policy.
 #[must_use]
 pub fn classify_file(name: &str, policy: &JanitorPolicy) -> FileKind {
@@ -481,7 +495,10 @@ fn walk_directory(directory: &Path, relative: &str, depth: usize, state: &mut Wa
             continue;
         }
         if name.starts_with('.') {
-            if !is_receipt_artifact(&name) && name != CONSUMED_DIRECTORY {
+            if !is_receipt_artifact(&name)
+                && name != CONSUMED_DIRECTORY
+                && !is_known_residue_dotfile(&name)
+            {
                 has_hidden_content = true;
             }
             continue;
@@ -1299,5 +1316,39 @@ mod tests {
             FileKind::Video,
             "VOB remains video, not source audio"
         );
+    }
+}
+
+#[cfg(test)]
+mod residue_dotfile_tests {
+    use super::is_known_residue_dotfile;
+
+    #[test]
+    fn downloader_residue_dotfiles_are_recognised_and_unknown_hidden_files_are_not() {
+        // ADR-0084: these are residue; anything else hidden still fails closed.
+        for name in [
+            ".DS_Store",
+            ".resume",
+            ".partial",
+            ".crdownload",
+            ".parts",
+            ".aria2",
+            ".blackbeard.provenance.json",
+            ".qBittorrent.resume",
+        ] {
+            assert!(is_known_residue_dotfile(name), "{name} is known residue");
+        }
+        for name in [
+            ".env",
+            ".git",
+            ".melodee-processed.json",
+            ".secret",
+            ".hidden",
+        ] {
+            assert!(
+                !is_known_residue_dotfile(name),
+                "{name} must keep failing closed"
+            );
+        }
     }
 }
