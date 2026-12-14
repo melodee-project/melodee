@@ -20,6 +20,10 @@ tag, digest, hostname or SQL step.
   clients. Automatic ACME is not included; manual TLS is supported.
 - A mounted library directory and a mounted inbound directory (normally a
   subdirectory of the library), with group write access for the non-root API.
+  Content placed in a watched inbound folder is consumed, and video files in a
+  folder that also contains music are deleted before ingestion by default
+  (ADR-0050). Read [Automatic ingestion](operations.md#automatic-ingestion-drop-folders-in-watch-them-appear)
+  before pointing a watcher at a folder that holds anything you want to keep.
 - A sign-in method: WebAuthn on the configured hostname (passkeys write protected
   objects to the registered Storage Volume) or SMTP email.
 

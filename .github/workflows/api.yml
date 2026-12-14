@@ -6,8 +6,17 @@
 #
 # The `database` job supplies the one prerequisite the gate cannot create for
 # itself in CI: a disposable PostgreSQL server for the database-backed suites.
-# The gate job therefore reports `suite:database` as a coverage gap, and this job
-# closes it.
+# The gate job therefore reports every `suite:*` listed in
+# `SUITE_REQUIRED_ENV` (api/scripts/do-prechecks.py) as a coverage gap, and the
+# `database` job MUST close every one of them. The job runs each suite by name so
+# a failure is attributed in the check log; `scripts/ci-hardening.py` fails the
+# root gate if a suite declared in `SUITE_REQUIRED_ENV` is not run by a job that
+# provides `MELODEE_TEST_DATABASE_URL` (ADR-0075 C07: a skipped required step is
+# a failure, not a pass).
+#
+# The `fuzz` job builds every target under api/fuzz/fuzz_targets/ with a dated
+# nightly and AddressSanitizer and runs each for a bounded time from its seeds.
+# A found crash is a parser defect and fails the job; it is never suppressed.
 #
 # Actions are pinned to commit SHAs. This workflow never publishes.
 
@@ -134,6 +143,16 @@ jobs:
         run: cargo nextest run --test security
       - name: Bounded soak regression
         run: cargo nextest run --test soak
+      - name: Dynamic playlist definitions, evaluation and interchange
+        run: cargo nextest run --test dynamic_playlists
+      - name: Drop janitor and inbound drop resolution (ADR-0067, ADR-0081, ADR-0084)
+        run: cargo nextest run --test drop_janitor
+      - name: Automatic ingestion from inbound watchers (ADR-0051, ADR-0055)
+        run: cargo nextest run --test auto_ingest
+      - name: Object ownership and authorization boundaries
+        run: cargo nextest run --test object_ownership
+      - name: Authentication failure recovery
+        run: cargo nextest run --test auth_failure_recovery
 
   database-18:
     name: catalog schema suite (PostgreSQL 18)
@@ -221,3 +240,86 @@ jobs:
           python3 ../scripts/provenance.py verify \
             --manifest "${RUNNER_TEMP}/melodee-api-manifest.json" --require-clean
           docker image inspect --format '{{json .Config.Labels}}' melodee-api:ci
+
+  fuzz:
+    name: parser fuzz targets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install a dated nightly for the sanitizer build
+        # cargo-fuzz needs `-Zsanitizer`; the date is the nightly the targets
+        # were developed against (api/fuzz/rust-toolchain.toml says `nightly`).
+        run: rustup toolchain install nightly-2026-12-12 --profile minimal
+      - name: Install cargo-fuzz
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        with:
+          tool: cargo-fuzz@0.13.2
+      - name: Build every fuzz target
+        working-directory: api
+        run: make fuzz-build FUZZ_TOOLCHAIN=nightly-2026-12-12
+      - name: "fuzz: ingest_cue"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run ingest_cue
+          corpus/ingest_cue seeds/ingest_cue -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: ingest_nfo"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run ingest_nfo
+          corpus/ingest_nfo seeds/ingest_nfo -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: ingest_m3u"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run ingest_m3u
+          corpus/ingest_m3u seeds/ingest_m3u -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: ingest_sfv"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run ingest_sfv
+          corpus/ingest_sfv seeds/ingest_sfv -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: ingest_filename"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run ingest_filename
+          corpus/ingest_filename seeds/ingest_filename -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: mql_query"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run mql_query
+          corpus/mql_query seeds/mql_query -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: mql_cursor"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run mql_cursor
+          corpus/mql_cursor seeds/mql_cursor -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: genres"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run genres
+          corpus/genres seeds/genres -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: domain_title"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run domain_title
+          corpus/domain_title seeds/domain_title -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: playlist_import_document"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run playlist_import_document
+          corpus/playlist_import_document seeds/playlist_import_document -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: "fuzz: legacy_export_preview"
+        working-directory: api/fuzz
+        run: >-
+          cargo +nightly-2026-12-12 fuzz run legacy_export_preview
+          corpus/legacy_export_preview seeds/legacy_export_preview -- -max_total_time=30 -rss_limit_mb=4096 -timeout=10
+      - name: Keep any crashing input for the fix
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-crashes
+          path: api/fuzz/artifacts
+          if-no-files-found: ignore
+          retention-days: 14

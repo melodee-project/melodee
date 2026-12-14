@@ -24,6 +24,7 @@ endif
 
 .PHONY: help prechecks prechecks-fast toolchain build build-release check fmt \
         version-check release-check fmt-check clippy python-lint lint test test-unit test-doctests \
+        fuzz fuzz-build \
         test-integration test-contract test-database test-ingest test-api db-evidence db-shell test-media \
         test-scale test-local deny \
         deny-licenses deny-bans deny-sources deny-advisories licenses run clean
@@ -134,6 +135,29 @@ deny-advisories: ## RustSec advisory check (requires advisory database access)
 
 licenses: ## Print the resolved dependency license list (evidence for review)
 	$(CARGO) deny --all-features list
+
+FUZZ_TOOLCHAIN ?= nightly
+FUZZ_SECONDS ?= 60
+FUZZ_TARGETS := $(shell ls fuzz/fuzz_targets/*.rs 2>/dev/null | xargs -n1 basename | sed 's/\.rs$$//')
+FUZZ_TARGET ?= $(FUZZ_TARGETS)
+
+fuzz-build: ## Build the fuzz targets (cargo-fuzz + a dated nightly; sanitizer instrumentation)
+	@command -v cargo-fuzz >/dev/null 2>&1 || { \
+		printf 'make fuzz-build: cargo-fuzz is not installed (cargo install cargo-fuzz --locked)\n'; exit 2; }
+	@$(foreach target,$(FUZZ_TARGET),test -f fuzz/fuzz_targets/$(target).rs || { \
+		printf 'make fuzz-build: no fuzz target named $(target)\n'; exit 2; };)
+	cd fuzz && $(CARGO) +$(FUZZ_TOOLCHAIN) fuzz build
+
+fuzz: ## Run FUZZ_TARGET (default: every target) for FUZZ_SECONDS each on seeds/<target> (builds what it runs)
+	@$(MAKE) fuzz-build
+	@for target in $(FUZZ_TARGET); do \
+		mkdir -p fuzz/corpus/$$target; \
+		seeds=$$(test -d fuzz/seeds/$$target && echo seeds/$$target); \
+		( cd fuzz && $(CARGO) +$(FUZZ_TOOLCHAIN) fuzz run $$target \
+			corpus/$$target $$seeds -- -max_total_time=$(FUZZ_SECONDS) \
+			-rss_limit_mb=4096 -timeout=10 ) \
+			|| exit 1; \
+	done
 
 run: ## Run the API on the configured address
 	$(CARGO) run --bin melodee-api

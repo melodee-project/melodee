@@ -1,0 +1,2 @@
+genre.name in ['Rock', 'Pop'] and not preference.disliked
+  and asset.bitrate_kbps >= 256

@@ -195,6 +195,15 @@ runner (`src/store/migrate.rs`) because the driver's ledger stores a `BYTEA`
 checksum, and no Melodee database may contain binary columns. An applied
 migration whose text changes is rejected: add a new migration instead.
 
+Migration files are `NNNN_description.sql`: a zero-padded four-digit version,
+applied in ascending order, and a new migration takes the next integer after
+the highest existing file. Identifiers `0063`–`0069` were never allocated: they
+were already absent when `0062` and `0070` landed in the same commit
+(`76ca89d`, 2026-12-01), and no migration file has been deleted in this
+repository's history. The gap is permanent. Do not fill it or reuse an
+identifier: the recorded version number is what tells an existing database
+whether a file has already run.
+
 ### Native API v1
 
 With `MELODEE_DATABASE_URL` set, the process serves the authoritative 234 paths /

@@ -11,8 +11,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Hosted CI now fuzzes the API's untrusted-input parsers. Eleven `cargo-fuzz`
+  targets under `api/fuzz/fuzz_targets/` cover CUE, NFO, M3U and SFV sidecars,
+  file-name guesses, MQL queries and keyset cursors, genre tags, the featured-
+  artist and search-key normalizers, dynamic-playlist import documents and legacy
+  listener-state exports. A `fuzz` job in the API workflow builds them with a
+  dated nightly and AddressSanitizer and runs each from its seeds for a bounded
+  time on every push and pull request; `make -C api fuzz` runs them locally. A
+  found crash fails the job and is kept as an artifact; it is never suppressed.
+- A new `analysis` workflow runs `gitleaks` 8.30.1 (checksum-verified, no action
+  dependency) over every commit a push or pull request adds against a reviewed
+  `.gitleaks.toml`, and CodeQL for TypeScript/JavaScript, Python and GitHub
+  Actions (Rust relies on clippy, `cargo-deny` and the fuzz targets). The
+  configuration's allowlist is covered by tests that plant a credential in every
+  component and require it to be detected. The whole Git history was scanned
+  clean when the configuration was adopted.
+- The API gate gains a `release-metadata` check (`scripts/openapi-baseline-test.py`)
+  that runs the release metadata tool against a disposable copy of the real
+  artifact and requires an ordinary release to be recorded as a MINOR or PATCH
+  release over the previous *published* contract, with its governing ADR cited.
+
+### Changed
+
+- Hosted CI now runs all eleven database-backed API suites
+  (`dynamic_playlists`, `drop_janitor`, `auto_ingest`, `auth_failure_recovery`
+  and `object_ownership` were previously reported by the gate as coverage gaps
+  and never executed in any workflow, while the run still showed green). The API
+  tag-verification job now also runs its "Full precheck gate" step with a
+  disposable PostgreSQL so every declared suite executes (ADR-0075 C07).
+  `scripts/ci-hardening.py` fails the root gate when a declared suite, or a fuzz
+  target, has no workflow step.
+- The duplicate Admin UI design kit at the repository root (`design/design-kit/`,
+  229 files) was removed. It was unreferenced, had drifted from the maintained
+  `admin-ui/design/design-kit/` and still pointed at the pre-consolidation
+  repository. `tests/test_repository_layout.py` keeps the single copy.
+- `docs/installation.md` now warns, at the prerequisites, that a watched inbound
+  folder consumes its content and deletes video files by default (ADR-0050), and
+  `api/docs/development.md` records why migration identifiers `0063`–`0069` are
+  permanently unallocated.
+
 ### Fixed
 
+- The release metadata tool (`api/scripts/openapi-baseline.py`) applied the
+  first-official-baseline wording to every release, so the published 1.10.0 and
+  1.11.0 artifacts each call themselves "the first official … release baseline"
+  and describe the tagged, deployed contract before them as "never published",
+  with `supportedPublicVersions: []`. The tool now requires an explicit
+  `--release-kind`, records an ordinary release as a release over the published
+  previous contract, cites its ADR, and refuses contradictory input. The
+  published records are preserved as released; `api/docs/api-versioning.md`
+  records the correction.
+- `scripts/ci-hardening.py` reported a correctly SHA-pinned sub-action
+  (`github/codeql-action/init@<sha>`) as a mutable reference.
+- The API Compose healthcheck comment no longer asks to verify `curl`/`wget`
+  against the published image: the runtime image installs `curl` and the
+  Dockerfile declares the same healthcheck.
 - Automatic ingest no longer strands release directories that yield no usable
   audio: such a directory now opens a review case reporting the missing `audio`
   evidence. Previously the case recording failed on a non-whitelisted

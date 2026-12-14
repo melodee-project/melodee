@@ -1,0 +1,8 @@
+# The fuzz harness builds with `-Zsanitizer`, so it needs a nightly compiler.
+# This file overrides the pinned stable toolchain of api/ for this directory
+# only; `make fuzz FUZZ_TOOLCHAIN=nightly-YYYY-MM-DD` and the `fuzz` CI job pin
+# a dated nightly for reproducible sanitizer builds.
+[toolchain]
+channel = "nightly"
+profile = "minimal"
+components = []

@@ -1,0 +1,7 @@
+# Seeds are tracked under seeds/<target>/ (small, reviewed, realistic inputs).
+# cargo-fuzz writes the evolving corpus, crash artifacts and coverage to these
+# local directories; they are never committed.
+/target/
+/artifacts/
+/coverage/
+/corpus/

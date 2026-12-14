@@ -114,8 +114,9 @@ services:
       # Process liveness only. `/readyz` is dependency/storage readiness and is
       # reported by the API and metrics; using it here would turn a missing
       # volume or database outage into an unhealthy/restart signal.
-      # The published image may expose curl or wget; verify against the real
-      # image during D-01/D-02 qualification.
+      # The runtime image built from api/Dockerfile installs `curl` and declares
+      # the same HEALTHCHECK; the `wget` alternative only matters for an
+      # operator-supplied image without curl.
       test: [CMD-SHELL, 'curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 || wget -q -O /dev/null http://127.0.0.1:8080/healthz']
       interval: 15s
       timeout: 5s

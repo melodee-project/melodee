@@ -1,0 +1,128 @@
+[package]
+name = "melodee-api-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+description = "cargo-fuzz targets for the Melodee API's untrusted-input parsers"
+license = "MIT"
+
+# Dev-only harness: a separate workspace so the API workspace, its lockfile and
+# `cargo deny` policy never resolve `libfuzzer-sys`, and so the API gate (which
+# runs on the pinned stable toolchain) is not affected. Built and run by
+# `make fuzz` and the `fuzz` job in .github/workflows/api.yml on a dated nightly.
+[workspace]
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+melodee-api = { path = ".." }
+melodee-domain = { path = "../crates/melodee-domain" }
+serde_json = "1"
+
+# Sanity limits so a found crash is a parser defect, not an out-of-memory kill
+# from a multi-gigabyte input. Every parser already bounds what it accepts.
+[profile.dev]
+opt-level = 1
+debug = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "domain_title"
+path = "fuzz_targets/domain_title.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "genres"
+path = "fuzz_targets/genres.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "ingest_cue"
+path = "fuzz_targets/ingest_cue.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "ingest_filename"
+path = "fuzz_targets/ingest_filename.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "ingest_m3u"
+path = "fuzz_targets/ingest_m3u.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "ingest_nfo"
+path = "fuzz_targets/ingest_nfo.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "ingest_sfv"
+path = "fuzz_targets/ingest_sfv.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "legacy_export_preview"
+path = "fuzz_targets/legacy_export_preview.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "mql_cursor"
+path = "fuzz_targets/mql_cursor.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "mql_query"
+path = "fuzz_targets/mql_query.rs"
+test = false
+doc = false
+bench = false
+
+# One target per parser; `scripts/ci-hardening.py` keeps this list equal to the
+# files in fuzz_targets/ and to the workflow entries.
+[[bin]]
+name = "playlist_import_document"
+path = "fuzz_targets/playlist_import_document.rs"
+test = false
+doc = false
+bench = false
+
