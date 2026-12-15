@@ -6,6 +6,25 @@ This file records release history. The published baseline is `1.8.0` (tag
 engineering history against the versions that were actually used. They are not
 supported public API releases. Release policy: [ADR-0016](../design/ADR/0016-ecosystem-versioning.md).
 
+## [Unreleased]
+
+### Added
+
+- Review reconciliation (ADR-0089). A bounded internal `review_reconcile` job
+  re-enqueues ingestion for sources that still carry an open review, gated by
+  content-signature change detection and exponential backoff, so a stale case,
+  an extractor improvement or an operator media edit heals on a later cycle
+  instead of waiting for a release. Migration `0106` adds the
+  `review_reconciliation_state` table and registers the internal job kind; the
+  schedule is seeded once per installation. The job only re-enqueues ingest jobs
+  inside the reserved inbound tree — it never ingests, moves or deletes media
+  itself.
+- Close-on-success primitive (ADR-0089). A successful ingest now closes every
+  open review case for the ingested source, recorded as `rejected` with an
+  explanatory note and retained as history (`resolved` stays reserved for an
+  operator decision). Cases are keyed on the source path, so a review opened by
+  an older operation is closed by a newer successful ingest of the same source.
+
 ## 1.11.1 — Ingest review-queue corrections and release-metadata tooling (2026-12-14)
 
 ### Added

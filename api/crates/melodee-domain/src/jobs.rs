@@ -45,11 +45,16 @@ pub enum JobKind {
     /// (ADR-0067): classify every drop directory and, in enforce mode, delete
     /// only what a processing receipt or the catalog ledger verifies.
     DropJanitor,
+    /// Re-evaluate sources that still carry an open review against the current
+    /// ingestion code (ADR-0089): re-enqueue ingestion for a bounded batch of
+    /// open review sources under change detection and backoff, so extractor
+    /// improvements and operator media edits heal the case without a release.
+    ReviewReconcile,
 }
 
 impl JobKind {
     /// Every kind, for limit defaults and parity tests.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Ingest,
         Self::AutoIngest,
         Self::Probe,
@@ -61,6 +66,7 @@ impl JobKind {
         Self::Cleanup,
         Self::Report,
         Self::DropJanitor,
+        Self::ReviewReconcile,
     ];
 
     /// Stable name.
@@ -78,6 +84,7 @@ impl JobKind {
             Self::Cleanup => "cleanup",
             Self::Report => "report",
             Self::DropJanitor => "drop_janitor",
+            Self::ReviewReconcile => "review_reconcile",
         }
     }
 }

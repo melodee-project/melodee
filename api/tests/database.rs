@@ -181,8 +181,8 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     .expect("migration ledger");
     assert_eq!(
         applied.len(),
-        98,
-        "ninety-eight embedded forward migrations expected (through 0105 release merge report)"
+        99,
+        "ninety-nine embedded forward migrations expected (through 0106 review reconciliation)"
     );
     assert_eq!(applied[85].1, "quality_score_lineage");
     assert_eq!(applied[86].1, "media_asset_source_digest");
@@ -197,6 +197,7 @@ async fn migrations_apply_and_seed_matches_domain_constants() {
     assert_eq!(applied[95].1, "review_linked_track");
     assert_eq!(applied[96].1, "artist_merge_report");
     assert_eq!(applied[97].1, "release_merge_report");
+    assert_eq!(applied[98].1, "review_reconciliation");
     assert_eq!(applied[0].1, "catalog_identity");
     assert_eq!(applied[1].1, "reporting_capture");
     assert_eq!(applied[2].1, "storage_publication");
@@ -8625,6 +8626,263 @@ async fn stale_reviews_with_missing_sources_are_reaped_not_resolved() {
             .contains("no longer exists"),
         "the closure reason is recorded"
     );
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn close_reviews_for_source_closes_every_open_case_and_retains_history() {
+    // ADR-0089 close-on-success primitive: a successful ingest closes every open
+    // review for the source — as `rejected` with a note, never `resolved`, which
+    // stays reserved for an operator decision — retains the rows as history and
+    // leaves unrelated sources untouched.
+    use melodee_api::store::review as review_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let source = "incoming/Album [1]/[2020] Album";
+
+    // Two operations each open a review for the SAME source path.
+    for _ in 0..2 {
+        let operation = OperationId::generate();
+        reporting::create_operation(
+            &db.pool,
+            &NewOperation {
+                operation,
+                kind: "ingest",
+                source_namespace: "test",
+                generation: SourceGeneration::first(),
+                discovered_at: now,
+            },
+        )
+        .await
+        .expect("operation");
+        review_store::record_review(
+            &db.pool,
+            &review_store::NewReview {
+                operation,
+                generation: SourceGeneration::first(),
+                subject: "stale case",
+                source_path: Some(source),
+                reason_code: "source.incomplete",
+                missing_fields: &["release_year"],
+            },
+        )
+        .await
+        .expect("review");
+    }
+    // A review for a DIFFERENT source must stay open.
+    let other = OperationId::generate();
+    reporting::create_operation(
+        &db.pool,
+        &NewOperation {
+            operation: other,
+            kind: "ingest",
+            source_namespace: "test",
+            generation: SourceGeneration::first(),
+            discovered_at: now,
+        },
+    )
+    .await
+    .expect("operation");
+    review_store::record_review(
+        &db.pool,
+        &review_store::NewReview {
+            operation: other,
+            generation: SourceGeneration::first(),
+            subject: "other",
+            source_path: Some("incoming/Other [2]/[2021] Other"),
+            reason_code: "source.incomplete",
+            missing_fields: &["release_year"],
+        },
+    )
+    .await
+    .expect("other review");
+
+    let closed = review_store::close_reviews_for_source(
+        &db.pool,
+        source,
+        "release ingested successfully; review closed automatically (ADR-0089)",
+    )
+    .await
+    .expect("close");
+    assert_eq!(closed, 2, "both open cases for the source are closed");
+
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT subject, state, resolution_note FROM ingestion_review ORDER BY subject",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .expect("rows");
+    assert_eq!(rows.len(), 3, "closed rows are retained as history, never deleted");
+    for (subject, state, note) in &rows {
+        if subject == "other" {
+            assert_eq!(state, "open", "an unrelated source stays open");
+        } else {
+            assert_eq!(
+                state, "rejected",
+                "the healed case is closed as rejected, not resolved"
+            );
+            assert!(
+                note.as_deref().unwrap_or_default().contains("ADR-0089"),
+                "the closure reason is recorded"
+            );
+        }
+    }
+
+    db.cleanup().await;
+}
+
+#[tokio::test]
+async fn review_reconciliation_state_drives_candidates_backoff_dedup_and_supersede() {
+    // ADR-0089 reconciliation state: candidates dedupe to one row per source and
+    // are due when fresh; recording an attempt stores the signature and the
+    // backoff count (reset on a signature change, accumulated otherwise) and puts
+    // the source on backoff; supersede keeps only the newest open case.
+    use melodee_api::store::review as review_store;
+
+    let db = TestDb::create().await;
+    let now = Timestamp::from_millis(1_700_000_000_000);
+    let source = "incoming/Album [1]/[2020] Album";
+
+    // Two open reviews for the SAME source plus one for another source.
+    for subject in ["case a", "case b"] {
+        let operation = OperationId::generate();
+        reporting::create_operation(
+            &db.pool,
+            &NewOperation {
+                operation,
+                kind: "ingest",
+                source_namespace: "test",
+                generation: SourceGeneration::first(),
+                discovered_at: now,
+            },
+        )
+        .await
+        .expect("operation");
+        review_store::record_review(
+            &db.pool,
+            &review_store::NewReview {
+                operation,
+                generation: SourceGeneration::first(),
+                subject,
+                source_path: Some(source),
+                reason_code: "source.incomplete",
+                missing_fields: &["release_year"],
+            },
+        )
+        .await
+        .expect("review");
+    }
+    let other = OperationId::generate();
+    reporting::create_operation(
+        &db.pool,
+        &NewOperation {
+            operation: other,
+            kind: "ingest",
+            source_namespace: "test",
+            generation: SourceGeneration::first(),
+            discovered_at: now,
+        },
+    )
+    .await
+    .expect("operation");
+    review_store::record_review(
+        &db.pool,
+        &review_store::NewReview {
+            operation: other,
+            generation: SourceGeneration::first(),
+            subject: "other",
+            source_path: Some("incoming/Other [2]/[2021] Other"),
+            reason_code: "source.incomplete",
+            missing_fields: &["release_year"],
+        },
+    )
+    .await
+    .expect("other review");
+
+    // Fresh sources are candidates, due immediately, one per distinct source.
+    let candidates =
+        review_store::reconciliation_candidates(&db.pool, 100).await.expect("candidates");
+    assert_eq!(candidates.len(), 2, "one candidate per distinct source path");
+    assert!(
+        candidates.iter().all(|candidate| candidate.due),
+        "fresh sources are due"
+    );
+    assert!(
+        candidates
+            .iter()
+            .all(|candidate| candidate.last_signature.is_none()),
+        "no signature recorded yet"
+    );
+
+    // An unchanged attempt accumulates the backoff count; a change resets it.
+    review_store::record_reconciliation_attempt(&db.pool, source, "sig-1", true)
+        .await
+        .expect("attempt");
+    review_store::record_reconciliation_attempt(&db.pool, source, "sig-1", false)
+        .await
+        .expect("attempt");
+    let (count, signature): (i32, Option<String>) = sqlx::query_as(
+        "SELECT reevaluation_count, last_signature FROM review_reconciliation_state \
+         WHERE source_path = $1",
+    )
+    .bind(source)
+    .fetch_one(&db.pool)
+    .await
+    .expect("state");
+    assert_eq!(count, 2, "unchanged attempts accumulate");
+    assert_eq!(signature.as_deref(), Some("sig-1"));
+
+    review_store::record_reconciliation_attempt(&db.pool, source, "sig-2", true)
+        .await
+        .expect("attempt");
+    let (count, signature): (i32, Option<String>) = sqlx::query_as(
+        "SELECT reevaluation_count, last_signature FROM review_reconciliation_state \
+         WHERE source_path = $1",
+    )
+    .bind(source)
+    .fetch_one(&db.pool)
+    .await
+    .expect("state");
+    assert_eq!(count, 1, "a signature change resets the backoff count");
+    assert_eq!(signature.as_deref(), Some("sig-2"));
+
+    // A recent attempt puts the source on backoff; the fresh source stays due.
+    let candidates =
+        review_store::reconciliation_candidates(&db.pool, 100).await.expect("candidates");
+    let source_candidate = candidates
+        .iter()
+        .find(|candidate| candidate.source_path == source)
+        .expect("source candidate");
+    assert!(
+        !source_candidate.due,
+        "a recent attempt puts the source on backoff"
+    );
+    assert_eq!(
+        source_candidate.last_signature.as_deref(),
+        Some("sig-2"),
+        "the candidate carries the recorded signature for change detection"
+    );
+
+    // Supersede keeps only the newest open case for the source.
+    let superseded = review_store::supersede_older_reviews_for_source(
+        &db.pool,
+        source,
+        "superseded by ADR-0089 re-evaluation",
+    )
+    .await
+    .expect("supersede");
+    assert_eq!(superseded, 1, "the older duplicate is closed");
+    let (open_for_source,): (i64,) = sqlx::query_as(
+        "SELECT count(*)::bigint FROM ingestion_review \
+         WHERE state = 'open' AND source_path = $1",
+    )
+    .bind(source)
+    .fetch_one(&db.pool)
+    .await
+    .expect("open count");
+    assert_eq!(open_for_source, 1, "exactly one open case remains for the source");
 
     db.cleanup().await;
 }

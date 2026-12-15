@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The open review queue now heals itself. A bounded reconciliation job re-evaluates
+  sources that still carry an open review against the current ingestion code, and any
+  successful ingest closes the source's stale review automatically with an explanatory
+  note. Backlogs opened before the ADR-0085 release-year discovery fallbacks shipped —
+  and any future extractor improvement, or an operator media edit — are picked up on the
+  next cycles without waiting for a release (ADR-0089).
+
 ## [1.11.1] - 2026-12-14
 
 ### Added

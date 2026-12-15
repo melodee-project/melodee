@@ -404,6 +404,174 @@ pub async fn reap_unresolvable(
     Ok(result.rows_affected())
 }
 
+/// Close every open review case for one source path after a successful ingest.
+///
+/// ADR-0089 close-on-success primitive. When ingestion commits a Track for a
+/// source, any review still open for that source is stale: the case that opened
+/// it was judged against older ingestion code or older source content. The case
+/// is closed as `rejected` with an explanatory note (never `resolved`, which is
+/// reserved for an operator decision) and retained as history, mirroring the
+/// ADR-0056 and ADR-0083 automatic-closure convention. Keyed on `source_path`,
+/// not the originating operation, so a newer successful ingest closes a review
+/// opened by an older operation.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn close_reviews_for_source(
+    pool: &PgPool,
+    source_path: &str,
+    note: &str,
+) -> Result<u64, StoreError> {
+    if source_path.trim().is_empty() {
+        return Ok(0);
+    }
+    let result = sqlx::query(
+        "UPDATE ingestion_review SET state = 'rejected', resolved_at = now(), \
+         resolution_note = $1 \
+         WHERE state = 'open' AND source_path = $2",
+    )
+    .bind(note)
+    .bind(source_path)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Close all but the newest open review for one source path (ADR-0089).
+///
+/// A re-evaluation that fails again opens a fresh case under a new operation.
+/// To keep the reconciliation queue from accumulating duplicate open cases for
+/// the same source, the older cases are closed as superseded; the newest open
+/// case remains as the current, accurate record of the outstanding source.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn supersede_older_reviews_for_source(
+    pool: &PgPool,
+    source_path: &str,
+    note: &str,
+) -> Result<u64, StoreError> {
+    if source_path.trim().is_empty() {
+        return Ok(0);
+    }
+    let result = sqlx::query(
+        "UPDATE ingestion_review SET state = 'rejected', resolved_at = now(), \
+         resolution_note = $1 \
+         WHERE state = 'open' AND source_path = $2 AND id NOT IN (
+             SELECT id FROM ingestion_review \
+             WHERE state = 'open' AND source_path = $2 \
+             ORDER BY created_at DESC, id DESC LIMIT 1
+         )",
+    )
+    .bind(note)
+    .bind(source_path)
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// A source that still carries an open review and is a re-evaluation candidate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReconciliationCandidate {
+    /// Source path relative to the volume's inbound root (the review identity).
+    pub source_path: String,
+    /// Source generation recorded on the oldest open review for this source.
+    pub source_generation: i32,
+    /// Content signature at the last evaluation, when one was recorded.
+    pub last_signature: Option<String>,
+    /// Whether the source is due: never evaluated, or its backoff has elapsed.
+    /// A changed source is re-evaluated immediately regardless of this flag.
+    pub due: bool,
+}
+
+/// Select a bounded batch of open-review sources for re-evaluation (ADR-0089).
+///
+/// One candidate per distinct `source_path` (the oldest open review carries the
+/// source identity). Due candidates — never evaluated, or past their exponential
+/// backoff — sort first so a stale backlog drains before unchanged failures are
+/// revisited. The `due` flag folds the backoff schedule into SQL so the handler
+/// never has to read raw timestamps; change detection happens in the handler,
+/// which recomputes each source's current signature.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn reconciliation_candidates(
+    pool: &PgPool,
+    limit: i64,
+) -> Result<Vec<ReconciliationCandidate>, StoreError> {
+    let rows: Vec<(String, i32, Option<String>, bool)> = sqlx::query_as(
+        "SELECT source_path, source_generation, last_signature, due FROM (
+            SELECT DISTINCT ON (r.source_path)
+                   r.source_path AS source_path,
+                   r.source_generation AS source_generation,
+                   s.last_signature AS last_signature,
+                   (s.source_path IS NULL OR s.last_attempt_at + (
+                      CASE s.reevaluation_count
+                        WHEN 0 THEN interval '0'
+                        WHEN 1 THEN interval '1 hour'
+                        WHEN 2 THEN interval '6 hours'
+                        WHEN 3 THEN interval '24 hours'
+                        ELSE interval '1 day'
+                      END) <= now()) AS due
+            FROM ingestion_review r
+            LEFT JOIN review_reconciliation_state s ON s.source_path = r.source_path
+            WHERE r.state = 'open' AND r.source_path IS NOT NULL AND r.source_path <> ''
+            ORDER BY r.source_path, r.created_at, r.id
+        ) candidates
+        ORDER BY due DESC, source_path
+        LIMIT $1",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(source_path, source_generation, last_signature, due)| ReconciliationCandidate {
+                source_path,
+                source_generation,
+                last_signature,
+                due,
+            },
+        )
+        .collect())
+}
+
+/// Record a reconciliation re-enqueue for one source (ADR-0089).
+///
+/// Upserts the durable per-source state: the signature observed at this
+/// attempt, the attempt time, and the consecutive re-evaluation count that
+/// drives backoff. A source whose content changed since its last evaluation is
+/// re-enqueued with a reset count (`reset_count = true`) so a user edit starts a
+/// fresh backoff schedule instead of inheriting the failures that preceded it.
+///
+/// # Errors
+/// Returns [`StoreError`] for database failure.
+pub async fn record_reconciliation_attempt(
+    pool: &PgPool,
+    source_path: &str,
+    signature: &str,
+    reset_count: bool,
+) -> Result<(), StoreError> {
+    sqlx::query(
+        "INSERT INTO review_reconciliation_state \
+         (source_path, last_signature, last_attempt_at, reevaluation_count, updated_at) \
+         VALUES ($1, $2, now(), 1, now()) \
+         ON CONFLICT (source_path) DO UPDATE SET \
+           last_signature = EXCLUDED.last_signature, \
+           last_attempt_at = now(), \
+           reevaluation_count = CASE WHEN $3 THEN 1 \
+                                 ELSE review_reconciliation_state.reevaluation_count + 1 END, \
+           updated_at = now()",
+    )
+    .bind(source_path)
+    .bind(signature)
+    .bind(reset_count)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// # Errors
 /// Returns [`StoreError`] for database failure.
 pub async fn link_open_to_track(
