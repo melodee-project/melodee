@@ -9,6 +9,14 @@ lock, every component `VERSION` file and the component package metadata agree.
 Release tags are `v<SemVer>` for the product and `<component>-v<version>` for
 a component.
 
+It also proves contract-pin consistency: every consumer pin of the contract
+version or artifact digest (consumer release metadata, the Auth UI integration
+test pin, the CLI pinned-contract literal and the first-party lockfile entries,
+including the dev-only fuzz workspace) must match the authoritative artifact.
+Those pins are mechanical and move with every contract release; when one is
+missed, this gate must fail locally in under a second instead of a hosted
+workflow failing twenty minutes later.
+
     python3 scripts/versions.py check
 """
 
@@ -125,6 +133,86 @@ def check() -> list[str]:
                           if item.get("id") == "melodee-api"), None)
     if api_component is None or api_component.get("version") != components["api"]["source_version"]:
         problems.append("website component manifest API version does not match versions.lock.json")
+
+    # Contract-pin consistency. These pins are mechanical release artifacts:
+    # they must move with every contract release. Each one below has, in a
+    # past release, been missed locally and caught only by a hosted workflow.
+    admin_release = json.loads((ROOT / "admin-ui/release-metadata.json").read_text(encoding="utf-8"))
+    if admin_release.get("supportedApiContract") != contract_version:
+        problems.append(
+            "admin-ui/release-metadata.json supportedApiContract "
+            f"{admin_release.get('supportedApiContract')!r} != contract {contract_version}"
+        )
+    auth_release = json.loads((ROOT / "auth-ui/release-metadata.json").read_text(encoding="utf-8"))
+    baseline = auth_release.get("contractBaseline", {})
+    if baseline.get("version") != contract_version:
+        problems.append(
+            "auth-ui/release-metadata.json contractBaseline.version "
+            f"{baseline.get('version')!r} != contract {contract_version}"
+        )
+    if baseline.get("artifactSha256") != artifact_digest:
+        problems.append(
+            "auth-ui/release-metadata.json contractBaseline.artifactSha256 != authoritative digest"
+        )
+    cli_release = json.loads((ROOT / "cli/release/metadata.json").read_text(encoding="utf-8"))
+    if cli_release.get("pinnedApiContract") != contract_version:
+        problems.append(
+            "cli/release/metadata.json pinnedApiContract "
+            f"{cli_release.get('pinnedApiContract')!r} != contract {contract_version}"
+        )
+    if cli_release.get("pinnedApiContractSha256") != artifact_digest:
+        problems.append(
+            "cli/release/metadata.json pinnedApiContractSha256 != authoritative digest"
+        )
+    upstream = json.loads(
+        (ROOT / "auth-ui/tests/integration/upstream.json").read_text(encoding="utf-8")
+    )
+    upstream_api = upstream.get("api", {})
+    if upstream_api.get("contractVersion") != contract_version:
+        problems.append(
+            "auth-ui/tests/integration/upstream.json api.contractVersion "
+            f"{upstream_api.get('contractVersion')!r} != contract {contract_version}"
+        )
+    if upstream_api.get("artifactSha256") != artifact_digest:
+        problems.append(
+            "auth-ui/tests/integration/upstream.json api.artifactSha256 != authoritative digest"
+        )
+    if upstream.get("cli", {}).get("pinnedContractVersion") != contract_version:
+        problems.append(
+            "auth-ui/tests/integration/upstream.json cli.pinnedContractVersion "
+            f"{upstream.get('cli', {}).get('pinnedContractVersion')!r} != contract {contract_version}"
+        )
+    main_rs = (ROOT / "cli/src/main.rs").read_text(encoding="utf-8")
+    pinned = re.search(r"Pinned contract: (\d+\.\d+\.\d+)", main_rs)
+    if not pinned or pinned.group(1) != contract_version:
+        problems.append(
+            "cli/src/main.rs pinned-contract literal "
+            f"{pinned.group(1) if pinned else 'missing'!r} != contract {contract_version}"
+        )
+
+    def lockfile_version(path: Path, package: str) -> str | None:
+        text = path.read_text(encoding="utf-8")
+        match = re.search(
+            rf'\[\[package\]\]\nname = "{re.escape(package)}"\nversion = "([^"]+)"', text
+        )
+        return match.group(1) if match else None
+
+    for lock_path, packages in (
+        (ROOT / "api/Cargo.lock", ("melodee-api", "melodee-domain")),
+        (ROOT / "api/fuzz/Cargo.lock", ("melodee-api", "melodee-domain")),
+    ):
+        for package in packages:
+            recorded = lockfile_version(lock_path, package)
+            if recorded != api_version:
+                problems.append(
+                    f"{lock_path.relative_to(ROOT)} {package} version {recorded!r} "
+                    f"!= api VERSION {api_version}"
+                )
+    recorded_cli = lockfile_version(ROOT / "cli/Cargo.lock", "melodee-cli")
+    if recorded_cli != cli_version:
+        problems.append(
+            f"cli/Cargo.lock melodee-cli version {recorded_cli!r} != cli VERSION {cli_version}"
+        )
 
     if problems:
         for problem in problems:
