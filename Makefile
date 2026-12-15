@@ -12,7 +12,7 @@
 
 PYTHON ?= python3
 
-.PHONY: help check check-ci check-fast test static lint adr-check contracts contracts-check \
+.PHONY: help check check-ci check-fast release-check test static lint adr-check contracts contracts-check \
         contracts-generate versions website website-check legacy-archive
 
 help:
@@ -23,6 +23,9 @@ help:
 	@printf '                        compose/nginx or any component coverage gap; hosted CI runs the\n'
 	@printf '                        per-component workflows with services plus the distribution checks\n'
 	@printf '  make check-fast     quick iteration subset; never the completion gate\n'
+	@printf '  make release-check  CI-only surfaces before a release PR: hosted fuzz job parity\n'
+	@printf '                        (pinned nightly, cargo-fuzz build + 30s runs) and website\n'
+	@printf '                        component content freshness; run with check-ci, not instead of it\n'
 	@printf '  make test           distribution unit tests\n'
 	@printf '  make static         Markdown link and nginx configuration checks\n'
 	@printf '  make adr-check      validate the canonical ADR repository and index\n'
@@ -42,6 +45,9 @@ check-ci:
 
 check-fast:
 	$(PYTHON) scripts/do-prechecks.py --components-fast
+
+release-check:
+	$(PYTHON) scripts/release-check.py
 
 test:
 	$(PYTHON) -m unittest discover -s tests -v

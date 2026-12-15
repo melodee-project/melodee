@@ -182,8 +182,11 @@ A version bump and its changelog entries are **one change**. Never land a new
 `make check` runs the distribution checks (unit tests, version and contract
 consistency, Markdown links, nginx template syntax, Compose interpolation with
 non-deployable fixture pins) and then every component's own quality gate.
-`make check-ci` additionally requires Compose and nginx. Neither gate is
-end-to-end qualification. All application code lives in this repository under its
+`make check-ci` additionally requires Compose and nginx. Before opening a
+release PR, also run `make release-check`: it validates the CI-only surfaces
+the local gates skip — the hosted fuzz job (pinned nightly toolchain,
+cargo-fuzz build and short runs) and website component content freshness.
+Neither gate is end-to-end qualification. All application code lives in this repository under its
 component directory. Use `docs/` for user-facing documentation and `design/` for
 engineering decisions and evidence.
 

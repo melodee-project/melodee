@@ -68,6 +68,10 @@ are created by the repository server/owner, not by an agent session.
 6. **Run the complete unfiltered gate** against the final candidate:
    `make prechecks` (or `bash scripts/dev-db.sh exec python3 scripts/do-prechecks.py`).
    A full `RESULT: PASS` with no gaps in required suites is required.
+   Then run `make release-check` for the CI-only surfaces the local gate does
+   not cover: the hosted fuzz job (pinned nightly toolchain, cargo-fuzz build
+   and short runs over every target) and website component content freshness.
+   Both must pass before the release PR is opened.
 7. **Build and inspect release artifacts** (requires authorization before
    publication):
    - `cargo build --release --locked --bin melodee-api`
