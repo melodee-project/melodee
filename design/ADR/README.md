@@ -297,6 +297,7 @@ This is the complete authoritative index. Every real ADR appears exactly once, o
 | [ADR-0086](0086-standalone-release-merge.md) | Standalone administrative Release merge | Accepted | cross-component; api, admin-ui; owner-approved 2026-12-14; target Release survives, Track memberships consolidate, Track credits preserved, different main Artists allowed |
 | [ADR-0087](0087-featured-artist-title-normalization.md) | Featured-artist extraction from Track titles | Accepted | component; api; owner-approved 2026-12-14; conservative trailing feature clauses, featured credits and bounded Release repair |
 | [ADR-0088](0088-single-file-cue-image-splitting.md) | Single-file CUE + image splitting as an operator pre-processing tool | Accepted | component; distribution; owner-directed 2026-12-14; dry-run-first splitter verifies MP3 profile, tags and duration before unlinking the CUE, rip logs and source image while keeping artwork and NFO |
+| [ADR-0089](0089-review-reconciliation.md) | Open reviews are re-evaluated against current ingestion code and close when the source ingests | Accepted | component; api; owner-directed 2026-12-15; bounded reconciliation job re-enqueues ingest for open review sources (change detection + backoff) and a close-on-success primitive closes a source's open reviews when it ingests |
 <!-- ADR-INDEX:END -->
 
 ### Migration status (completed 2026-12-05)
